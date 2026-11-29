@@ -4,6 +4,8 @@ import {
   BookOpen,
   Bookmark,
   CheckCircle2,
+  GraduationCap,
+  HeartHandshake,
   Lock,
   MessageSquare,
   Pin,
@@ -12,6 +14,7 @@ import {
   Send,
   ShieldCheck,
   Stethoscope,
+  Trophy,
   Upload,
   Users,
   X,
@@ -37,9 +40,12 @@ import {
 } from '../lib/vetCircleStore.js'
 import { useLanguage } from '../context/useLanguage.js'
 import { useUser } from '../context/user-context.js'
+import VetCircleWorkshops from './VetCircleWorkshops.jsx'
+import VetCircleGrandRounds from './VetCircleGrandRounds.jsx'
+import VetCircleMentorship from './VetCircleMentorship.jsx'
 import './VetCircle.css'
 
-export default function VetCircle({ onOpenHandbookChapter }) {
+export default function VetCircle({ onOpenHandbookChapter, initialTab = 'feed' }) {
   const { t, language } = useLanguage()
   const { role, profile } = useUser()
   const isBn = language === 'bn'
@@ -47,6 +53,7 @@ export default function VetCircle({ onOpenHandbookChapter }) {
   const dbRole = toDbUserRole(role)
   const currentUserId = profile?.id || `local-${dbRole}`
 
+  const [activeTab, setActiveTab] = useState(initialTab || 'feed')
   const [posts, setPosts] = useState(() => loadLocalVetCirclePosts())
   const [chapters, setChapters] = useState(BASELINE_DISEASE_CHAPTERS)
   const [bookmarksRev, setBookmarksRev] = useState(0)
@@ -315,6 +322,7 @@ export default function VetCircle({ onOpenHandbookChapter }) {
           type="button"
           className="pmx-primary-submit-btn pmx-vc-create-btn"
           onClick={() => {
+            setActiveTab('feed')
             setComposerError('')
             setComposerOpen(true)
           }}
@@ -324,6 +332,35 @@ export default function VetCircle({ onOpenHandbookChapter }) {
         </button>
       </header>
 
+      <nav className="pmx-vc-module-tabs dark:bg-gray-800 dark:border-gray-700" role="tablist" aria-label={t('vetCircleTitle')}>
+        {[
+          ['feed', MessageSquare, 'vcTabFeed'],
+          ['workshops', GraduationCap, 'vcTabWorkshops'],
+          ['rounds', Trophy, 'vcTabGrandRounds'],
+          ['mentorship', HeartHandshake, 'vcTabMentorship'],
+        ].map(([tabKey, TabIcon, labelKey]) => (
+          <button
+            key={tabKey}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tabKey}
+            className={`pmx-vc-module-tab${activeTab === tabKey ? ' is-active' : ''}`}
+            onClick={() => setActiveTab(tabKey)}
+          >
+            <TabIcon size={15} aria-hidden="true" />
+            <span>{t(labelKey)}</span>
+          </button>
+        ))}
+      </nav>
+
+      {activeTab === 'workshops' ? (
+        <VetCircleWorkshops flashToast={flashToast} />
+      ) : activeTab === 'rounds' ? (
+        <VetCircleGrandRounds flashToast={flashToast} />
+      ) : activeTab === 'mentorship' ? (
+        <VetCircleMentorship flashToast={flashToast} />
+      ) : (
+        <>
       <div className="pmx-vc-filters dark:bg-gray-800 dark:border-gray-700">
         <div className="pmx-vc-search-bar dark:bg-gray-900 dark:border-gray-700">
           <Search size={16} aria-hidden="true" />
@@ -549,6 +586,8 @@ export default function VetCircle({ onOpenHandbookChapter }) {
             )
           })}
         </div>
+      )}
+        </>
       )}
 
       {/* Structured Create Post Modal */}

@@ -499,3 +499,338 @@ html[data-theme="dark"] .pmx-vc-header-copy p {
   color: #9cb1a2;
 }
 
+/* Part 3: 4-Module Vet Circle Tabs, Workshops, Grand Rounds, Field Shadowing & Sponsorships */
+.pmx-vc-module-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid #d5e2d8;
+  border-radius: 14px;
+  background: #ffffff;
+}
+
+.pmx-vc-module-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 14px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: #36503c;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.pmx-vc-module-tab:hover {
+  background: #f2f8f3;
+}
+
+.pmx-vc-module-tab.is-active {
+  border-color: #166534;
+  background: #166534;
+  color: #ffffff;
+}
+
+.pmx-vc-module-stack {
+  display: grid;
+  gap: 16px;
+}
+
+.pmx-vc-module-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px;
+  border: 1px solid #d5e2d8;
+  border-radius: 16px;
+  background: #ffffff;
+}
+
+.pmx-vc-module-banner h2 {
+  margin: 4px 0 3px;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.pmx-vc-module-banner p {
+  margin: 0;
+  font-size: 12.5px;
+  color: #5b7163;
+}
+
+.pmx-vc-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.pmx-vc-wallet-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid #fde68a;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.pmx-vc-lock-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 14px;
+  border: 1.5px solid #f59e0b;
+  border-radius: 12px;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.pmx-vc-review-panel {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid #bbf7d0;
+  border-radius: 14px;
+  background: #f0fdf4;
+}
+
+.pmx-vc-review-panel h3,
+.pmx-vc-prep-section h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.pmx-vc-review-list,
+.pmx-vc-shadow-requests,
+.pmx-vc-sponsor-offers-list {
+  display: grid;
+  gap: 8px;
+}
+
+.pmx-vc-review-item,
+.pmx-vc-sponsor-offer-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 13px;
+  border: 1px solid #d5e2d8;
+  border-radius: 11px;
+  background: #ffffff;
+}
+
+.pmx-vc-review-item strong,
+.pmx-vc-sponsor-offer-card strong {
+  display: block;
+  font-size: 13px;
+}
+
+.pmx-vc-review-item small,
+.pmx-vc-sponsor-offer-card small {
+  display: block;
+  font-size: 11.5px;
+  color: #5b7163;
+}
+
+.pmx-vc-review-item p,
+.pmx-vc-sponsor-offer-card p {
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+
+.pmx-vc-review-btns {
+  display: flex;
+  gap: 7px;
+}
+
+.pmx-vc-workshops-grid,
+.pmx-vc-rounds-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 14px;
+}
+
+.pmx-vc-workshop-card {
+  display: grid;
+  gap: 10px;
+  align-content: start;
+  padding: 16px;
+  border: 1px solid #d5e2d8;
+  border-radius: 15px;
+  background: #ffffff;
+}
+
+.pmx-vc-workshop-card h3 {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 800;
+}
+
+.pmx-vc-workshop-card p {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #475569;
+}
+
+.pmx-vc-workshop-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pmx-vc-access-pill,
+.pmx-vc-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.pmx-vc-access-pill.is-free,
+.pmx-vc-status-pill.is-approved,
+.pmx-vc-status-pill.is-open,
+.pmx-vc-status-pill.is-solved {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.pmx-vc-access-pill.is-points,
+.pmx-vc-status-pill.is-scheduled,
+.pmx-vc-status-pill.is-pending {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.pmx-vc-status-pill.is-rejected,
+.pmx-vc-status-pill.is-closed,
+.pmx-vc-status-pill.is-archived {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.pmx-vc-workshop-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 11.5px;
+  color: #5b7163;
+}
+
+.pmx-vc-workshop-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pmx-vc-workshop-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.pmx-vc-enrolled-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border: 1px solid #86efac;
+  border-radius: 10px;
+  background: #f0fdf4;
+}
+
+.pmx-vc-enrolled-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #166534;
+}
+
+.pmx-vc-case-solver-kicker,
+.pmx-vc-case-solver-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #ecfdf5;
+  border: 1px solid #22c55e;
+  color: #166534;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.pmx-vc-challenge-form {
+  display: grid;
+  gap: 8px;
+}
+
+.pmx-vc-challenge-form input {
+  padding: 8px 11px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 13px;
+}
+
+.pmx-vc-escrow-summary {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #f0fdf4;
+  color: #166534;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pmx-vc-round-notes {
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+.pmx-vc-prep-section {
+  display: grid;
+  gap: 12px;
+}
+
+html[data-theme="dark"] .pmx-vc-module-tab {
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .pmx-vc-module-tab.is-active {
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .pmx-vc-workshop-card p,
+html[data-theme="dark"] .pmx-vc-module-banner p {
+  color: #b7c9bb;
+}
+

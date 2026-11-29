@@ -5,6 +5,11 @@ import { getFreeSeminars } from './seminarStore.js'
 import { getPendingSupervisorRxList } from './supervisedRxStore.js'
 import { getLocalUserContributions } from './bookContributionsStore.js'
 import { getMergedGovtNotices, selectTipOfTheDay } from './noticesAndTipsStore.js'
+import { BASELINE_DOCTORS, findDoctorProfile, getDoctorsDirectory } from './doctorsStore.js'
+import {
+  getSponsorshipApplicationsForDoctor,
+  getSponsorshipApplicationsForStudent,
+} from './vetCircleModulesStore.js'
 
 export const POULTRYMEDIX_READ_NOTIFICATIONS_KEY = 'poultrymedix_read_notifications_v1'
 export const POULTRYMEDIX_NOTIFICATIONS_READ_EVENT = 'poultrymedix:notifications-read'
@@ -123,6 +128,67 @@ export function buildAppNotifications({
           : `${internLabel} submitted an Rx draft for "${diag}". Review, edit if needed, and Approve & Co-Sign.`,
         meta: isBn ? 'কো-সাইন অপেক্ষমাণ' : 'PENDING CO-SIGN',
         targetView: 'telemedicine',
+      })
+    })
+  }
+
+  // 0b. Vet Circle Workshop Sponsorship Alerts (Doctor review & Student outcome)
+  const normRoleUpper = String(userRole || '').toUpperCase()
+  if (normRoleUpper === 'REGISTERED_VET') {
+    const matchedDoc = findDoctorProfile(
+      { id: supervisorId, regNo: supervisorRegNo },
+      getDoctorsDirectory()
+    ) || BASELINE_DOCTORS[0]
+    const pendingApps = getSponsorshipApplicationsForDoctor({
+      doctorId: matchedDoc.id,
+      doctorRegNo: supervisorRegNo || matchedDoc.regNo,
+    }).filter((a) => a.status === 'pending')
+
+    pendingApps.slice(0, 5).forEach((app) => {
+      pushItem({
+        id: `vc-sponsor-req-${app.id}`,
+        category: 'mentorship',
+        severity: 'urgent',
+        priority: 0,
+        title: isBn
+          ? `শিক্ষার্থী স্পন্সরশিপ আবেদন: ${app.studentName}`
+          : `Workshop Sponsorship Request: ${app.studentName}`,
+        body: isBn
+          ? `${app.studentName} (${app.studentMeta || 'ভেট শিক্ষার্থী'}) "${app.workshopTitleBn || app.workshopTitleEn}" ওয়ার্কশপের জন্য আপনার স্পন্সরশিপ চেয়েছেন।`
+          : `${app.studentName} (${app.studentMeta || 'Vet Student'}) requested your sponsorship for "${app.workshopTitleEn}".`,
+        meta: isBn ? 'রিভিউ অপেক্ষমাণ' : 'MENTOR REVIEW',
+        targetView: 'vet-circle',
+        targetVetCircleTab: 'workshops',
+        canQuickReviewSponsorship: true,
+        sponsorshipApplicationId: app.id,
+        sponsorshipDoctorId: matchedDoc.id,
+        sponsorshipDoctorRegNo: matchedDoc.regNo,
+      })
+    })
+  } else if (normRoleUpper === 'VET_STUDENT' || normRoleUpper === 'INTERN_VET') {
+    const resolvedStudentId = userId || (normRoleUpper === 'INTERN_VET' ? 'local-intern_vet' : 'local-vet_student')
+    const studentApps = getSponsorshipApplicationsForStudent(resolvedStudentId)
+      .filter((a) => a.status === 'approved' || a.status === 'rejected')
+    studentApps.slice(0, 4).forEach((app) => {
+      const approved = app.status === 'approved'
+      pushItem({
+        id: `vc-sponsor-outcome-${app.id}-${app.status}`,
+        category: 'mentorship',
+        severity: approved ? 'info' : 'action',
+        priority: 0,
+        title: approved
+          ? (isBn ? `স্পন্সরশিপ অনুমোদিত! · ${app.doctorName}` : `Sponsorship Accepted! · ${app.doctorName}`)
+          : (isBn ? `স্পন্সরশিপ প্রত্যাখ্যাত · লক মুক্ত` : `Sponsorship Declined · Lock Released`),
+        body: approved
+          ? (isBn
+            ? `${app.doctorName} আপনার "${app.workshopTitleBn || app.workshopTitleEn}" ফি স্পন্সর করেছেন। ডিজিটাল সার্টিফিকেট প্রস্তুত!`
+            : `${app.doctorName} sponsored your "${app.workshopTitleEn}" seat. Open Vet Circle Workshops for your certificate.`)
+          : (isBn
+            ? `${app.doctorName} আবেদনটি গ্রহণ করেননি। এখন আপনি অন্য ডাক্তারকে আবেদন করতে পারবেন।`
+            : `${app.doctorName} declined this slot request. Your 1-at-a-time lock is released—apply to another mentor.`),
+        meta: approved ? (isBn ? 'অনুমোদিত' : 'SPONSORED') : (isBn ? 'লক মুক্ত' : 'UNLOCKED'),
+        targetView: 'vet-circle',
+        targetVetCircleTab: 'workshops',
       })
     })
   }

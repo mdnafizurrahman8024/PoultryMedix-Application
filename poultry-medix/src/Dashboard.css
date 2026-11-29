@@ -7106,3 +7106,42 @@ html[data-theme="dark"] .pmx-wallet-catalog-card p,
 html[data-theme="dark"] .pmx-wallet-ledger-row small {
   color: #b7c9bb;
 }
+
+.notifications-item-wrap {
+  display: grid;
+  gap: 5px;
+}
+
+.notifications-cat-pill.is-mentorship {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.pmx-notif-inline-actions {
+  display: flex;
+  gap: 6px;
+  padding: 0 2px 4px;
+}
+
+.pmx-notif-accept-btn,
+.pmx-notif-decline-btn {
+  flex: 1;
+  padding: 5px 10px;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pmx-notif-accept-btn {
+  border: 1px solid #166534;
+  background: #166534;
+  color: #ffffff;
+}
+
+.pmx-notif-decline-btn {
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+}
