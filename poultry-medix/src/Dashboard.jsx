@@ -1,5 +1,5 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronsDownUp, ChevronsUpDown, Globe, Menu, X } from 'lucide-react'
+import { ChevronsDownUp, ChevronsUpDown, ExternalLink, Flame, Globe, Megaphone, Menu, Share2, ShieldAlert, Users, X } from 'lucide-react'
 import AIChat from './AIChat.jsx'
 import DiagnosisHub from './DiagnosisHub.jsx'
 import { supabase } from './lib/supabase.js'
@@ -12,8 +12,8 @@ import ClinicalLog from './veterinary/ClinicalLog.jsx'
 import Telemedicine from './veterinary/Telemedicine.jsx'
 import ShedFlockManager from './veterinary/ShedFlockManager.jsx'
 import VaccineScheduleTracker from './veterinary/VaccineScheduleTracker.jsx'
-import EthicalCareBar from './veterinary/EthicalCareBar.jsx'
 import UloDirectoryModal from './veterinary/UloDirectoryModal.jsx'
+import { NoticesTipsArchiveModal, PostGovtNoticeModal } from './veterinary/NoticesTipsModal.jsx'
 import {
   POULTRYMEDIX_OPEN_TELEMEDICINE_EVENT,
   POULTRYMEDIX_OPEN_ULO_EVENT,
@@ -45,6 +45,23 @@ import {
   POULTRYMEDIX_SUPERVISED_RX_UPDATED_EVENT,
   SUPERVISED_RX_CHANNEL,
 } from './lib/supervisedRxStore.js'
+import {
+  GOVT_NOTICES_CHANNEL,
+  POULTRYMEDIX_NOTICES_UPDATED_EVENT,
+  SEED_DAILY_TIPS,
+  SEED_GOVT_NOTICES,
+  buildShareableNoticeOrTipText,
+  fetchActiveGovtNoticesWithFallback,
+  fetchDailyTipsWithFallback,
+  selectTipOfTheDay,
+} from './lib/noticesAndTipsStore.js'
+import {
+  BOOK_CONTRIBUTIONS_UPDATED_EVENT,
+  fetchMyBookContributions,
+  getLocalUserContributions,
+} from './lib/bookContributionsStore.js'
+import { BASELINE_DISEASE_CHAPTERS } from './lib/handbookChaptersStore.js'
+import { canAccessVetCircle } from './lib/vetCircleStore.js'
 import MyContributionsPanel from './veterinary/MyContributionsPanel.jsx'
 import './Dashboard.css'
 import './VeterinaryFeatures.css'
@@ -53,39 +70,7 @@ const EpidemiologyMap = React.lazy(() => import('./veterinary/EpidemiologyMap.js
 const FarmBlueprint = React.lazy(() => import('./veterinary/FarmBlueprint.jsx'))
 const FreeSeminarHub = React.lazy(() => import('./veterinary/FreeSeminarHub.jsx'))
 const DiseaseHandbook = React.lazy(() => import('./veterinary/DiseaseHandbook.jsx'))
-
-const guidelinesData = [
-  {
-    id: 1,
-    title: 'Respiratory health',
-    titleBn: 'শ্বাসতন্ত্রের স্বাস্থ্য',
-    description: 'Observe breathing, coughing, nasal discharge, and changes in flock activity. Record when signs began and how many birds are affected. Improve ventilation and reduce dust while arranging an assessment by a veterinarian. Do not start antibiotics without a diagnosis and prescription.',
-    descriptionBn: 'শ্বাস-প্রশ্বাস, কাশি, নাক দিয়ে স্রাব এবং পালের সক্রিয়তার পরিবর্তন লক্ষ্য করুন। লক্ষণ কখন শুরু হয়েছে এবং কতটি পাখি আক্রান্ত তা লিখে রাখুন। পশুচিকিৎসকের মূল্যায়নের ব্যবস্থা করার সময় বায়ু চলাচল উন্নত করুন এবং ধুলা কমান। রোগ নির্ণয় ও প্রেসক্রিপশন ছাড়া অ্যান্টিবায়োটিক শুরু করবেন না।',
-    images: [],
-  },
-  {
-    id: 2,
-    title: 'Digestive health',
-    titleBn: 'পরিপাকতন্ত্রের স্বাস্থ্য',
-    description: 'Track feed and water intake, droppings, and the number of birds showing signs. Keep clean water available and separate visibly unwell birds when safe to do so. Share the timeline and any recent feed or management changes with your veterinarian.',
-    descriptionBn: 'খাদ্য ও পানির গ্রহণ, বিষ্ঠা এবং লক্ষণযুক্ত পাখির সংখ্যা নথিভুক্ত করুন। পরিষ্কার পানি দিন এবং নিরাপদ হলে অসুস্থ পাখিকে আলাদা রাখুন। সময়রেখা এবং খাদ্য বা ব্যবস্থাপনায় সাম্প্রতিক পরিবর্তনের তথ্য পশুচিকিৎসককে জানান।',
-    images: [],
-  },
-  {
-    id: 3,
-    title: 'Prevention & biosecurity',
-    titleBn: 'প্রতিরোধ ও জৈব-নিরাপত্তা',
-    description: 'Limit unnecessary visitors, clean and disinfect equipment between groups, and protect feed and water from contamination. Follow local vaccination and farm biosecurity plans with veterinary guidance, and report unusual illness or mortality promptly.',
-    descriptionBn: 'অপ্রয়োজনীয় দর্শনার্থী সীমিত করুন, এক দল থেকে অন্য দলে যাওয়ার আগে সরঞ্জাম পরিষ্কার ও জীবাণুমুক্ত করুন এবং খাদ্য ও পানি দূষণ থেকে রক্ষা করুন। পশুচিকিৎসকের নির্দেশনায় স্থানীয় টিকাদান ও খামারের জৈব-নিরাপত্তা পরিকল্পনা অনুসরণ করুন এবং অস্বাভাবিক অসুস্থতা বা মৃত্যুর খবর দ্রুত জানান।',
-    images: [],
-  },
-]
-
-const notices = [
-  { id: 'colistin', typeKey: 'noticeLabel', titleKey: 'colistinTitle', descriptionKey: 'colistinDescription', dateKey: 'latest' },
-  { id: 'tip-water', typeKey: 'dailyTip', titleKey: 'waterTipTitle', descriptionKey: 'waterTipDescription', dateKey: 'today' },
-  { id: 'tip-records', typeKey: 'dailyTip', titleKey: 'recordTipTitle', descriptionKey: 'recordTipDescription', dateKey: 'today' },
-]
+const VetCircle = React.lazy(() => import('./veterinary/VetCircle.jsx'))
 
 function resolveWeatherTheme(weather) {
   if (weather?.icon?.endsWith('n')) return 'night'
@@ -104,6 +89,8 @@ const openWeatherApiKey = import.meta.env.VITE_OPENWEATHER_API_KEY
 function Dashboard({ onLogout, initialName, initialLocation }) {
   const { t, language, setLanguage } = useLanguage()
   const { role, setRole, profile } = useUser()
+  const showVetCircle = canAccessVetCircle(role)
+  const [handbookTargetChapterId, setHandbookTargetChapterId] = useState('')
   const [languageMenuOpen, setLanguageMenuOpen] = useState(false)
   const [desktopProfileMenuOpen, setDesktopProfileMenuOpen] = useState(false)
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
@@ -136,13 +123,17 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
           : ''
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [profileAction, setProfileAction] = useState('')
-  const [sosOpen, setSosOpen] = useState(false)
   const [uloModalOpen, setUloModalOpen] = useState(false)
   const [uloDistrict, setUloDistrict] = useState('')
+  const [dailyTips, setDailyTips] = useState(SEED_DAILY_TIPS)
+  const [govtNotices, setGovtNotices] = useState(SEED_GOVT_NOTICES)
+  const [contributionUpdates, setContributionUpdates] = useState(() => getLocalUserContributions(profile?.id || ''))
+  const [allNoticesModalOpen, setAllNoticesModalOpen] = useState(false)
+  const [postGovtNoticeOpen, setPostGovtNoticeOpen] = useState(false)
+  const [isSupabaseAdmin, setIsSupabaseAdmin] = useState(false)
 
   function openSettingsModal() {
     setProfileAction('')
-    setSosOpen(false)
     setUloModalOpen(false)
     setSettingsMessage('')
     setSettingsOpen(true)
@@ -150,7 +141,6 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
 
   function openProfileActionModal(action) {
     setSettingsOpen(false)
-    setSosOpen(false)
     setUloModalOpen(false)
     setProfileAction(action)
   }
@@ -168,18 +158,10 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
     }
   })
 
-  function openSosModal() {
-    setSettingsOpen(false)
-    setProfileAction('')
-    setUloModalOpen(false)
-    setSosOpen(true)
-  }
-
   useEffect(() => {
     function handleOpenTelemedicine() {
       setSettingsOpen(false)
       setProfileAction('')
-      setSosOpen(false)
       setUloModalOpen(false)
       setActiveView('telemedicine')
       window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -187,7 +169,6 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
     function handleOpenUlo(event) {
       setSettingsOpen(false)
       setProfileAction('')
-      setSosOpen(false)
       setUloDistrict(event?.detail?.district || '')
       setUloModalOpen(true)
     }
@@ -218,7 +199,6 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
   const [feedbackSent, setFeedbackSent] = useState(false)
   const [settingsMessage, setSettingsMessage] = useState('')
   const [shareMessage, setShareMessage] = useState('')
-  const [guidelinesExpanded, setGuidelinesExpanded] = useState(false)
   const [openSections, setOpenSections] = useState({
     diagnosis: true,
     prescription: false,
@@ -231,14 +211,12 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
     && openSections.prescription
     && openSections.sheds
     && openSections.vaccines
-    && guidelinesExpanded
 
   const openSectionCount = [
     openSections.diagnosis,
     openSections.prescription,
     openSections.sheds,
     openSections.vaccines,
-    guidelinesExpanded,
   ].filter(Boolean).length
 
   function toggleSection(sectionKey) {
@@ -253,7 +231,6 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
       sheds: next,
       vaccines: next,
     })
-    setGuidelinesExpanded(next)
   }
 
   function openHeatStressSection() {
@@ -281,21 +258,53 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
     window.addEventListener(POULTRYMEDIX_SEMINARS_UPDATED_EVENT, syncNotificationsAndSeminars)
     window.addEventListener(POULTRYMEDIX_NOTIFICATIONS_READ_EVENT, syncNotificationsAndSeminars)
     window.addEventListener(POULTRYMEDIX_SUPERVISED_RX_UPDATED_EVENT, syncNotificationsAndSeminars)
+    window.addEventListener(POULTRYMEDIX_NOTICES_UPDATED_EVENT, refreshNoticesAndTips)
+    window.addEventListener(BOOK_CONTRIBUTIONS_UPDATED_EVENT, refreshContributionUpdates)
     window.addEventListener('storage', syncSheds)
+
+    let active = true
+    function refreshNoticesAndTips() {
+      fetchActiveGovtNoticesWithFallback(supabase).then((list) => {
+        if (active) setGovtNotices(list)
+      })
+      setNotifRevision((r) => r + 1)
+    }
+    function refreshContributionUpdates() {
+      fetchMyBookContributions(supabase, profile?.id || '', BASELINE_DISEASE_CHAPTERS).then((list) => {
+        if (active) setContributionUpdates(list)
+      })
+      setNotifRevision((r) => r + 1)
+    }
+
+    fetchDailyTipsWithFallback(supabase).then((list) => {
+      if (active) setDailyTips(list)
+    })
+    refreshNoticesAndTips()
+    refreshContributionUpdates()
+    supabase.auth.getUser().then(({ data }) => {
+      if (active) {
+        setIsSupabaseAdmin(String(data?.user?.app_metadata?.role || '').toLowerCase() === 'admin')
+      }
+    }).catch(() => {})
 
     let seminarChannel = null
     let supervisedRxChannel = null
+    let noticesChannel = null
     if (typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined') {
       seminarChannel = new BroadcastChannel(POULTRYMEDIX_SEMINARS_CHANNEL)
       seminarChannel.onmessage = syncNotificationsAndSeminars
       supervisedRxChannel = new BroadcastChannel(SUPERVISED_RX_CHANNEL)
       supervisedRxChannel.onmessage = syncNotificationsAndSeminars
+      noticesChannel = new BroadcastChannel(GOVT_NOTICES_CHANNEL)
+      noticesChannel.onmessage = refreshNoticesAndTips
     }
     const tick = window.setInterval(() => setNotifNowMs(Date.now()), 30000)
 
     return () => {
+      active = false
       if (seminarChannel) seminarChannel.close()
       if (supervisedRxChannel) supervisedRxChannel.close()
+      if (noticesChannel) noticesChannel.close()
       window.clearInterval(tick)
       window.removeEventListener(POULTRYMEDIX_SHEDS_UPDATED_EVENT, syncSheds)
       window.removeEventListener(POULTRYMEDIX_VACCINES_UPDATED_EVENT, syncNotificationsAndSeminars)
@@ -304,9 +313,11 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
       window.removeEventListener(POULTRYMEDIX_SEMINARS_UPDATED_EVENT, syncNotificationsAndSeminars)
       window.removeEventListener(POULTRYMEDIX_NOTIFICATIONS_READ_EVENT, syncNotificationsAndSeminars)
       window.removeEventListener(POULTRYMEDIX_SUPERVISED_RX_UPDATED_EVENT, syncNotificationsAndSeminars)
+      window.removeEventListener(POULTRYMEDIX_NOTICES_UPDATED_EVENT, refreshNoticesAndTips)
+      window.removeEventListener(BOOK_CONTRIBUTIONS_UPDATED_EVENT, refreshContributionUpdates)
       window.removeEventListener('storage', syncSheds)
     }
-  }, [])
+  }, [profile?.id])
 
   useEffect(() => {
     const desktopQuery = window.matchMedia('(min-width: 1024px)')
@@ -498,17 +509,18 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
   }, [canFetchWeather, language, t, weatherRefresh])
 
   useEffect(() => {
-    if (!settingsOpen && !sosOpen && !profileAction) return undefined
+    if (!settingsOpen && !profileAction && !allNoticesModalOpen && !postGovtNoticeOpen) return undefined
     function closeOnEscape(event) {
       if (event.key === 'Escape') {
         setSettingsOpen(false)
-        setSosOpen(false)
         setProfileAction('')
+        setAllNoticesModalOpen(false)
+        setPostGovtNoticeOpen(false)
       }
     }
     document.addEventListener('keydown', closeOnEscape)
     return () => document.removeEventListener('keydown', closeOnEscape)
-  }, [settingsOpen, sosOpen, profileAction])
+  }, [settingsOpen, profileAction, allNoticesModalOpen, postGovtNoticeOpen])
 
   const shedThermalSummary = sheds.length > 0 && weather
     ? evaluateAllSheds(sheds, weather.temperature, weather.humidity)
@@ -537,10 +549,24 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
       language,
       nowMs: notifNowMs,
       userRole: role,
+      userId: profile?.id || '',
       supervisorId: profile?.id || '',
       supervisorRegNo: profile?.bvc_reg_no || '',
+      govtNotices,
+      dailyTips,
+      contributionUpdates,
     })
-  }, [notifRevision, weather, heatStress, shedThermalSummary, sheds, dailyTipsEnabled, noticesEnabled, freeSeminars, language, notifNowMs, role, profile?.id, profile?.bvc_reg_no])
+  }, [notifRevision, weather, heatStress, shedThermalSummary, sheds, dailyTipsEnabled, noticesEnabled, freeSeminars, language, notifNowMs, role, profile?.id, profile?.bvc_reg_no, govtNotices, dailyTips, contributionUpdates])
+
+  const tipOfTheDayResult = useMemo(
+    () => selectTipOfTheDay({
+      tips: dailyTips,
+      date: new Date(notifNowMs),
+      ambientTempC: weather?.temperature ?? null,
+    }),
+    [dailyTips, notifNowMs, weather?.temperature]
+  )
+  const latestGovtNotice = govtNotices[0] || null
 
   const unreadNotificationsCount = useMemo(
     () => appNotifications.filter((n) => !n.isRead).length,
@@ -550,12 +576,12 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
   const filteredNotifications = useMemo(() => {
     if (notificationFilter === 'all') return appNotifications
     if (notificationFilter === 'alerts') {
-      return appNotifications.filter((n) => n.category === 'heat_stress' || n.category === 'vaccine')
+      return appNotifications.filter((n) => n.category === 'heat_stress' || n.category === 'vaccine' || n.category === 'govt_notice')
     }
     if (notificationFilter === 'telemedicine') {
       return appNotifications.filter((n) => n.category === 'telemedicine')
     }
-    return appNotifications.filter((n) => n.category === 'seminar' || n.category === 'daily_tip')
+    return appNotifications.filter((n) => n.category === 'seminar' || n.category === 'daily_tip' || n.category === 'contribution')
   }, [appNotifications, notificationFilter])
 
   function handleOpenNotification(item) {
@@ -568,6 +594,14 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
     }
     if (item.targetView === 'telemedicine') {
       setActiveView('telemedicine')
+      return
+    }
+    if (item.targetSection === 'contributions') {
+      openProfileActionModal('contributions')
+      return
+    }
+    if (item.targetSection === 'notices-modal') {
+      setAllNoticesModalOpen(true)
       return
     }
     setActiveView('home')
@@ -585,6 +619,23 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
       requestAnimationFrame(() => {
         document.getElementById('notices-heading')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
       })
+    }
+  }
+
+  async function handleShareNoticeOrTip(item, isNotice = false) {
+    const shareText = buildShareableNoticeOrTipText(item, isNotice, language)
+    if (!shareText) return
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'PoultryMedix', text: shareText })
+      } else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(shareText)
+        setShareMessage(t('linkCopied'))
+      } else {
+        setShareMessage(t('shareUnavailable'))
+      }
+    } catch (error) {
+      if (error?.name !== 'AbortError') setShareMessage(t('shareUnavailable'))
     }
   }
 
@@ -768,6 +819,12 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
   }
 
   const renderProfileActions = () => <>
+    {(isSupabaseAdmin || import.meta.env.DEV) && (
+      <button className="header-menu-item" type="button" role="menuitem" onClick={() => { closeProfileMenus(); setPostGovtNoticeOpen(true) }}>
+        <Megaphone size={18} />
+        <span>{t('postGovtNoticeBtn')}</span>
+      </button>
+    )}
     <button className="header-menu-item" type="button" role="menuitem" onClick={() => { closeProfileMenus(); openProfileActionModal('contributions') }}>
       <Icon name="book" size={18} />
       <span>{t('handbookMyContributionsHeading')}</span>
@@ -876,10 +933,25 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
             title={t('handbookHeaderTitle')}
             aria-label={t('handbookHeaderTitle')}
             aria-pressed={activeView === 'handbook'}
-            onClick={() => { setIsMobileMenuOpen(false); setLanguageMenuOpen(false); setDesktopProfileMenuOpen(false); setShowPointsPopup(false); setShowNotificationsPopup(false); setActiveView('handbook') }}
+            onClick={() => { setIsMobileMenuOpen(false); setLanguageMenuOpen(false); setDesktopProfileMenuOpen(false); setShowPointsPopup(false); setShowNotificationsPopup(false); setHandbookTargetChapterId(''); setActiveView('handbook') }}
           >
             <Icon name="book" size={18} />
+            <span className="header-book-label">{t('handbookShortNavLabel')}</span>
           </button>
+
+          {showVetCircle && (
+            <button
+              className={`header-vet-circle-trigger${activeView === 'vet-circle' ? ' is-active' : ''}`}
+              type="button"
+              title={t('vetCircleHeaderTooltip')}
+              aria-label={t('vetCircleHeaderTooltip')}
+              aria-pressed={activeView === 'vet-circle'}
+              onClick={() => { setIsMobileMenuOpen(false); setLanguageMenuOpen(false); setDesktopProfileMenuOpen(false); setShowPointsPopup(false); setShowNotificationsPopup(false); setActiveView('vet-circle') }}
+            >
+              <Users size={18} aria-hidden="true" />
+              <span className="header-book-label">{t('vetCircleNavLabel')}</span>
+            </button>
+          )}
 
           <div className="header-points-wrap" ref={notificationsPopupRef}>
             <button
@@ -1174,7 +1246,7 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
           <div className="home-accordion-toolbar-meta">
             <span>{language === 'bn' ? 'হোম সেকশনসমূহ' : 'Home Sections'}</span>
             <span className="home-open-count-pill">
-              {language === 'bn' ? `${openSectionCount}/৫ খোলা` : `${openSectionCount}/5 Open`}
+              {language === 'bn' ? `${openSectionCount}/৪ খোলা` : `${openSectionCount}/4 Open`}
             </span>
           </div>
           <button
@@ -1192,6 +1264,7 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
         </div>
 
         <DiagnosisHub
+          weatherCity={weather?.city || ''}
           smartOpen={openSections.diagnosis}
           onToggleSmart={() => toggleSection('diagnosis')}
           prescriptionOpen={openSections.prescription}
@@ -1211,94 +1284,113 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
           />
         </div>
 
-        <section className="home-free-seminar-banner dark:bg-gray-800 dark:border-gray-700">
-          <div className="home-free-seminar-copy">
-            <span className="seminar-free-badge">{language === 'bn' ? '১০০% ফ্রি · সবার জন্য উন্মুক্ত' : '100% FREE · OPEN ACCESS'}</span>
-            <h3>{t('homeSeminarBannerTitle')}</h3>
-            <p>{t('homeSeminarBannerDesc')}</p>
-          </div>
-          <button
-            type="button"
-            className="pmx-primary-submit-btn"
-            onClick={() => setActiveView('seminars')}
-          >
-            <Icon name="graduationCap" size={16} />
-            <span>{t('homeSeminarBannerBtn')}</span>
-          </button>
-        </section>
-
-        <section className="guidelines-section bg-white dark:bg-gray-800 text-gray-900 dark:text-white dark:border-gray-700" aria-labelledby="guidelines-heading">
-          <button
-            className="guidelines-accordion-trigger dark:text-gray-100 dark:hover:bg-gray-700 dark:focus:bg-gray-700"
-            type="button"
-            aria-expanded={guidelinesExpanded}
-            aria-controls="guidelines-accordion-content"
-            onClick={() => setGuidelinesExpanded((expanded) => !expanded)}
-          >
-            <span className="section-icon"><Icon name="book" size={18} /></span>
-            <span className="guidelines-accordion-copy">
-              <h2 id="guidelines-heading">{t('guidelinesTitle')}</h2>
-              <span>{t('guidelinesSubtitle')}</span>
-            </span>
-            <Icon className={`guidelines-accordion-chevron${guidelinesExpanded ? ' is-open' : ''}`} name="chevron" size={17} />
-          </button>
-          <div className="guidelines-open-handbook-bar dark:bg-gray-900/50 dark:border-gray-700">
-            <p className="guidelines-open-handbook-hint dark:text-gray-300">{t('handbookHomeBannerHint')}</p>
+        {!showVetCircle && (
+          <section className="home-free-seminar-banner dark:bg-gray-800 dark:border-gray-700">
+            <div className="home-free-seminar-copy">
+              <span className="seminar-free-badge">{language === 'bn' ? '১০০% ফ্রি · সবার জন্য উন্মুক্ত' : '100% FREE · OPEN ACCESS'}</span>
+              <h3>{t('homeSeminarBannerTitle')}</h3>
+              <p>{t('homeSeminarBannerDesc')}</p>
+            </div>
             <button
               type="button"
-              className="guidelines-open-handbook-btn"
-              onClick={() => setActiveView('handbook')}
+              className="pmx-primary-submit-btn"
+              onClick={() => setActiveView('seminars')}
             >
-              <Icon name="book" size={15} />
-              <span>{t('handbookOpenFullBtn')}</span>
+              <Icon name="graduationCap" size={16} />
+              <span>{t('homeSeminarBannerBtn')}</span>
             </button>
-          </div>
-          {guidelinesExpanded && <div className="guideline-grid dark:text-gray-100" id="guidelines-accordion-content">
-            {guidelinesData.map((guideline) => (
-              <article className="guideline-card dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700" key={guideline.id}>
-                <div className="guideline-card-content">
-                  <h3>{guideline[`title${language === 'bn' ? 'Bn' : ''}`]}</h3>
-                  <p>{guideline[`description${language === 'bn' ? 'Bn' : ''}`]}</p>
-                  {guideline.images.length > 0 && (
-                    <div className="guideline-image-grid">
-                      {guideline.images.map((imagePath) => <img key={imagePath} src={imagePath} alt={guideline[`title${language === 'bn' ? 'Bn' : ''}`]} />)}
-                    </div>
-                  )}
-                  <EthicalCareBar
-                    compact
-                    prefillConcern={guideline[`title${language === 'bn' ? 'Bn' : ''}`]}
-                  />
-                </div>
-              </article>
-            ))}
-          </div>}
-        </section>
+          </section>
+        )}
 
         <section className="notices-section" aria-labelledby="notices-heading">
           <div className="section-heading notices-heading">
-            <div><span className="section-icon section-icon--sun"><Icon name="bell" size={18} /></span><div><h2 id="notices-heading">{t('noticesTitle')}</h2><p>{t('noticesSubtitle')}</p></div></div>
+            <div>
+              <span className="section-icon section-icon--sun"><Icon name="bell" size={18} /></span>
+              <div>
+                <h2 id="notices-heading">{t('noticesTitle')}</h2>
+                <p>{t('noticesSubtitle')}</p>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="pmx-view-all-notices-btn"
+              onClick={() => setAllNoticesModalOpen(true)}
+            >
+              {t('viewAllNoticesTipsBtn')}
+            </button>
           </div>
           <div className="notice-list">
-            {notices.length ? notices.map(({ id, typeKey, titleKey, descriptionKey, dateKey }) => (
-              <article className={`notice-item${id === 'colistin' ? ' notice-item--important' : ''}`} key={id}>
-                <span className={`notice-symbol${id === 'colistin' ? ' notice-symbol--red' : ''}`}><Icon name={id === 'colistin' ? 'alert' : 'leaf'} size={17} /></span>
+            {latestGovtNotice && (
+              <article className={`notice-item notice-item--important is-sev-${latestGovtNotice.severity || 'regulatory'}`}>
+                <span className="notice-symbol notice-symbol--red"><ShieldAlert size={17} aria-hidden="true" /></span>
                 <div className="notice-copy">
-                  <span className="notice-type">{t(typeKey)}</span>
-                  <h3>{t(titleKey)}</h3>
-                  <p>{t(descriptionKey)}</p>
+                  <div className="pmx-notice-badge-row">
+                    <span className="notice-type">{latestGovtNotice.authority || 'DLS / DGDA'}</span>
+                    <span className={`pmx-govt-sev-pill is-${latestGovtNotice.severity || 'regulatory'}`}>
+                      {t(`noticeSeverity.${latestGovtNotice.severity || 'regulatory'}`, latestGovtNotice.severity)}
+                    </span>
+                  </div>
+                  <h3>{language === 'bn' ? (latestGovtNotice.title_bn || latestGovtNotice.title_en) : latestGovtNotice.title_en}</h3>
+                  <p>{language === 'bn' ? (latestGovtNotice.body_bn || latestGovtNotice.body_en) : latestGovtNotice.body_en}</p>
+                  {latestGovtNotice.circular_url && (
+                    <a className="external-source-badge" href={latestGovtNotice.circular_url} target="_blank" rel="noopener noreferrer">
+                      <ExternalLink size={11} style={{ marginRight: 4 }} aria-hidden="true" />
+                      {t('openCircularBtn')}
+                    </a>
+                  )}
                 </div>
-                <time>{t(dateKey)}</time>
+                <div className="pmx-notice-side-actions">
+                  <time>{latestGovtNotice.created_at ? new Date(latestGovtNotice.created_at).toLocaleDateString() : t('latest')}</time>
+                  <button
+                    type="button"
+                    className="pmx-notice-share-btn"
+                    onClick={() => handleShareNoticeOrTip(latestGovtNotice, true)}
+                    aria-label={t('shareNoticeTipBtn')}
+                  >
+                    <Share2 size={13} aria-hidden="true" />
+                    <span>{t('shareNoticeTipBtn')}</span>
+                  </button>
+                </div>
               </article>
-            )) : <p className="empty-notices">{t('noNotices')}</p>}
+            )}
+
+            {tipOfTheDayResult?.tip && (
+              <article className="notice-item">
+                <span className="notice-symbol"><Icon name="leaf" size={17} /></span>
+                <div className="notice-copy">
+                  <div className="pmx-notice-badge-row">
+                    <span className="notice-type">{t('dailyTip')}</span>
+                    <span className={`pmx-tip-tag-pill is-${tipOfTheDayResult.tip.tag || 'general'}`}>
+                      {t(`tipTagLabels.${tipOfTheDayResult.tip.tag || 'general'}`, tipOfTheDayResult.tip.tag)}
+                    </span>
+                    {tipOfTheDayResult.isHeatStressPriority && (
+                      <span className="pmx-heat-priority-pill">
+                        <Flame size={11} aria-hidden="true" />
+                        <span>{t('heatStressTipPriorityBadge')}</span>
+                      </span>
+                    )}
+                  </div>
+                  <h3>{language === 'bn' ? (tipOfTheDayResult.tip.title_bn || tipOfTheDayResult.tip.title_en) : tipOfTheDayResult.tip.title_en}</h3>
+                  <p>{language === 'bn' ? (tipOfTheDayResult.tip.body_bn || tipOfTheDayResult.tip.body_en) : tipOfTheDayResult.tip.body_en}</p>
+                </div>
+                <div className="pmx-notice-side-actions">
+                  <time>{t('today')}</time>
+                  <button
+                    type="button"
+                    className="pmx-notice-share-btn"
+                    onClick={() => handleShareNoticeOrTip(tipOfTheDayResult.tip, false)}
+                    aria-label={t('shareNoticeTipBtn')}
+                  >
+                    <Share2 size={13} aria-hidden="true" />
+                    <span>{t('shareNoticeTipBtn')}</span>
+                  </button>
+                </div>
+              </article>
+            )}
           </div>
           <p className="notice-disclaimer">{t('noticeDisclaimer')}</p>
         </section>
 
-        <button className="sos-button" type="button" onClick={openSosModal}>
-          <span className="sos-symbol"><Icon name="sos" size={19} /></span>
-          <span><strong>{t('emergencySos')}</strong><small>{t('emergencySubtitle')}</small></span>
-          <Icon name="arrow" size={18} />
-        </button>
         <footer className="dashboard-footer"><BrandFooter /> <span>{t('dashboardFooter')}</span></footer>
         </> : activeView === 'map' ? (
           <Suspense fallback={<div className="p-4 text-center">{t('loadingMap')}</div>}>
@@ -1308,13 +1400,25 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
           <Suspense fallback={<div className="p-4 text-center">{t('pleaseWait')}</div>}>
             <FarmBlueprint />
           </Suspense>
-        ) : activeView === 'seminars' ? (
+        ) : activeView === 'seminars' && !showVetCircle ? (
           <Suspense fallback={<div className="p-4 text-center">{t('pleaseWait')}</div>}>
             <FreeSeminarHub preselectedSeminarId={selectedSeminarId} />
+          </Suspense>
+        ) : activeView === 'vet-circle' ? (
+          <Suspense fallback={<div className="p-4 text-center">{t('pleaseWait')}</div>}>
+            <VetCircle
+              onOpenHandbookChapter={(diseaseId) => {
+                setHandbookTargetChapterId(diseaseId || '')
+                setActiveView('handbook')
+                window.scrollTo({ top: 0, behavior: 'smooth' })
+              }}
+            />
           </Suspense>
         ) : activeView === 'handbook' ? (
           <Suspense fallback={<div className="p-4 text-center">{t('pleaseWait')}</div>}>
             <DiseaseHandbook
+              key={handbookTargetChapterId || 'handbook-all'}
+              initialChapterId={handbookTargetChapterId}
               onConsultVet={() => setActiveView('telemedicine')}
               onSendToRxBuilder={() => {
                 setActiveView('telemedicine')
@@ -1342,7 +1446,7 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
             ['data', 'brain', 'bottomContribute'],
             ['telemedicine', 'stethoscope', 'consultVetNav'],
             ['blueprint', 'blueprint', 'blueprintNav'],
-            ['seminars', 'graduationCap', 'seminarsNav'],
+            ...(showVetCircle ? [] : [['seminars', 'graduationCap', 'seminarsNav']]),
           ].map(([view, icon, label]) => (
             <button
               type="button"
@@ -1448,18 +1552,6 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
         </div>
       )}
 
-      {sosOpen && (
-        <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSosOpen(false) }}>
-          <section className="sos-modal bg-white dark:bg-gray-800 text-gray-900 dark:text-white dark:border-gray-700" role="dialog" aria-modal="true" aria-labelledby="sos-title">
-            <button className="icon-button modal-close" type="button" aria-label={t('close')} onClick={() => setSosOpen(false)}><Icon name="close" size={20} /></button>
-            <span className="sos-modal-icon"><Icon name="alert" size={25} /></span>
-            <h2 id="sos-title">{t('emergencySos')}</h2>
-            <p>{t('sosInstructions')}</p>
-            <button className="save-profile-button" type="button" onClick={() => setSosOpen(false)}>{t('understood')}</button>
-          </section>
-        </div>
-      )}
-
       {uloModalOpen && (
         <UloDirectoryModal
           key={uloDistrict || 'all'}
@@ -1467,6 +1559,26 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
           onClose={() => setUloModalOpen(false)}
         />
       )}
+
+      <NoticesTipsArchiveModal
+        isOpen={allNoticesModalOpen}
+        notices={govtNotices}
+        tips={dailyTips}
+        isHeatPriority={Boolean(tipOfTheDayResult?.isHeatStressPriority)}
+        onShareItem={handleShareNoticeOrTip}
+        onClose={() => setAllNoticesModalOpen(false)}
+      />
+
+      <PostGovtNoticeModal
+        isOpen={postGovtNoticeOpen}
+        isDevMode={import.meta.env.DEV}
+        onPublished={() => {
+          setShareMessage(t('govtNoticePublishedToast'))
+          fetchActiveGovtNoticesWithFallback(supabase).then(setGovtNotices)
+          setNotifRevision((r) => r + 1)
+        }}
+        onClose={() => setPostGovtNoticeOpen(false)}
+      />
     </main>
   )
 }
