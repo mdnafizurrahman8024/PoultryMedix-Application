@@ -5,11 +5,34 @@ export const POULTRYMEDIX_TELEMEDICINE_PREFILL_KEY = 'poultrymedix_telemedicine_
 export const DLS_EMERGENCY_HELPLINE = '16358'
 export const DLS_PORTAL_URL = 'https://dls.gov.bd'
 
-export function requestTelemedicineReferral({ concern = '', district = '' } = {}) {
+export function requestTelemedicineReferral({
+  concern = '',
+  district = '',
+  upazila = '',
+  diagnosis = '',
+  confidence = '',
+  symptoms = '',
+  birdType = '',
+  flockCount = '',
+  birdAgeDays = '',
+  shedId = '',
+  shedName = '',
+  photos = [],
+} = {}) {
   if (typeof window === 'undefined') return
   const payload = {
     concern: String(concern || '').trim(),
+    diagnosis: String(diagnosis || '').trim(),
+    confidence: String(confidence || '').trim(),
+    symptoms: String(symptoms || '').trim(),
+    birdType: String(birdType || '').trim(),
+    flockCount: flockCount === '' || flockCount == null ? '' : String(flockCount).trim(),
+    birdAgeDays: birdAgeDays === '' || birdAgeDays == null ? '' : String(birdAgeDays).trim(),
+    shedId: String(shedId || '').trim(),
+    shedName: String(shedName || '').trim(),
     district: String(district || '').trim(),
+    upazila: String(upazila || '').trim(),
+    photos: Array.isArray(photos) ? photos.slice(0, 4) : [],
     timestamp: Date.now(),
   }
   try {

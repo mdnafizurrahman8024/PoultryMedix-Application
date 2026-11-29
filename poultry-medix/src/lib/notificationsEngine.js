@@ -3,6 +3,8 @@ import { evaluateConsultationScheduleWindow, getActiveRoomCalls } from './telehe
 import { getConsolidatedVaccineAlarms } from './vaccineManager.js'
 import { getFreeSeminars } from './seminarStore.js'
 import { getPendingSupervisorRxList } from './supervisedRxStore.js'
+import { getLocalUserContributions } from './bookContributionsStore.js'
+import { getMergedGovtNotices, selectTipOfTheDay } from './noticesAndTipsStore.js'
 
 export const POULTRYMEDIX_READ_NOTIFICATIONS_KEY = 'poultrymedix_read_notifications_v1'
 export const POULTRYMEDIX_NOTIFICATIONS_READ_EVENT = 'poultrymedix:notifications-read'
@@ -81,9 +83,13 @@ export function buildAppNotifications({
   language = 'en',
   nowMs = Date.now(),
   userRole = 'FARMER',
+  userId = '',
   supervisorId = '',
   supervisorRegNo = '',
   pendingInternPrescriptions = null,
+  govtNotices = null,
+  dailyTips = null,
+  contributionUpdates = null,
 } = {}) {
   const isBn = language === 'bn'
   const readSet = getReadNotificationIds()
@@ -245,37 +251,72 @@ export function buildAppNotifications({
     })
   })
 
-  // 5. Daily Tips & Regulatory / AMR Safety Notices (respecting settings toggles)
+  // 5. Govt. Regulatory Notices (from govt_notices / seed)
+  const resolvedNotices = Array.isArray(govtNotices) ? govtNotices : getMergedGovtNotices([])
   if (noticesEnabled) {
-    pushItem({
-      id: 'notice-colistin-amr',
-      category: 'daily_tip',
-      severity: 'action',
-      priority: 4,
-      title: isBn ? 'কোলিস্টিন (Colistin) ব্যবহার ও AMR সতর্কতা' : 'Colistin Ban & One-Health AMR Stewardship Notice',
-      body: isBn
-        ? 'পোল্ট্রিতে কোলিস্টিন প্রতিরোধক হিসেবে ব্যবহার নিষিদ্ধ। পশুচিকিৎসকের অনুমোদন ও উইথড্রয়াল সময় মেনে চলুন।'
-        : 'Routine Colistin use drives critical antimicrobial resistance. Use antimicrobials strictly with veterinary authorization.',
-      meta: isBn ? 'জরুরি নোটিশ' : 'Stewardship',
-      targetView: 'home',
-      targetSection: 'notices',
+    resolvedNotices.slice(0, 6).forEach((notice) => {
+      if (notice?.is_active === false) return
+      const sev = notice.severity === 'critical' ? 'urgent' : notice.severity === 'regulatory' ? 'action' : 'info'
+      pushItem({
+        id: `govt-notice-${notice.id}`,
+        category: 'govt_notice',
+        severity: sev,
+        priority: notice.severity === 'critical' ? 0 : 2,
+        title: isBn ? (notice.title_bn || notice.title_en) : notice.title_en,
+        body: isBn ? (notice.body_bn || notice.body_en) : notice.body_en,
+        meta: notice.authority || 'DLS / DGDA',
+        targetView: 'home',
+        targetSection: 'notices-modal',
+      })
     })
   }
 
-  if (dailyTipsEnabled) {
-    pushItem({
-      id: 'daily-tip-water-biosecurity',
-      category: 'daily_tip',
-      severity: 'info',
-      priority: 6,
-      title: isBn ? 'দৈনিক খামার টিপস: পানির পাত্র ও লিটার পরীক্ষা' : 'Daily Farm Tip: Clean Drinkers & Dry Litter Check',
-      body: isBn
-        ? 'সকাল-বিকাল পানির পাত্র ধুয়ে নিন এবং ভেজা লিটার সরালে শ্বাসতন্ত্র ও কক্সিডিওসিস ঝুঁকি অনেক কমে।'
-        : 'Sanitize bell/nipple drinkers twice daily and replace damp litter near drinkers to prevent ammonia buildup & coccidiosis.',
-      meta: isBn ? 'দৈনিক টিপস' : 'Daily Tip',
-      targetView: 'home',
-      targetSection: 'notices',
+  // 6. Book Contributions Review Status Updates (+5 pts approved / needs_revision)
+  const userContribs = Array.isArray(contributionUpdates)
+    ? contributionUpdates
+    : getLocalUserContributions(userId)
+  userContribs
+    .filter((c) => c && (c.status === 'approved' || c.status === 'needs_revision' || c.status === 'rejected'))
+    .slice(0, 5)
+    .forEach((c) => {
+      const approved = c.status === 'approved'
+      pushItem({
+        id: `contrib-review-${c.id}-${c.status}`,
+        category: 'contribution',
+        severity: approved ? 'info' : 'action',
+        priority: approved ? 1 : 2,
+        title: approved
+          ? (isBn ? `হ্যান্ডবুক অবদান অনুমোদিত (+৫ পয়েন্ট): ${c.disease_title_bn || c.disease_title_en || ''}` : `Contribution Approved (+5 pts): ${c.disease_title_en || 'Reference Handbook'}`)
+          : (isBn ? `হ্যান্ডবুক অবদানে সংশোধন প্রয়োজন: ${c.disease_title_bn || c.disease_title_en || ''}` : `Contribution Needs Revision: ${c.disease_title_en || 'Reference Handbook'}`),
+        body: c.admin_feedback || (approved
+          ? (isBn ? 'আপনার তথ্য যাচাই সম্পন্ন হয়ে প্রোফাইলে +৫ পয়েন্ট যোগ হয়েছে।' : 'PoultryMedix team verified your submission and awarded +5 Points.')
+          : (isBn ? 'বিস্তারিত মতামত দেখতে "আমার অবদানসমূহ" দেখুন।' : 'Check reviewer feedback in My Contributions.')),
+        meta: approved ? '+5 pts' : (isBn ? 'রিভিউ' : 'Review'),
+        targetView: 'home',
+        targetSection: 'contributions',
+      })
     })
+
+  // 7. Automated Daily Care Tip of the Day (prioritizes heat_stress if temp > 32C)
+  if (dailyTipsEnabled) {
+    const tipPick = selectTipOfTheDay({
+      tips: Array.isArray(dailyTips) && dailyTips.length > 0 ? dailyTips : undefined,
+      date: new Date(nowMs),
+      ambientTempC: weather?.temperature ?? null,
+    })
+    if (tipPick?.tip) {
+      pushItem({
+        id: `daily-tip-day-${tipPick.tip.id}-${tipPick.dayOfYear}`,
+        category: 'daily_tip',
+        severity: tipPick.isHeatStressPriority ? 'action' : 'info',
+        priority: tipPick.isHeatStressPriority ? 3 : 5,
+        title: isBn ? (tipPick.tip.title_bn || tipPick.tip.title_en) : tipPick.tip.title_en,
+        body: isBn ? (tipPick.tip.body_bn || tipPick.tip.body_en) : tipPick.tip.body_en,
+        meta: tipPick.isHeatStressPriority ? (isBn ? 'তাপ টিপস' : 'Heat Tip') : (isBn ? 'দৈনিক টিপস' : 'Daily Tip'),
+        targetView: 'home',
+        targetSection: 'notices',
+      })
+    }
   }
 
   items.sort((a, b) => (a.priority - b.priority) || Number(a.isRead) - Number(b.isRead))

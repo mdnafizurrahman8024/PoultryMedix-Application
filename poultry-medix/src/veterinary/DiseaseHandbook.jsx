@@ -122,7 +122,7 @@ function AnnotatedTextBlock({
   )
 }
 
-export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder }) {
+export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initialChapterId = '' }) {
   const { t, language, setLanguage } = useLanguage()
   const { role, profile } = useUser()
   const isBn = language === 'bn'
@@ -133,7 +133,7 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder }) {
   const [chaptersRaw, setChaptersRaw] = useState(BASELINE_DISEASE_CHAPTERS)
   const [searchQuery, setSearchQuery] = useState('')
   const [fontScaleIdx, setFontScaleIdx] = useState(1)
-  const [activeChapterId, setActiveChapterId] = useState(BASELINE_DISEASE_CHAPTERS[0]?.id || '')
+  const [activeChapterId, setActiveChapterId] = useState(initialChapterId || BASELINE_DISEASE_CHAPTERS[0]?.id || '')
   const [collapsedCats, setCollapsedCats] = useState({})
   const [mobileTocOpen, setMobileTocOpen] = useState(false)
   const [chapterTabMap, setChapterTabMap] = useState({})
@@ -193,6 +193,19 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder }) {
       active = false
     }
   }, [])
+
+  useEffect(() => {
+    if (!initialChapterId) return undefined
+    isProgramScrollRef.current = true
+    const timer = window.setTimeout(() => {
+      document.getElementById(`hb-chapter-${initialChapterId}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      if (programScrollTimerRef.current) clearTimeout(programScrollTimerRef.current)
+      programScrollTimerRef.current = window.setTimeout(() => {
+        isProgramScrollRef.current = false
+      }, 650)
+    }, 80)
+    return () => window.clearTimeout(timer)
+  }, [initialChapterId])
 
   const visibleChapters = useMemo(
     () => filterHandbookChapters(chaptersRaw, searchQuery, role),

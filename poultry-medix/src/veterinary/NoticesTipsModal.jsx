@@ -1,0 +1,350 @@
+import { useState } from 'react'
+import { createPortal } from 'react-dom'
+import { AlertTriangle, ExternalLink, Flame, Leaf, Megaphone, Share2, ShieldAlert, X } from 'lucide-react'
+import { supabase } from '../lib/supabase.js'
+import {
+  GOVT_NOTICE_SEVERITIES,
+  publishGovtNotice,
+} from '../lib/noticesAndTipsStore.js'
+import { useLanguage } from '../context/useLanguage.js'
+
+export function NoticesTipsArchiveModal({
+  isOpen,
+  notices = [],
+  tips = [],
+  isHeatPriority = false,
+  onShareItem,
+  onClose,
+}) {
+  const { t, language } = useLanguage()
+  const isBn = language === 'bn'
+  const [tab, setTab] = useState('all')
+
+  if (!isOpen) return null
+
+  const showNotices = tab === 'all' || tab === 'notices'
+  const showTips = tab === 'all' || tab === 'tips'
+
+  return createPortal(
+    <div
+      className="pmx-modal-backdrop"
+      role="presentation"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose()
+      }}
+    >
+      <section
+        className="pmx-notices-archive-modal dark:bg-gray-900 dark:text-gray-100 dark:border-gray-700"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pmx-archive-title"
+      >
+        <header className="pmx-modal-header dark:bg-gray-950 dark:border-gray-800">
+          <div>
+            <span className="veterinary-kicker">{t('noticeLabel')}</span>
+            <h2 id="pmx-archive-title">{t('viewAllNoticesTipsTitle')}</h2>
+          </div>
+          <button
+            type="button"
+            className="pmx-modal-close dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700"
+            onClick={onClose}
+            aria-label={t('close')}
+          >
+            <X size={18} />
+          </button>
+        </header>
+
+        <div className="pmx-archive-tabs" role="tablist">
+          {[
+            ['all', t('notifFilterAll')],
+            ['notices', t('govtNoticesTabLabel')],
+            ['tips', t('dailyTipsTabLabel')],
+          ].map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              className={`pmx-archive-tab${tab === id ? ' is-active' : ''}`}
+              onClick={() => setTab(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="pmx-archive-scroll">
+          {showNotices && (
+            <section className="pmx-archive-group">
+              <h3>{t('govtNoticesTabLabel')} ({notices.length})</h3>
+              <ul className="pmx-archive-list">
+                {notices.map((notice) => (
+                  <li key={notice.id} className={`pmx-archive-card is-notice is-${notice.severity || 'regulatory'} dark:bg-gray-800 dark:border-gray-700`}>
+                    <div className="pmx-archive-card-head">
+                      <span className={`pmx-govt-sev-pill is-${notice.severity || 'regulatory'}`}>
+                        <ShieldAlert size={12} aria-hidden="true" />
+                        <span>{t(`noticeSeverity.${notice.severity || 'regulatory'}`, notice.severity)} · {notice.authority || 'DLS / DGDA'}</span>
+                      </span>
+                      <button
+                        type="button"
+                        className="pmx-notice-share-btn"
+                        onClick={() => onShareItem?.(notice, true)}
+                        aria-label={t('shareNoticeTipBtn')}
+                      >
+                        <Share2 size={13} aria-hidden="true" />
+                        <span>{t('shareNoticeTipBtn')}</span>
+                      </button>
+                    </div>
+                    <strong>{isBn ? (notice.title_bn || notice.title_en) : notice.title_en}</strong>
+                    <p>{isBn ? (notice.body_bn || notice.body_en) : notice.body_en}</p>
+                    <div className="pmx-archive-card-foot">
+                      {notice.circular_url && (
+                        <a href={notice.circular_url} target="_blank" rel="noopener noreferrer">
+                          <ExternalLink size={12} aria-hidden="true" />
+                          <span>{t('openCircularBtn')}</span>
+                        </a>
+                      )}
+                      {notice.created_at && <time>{new Date(notice.created_at).toLocaleDateString()}</time>}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {showTips && (
+            <section className="pmx-archive-group">
+              <h3>
+                {t('dailyTipsTabLabel')} ({tips.length})
+                {isHeatPriority && (
+                  <span className="pmx-heat-priority-pill" style={{ marginLeft: '8px' }}>
+                    <Flame size={11} aria-hidden="true" />
+                    <span>{t('heatStressTipPriorityBadge')}</span>
+                  </span>
+                )}
+              </h3>
+              <ul className="pmx-archive-list">
+                {tips.map((tip) => (
+                  <li key={tip.id} className="pmx-archive-card dark:bg-gray-800 dark:border-gray-700">
+                    <div className="pmx-archive-card-head">
+                      <span className={`pmx-tip-tag-pill is-${tip.tag || 'general'}`}>
+                        {tip.tag === 'heat_stress' ? <Flame size={11} aria-hidden="true" /> : <Leaf size={11} aria-hidden="true" />}
+                        <span>{t(`tipTagLabels.${tip.tag || 'general'}`, tip.tag)}</span>
+                      </span>
+                      <button
+                        type="button"
+                        className="pmx-notice-share-btn"
+                        onClick={() => onShareItem?.(tip, false)}
+                        aria-label={t('shareNoticeTipBtn')}
+                      >
+                        <Share2 size={13} aria-hidden="true" />
+                        <span>{t('shareNoticeTipBtn')}</span>
+                      </button>
+                    </div>
+                    <strong>{isBn ? (tip.title_bn || tip.title_en) : tip.title_en}</strong>
+                    <p>{isBn ? (tip.body_bn || tip.body_en) : tip.body_en}</p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
+      </section>
+    </div>,
+    document.body
+  )
+}
+
+export function PostGovtNoticeModal({
+  isOpen,
+  onClose,
+  onPublished,
+  isDevMode = false,
+}) {
+  const { t } = useLanguage()
+  const [titleEn, setTitleEn] = useState('')
+  const [titleBn, setTitleBn] = useState('')
+  const [bodyEn, setBodyEn] = useState('')
+  const [bodyBn, setBodyBn] = useState('')
+  const [severity, setSeverity] = useState('regulatory')
+  const [authority, setAuthority] = useState('DLS / DGDA')
+  const [circularUrl, setCircularUrl] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
+
+  if (!isOpen) return null
+
+  async function handleSubmit(event) {
+    event.preventDefault()
+    if (submitting) return
+    setSubmitting(true)
+    setError('')
+
+    let sessionUser
+    try {
+      const { data } = await supabase.auth.getUser()
+      sessionUser = data?.user || null
+    } catch {
+      sessionUser = null
+    }
+
+    try {
+      const res = await publishGovtNotice({
+        supabaseClient: supabase,
+        sessionUser,
+        isDevMode,
+        titleEn,
+        titleBn,
+        bodyEn,
+        bodyBn,
+        severity,
+        authority,
+        circularUrl,
+      })
+
+      if (!res.ok) {
+        setError(res.error || t('pleaseWait'))
+        setSubmitting(false)
+        return
+      }
+
+      setTitleEn('')
+      setTitleBn('')
+      setBodyEn('')
+      setBodyBn('')
+      setCircularUrl('')
+      setSubmitting(false)
+      onPublished?.(res.notice)
+      onClose()
+    } catch (err) {
+      setError(err?.message || t('pleaseWait'))
+      setSubmitting(false)
+    }
+  }
+
+  return createPortal(
+    <div
+      className="pmx-modal-backdrop"
+      role="presentation"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget && !submitting) onClose()
+      }}
+    >
+      <section
+        className="pmx-notices-archive-modal dark:bg-gray-900 dark:text-gray-100 dark:border-gray-700"
+        style={{ width: 'min(540px, calc(100vw - 24px))' }}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pmx-post-govt-title"
+      >
+        <header className="pmx-modal-header dark:bg-gray-950 dark:border-gray-800">
+          <div>
+            <span className="veterinary-kicker">
+              <Megaphone size={12} style={{ display: 'inline', marginRight: 4 }} aria-hidden="true" />
+              {t('postGovtNoticeAdminBadge')}
+            </span>
+            <h2 id="pmx-post-govt-title">{t('postGovtNoticeBtn')}</h2>
+          </div>
+          <button
+            type="button"
+            className="pmx-modal-close dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700"
+            onClick={onClose}
+            aria-label={t('close')}
+          >
+            <X size={18} />
+          </button>
+        </header>
+
+        <form className="pmx-post-notice-form" onSubmit={handleSubmit}>
+          <div className="pmx-post-notice-grid">
+            <label className="pmx-field-stack">
+              <span>{t('noticeAuthorityLabel')}</span>
+              <input
+                type="text"
+                required
+                value={authority}
+                onChange={(e) => setAuthority(e.target.value)}
+                placeholder="DLS / DGDA Bangladesh"
+              />
+            </label>
+            <label className="pmx-field-stack">
+              <span>{t('noticeSeverityLabel')}</span>
+              <select value={severity} onChange={(e) => setSeverity(e.target.value)}>
+                {GOVT_NOTICE_SEVERITIES.map((sev) => (
+                  <option key={sev} value={sev}>{t(`noticeSeverity.${sev}`, sev)}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <label className="pmx-field-stack">
+            <span>{t('noticeTitleEnLabel')} *</span>
+            <input
+              type="text"
+              required
+              value={titleEn}
+              onChange={(e) => setTitleEn(e.target.value)}
+              placeholder="e.g. Immediate Restriction on Antibiotic Residue Movement"
+            />
+          </label>
+          <label className="pmx-field-stack">
+            <span>{t('noticeTitleBnLabel')}</span>
+            <input
+              type="text"
+              value={titleBn}
+              onChange={(e) => setTitleBn(e.target.value)}
+              placeholder="বাংলা শিরোনাম (ঐচ্ছিক)"
+            />
+          </label>
+
+          <label className="pmx-field-stack">
+            <span>{t('noticeBodyEnLabel')} *</span>
+            <textarea
+              rows={3}
+              required
+              value={bodyEn}
+              onChange={(e) => setBodyEn(e.target.value)}
+              placeholder="Full statutory directive or outbreak circular summary..."
+            />
+          </label>
+          <label className="pmx-field-stack">
+            <span>{t('noticeBodyBnLabel')}</span>
+            <textarea
+              rows={2}
+              value={bodyBn}
+              onChange={(e) => setBodyBn(e.target.value)}
+              placeholder="বাংলা বিবরণ (ঐচ্ছিক)"
+            />
+          </label>
+
+          <label className="pmx-field-stack">
+            <span>{t('noticeCircularUrlLabel')}</span>
+            <input
+              type="url"
+              value={circularUrl}
+              onChange={(e) => setCircularUrl(e.target.value)}
+              placeholder="https://dls.gov.bd/circular.pdf"
+            />
+          </label>
+
+          {error && (
+            <p className="pmx-checkout-error" role="alert">
+              <AlertTriangle size={14} aria-hidden="true" />
+              <span>{error}</span>
+            </p>
+          )}
+
+          <div className="pmx-post-notice-actions">
+            <button type="button" className="pmx-secondary-btn" onClick={onClose}>
+              {t('cancel')}
+            </button>
+            <button type="submit" className="pmx-primary-submit-btn" disabled={submitting}>
+              {submitting ? t('pleaseWait') : t('publishGovtNoticeSubmitBtn')}
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>,
+    document.body
+  )
+}

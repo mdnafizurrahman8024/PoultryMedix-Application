@@ -246,10 +246,21 @@ export default function Telemedicine() {
   const [importedGuideTitle, setImportedGuideTitle] = useState(() => initialHandbookSync?.importedFromTitle || '')
   const [prefillNotice, setPrefillNotice] = useState(() => Boolean(initialPrefill?.concern))
   const [registeredSheds, setRegisteredSheds] = useState(() => getSheds())
-  const [bookingMode, setBookingMode] = useState(() => (
-    getSheds().length > 0 ? BOOKING_TARGET_MODES.REGISTERED_SHED : BOOKING_TARGET_MODES.MANUAL_FARM
+  const [bookingMode, setBookingMode] = useState(() => {
+    const shedsNow = getSheds()
+    if (initialPrefill?.shedId && shedsNow.some((s) => s.id === initialPrefill.shedId)) {
+      return BOOKING_TARGET_MODES.REGISTERED_SHED
+    }
+    if (initialPrefill?.flockCount || initialPrefill?.birdAgeDays || shedsNow.length === 0) {
+      return BOOKING_TARGET_MODES.MANUAL_FARM
+    }
+    return BOOKING_TARGET_MODES.REGISTERED_SHED
+  })
+  const [selectedShedId, setSelectedShedId] = useState(() => (
+    initialPrefill?.shedId && getSheds().some((s) => s.id === initialPrefill.shedId)
+      ? initialPrefill.shedId
+      : (getSheds()[0]?.id || '')
   ))
-  const [selectedShedId, setSelectedShedId] = useState(() => getSheds()[0]?.id || '')
   const [allDiagnosisLogs, setAllDiagnosisLogs] = useState(() => getClinicalLogs('diagnosis'))
   const [allPrescriptionLogs, setAllPrescriptionLogs] = useState(() => getClinicalLogs('prescription'))
   const [selectedHistoryRxIds, setSelectedHistoryRxIds] = useState(() => {
@@ -257,7 +268,9 @@ export default function Telemedicine() {
     if (!firstShed) return []
     return getShedLinkedPrescriptions(firstShed, getClinicalLogs('prescription')).slice(0, 3).map((rx) => rx.id)
   })
-  const [uploadedAttachments, setUploadedAttachments] = useState([])
+  const [uploadedAttachments, setUploadedAttachments] = useState(() => (
+    Array.isArray(initialPrefill?.photos) ? initialPrefill.photos : []
+  ))
   const [attachmentError, setAttachmentError] = useState('')
   const [booking, setBooking] = useState(() => {
     const today = getLocalTodayDateStr()
@@ -267,12 +280,12 @@ export default function Telemedicine() {
       district: initialPrefill?.district && BANGLADESH_DISTRICTS.includes(initialPrefill.district)
         ? initialPrefill.district
         : 'Rajshahi',
-      upazila: '',
+      upazila: initialPrefill?.upazila || '',
       farmer: '',
-      farm: '',
-      manualBirdType: 'Broiler',
-      manualTotalBirds: '',
-      manualAgeDays: '',
+      farm: initialPrefill?.shedName || '',
+      manualBirdType: initialPrefill?.birdType ? normalizeBirdSpecies(initialPrefill.birdType) : 'Broiler',
+      manualTotalBirds: initialPrefill?.flockCount || '',
+      manualAgeDays: initialPrefill?.birdAgeDays || '',
       concern: initialPrefill?.concern || '',
       date: today,
       time: firstOpen?.time || '10:00',
@@ -495,15 +508,40 @@ export default function Telemedicine() {
       if (!detail) return
       const nextConcern = String(detail.concern || '').trim()
       const nextDistrict = detail.district && BANGLADESH_DISTRICTS.includes(detail.district) ? detail.district : ''
-      if (nextConcern || nextDistrict) {
+      const nextUpazila = String(detail.upazila || '').trim()
+      const nextPhotos = Array.isArray(detail.photos) ? detail.photos : []
+      if (detail.shedId) {
+        const shedsNow = getSheds()
+        if (shedsNow.some((s) => s.id === detail.shedId)) {
+          setBookingMode(BOOKING_TARGET_MODES.REGISTERED_SHED)
+          setSelectedShedId(detail.shedId)
+        }
+      } else if (detail.flockCount || detail.birdAgeDays || detail.birdType) {
+        setBookingMode(BOOKING_TARGET_MODES.MANUAL_FARM)
+      }
+      if (nextPhotos.length > 0) {
+        setUploadedAttachments((prev) => {
+          const existingIds = new Set(prev.map((p) => p.id))
+          return [...nextPhotos.filter((p) => !existingIds.has(p.id)), ...prev].slice(0, MAX_ATTACHMENT_COUNT)
+        })
+      }
+      if (nextConcern || nextDistrict || nextUpazila || detail.flockCount || detail.birdAgeDays || detail.birdType) {
         setBooking((prev) => ({
           ...prev,
           ...(nextConcern ? { concern: nextConcern } : {}),
           ...(nextDistrict ? { district: nextDistrict } : {}),
+          ...(nextUpazila ? { upazila: nextUpazila } : {}),
+          ...(detail.birdType ? { manualBirdType: normalizeBirdSpecies(detail.birdType) } : {}),
+          ...(detail.flockCount ? { manualTotalBirds: String(detail.flockCount) } : {}),
+          ...(detail.birdAgeDays ? { manualAgeDays: String(detail.birdAgeDays) } : {}),
         }))
         setPrescription((prev) => ({
           ...prev,
           ...(nextDistrict ? { district: nextDistrict } : {}),
+          ...(detail.diagnosis ? { diagnosis: detail.diagnosis } : {}),
+          ...(detail.symptoms ? { clinicalSigns: detail.symptoms } : {}),
+          ...(detail.flockCount ? { flockSize: String(detail.flockCount) } : {}),
+          ...(detail.birdAgeDays ? { age: `Day ${detail.birdAgeDays}` } : {}),
           complaints: nextConcern && !prev.complaints.includes(nextConcern)
             ? [nextConcern, ...prev.complaints]
             : prev.complaints,

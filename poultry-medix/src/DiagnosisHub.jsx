@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { AlertTriangle, MapPin, Stethoscope } from 'lucide-react'
 import { supabase } from './lib/supabase.js'
 import { classifyPoultryImage, findLocalClinicalMatches, scanPrescription, canonicalDiseaseName } from './lib/ai.js'
 import { BANGLADESH_POULTRY_DRUG_DATABASE } from './lib/prescriptionRAG.js'
@@ -7,7 +8,17 @@ import { saveDiagnosisLog, savePrescriptionLog } from './lib/clinicalLogsStore.j
 import { getSheds, POULTRYMEDIX_SHEDS_UPDATED_EVENT } from './lib/shedManager.js'
 import { generateDiagnosticExplanation, getReportAiFallbackNote } from './lib/aiServiceAdapter.js'
 import { getVerifiedVeterinarySources } from './lib/veterinarySources.js'
+import { readAttachmentAsDataUrl } from './lib/bookingContextHelper.js'
+import { requestTelemedicineReferral } from './lib/uloDirectory.js'
+import {
+  assessDiagnosisEscalation,
+  buildUrgentUloAdvisoryText,
+  buildUloGoogleMapsSearchUrl,
+  detectBrowserGeoLocationLabel,
+  resolveFarmUpazilaDistrict,
+} from './lib/clinicalEscalationHelper.js'
 import { useLanguage } from './context/useLanguage.js'
+import { useUser } from './context/user-context.js'
 import Icon from './components/Icon.jsx'
 import VoiceRecorder from './components/VoiceRecorder.jsx'
 import AiSafetyBanner from './components/AiSafetyBanner.jsx'
@@ -59,8 +70,15 @@ function mergeSources(...sourceArrays) {
   return result
 }
 
-export default function DiagnosisHub({ smartOpen, onToggleSmart, prescriptionOpen, onTogglePrescription }) {
+export default function DiagnosisHub({
+  weatherCity = '',
+  smartOpen,
+  onToggleSmart,
+  prescriptionOpen,
+  onTogglePrescription,
+}) {
   const { t, language } = useLanguage()
+  const { profile } = useUser()
   const [internalSmartOpen, setInternalSmartOpen] = useState(true)
   const [internalRxOpen, setInternalRxOpen] = useState(false)
   const isSmartOpen = typeof smartOpen === 'boolean' ? smartOpen : internalSmartOpen
@@ -115,6 +133,11 @@ export default function DiagnosisHub({ smartOpen, onToggleSmart, prescriptionOpe
   const [saveMessage, setSaveMessage] = useState('')
   const [shedsList, setShedsList] = useState(() => getSheds())
   const [selectedShedId, setSelectedShedId] = useState(() => getSheds()[0]?.id || '')
+  const [quickBirdType, setQuickBirdType] = useState('Broiler')
+  const [quickFlockCount, setQuickFlockCount] = useState('')
+  const [quickAgeDays, setQuickAgeDays] = useState('')
+  const [geoLocationCity, setGeoLocationCity] = useState('')
+  const [imagePhotoDataUrl, setImagePhotoDataUrl] = useState('')
   const speech = useSpeechToText({ language, value: symptoms, onChange: setSymptoms, onError: (key) => setError(t(key)) })
 
   useEffect(() => {
@@ -250,6 +273,17 @@ export default function DiagnosisHub({ smartOpen, onToggleSmart, prescriptionOpe
     }
   }
 
+  function handleDiagnosisImageSelect(file) {
+    const valid = acceptFile(file, 'image')
+    setImage(valid)
+    setImagePhotoDataUrl('')
+    if (valid) {
+      readAttachmentAsDataUrl(valid)
+        .then((url) => setImagePhotoDataUrl(url || ''))
+        .catch(() => setImagePhotoDataUrl(''))
+    }
+  }
+
   function acceptFile(file, expected) {
     setError('')
     if (!file) return null
@@ -345,6 +379,19 @@ export default function DiagnosisHub({ smartOpen, onToggleSmart, prescriptionOpe
       }
 
       const reportId = crypto.randomUUID()
+      const photoAttachments = image && imagePhotoDataUrl
+        ? [{
+            id: `diag-photo-${reportId.slice(0, 8)}`,
+            fileName: image.name,
+            mimeType: image.type || 'image/jpeg',
+            sizeBytes: image.size || 0,
+            dataUrl: imagePhotoDataUrl,
+          }]
+        : []
+      const resolvedBirdType = taggedShed?.species || quickBirdType || 'Broiler'
+      const resolvedFlockCount = taggedShed?.birdCount || quickFlockCount || ''
+      const resolvedAgeDays = taggedShed?.currentAgeDays ?? (quickAgeDays || '')
+
       const initialReport = {
         id: reportId,
         createdAt: new Date().toISOString(),
@@ -358,10 +405,24 @@ export default function DiagnosisHub({ smartOpen, onToggleSmart, prescriptionOpe
         hasText: Boolean(symptomText),
         imageName: image?.name || '',
         audioName: audio?.name || '',
+        photoAttachments,
+        shedId: taggedShed?.id || '',
+        shedName: taggedShed?.name || '',
+        shedDistrict: taggedShed?.district || '',
+        shedUpazila: taggedShed?.upazila || '',
+        birdType: resolvedBirdType,
+        flockCount: resolvedFlockCount,
+        birdAgeDays: resolvedAgeDays,
         explanation: '',
         explanationLoading: true,
         explanationFallback: false,
         sources: getVerifiedVeterinarySources(topDisease),
+      }
+
+      if (!profile?.farm_location && !taggedShed?.district && !weatherCity && !geoLocationCity) {
+        detectBrowserGeoLocationLabel().then((detected) => {
+          if (detected) setGeoLocationCity(detected)
+        })
       }
 
       // 2. Open Diagnostic Report Window IMMEDIATELY & populate main-page answer card
@@ -510,6 +571,7 @@ export default function DiagnosisHub({ smartOpen, onToggleSmart, prescriptionOpe
   function resetForm() {
     setSymptoms('')
     setImage(null)
+    setImagePhotoDataUrl('')
     setAudio(null)
     if (prescriptionPreview) {
       URL.revokeObjectURL(prescriptionPreview)
@@ -528,6 +590,95 @@ export default function DiagnosisHub({ smartOpen, onToggleSmart, prescriptionOpe
     if (audioInput.current) audioInput.current.value = ''
     if (prescriptionInput.current) prescriptionInput.current.value = ''
     if (prescriptionCameraInput.current) prescriptionCameraInput.current.value = ''
+  }
+
+  function resolveCurrentEscalationContext() {
+    if (!currentReport) return { isUrgent: false, locationLabel: 'Rajshahi', mapsUrl: '', advisory: '' }
+    const escalation = assessDiagnosisEscalation({
+      topDisease: currentReport.topDisease,
+      diagnosisSummary: currentReport.explanation,
+      symptoms: currentReport.symptoms,
+      predictions: currentReport.predictions,
+      severity: currentReport.severity,
+    })
+    let localProfileLoc
+    try {
+      localProfileLoc = localStorage.getItem('poultry-profile-location') || ''
+    } catch {
+      localProfileLoc = ''
+    }
+    const locationLabel = resolveFarmUpazilaDistrict({
+      profileLocation: profile?.farm_location || localProfileLoc,
+      shedDistrict: currentReport.shedDistrict,
+      shedUpazila: currentReport.shedUpazila,
+      weatherCity,
+      geoCity: geoLocationCity,
+    })
+    return {
+      ...escalation,
+      locationLabel,
+      mapsUrl: buildUloGoogleMapsSearchUrl(locationLabel),
+      advisory: buildUrgentUloAdvisoryText(locationLabel, language),
+    }
+  }
+
+  function handleEscalateToTelemedicine() {
+    if (!currentReport) return
+    const ctx = resolveCurrentEscalationContext()
+    setReportModalOpen(false)
+    const summaryConcern = `${currentReport.topDisease} (${currentReport.topConfidence})${currentReport.symptoms ? `: ${currentReport.symptoms}` : ''}`
+    requestTelemedicineReferral({
+      concern: summaryConcern,
+      diagnosis: `${currentReport.topDisease} (${currentReport.topConfidence})`,
+      confidence: currentReport.topConfidence,
+      symptoms: currentReport.symptoms || '',
+      birdType: currentReport.birdType || 'Broiler',
+      flockCount: currentReport.flockCount || '',
+      birdAgeDays: currentReport.birdAgeDays || '',
+      shedId: currentReport.shedId || '',
+      shedName: currentReport.shedName || '',
+      district: currentReport.shedDistrict || '',
+      upazila: currentReport.shedUpazila || ctx.locationLabel,
+      photos: currentReport.photoAttachments || [],
+    })
+  }
+
+  function renderUrgentClinicalCard() {
+    const ctx = resolveCurrentEscalationContext()
+    if (!ctx.isUrgent) return null
+    return (
+      <section
+        className={`pmx-urgent-escalation-card is-${ctx.riskLevel} dark:bg-red-950/40 dark:border-red-800`}
+        role="alert"
+        aria-label={t('escalationCardHeading')}
+      >
+        <div className="pmx-urgent-esc-head">
+          <AlertTriangle size={18} aria-hidden="true" />
+          <strong>{t('escalationCardHeading')}</strong>
+          <span className="pmx-urgent-esc-loc">{ctx.locationLabel}</span>
+        </div>
+        <p className="pmx-urgent-esc-copy">{ctx.advisory}</p>
+        <div className="pmx-urgent-esc-actions">
+          <a
+            href={ctx.mapsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="pmx-urgent-ulo-map-btn"
+          >
+            <MapPin size={15} aria-hidden="true" />
+            <span>{t('escalationFindUloBtn')}</span>
+          </a>
+          <button
+            type="button"
+            className="pmx-urgent-telemed-btn"
+            onClick={handleEscalateToTelemedicine}
+          >
+            <Stethoscope size={15} aria-hidden="true" />
+            <span>{t('escalationConsultOnlineBtn')}</span>
+          </button>
+        </div>
+      </section>
+    )
   }
 
   return (
@@ -611,6 +762,47 @@ export default function DiagnosisHub({ smartOpen, onToggleSmart, prescriptionOpe
                   </select>
                 </div>
               )}
+              {!selectedShedId && (
+                <div className="pmx-diag-quick-flock-grid">
+                  <label className="diagnosis-symptom-label dark:text-gray-100">
+                    <span>{t('birdType')}</span>
+                    <select
+                      className="diagnosis-symptom-input dark:bg-gray-900 dark:text-white dark:border-gray-600"
+                      style={{ padding: '7px 9px', fontSize: '12px' }}
+                      value={quickBirdType}
+                      onChange={(e) => setQuickBirdType(e.target.value)}
+                    >
+                      {['Broiler', 'Layer', 'Sonali', 'Duck', 'Native'].map((bType) => (
+                        <option key={bType} value={bType}>{t(`birdTypes.${bType}`, bType)}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="diagnosis-symptom-label dark:text-gray-100">
+                    <span>{t('flockSize')}</span>
+                    <input
+                      type="number"
+                      min="1"
+                      className="diagnosis-symptom-input dark:bg-gray-900 dark:text-white dark:border-gray-600"
+                      style={{ padding: '7px 9px', fontSize: '12px' }}
+                      value={quickFlockCount}
+                      onChange={(e) => setQuickFlockCount(e.target.value)}
+                      placeholder="e.g. 500"
+                    />
+                  </label>
+                  <label className="diagnosis-symptom-label dark:text-gray-100">
+                    <span>{t('age')} ({t('days')})</span>
+                    <input
+                      type="number"
+                      min="1"
+                      className="diagnosis-symptom-input dark:bg-gray-900 dark:text-white dark:border-gray-600"
+                      style={{ padding: '7px 9px', fontSize: '12px' }}
+                      value={quickAgeDays}
+                      onChange={(e) => setQuickAgeDays(e.target.value)}
+                      placeholder="e.g. 21"
+                    />
+                  </label>
+                </div>
+              )}
               <label className="diagnosis-symptom-label dark:text-gray-100 dark:font-semibold" htmlFor="diagnosis-symptoms">{t('symptomsLabel')}</label>
           <div className="diagnosis-textarea-wrap">
             <textarea
@@ -628,11 +820,11 @@ export default function DiagnosisHub({ smartOpen, onToggleSmart, prescriptionOpe
             <div className="diagnosis-input-card-heading dark:text-gray-100">
               <span className="attachment-icon attachment-icon--image"><Icon name="image" size={19} /></span>
               <div><h3 id="diagnosis-image-title" className="dark:text-white dark:font-bold">{t('flockImageTitle')}</h3><p className="dark:text-gray-200">{image?.name || t('flockImageDescription')}</p></div>
-              {image && <button className="remove-attachment" type="button" aria-label={t('removeImage')} onClick={() => { setImage(null); if (imageInput.current) imageInput.current.value = ''; if (imageCameraInput.current) imageCameraInput.current.value = '' }}><Icon name="remove" size={16} /></button>}
+              {image && <button className="remove-attachment" type="button" aria-label={t('removeImage')} onClick={() => { setImage(null); setImagePhotoDataUrl(''); if (imageInput.current) imageInput.current.value = ''; if (imageCameraInput.current) imageCameraInput.current.value = '' }}><Icon name="remove" size={16} /></button>}
             </div>
             <div className="diagnosis-input-options">
-              <input ref={imageInput} className="visually-hidden-input" type="file" accept="image/jpeg,image/png" aria-label={t('uploadImage')} onChange={(event) => setImage(acceptFile(event.target.files?.[0], 'image'))} />
-              <input ref={imageCameraInput} className="visually-hidden-input" type="file" accept="image/jpeg,image/png" capture="environment" aria-label={t('useLiveCamera')} onChange={(event) => setImage(acceptFile(event.target.files?.[0], 'image'))} />
+              <input ref={imageInput} className="visually-hidden-input" type="file" accept="image/jpeg,image/png" aria-label={t('uploadImage')} onChange={(event) => handleDiagnosisImageSelect(event.target.files?.[0])} />
+              <input ref={imageCameraInput} className="visually-hidden-input" type="file" accept="image/jpeg,image/png" capture="environment" aria-label={t('useLiveCamera')} onChange={(event) => handleDiagnosisImageSelect(event.target.files?.[0])} />
               <button className={`diagnosis-input-option dark:text-gray-100 dark:border-gray-600 dark:hover:bg-gray-700${image ? ' has-file' : ''}`} type="button" aria-label={t('uploadImage')} onClick={() => imageInput.current?.click()}>
                 <Icon name="upload" size={15} /><span>{t('uploadShort')}</span>
               </button>
@@ -693,9 +885,11 @@ export default function DiagnosisHub({ smartOpen, onToggleSmart, prescriptionOpe
                   <span>{language === 'bn' ? 'রিপোর্ট উইন্ডো খুলুন' : 'Open Report Window'}</span>
                 </button>
               </div>
+              {renderUrgentClinicalCard()}
               <EthicalCareBar
                 compact
                 prefillConcern={`${currentReport.topDisease} (${currentReport.topConfidence})${symptoms.trim() ? `: ${symptoms.trim()}` : ''}`}
+                district={currentReport.shedDistrict || ''}
               />
             </>
           )}
@@ -1124,6 +1318,8 @@ export default function DiagnosisHub({ smartOpen, onToggleSmart, prescriptionOpe
                     : (language === 'bn' ? 'লোকাল পোল্ট্রি প্যাথোজেন এবং লক্ষণ সূচকের সাথে যাচাইকৃত।' : 'Screened against local clinical poultry pathogen and symptom indices.')}
                 </p>
               </div>
+
+              {renderUrgentClinicalCard()}
 
               {/* 2. Confidence Breakdown (micro-scrollable list) */}
               {currentReport.predictions?.length > 0 && (

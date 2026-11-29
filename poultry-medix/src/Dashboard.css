@@ -1224,15 +1224,17 @@ html {
   line-height: 1;
 }
 
-.header-book-trigger {
+.header-book-trigger,
+.header-vet-circle-trigger {
   position: relative;
   display: inline-flex;
-  width: 40px;
+  min-width: 40px;
   height: 40px;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  padding: 0;
+  gap: 6px;
+  padding: 0 11px;
   border: 1px solid #d5e1d4;
   border-radius: 999px;
   color: #2f5436;
@@ -1241,13 +1243,33 @@ html {
   transition: background-color 140ms ease, border-color 140ms ease, transform 140ms ease, color 140ms ease;
 }
 
-.header-book-trigger:hover {
+.header-book-label {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+@media (max-width: 640px) {
+  .header-book-trigger,
+  .header-vet-circle-trigger {
+    width: 40px;
+    padding: 0;
+  }
+
+  .header-book-label {
+    display: none;
+  }
+}
+
+.header-book-trigger:hover,
+.header-vet-circle-trigger:hover {
   border-color: #9abd91;
   background: #eaf4e8;
   transform: translateY(-1px);
 }
 
-.header-book-trigger.is-active {
+.header-book-trigger.is-active,
+.header-vet-circle-trigger.is-active {
   border-color: #2f5436;
   color: #fff;
   background: #2f5436;
@@ -1730,6 +1752,7 @@ html {
 @media (max-width: 440px) {
   .header-star-trigger,
   .header-book-trigger,
+  .header-vet-circle-trigger,
   .header-bell-trigger {
     width: 34px;
     height: 34px;
@@ -6258,7 +6281,8 @@ html[data-theme="dark"] .home-status-pill--cold {
   .home-expand-all-btn,
   .home-accordion-chevron,
   .guidelines-accordion-chevron,
-  .header-book-trigger {
+  .header-book-trigger,
+  .header-vet-circle-trigger {
     transition: none;
   }
 }
@@ -6303,13 +6327,15 @@ html[data-theme="dark"] .home-status-pill--cold {
   transform: translateY(-1px);
 }
 
-html[data-theme="dark"] .header-book-trigger {
+html[data-theme="dark"] .header-book-trigger,
+html[data-theme="dark"] .header-vet-circle-trigger {
   border-color: #36503c;
   color: #cfe3d1;
   background: #1b281e;
 }
 
-html[data-theme="dark"] .header-book-trigger.is-active {
+html[data-theme="dark"] .header-book-trigger.is-active,
+html[data-theme="dark"] .header-vet-circle-trigger.is-active {
   border-color: #63a16e;
   color: #0e1710;
   background: #8cc295;
@@ -6455,5 +6481,326 @@ html[data-theme="dark"] .pmx-contrib-summary-bar {
 
 html[data-theme="dark"] .pmx-contrib-desc,
 html[data-theme="dark"] .pmx-contrib-meta {
+  color: #cbd5e1;
+}
+
+/* Urgent ULO + Telemedicine Clinical Action Card & Compact Govt Notices / Daily Tips */
+.pmx-diag-quick-flock-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+@media (max-width: 640px) {
+  .pmx-diag-quick-flock-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.pmx-urgent-escalation-card {
+  display: grid;
+  gap: 9px;
+  margin-top: 12px;
+  padding: 13px 15px;
+  border: 1.5px solid #dc2626;
+  border-left: 5px solid #dc2626;
+  border-radius: 12px;
+  background: #fef2f2;
+  color: #7f1d1d;
+}
+
+.pmx-urgent-escalation-card.is-high {
+  border-color: #d97706;
+  border-left-color: #d97706;
+  background: #fffbeb;
+  color: #78350f;
+}
+
+.pmx-urgent-esc-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+}
+
+.pmx-urgent-esc-loc {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(220, 38, 38, 0.28);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.pmx-urgent-esc-copy {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  font-weight: 600;
+}
+
+.pmx-urgent-esc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pmx-urgent-ulo-map-btn,
+.pmx-urgent-telemed-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 13px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 800;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.pmx-urgent-ulo-map-btn {
+  border: 1px solid #b91c1c;
+  background: #ffffff;
+  color: #991b1b;
+}
+
+.pmx-urgent-ulo-map-btn:hover {
+  background: #fee2e2;
+}
+
+.pmx-urgent-telemed-btn {
+  border: 1px solid #15803d;
+  background: #15803d;
+  color: #ffffff;
+}
+
+.pmx-urgent-telemed-btn:hover {
+  background: #166534;
+}
+
+.pmx-view-all-notices-btn {
+  padding: 7px 13px;
+  border: 1px solid #cbd9ce;
+  border-radius: 9px;
+  background: #f5faf4;
+  color: #2f5436;
+  font: 700 11.5px/1.2 'Manrope', 'Noto Sans Bengali', sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pmx-view-all-notices-btn:hover {
+  background: #eaf4e8;
+  border-color: #9abd91;
+}
+
+.pmx-notice-badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.pmx-govt-sev-pill,
+.pmx-tip-tag-pill,
+.pmx-heat-priority-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.pmx-govt-sev-pill.is-critical { background: #fee2e2; color: #991b1b; }
+.pmx-govt-sev-pill.is-regulatory { background: #fef3c7; color: #92400e; }
+.pmx-govt-sev-pill.is-advisory { background: #e0f2fe; color: #075985; }
+.pmx-tip-tag-pill { background: #dcfce7; color: #166534; }
+.pmx-heat-priority-pill { background: #ffedd5; color: #9a3412; border: 1px solid #fdba74; }
+
+.pmx-notice-side-actions {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+  align-content: space-between;
+}
+
+.pmx-notice-share-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border: 1px solid #dce5df;
+  border-radius: 7px;
+  background: #ffffff;
+  color: #3f5546;
+  font: 700 10.5px/1 'Manrope', 'Noto Sans Bengali', sans-serif;
+  cursor: pointer;
+}
+
+.pmx-notice-share-btn:hover {
+  border-color: #15803d;
+  color: #15803d;
+}
+
+.notifications-cat-pill.is-govt_notice { background: #fee2e2; color: #991b1b; }
+.notifications-cat-pill.is-contribution { background: #dcfce7; color: #166534; }
+
+/* View All Notices & Tips Modal + Admin Post Govt Notice Modal */
+.pmx-notices-archive-modal {
+  width: min(640px, calc(100vw - 24px));
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #d5e2d8;
+  border-radius: 16px;
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.pmx-archive-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 10px 16px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.pmx-archive-tab {
+  padding: 6px 12px;
+  border: 1px solid #cbd9ce;
+  border-radius: 999px;
+  background: #f8faf9;
+  color: #334155;
+  font: 700 12px/1.2 'Manrope', 'Noto Sans Bengali', sans-serif;
+  cursor: pointer;
+}
+
+.pmx-archive-tab.is-active {
+  background: #15803d;
+  border-color: #15803d;
+  color: #ffffff;
+}
+
+.pmx-archive-scroll {
+  overflow-y: auto;
+  padding: 16px;
+  display: grid;
+  gap: 16px;
+}
+
+.pmx-archive-group h3 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #14532d;
+}
+
+.pmx-archive-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 9px;
+}
+
+.pmx-archive-card {
+  display: grid;
+  gap: 6px;
+  padding: 11px 13px;
+  border: 1px solid #dce5df;
+  border-radius: 11px;
+  background: #f8fbf9;
+}
+
+.pmx-archive-card.is-notice.is-critical {
+  border-color: #fecaca;
+  background: #fff8f8;
+}
+
+.pmx-archive-card-head,
+.pmx-archive-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.pmx-archive-card strong { font-size: 13.5px; }
+.pmx-archive-card p { margin: 0; font-size: 12.5px; line-height: 1.5; color: #475569; }
+
+.pmx-archive-card-foot a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #15803d;
+  text-decoration: underline;
+}
+
+.pmx-post-notice-form {
+  display: grid;
+  gap: 11px;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+.pmx-post-notice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.pmx-field-stack {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pmx-field-stack input,
+.pmx-field-stack select,
+.pmx-field-stack textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 13px;
+}
+
+.pmx-post-notice-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 600px) {
+  .pmx-post-notice-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+html[data-theme="dark"] .pmx-urgent-escalation-card {
+  color: #fecaca;
+  background: rgba(127, 29, 29, 0.36);
+}
+
+html[data-theme="dark"] .pmx-urgent-esc-loc {
+  background: rgba(15, 23, 42, 0.72);
+  color: #fecaca;
+}
+
+html[data-theme="dark"] .pmx-archive-card p {
   color: #cbd5e1;
 }
