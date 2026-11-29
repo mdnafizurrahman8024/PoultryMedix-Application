@@ -61,6 +61,11 @@ import {
 } from './lib/bookContributionsStore.js'
 import { BASELINE_DISEASE_CHAPTERS } from './lib/handbookChaptersStore.js'
 import { canAccessVetCircle } from './lib/vetCircleStore.js'
+import {
+  VET_CIRCLE_MODULES_CHANNEL,
+  VET_CIRCLE_MODULES_UPDATED_EVENT,
+  reviewSponsorshipApplication,
+} from './lib/vetCircleModulesStore.js'
 import MyContributionsPanel from './veterinary/MyContributionsPanel.jsx'
 import PointsWalletModal from './veterinary/PointsWalletModal.jsx'
 import './Dashboard.css'
@@ -91,6 +96,7 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
   const { role, setRole, profile } = useUser()
   const showVetCircle = canAccessVetCircle(role)
   const [handbookTargetChapterId, setHandbookTargetChapterId] = useState('')
+  const [vetCircleTargetTab, setVetCircleTargetTab] = useState('feed')
   const [languageMenuOpen, setLanguageMenuOpen] = useState(false)
   const [desktopProfileMenuOpen, setDesktopProfileMenuOpen] = useState(false)
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
@@ -265,6 +271,7 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
     window.addEventListener(POULTRYMEDIX_SEMINARS_UPDATED_EVENT, syncNotificationsAndSeminars)
     window.addEventListener(POULTRYMEDIX_NOTIFICATIONS_READ_EVENT, syncNotificationsAndSeminars)
     window.addEventListener(POULTRYMEDIX_SUPERVISED_RX_UPDATED_EVENT, syncNotificationsAndSeminars)
+    window.addEventListener(VET_CIRCLE_MODULES_UPDATED_EVENT, syncNotificationsAndSeminars)
     window.addEventListener(POULTRYMEDIX_NOTICES_UPDATED_EVENT, refreshNoticesAndTips)
     window.addEventListener(BOOK_CONTRIBUTIONS_UPDATED_EVENT, refreshContributionUpdates)
     window.addEventListener('storage', syncSheds)
@@ -297,6 +304,7 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
     let seminarChannel = null
     let supervisedRxChannel = null
     let noticesChannel = null
+    let vcModulesChannel = null
     if (typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined') {
       seminarChannel = new BroadcastChannel(POULTRYMEDIX_SEMINARS_CHANNEL)
       seminarChannel.onmessage = syncNotificationsAndSeminars
@@ -304,6 +312,8 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
       supervisedRxChannel.onmessage = syncNotificationsAndSeminars
       noticesChannel = new BroadcastChannel(GOVT_NOTICES_CHANNEL)
       noticesChannel.onmessage = refreshNoticesAndTips
+      vcModulesChannel = new BroadcastChannel(VET_CIRCLE_MODULES_CHANNEL)
+      vcModulesChannel.onmessage = syncNotificationsAndSeminars
     }
     const tick = window.setInterval(() => setNotifNowMs(Date.now()), 30000)
 
@@ -312,6 +322,7 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
       if (seminarChannel) seminarChannel.close()
       if (supervisedRxChannel) supervisedRxChannel.close()
       if (noticesChannel) noticesChannel.close()
+      if (vcModulesChannel) vcModulesChannel.close()
       window.clearInterval(tick)
       window.removeEventListener(POULTRYMEDIX_SHEDS_UPDATED_EVENT, syncSheds)
       window.removeEventListener(POULTRYMEDIX_VACCINES_UPDATED_EVENT, syncNotificationsAndSeminars)
@@ -320,6 +331,7 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
       window.removeEventListener(POULTRYMEDIX_SEMINARS_UPDATED_EVENT, syncNotificationsAndSeminars)
       window.removeEventListener(POULTRYMEDIX_NOTIFICATIONS_READ_EVENT, syncNotificationsAndSeminars)
       window.removeEventListener(POULTRYMEDIX_SUPERVISED_RX_UPDATED_EVENT, syncNotificationsAndSeminars)
+      window.removeEventListener(VET_CIRCLE_MODULES_UPDATED_EVENT, syncNotificationsAndSeminars)
       window.removeEventListener(POULTRYMEDIX_NOTICES_UPDATED_EVENT, refreshNoticesAndTips)
       window.removeEventListener(BOOK_CONTRIBUTIONS_UPDATED_EVENT, refreshContributionUpdates)
       window.removeEventListener('storage', syncSheds)
@@ -585,14 +597,37 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
       return appNotifications.filter((n) => n.category === 'heat_stress' || n.category === 'vaccine' || n.category === 'govt_notice')
     }
     if (notificationFilter === 'telemedicine') {
-      return appNotifications.filter((n) => n.category === 'telemedicine')
+      return appNotifications.filter((n) => n.category === 'telemedicine' || n.category === 'mentorship')
     }
-    return appNotifications.filter((n) => n.category === 'seminar' || n.category === 'daily_tip' || n.category === 'contribution')
+    return appNotifications.filter((n) => n.category === 'seminar' || n.category === 'daily_tip' || n.category === 'contribution' || n.category === 'mentorship')
   }, [appNotifications, notificationFilter])
+
+  async function handleQuickReviewSponsorship(item, decision) {
+    try {
+      await reviewSponsorshipApplication({
+        supabaseClient: supabase,
+        role,
+        doctorId: item.sponsorshipDoctorId || profile?.id || '',
+        doctorRegNo: item.sponsorshipDoctorRegNo || profile?.bvc_reg_no || '',
+        applicationId: item.sponsorshipApplicationId,
+        decision,
+      })
+      markNotificationRead(item.id)
+      setNotifRevision((r) => r + 1)
+      setShareMessage(decision === 'approved' ? t('vcSponsorAcceptedToast') : t('vcSponsorDeclinedToast'))
+    } catch (err) {
+      setShareMessage(err?.message || t('pleaseWait'))
+    }
+  }
 
   function handleOpenNotification(item) {
     markNotificationRead(item.id)
     setShowNotificationsPopup(false)
+    if (item.targetView === 'vet-circle') {
+      setVetCircleTargetTab(item.targetVetCircleTab || 'feed')
+      setActiveView('vet-circle')
+      return
+    }
     if (item.targetView === 'seminars') {
       setSelectedSeminarId(item.seminarId || '')
       setActiveView('seminars')
@@ -1039,7 +1074,7 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
                   ) : (
                     <ul>
                       {filteredNotifications.map((item) => (
-                        <li key={item.id}>
+                        <li key={item.id} className="notifications-item-wrap">
                           <button
                             type="button"
                             className={`notifications-item-btn is-${item.severity}${item.isRead ? ' is-read' : ''}`}
@@ -1054,6 +1089,24 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
                             <strong>{item.title}</strong>
                             <p>{item.body}</p>
                           </button>
+                          {item.canQuickReviewSponsorship && (
+                            <div className="pmx-notif-inline-actions">
+                              <button
+                                type="button"
+                                className="pmx-notif-accept-btn"
+                                onClick={() => handleQuickReviewSponsorship(item, 'approved')}
+                              >
+                                {t('vcAcceptSponsorBtn')}
+                              </button>
+                              <button
+                                type="button"
+                                className="pmx-notif-decline-btn"
+                                onClick={() => handleQuickReviewSponsorship(item, 'rejected')}
+                              >
+                                {t('vcDeclineSponsorBtn')}
+                              </button>
+                            </div>
+                          )}
                         </li>
                       ))}
                     </ul>
@@ -1065,10 +1118,13 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
                     type="button"
                     className="points-action-primary"
                     style={{ width: '100%' }}
-                    onClick={() => { setShowNotificationsPopup(false); setActiveView('seminars') }}
+                    onClick={() => {
+                      setShowNotificationsPopup(false)
+                      setActiveView(showVetCircle ? 'vet-circle' : 'seminars')
+                    }}
                   >
-                    <Icon name="graduationCap" size={15} />
-                    <span>{t('notificationsOpenFreeSeminarsBtn')}</span>
+                    <Icon name={showVetCircle ? 'book' : 'graduationCap'} size={15} />
+                    <span>{showVetCircle ? t('notificationsOpenVetCircleBtn') : t('notificationsOpenFreeSeminarsBtn')}</span>
                   </button>
                 </div>
               </div>
@@ -1418,6 +1474,8 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
         ) : activeView === 'vet-circle' ? (
           <Suspense fallback={<div className="p-4 text-center">{t('pleaseWait')}</div>}>
             <VetCircle
+              key={`vc-${vetCircleTargetTab}`}
+              initialTab={vetCircleTargetTab}
               onOpenHandbookChapter={(diseaseId) => {
                 setHandbookTargetChapterId(diseaseId || '')
                 setActiveView('handbook')

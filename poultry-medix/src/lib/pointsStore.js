@@ -352,6 +352,7 @@ function getReasonDisplayLabel(reason, language = 'en') {
     conference_pass: isBn ? 'কনফারেন্স / সিম্পোজিয়াম পাস' : 'Conference & Seminar Pass',
     clinical_resource: isBn ? 'প্রিমিয়াম ক্লিনিক্যাল রিসোর্স' : 'Premium Clinical Resource Unlock',
     sponsor_vet_student: isBn ? 'ভেট শিক্ষার্থী ওয়ার্কশপ স্পন্সরশিপ' : 'Sponsored a Vet Student Workshop',
+    sponsor_vet_student_escrow: isBn ? 'শিক্ষার্থী স্পন্সরশিপ স্লট বরাদ্দ' : 'Allocated Student Sponsorship Slots',
   }
   return labels[reason] || reason
 }
@@ -631,7 +632,7 @@ export async function redeemRoleSyncedPoints({
     farmer: ['telemedicine_fee_discount'],
     vet_student: ['workshop_pass', 'digital_certificate'],
     intern_vet: ['workshop_pass', 'digital_certificate'],
-    reg_vet: ['conference_pass', 'clinical_resource', 'sponsor_vet_student'],
+    reg_vet: ['conference_pass', 'clinical_resource', 'sponsor_vet_student', 'sponsor_vet_student_escrow'],
   }
 
   if (!(allowedRedemptions[dbRole] || []).includes(cleanReason)) {
