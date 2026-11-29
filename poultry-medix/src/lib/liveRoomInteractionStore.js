@@ -76,12 +76,22 @@ export function getRoomRoleGrouping(userRole) {
       roleLabelKey: 'roleVet',
     }
   }
+  const participantRole = normalized === 'INTERN_VET'
+    ? 'INTERN_VET'
+    : normalized === 'VET_STUDENT'
+      ? 'VET_STUDENT'
+      : 'FARMER'
+  const roleLabelKey = participantRole === 'INTERN_VET'
+    ? 'roleInternVet'
+    : participantRole === 'VET_STUDENT'
+      ? 'roleStudent'
+      : 'roleFarmer'
   return {
-    userRole: normalized === 'VET_STUDENT' ? 'VET_STUDENT' : 'FARMER',
+    userRole: participantRole,
     side: 'participant',
     isHost: false,
     badgeKey: 'liveRoleParticipantBadge',
-    roleLabelKey: normalized === 'VET_STUDENT' ? 'roleStudent' : 'roleFarmer',
+    roleLabelKey,
   }
 }
 

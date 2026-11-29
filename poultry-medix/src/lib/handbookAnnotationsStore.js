@@ -1,0 +1,303 @@
+/**
+ * Local-First Study Annotations & Bookmarks Store for PoultryMedix Reference Handbook
+ *
+ * Persists user-scoped highlights (Yellow, Mint, Sky Blue, Rose Pink),
+ * Bold/Underline formatting, sticky notes, and disease chapter bookmarks
+ * inside `localStorage` without mutating medical reference text.
+ */
+
+export const HANDBOOK_ANNOTATIONS_PREFIX = 'poultrymedix_handbook_annotations_v1'
+export const HANDBOOK_ANNOTATIONS_UPDATED_EVENT = 'poultrymedix:handbook-annotations-updated'
+
+export const HIGHLIGHT_COLORS = [
+  { id: 'yellow', labelEn: 'Soft Yellow', labelBn: 'হালকা হলুদ', hex: '#fef08a', border: '#eab308', darkBg: 'rgba(234, 179, 8, 0.34)' },
+  { id: 'mint', labelEn: 'Mint Green', labelBn: 'মিন্ট সবুজ', hex: '#bbf7d0', border: '#22c55e', darkBg: 'rgba(34, 197, 94, 0.32)' },
+  { id: 'blue', labelEn: 'Sky Blue', labelBn: 'আকাশি নীল', hex: '#bae6fd', border: '#0ea5e9', darkBg: 'rgba(14, 165, 233, 0.32)' },
+  { id: 'rose', labelEn: 'Rose Pink', labelBn: 'গোলাপি', hex: '#fecdd3', border: '#f43f5e', darkBg: 'rgba(244, 63, 94, 0.32)' },
+]
+
+const VALID_COLORS = new Set(HIGHLIGHT_COLORS.map((c) => c.id))
+const memoryFallback = new Map()
+
+function getStorage() {
+  if (typeof window === 'undefined') return null
+  try {
+    return window.localStorage
+  } catch {
+    return null
+  }
+}
+
+export function resolveAnnotationUserId(profile, fallbackId = 'local-device') {
+  const raw = String(profile?.id || fallbackId || 'local-device').trim()
+  return raw || 'local-device'
+}
+
+export function getAnnotationStorageKey(userId) {
+  return `${HANDBOOK_ANNOTATIONS_PREFIX}_${resolveAnnotationUserId({ id: userId })}`
+}
+
+function emptyStore() {
+  return { bookmarks: {}, highlights: [] }
+}
+
+function normalizeStore(raw) {
+  if (!raw || typeof raw !== 'object') return emptyStore()
+  const bookmarks = raw.bookmarks && typeof raw.bookmarks === 'object' ? raw.bookmarks : {}
+  const highlights = Array.isArray(raw.highlights)
+    ? raw.highlights.filter((h) => h && typeof h === 'object' && h.id && h.diseaseId && h.sectionKey)
+    : []
+  return { bookmarks, highlights }
+}
+
+function dispatchUpdate(userId, nextState) {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(
+      new CustomEvent(HANDBOOK_ANNOTATIONS_UPDATED_EVENT, {
+        detail: { userId, state: nextState },
+      })
+    )
+  }
+}
+
+export function loadHandbookAnnotations(userId) {
+  const key = getAnnotationStorageKey(userId)
+  const storage = getStorage()
+  if (!storage) {
+    return normalizeStore(memoryFallback.get(key))
+  }
+  try {
+    const raw = storage.getItem(key)
+    return raw ? normalizeStore(JSON.parse(raw)) : emptyStore()
+  } catch {
+    return normalizeStore(memoryFallback.get(key))
+  }
+}
+
+function saveHandbookAnnotations(userId, nextState) {
+  const normalized = normalizeStore(nextState)
+  const key = getAnnotationStorageKey(userId)
+  const storage = getStorage()
+  memoryFallback.set(key, normalized)
+  if (storage) {
+    try {
+      storage.setItem(key, JSON.stringify(normalized))
+    } catch {
+      // Keep memory mirror if quota fails
+    }
+  }
+  dispatchUpdate(userId, normalized)
+  return normalized
+}
+
+export function toggleChapterBookmark(userId, chapter) {
+  if (!chapter?.id) return loadHandbookAnnotations(userId)
+  const current = loadHandbookAnnotations(userId)
+  const bookmarks = { ...current.bookmarks }
+  if (bookmarks[chapter.id]) {
+    delete bookmarks[chapter.id]
+  } else {
+    bookmarks[chapter.id] = {
+      diseaseId: chapter.id,
+      category: chapter.category || '',
+      titleEn: chapter.title_en || '',
+      titleBn: chapter.title_bn || '',
+      savedAt: new Date().toISOString(),
+    }
+  }
+  return saveHandbookAnnotations(userId, { ...current, bookmarks })
+}
+
+export function upsertHighlightAnnotation(userId, payload) {
+  const {
+    id,
+    diseaseId,
+    diseaseTitleEn = '',
+    diseaseTitleBn = '',
+    sectionKey,
+    sectionLabel = '',
+    startOffset,
+    endOffset,
+    text = '',
+    color = 'yellow',
+    bold = false,
+    underline = false,
+    note = '',
+    lang = 'en',
+  } = payload || {}
+
+  if (!diseaseId || !sectionKey) return loadHandbookAnnotations(userId)
+  const start = Number(startOffset)
+  const end = Number(endOffset)
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+    return loadHandbookAnnotations(userId)
+  }
+
+  const current = loadHandbookAnnotations(userId)
+  const resolvedColor = VALID_COLORS.has(color) ? color : 'yellow'
+  const nowIso = new Date().toISOString()
+
+  let updated = false
+  const nextHighlights = current.highlights.map((item) => {
+    const sameId = id && item.id === id
+    const sameSpan = !id && item.diseaseId === diseaseId && item.sectionKey === sectionKey
+      && item.startOffset === start && item.endOffset === end
+    if (!sameId && !sameSpan) return item
+    updated = true
+    return {
+      ...item,
+      color: resolvedColor,
+      bold: Boolean(bold),
+      underline: Boolean(underline),
+      note: String(note ?? item.note ?? '').slice(0, 600),
+      updatedAt: nowIso,
+    }
+  })
+
+  if (!updated) {
+    nextHighlights.unshift({
+      id: id || `hl-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      diseaseId,
+      diseaseTitleEn,
+      diseaseTitleBn,
+      sectionKey,
+      sectionLabel,
+      startOffset: start,
+      endOffset: end,
+      text: String(text || '').slice(0, 500),
+      color: resolvedColor,
+      bold: Boolean(bold),
+      underline: Boolean(underline),
+      note: String(note || '').slice(0, 600),
+      lang: lang === 'bn' ? 'bn' : 'en',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    })
+  }
+
+  return saveHandbookAnnotations(userId, { ...current, highlights: nextHighlights })
+}
+
+export function deleteHighlightAnnotation(userId, annotationId) {
+  if (!annotationId) return loadHandbookAnnotations(userId)
+  const current = loadHandbookAnnotations(userId)
+  const highlights = current.highlights.filter((item) => item.id !== annotationId)
+  return saveHandbookAnnotations(userId, { ...current, highlights })
+}
+
+/**
+ * Splits plain text into ordered segments matching persisted highlight character ranges
+ * (`startOffset`..`endOffset`). Resolves any overlapping spans deterministically so
+ * characters are never duplicated or dropped.
+ */
+export function splitTextWithAnnotations(plainText, annotations = []) {
+  const source = String(plainText || '')
+  if (!source) return []
+  const valid = (Array.isArray(annotations) ? annotations : [])
+    .filter((a) => Number.isFinite(a?.startOffset) && Number.isFinite(a?.endOffset))
+    .map((a) => ({
+      ...a,
+      startOffset: Math.max(0, Math.min(source.length, Math.floor(a.startOffset))),
+      endOffset: Math.max(0, Math.min(source.length, Math.floor(a.endOffset))),
+    }))
+    .filter((a) => a.endOffset > a.startOffset)
+    .sort((a, b) => a.startOffset - b.startOffset || b.endOffset - a.endOffset)
+
+  if (valid.length === 0) {
+    return [{ text: source, annotation: null }]
+  }
+
+  const segments = []
+  let cursor = 0
+
+  for (const ann of valid) {
+    if (ann.endOffset <= cursor) continue
+    const start = Math.max(cursor, ann.startOffset)
+    if (start > cursor) {
+      segments.push({ text: source.slice(cursor, start), annotation: null })
+    }
+    segments.push({ text: source.slice(start, ann.endOffset), annotation: ann })
+    cursor = ann.endOffset
+  }
+
+  if (cursor < source.length) {
+    segments.push({ text: source.slice(cursor), annotation: null })
+  }
+
+  return segments
+}
+
+export function clearMemoryAnnotationsForTests() {
+  memoryFallback.clear()
+}
+
+function escapeHtml(text) {
+  return String(text || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+export function buildStudyNotesMarkdown({ annotations, language = 'en', userName = '' }) {
+  const isBn = language === 'bn'
+  const store = normalizeStore(annotations)
+  const bookmarkList = Object.values(store.bookmarks)
+  const lines = [
+    `# ${isBn ? 'পোল্ট্রিমেডিক্স স্টাডি নোটস ও হাইলাইটস' : 'PoultryMedix Study Notes & Highlights'}`,
+    userName ? `${isBn ? 'ব্যবহারকারী' : 'Reader'}: ${userName}` : '',
+    `${isBn ? 'তারিখ' : 'Exported'}: ${new Date().toLocaleDateString()}`,
+    '',
+    `## ${isBn ? 'বুকমার্ক করা অধ্যায়' : 'Bookmarked Chapters'} (${bookmarkList.length})`,
+    ...(bookmarkList.length > 0
+      ? bookmarkList.map((b) => `- **${isBn ? (b.titleBn || b.titleEn) : b.titleEn}** (${b.category || 'Reference'})`)
+      : [`- ${isBn ? 'কোনো বুকমার্ক নেই' : 'None saved'}`]),
+    '',
+    `## ${isBn ? 'সংরক্ষিত হাইলাইট ও স্টিকি নোট' : 'Saved Highlights & Sticky Notes'} (${store.highlights.length})`,
+    ...(store.highlights.length > 0
+      ? store.highlights.map((h) => {
+          const title = isBn ? (h.diseaseTitleBn || h.diseaseTitleEn) : h.diseaseTitleEn
+          const noteTxt = h.note ? `\n  - ${isBn ? 'নোট' : 'Note'}: ${h.note}` : ''
+          return `- **${title}** (${h.sectionLabel || h.sectionKey} · ${h.color}): "${h.text}"${noteTxt}`
+        })
+      : [`- ${isBn ? 'কোনো হাইলাইট নেই' : 'None saved'}`]),
+    '',
+  ].filter((x) => x !== undefined)
+
+  return lines.join('\n')
+}
+
+export function buildStudyNotesPrintHtml({ annotations, language = 'en', userName = '' }) {
+  const isBn = language === 'bn'
+  const store = normalizeStore(annotations)
+  const bookmarks = Object.values(store.bookmarks)
+  const colorMap = new Map(HIGHLIGHT_COLORS.map((c) => [c.id, c.hex]))
+
+  const bookmarkHtml = bookmarks.length > 0
+    ? `<ul>${bookmarks.map((b) => `<li><strong>${escapeHtml(isBn ? (b.titleBn || b.titleEn) : b.titleEn)}</strong> — <span>${escapeHtml(b.category)}</span></li>`).join('')}</ul>`
+    : `<p class="muted">${escapeHtml(isBn ? 'কোনো অধ্যায় বুকমার্ক করা হয়নি।' : 'No chapters bookmarked yet.')}</p>`
+
+  const highlightHtml = store.highlights.length > 0
+    ? store.highlights.map((h) => {
+        const bg = colorMap.get(h.color) || '#fef08a'
+        const title = isBn ? (h.diseaseTitleBn || h.diseaseTitleEn) : h.diseaseTitleEn
+        const styleParts = [`background:${bg}`, 'padding:2px 4px', 'border-radius:4px']
+        if (h.bold) styleParts.push('font-weight:700')
+        if (h.underline) styleParts.push('text-decoration:underline')
+        return `<div class="card">`
+          + `<div class="meta"><strong>${escapeHtml(title)}</strong> · ${escapeHtml(h.sectionLabel || h.sectionKey)}</div>`
+          + `<blockquote><span style="${styleParts.join(';')}">${escapeHtml(h.text)}</span></blockquote>`
+          + (h.note ? `<p class="note"><strong>${escapeHtml(isBn ? 'নোট:' : 'Note:')}</strong> ${escapeHtml(h.note)}</p>` : '')
+          + `</div>`
+      }).join('')
+    : `<p class="muted">${escapeHtml(isBn ? 'কোনো হাইলাইট বা নোট সংরক্ষণ করা হয়নি।' : 'No highlights or sticky notes saved yet.')}</p>`
+
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(isBn ? 'পোল্ট্রিমেডিক্স স্টাডি নোটস' : 'PoultryMedix Study Notes')}</title>`
+    + `<style>body{font-family:system-ui,Segoe UI,sans-serif;max-width:780px;margin:28px auto;padding:0 18px;color:#1f2937}h1{font-size:20px;color:#14532d;margin:0 0 6px}h2{font-size:15px;border-bottom:1px solid #d1d5db;padding-bottom:6px;margin-top:22px}.sub{font-size:12px;color:#4b5563;margin:0 0 18px}.card{border:1px solid #e5e7eb;border-radius:10px;padding:12px 14px;margin-bottom:10px}.meta{font-size:12px;color:#4b5563;margin-bottom:6px}blockquote{margin:0;font-size:14px;line-height:1.55}.note{margin:8px 0 0;font-size:12.5px;color:#374151;background:#f9fafb;padding:7px 9px;border-radius:6px}.muted{color:#6b7280;font-size:13px}@media print{body{margin:10mm}}</style></head><body>`
+    + `<h1>${escapeHtml(isBn ? 'পোল্ট্রিমেডিক্স স্টাডি নোটস ও বুকমার্কস' : 'PoultryMedix Study Notes & Bookmarks')}</h1>`
+    + `<p class="sub">${userName ? `${escapeHtml(userName)} · ` : ''}${escapeHtml(new Date().toLocaleDateString())}</p>`
+    + `<h2>${escapeHtml(isBn ? 'বুকমার্ক করা অধ্যায়' : 'Bookmarked Chapters')} (${bookmarks.length})</h2>${bookmarkHtml}`
+    + `<h2>${escapeHtml(isBn ? 'হাইলাইট ও স্টিকি নোট' : 'Highlights & Sticky Notes')} (${store.highlights.length})</h2>${highlightHtml}`
+    + `</body></html>`
+}

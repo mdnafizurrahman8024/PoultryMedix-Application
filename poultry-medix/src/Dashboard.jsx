@@ -41,12 +41,18 @@ import {
 } from './lib/pointsStore.js'
 import ThemeToggle from './components/ThemeToggle.jsx'
 import { USER_ROLES, useUser } from './context/user-context.js'
+import {
+  POULTRYMEDIX_SUPERVISED_RX_UPDATED_EVENT,
+  SUPERVISED_RX_CHANNEL,
+} from './lib/supervisedRxStore.js'
+import MyContributionsPanel from './veterinary/MyContributionsPanel.jsx'
 import './Dashboard.css'
 import './VeterinaryFeatures.css'
 
 const EpidemiologyMap = React.lazy(() => import('./veterinary/EpidemiologyMap.jsx'))
 const FarmBlueprint = React.lazy(() => import('./veterinary/FarmBlueprint.jsx'))
 const FreeSeminarHub = React.lazy(() => import('./veterinary/FreeSeminarHub.jsx'))
+const DiseaseHandbook = React.lazy(() => import('./veterinary/DiseaseHandbook.jsx'))
 
 const guidelinesData = [
   {
@@ -97,7 +103,7 @@ const openWeatherApiKey = import.meta.env.VITE_OPENWEATHER_API_KEY
 
 function Dashboard({ onLogout, initialName, initialLocation }) {
   const { t, language, setLanguage } = useLanguage()
-  const { role, setRole } = useUser()
+  const { role, setRole, profile } = useUser()
   const [languageMenuOpen, setLanguageMenuOpen] = useState(false)
   const [desktopProfileMenuOpen, setDesktopProfileMenuOpen] = useState(false)
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
@@ -274,17 +280,22 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
     window.addEventListener(CLINICAL_LOGS_UPDATED_EVENT, syncNotificationsAndSeminars)
     window.addEventListener(POULTRYMEDIX_SEMINARS_UPDATED_EVENT, syncNotificationsAndSeminars)
     window.addEventListener(POULTRYMEDIX_NOTIFICATIONS_READ_EVENT, syncNotificationsAndSeminars)
+    window.addEventListener(POULTRYMEDIX_SUPERVISED_RX_UPDATED_EVENT, syncNotificationsAndSeminars)
     window.addEventListener('storage', syncSheds)
 
     let seminarChannel = null
+    let supervisedRxChannel = null
     if (typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined') {
       seminarChannel = new BroadcastChannel(POULTRYMEDIX_SEMINARS_CHANNEL)
       seminarChannel.onmessage = syncNotificationsAndSeminars
+      supervisedRxChannel = new BroadcastChannel(SUPERVISED_RX_CHANNEL)
+      supervisedRxChannel.onmessage = syncNotificationsAndSeminars
     }
     const tick = window.setInterval(() => setNotifNowMs(Date.now()), 30000)
 
     return () => {
       if (seminarChannel) seminarChannel.close()
+      if (supervisedRxChannel) supervisedRxChannel.close()
       window.clearInterval(tick)
       window.removeEventListener(POULTRYMEDIX_SHEDS_UPDATED_EVENT, syncSheds)
       window.removeEventListener(POULTRYMEDIX_VACCINES_UPDATED_EVENT, syncNotificationsAndSeminars)
@@ -292,6 +303,7 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
       window.removeEventListener(CLINICAL_LOGS_UPDATED_EVENT, syncNotificationsAndSeminars)
       window.removeEventListener(POULTRYMEDIX_SEMINARS_UPDATED_EVENT, syncNotificationsAndSeminars)
       window.removeEventListener(POULTRYMEDIX_NOTIFICATIONS_READ_EVENT, syncNotificationsAndSeminars)
+      window.removeEventListener(POULTRYMEDIX_SUPERVISED_RX_UPDATED_EVENT, syncNotificationsAndSeminars)
       window.removeEventListener('storage', syncSheds)
     }
   }, [])
@@ -524,8 +536,11 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
       freeSeminars,
       language,
       nowMs: notifNowMs,
+      userRole: role,
+      supervisorId: profile?.id || '',
+      supervisorRegNo: profile?.bvc_reg_no || '',
     })
-  }, [notifRevision, weather, heatStress, shedThermalSummary, sheds, dailyTipsEnabled, noticesEnabled, freeSeminars, language, notifNowMs])
+  }, [notifRevision, weather, heatStress, shedThermalSummary, sheds, dailyTipsEnabled, noticesEnabled, freeSeminars, language, notifNowMs, role, profile?.id, profile?.bvc_reg_no])
 
   const unreadNotificationsCount = useMemo(
     () => appNotifications.filter((n) => !n.isRead).length,
@@ -753,6 +768,10 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
   }
 
   const renderProfileActions = () => <>
+    <button className="header-menu-item" type="button" role="menuitem" onClick={() => { closeProfileMenus(); openProfileActionModal('contributions') }}>
+      <Icon name="book" size={18} />
+      <span>{t('handbookMyContributionsHeading')}</span>
+    </button>
     <button className="header-menu-item" type="button" role="menuitem" onClick={() => { closeProfileMenus(); openProfileActionModal('manual') }}>
       <Icon name="book" size={18} />
       <span>{t('userManual')}</span>
@@ -850,6 +869,17 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
               </div>
             )}
           </div>
+
+          <button
+            className={`header-book-trigger${activeView === 'handbook' ? ' is-active' : ''}`}
+            type="button"
+            title={t('handbookHeaderTitle')}
+            aria-label={t('handbookHeaderTitle')}
+            aria-pressed={activeView === 'handbook'}
+            onClick={() => { setIsMobileMenuOpen(false); setLanguageMenuOpen(false); setDesktopProfileMenuOpen(false); setShowPointsPopup(false); setShowNotificationsPopup(false); setActiveView('handbook') }}
+          >
+            <Icon name="book" size={18} />
+          </button>
 
           <div className="header-points-wrap" ref={notificationsPopupRef}>
             <button
@@ -1009,7 +1039,6 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
             )}
           </div>
           {import.meta.env.DEV && (
-            // TODO: REMOVE BEFORE PRODUCTION
             <label className="role-switcher">
               <span>{t('devRole')}</span>
               <select value={role} onChange={(event) => setRole(event.target.value)} aria-label={t('switchDevelopmentRole')}>
@@ -1213,6 +1242,17 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
             </span>
             <Icon className={`guidelines-accordion-chevron${guidelinesExpanded ? ' is-open' : ''}`} name="chevron" size={17} />
           </button>
+          <div className="guidelines-open-handbook-bar dark:bg-gray-900/50 dark:border-gray-700">
+            <p className="guidelines-open-handbook-hint dark:text-gray-300">{t('handbookHomeBannerHint')}</p>
+            <button
+              type="button"
+              className="guidelines-open-handbook-btn"
+              onClick={() => setActiveView('handbook')}
+            >
+              <Icon name="book" size={15} />
+              <span>{t('handbookOpenFullBtn')}</span>
+            </button>
+          </div>
           {guidelinesExpanded && <div className="guideline-grid dark:text-gray-100" id="guidelines-accordion-content">
             {guidelinesData.map((guideline) => (
               <article className="guideline-card dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700" key={guideline.id}>
@@ -1272,6 +1312,18 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
           <Suspense fallback={<div className="p-4 text-center">{t('pleaseWait')}</div>}>
             <FreeSeminarHub preselectedSeminarId={selectedSeminarId} />
           </Suspense>
+        ) : activeView === 'handbook' ? (
+          <Suspense fallback={<div className="p-4 text-center">{t('pleaseWait')}</div>}>
+            <DiseaseHandbook
+              onConsultVet={() => setActiveView('telemedicine')}
+              onSendToRxBuilder={() => {
+                setActiveView('telemedicine')
+                window.setTimeout(() => {
+                  document.getElementById('pmx-unified-vet-workspace')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                }, 120)
+              }}
+            />
+          </Suspense>
         ) : (
           <Suspense fallback={<div className="p-4 text-center">{t('loadingMap')}</div>}>
             <EpidemiologyMap />
@@ -1326,6 +1378,11 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
                 {settingsMessage && <p className="settings-feedback" role="status">{settingsMessage}</p>}
               </section>
 
+              <section className="settings-block dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700">
+                <div className="settings-block-heading"><span className="settings-icon"><Icon name="book" size={17} /></span><div><h3>{t('handbookMyContributionsHeading')}</h3><p>{t('handbookMyContributionsSub')}</p></div></div>
+                <MyContributionsPanel />
+              </section>
+
               <section className="settings-block">
                <div className="settings-block-heading"><span className="settings-icon"><Icon name="globe" size={17} /></span><div><h3>{t('fontSize')}</h3><p>{t('fontSizeDescription')}</p></div></div>
                <label className="settings-label" htmlFor="font-size-range">
@@ -1360,7 +1417,7 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
         <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setProfileAction('') }}>
           <section className="settings-modal fixed bottom-0 left-0 z-50 w-full max-h-[90vh] overflow-y-auto rounded-t-2xl shadow-lg lg:relative lg:inset-auto lg:z-auto lg:w-[min(100%,560px)] lg:max-h-[min(90vh,850px)] lg:overflow-hidden lg:rounded-2xl lg:shadow-[0_25px_80px_rgba(18,43,25,0.23)] bg-white dark:bg-gray-800 text-gray-900 dark:text-white dark:border-gray-700" role="dialog" aria-modal="true" aria-labelledby="profile-action-title">
             <div className="settings-header">
-              <div><p>{t('settingsEyebrow')}</p><h2 id="profile-action-title">{profileAction === 'manual' ? t('userManual') : t('feedbackTitle')}</h2></div>
+              <div><p>{t('settingsEyebrow')}</p><h2 id="profile-action-title">{profileAction === 'manual' ? t('userManual') : profileAction === 'contributions' ? t('handbookMyContributionsHeading') : t('feedbackTitle')}</h2></div>
               <button className="icon-button modal-close" type="button" aria-label={t('close')} onClick={() => setProfileAction('')}><Icon name="close" size={20} /></button>
             </div>
             <div className="settings-body">
@@ -1370,6 +1427,11 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
                   {['scannerManual', 'prescriptionManual', 'outbreakManual', 'dataHubManual', 'guidelinesManual'].map((key) => (
                     <details className="manual-item" key={key}><summary>{t(`${key}Title`)}<Icon name="chevron" size={16} /></summary><p>{t(key)}</p></details>
                   ))}
+                </section>
+              ) : profileAction === 'contributions' ? (
+                <section className="settings-block dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700">
+                  <div className="settings-block-heading"><span className="settings-icon"><Icon name="book" size={17} /></span><div><h3>{t('handbookMyContributionsHeading')}</h3><p>{t('handbookMyContributionsSub')}</p></div></div>
+                  <MyContributionsPanel />
                 </section>
               ) : (
                 <section className="settings-block">

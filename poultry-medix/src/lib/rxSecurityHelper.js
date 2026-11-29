@@ -94,6 +94,49 @@ export function assertDoctorPrescriptionAuthority({
   })
 }
 
+/**
+ * Verifies Intern Doctor drafting privilege for saving pending prescriptions
+ * linked to a supervising Registered Veterinarian. Interns CANNOT finalize or approve Rx.
+ */
+export function assertInternPrescriptionSubmissionAuthority({
+  role = '',
+  supervisorId = '',
+  internName = '',
+} = {}) {
+  const normalizedRole = String(role || '').trim().toUpperCase()
+  if (normalizedRole !== 'INTERN_VET') {
+    throw new Error('Unauthorized: only an Intern Veterinarian (intern_vet) may submit supervised Rx drafts.')
+  }
+  if (!String(supervisorId || '').trim()) {
+    throw new Error('Supervisor assignment required: select or assign your supervising Registered Veterinarian before submitting.')
+  }
+  return Object.freeze({
+    authorized: true,
+    role: normalizedRole,
+    supervisorId: String(supervisorId).trim(),
+    internName: String(internName || 'Intern Veterinarian').trim(),
+    allowedStatus: 'pending_approval',
+  })
+}
+
+export function formatDualAttributionLines({
+  preparedByName = '',
+  verifiedByName = '',
+  verifiedByDegrees = 'DVM',
+  verifiedByRegNo = '',
+} = {}) {
+  const cleanIntern = String(preparedByName || '').trim()
+  const cleanSup = String(verifiedByName || '').trim()
+  const cleanReg = String(verifiedByRegNo || '').trim().toUpperCase()
+  const deg = String(verifiedByDegrees || 'DVM').trim()
+  return {
+    preparedByLine: cleanIntern ? `Dr. ${cleanIntern.replace(/^Dr\.?\s*/i, '')}, Intern Veterinarian` : '',
+    verifiedByLine: cleanSup
+      ? `Dr. ${cleanSup.replace(/^Dr\.?\s*/i, '')}${cleanSup.toLowerCase().includes('dvm') ? '' : `, ${deg}`} (BVC Reg. No: ${cleanReg || 'BVC-REG-Verified'})`
+      : '',
+  }
+}
+
 export function isWithdrawalRequiredMedication(med = {}) {
   if (!med || typeof med !== 'object') return false
   if (med.requiresRegisteredVetRx === true) return true

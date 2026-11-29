@@ -2,6 +2,7 @@ import { getClinicalLogs } from './clinicalLogsStore.js'
 import { evaluateConsultationScheduleWindow, getActiveRoomCalls } from './telehealthNotifier.js'
 import { getConsolidatedVaccineAlarms } from './vaccineManager.js'
 import { getFreeSeminars } from './seminarStore.js'
+import { getPendingSupervisorRxList } from './supervisedRxStore.js'
 
 export const POULTRYMEDIX_READ_NOTIFICATIONS_KEY = 'poultrymedix_read_notifications_v1'
 export const POULTRYMEDIX_NOTIFICATIONS_READ_EVENT = 'poultrymedix:notifications-read'
@@ -79,6 +80,10 @@ export function buildAppNotifications({
   freeSeminars = null,
   language = 'en',
   nowMs = Date.now(),
+  userRole = 'FARMER',
+  supervisorId = '',
+  supervisorRegNo = '',
+  pendingInternPrescriptions = null,
 } = {}) {
   const isBn = language === 'bn'
   const readSet = getReadNotificationIds()
@@ -88,6 +93,31 @@ export function buildAppNotifications({
     items.push({
       ...entry,
       isRead: readSet.has(entry.id),
+    })
+  }
+
+  // 0. Supervisor Co-Sign Alerts (Registered Veterinarian Only)
+  if (String(userRole || '').toUpperCase() === 'REGISTERED_VET') {
+    const pendingList = Array.isArray(pendingInternPrescriptions)
+      ? pendingInternPrescriptions
+      : getPendingSupervisorRxList({ supervisorId, supervisorRegNo })
+    pendingList.slice(0, 5).forEach((item) => {
+      const diag = item?.prescription?.diagnosis || (isBn ? 'ক্লিনিক্যাল খসড়া' : 'Clinical Rx Draft')
+      const internLabel = item?.preparedByName || (isBn ? 'ইন্টার্ন ডাক্তার' : 'Intern Vet')
+      pushItem({
+        id: `intern-rx-cosign-${item.rxCode || item.id}`,
+        category: 'telemedicine',
+        severity: 'urgent',
+        priority: 0,
+        title: isBn
+          ? `ইন্টার্ন প্রেসক্রিপশন যাচাই প্রয়োজন (${item.rxCode || item.id})`
+          : `Pending Intern Rx Co-Sign (${item.rxCode || item.id})`,
+        body: isBn
+          ? `${internLabel} "${diag}"-এর খসড়া পাঠিয়েছেন। রিভিউ করে Approve & Co-Sign করুন।`
+          : `${internLabel} submitted an Rx draft for "${diag}". Review, edit if needed, and Approve & Co-Sign.`,
+        meta: isBn ? 'কো-সাইন অপেক্ষমাণ' : 'PENDING CO-SIGN',
+        targetView: 'telemedicine',
+      })
     })
   }
 

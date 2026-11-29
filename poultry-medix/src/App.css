@@ -1017,3 +1017,67 @@
     font-size: 9.5px;
   }
 }
+
+/* Part 1: 4-Role Sign-Up Selector & Supervisor Search Helper */
+.pmx-signup-role-block {
+  margin-top: 2px;
+}
+
+.pmx-signup-role-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.pmx-signup-role-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.pmx-signup-role-pill {
+  padding: 8px 10px;
+  border: 1.5px solid #d5e2d8;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #294534;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.pmx-signup-role-pill.is-selected {
+  border-color: #15803d;
+  background: #ecfdf3;
+  color: #14532d;
+}
+
+.pmx-supervisor-empty-note {
+  margin: 4px 0 2px;
+  font-size: 11px;
+  color: #b45309;
+  line-height: 1.4;
+}
+
+html[data-theme="dark"] .pmx-signup-role-pill {
+  border-color: #36503e;
+  background: #17231b;
+  color: #e2eee5;
+}
+
+html[data-theme="dark"] .pmx-signup-role-pill.is-selected {
+  border-color: #22c55e;
+  background: rgba(20, 83, 45, 0.45);
+  color: #dcfce7;
+}
+
+@media (max-width: 480px) {
+  .pmx-signup-role-grid {
+    grid-template-columns: 1fr;
+  }
+}

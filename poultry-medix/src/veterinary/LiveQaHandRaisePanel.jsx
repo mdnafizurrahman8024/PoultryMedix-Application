@@ -157,7 +157,11 @@ export default function LiveQaHandRaisePanel({
                     <div>
                       <strong>{item.participantName}</strong>
                       <small>
-                        {item.userRole === 'VET_STUDENT' ? t('roleStudent') : t('roleFarmer')} · {formatShortTime(item.raisedAt)}
+                        {item.userRole === 'INTERN_VET'
+                          ? t('roleInternVet')
+                          : item.userRole === 'VET_STUDENT'
+                            ? t('roleStudent')
+                            : t('roleFarmer')} · {formatShortTime(item.raisedAt)}
                       </small>
                     </div>
                     <button
@@ -202,9 +206,11 @@ export default function LiveQaHandRaisePanel({
                   <span className={`pmx-qa-role-tag${msg.userRole === 'REGISTERED_VET' ? ' is-host' : ''}`}>
                     {msg.userRole === 'REGISTERED_VET'
                       ? t('liveRoleHostBadge')
-                      : msg.userRole === 'VET_STUDENT'
-                        ? t('roleStudent')
-                        : t('roleFarmer')}
+                      : msg.userRole === 'INTERN_VET'
+                        ? t('roleInternVet')
+                        : msg.userRole === 'VET_STUDENT'
+                          ? t('roleStudent')
+                          : t('roleFarmer')}
                   </span>
                 </span>
                 {isHost ? (

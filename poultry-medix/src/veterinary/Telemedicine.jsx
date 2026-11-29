@@ -87,9 +87,23 @@ import {
   RX_MANDATORY_REGULATORY_BN,
   RX_MANDATORY_REGULATORY_EN,
   assertDoctorPrescriptionAuthority,
+  assertInternPrescriptionSubmissionAuthority,
   buildImmutableRxLockFields,
+  formatDualAttributionLines,
   isWithdrawalRequiredMedication,
 } from '../lib/rxSecurityHelper.js'
+import {
+  POULTRYMEDIX_HANDBOOK_RX_SYNC_EVENT,
+  POULTRYMEDIX_SUPERVISED_RX_UPDATED_EVENT,
+  SUPERVISED_RX_CHANNEL,
+  approveAndCoSignInternRx,
+  buildRxVerificationId,
+  calculateFlockMedicationTotals,
+  consumeHandbookRxSync,
+  getPendingSupervisorRxList,
+  saveInternPendingPrescription,
+} from '../lib/supervisedRxStore.js'
+import { supabase } from '../lib/supabase.js'
 import { useUser } from '../context/user-context.js'
 import { useLanguage } from '../context/useLanguage.js'
 import PaymentCheckoutModal from './PaymentCheckoutModal.jsx'
@@ -222,10 +236,14 @@ function getOrCreateFarmerClientId() {
 }
 
 export default function Telemedicine() {
-  const { role } = useUser()
+  const { role, profile } = useUser()
   const { t, language } = useLanguage()
   const isRegisteredVet = role === 'REGISTERED_VET'
+  const isInternVet = role === 'INTERN_VET'
+  const canAccessRxBuilder = isRegisteredVet || isInternVet
   const [initialPrefill] = useState(() => consumeTelemedicinePrefill())
+  const [initialHandbookSync] = useState(() => consumeHandbookRxSync())
+  const [importedGuideTitle, setImportedGuideTitle] = useState(() => initialHandbookSync?.importedFromTitle || '')
   const [prefillNotice, setPrefillNotice] = useState(() => Boolean(initialPrefill?.concern))
   const [registeredSheds, setRegisteredSheds] = useState(() => getSheds())
   const [bookingMode, setBookingMode] = useState(() => (
@@ -292,6 +310,7 @@ export default function Telemedicine() {
       : VETERINARY_DOCTORS[0]
     return {
       ...emptyPrescription,
+      rxCode: buildRxVerificationId(),
       vetId: activeDoc.id,
       vetName: activeDoc.name,
       vetDegrees: activeDoc.degrees,
@@ -304,9 +323,22 @@ export default function Telemedicine() {
         : emptyPrescription.district,
       complaints: initialPrefill?.concern ? [initialPrefill.concern] : [],
       historyNotes: initialPrefill?.concern || '',
+      diagnosis: initialHandbookSync?.diagnosis || '',
+      clinicalSigns: initialHandbookSync?.clinicalSigns || '',
+      advice: initialHandbookSync?.advice || '',
+      preparedByName: role === 'INTERN_VET' ? (profile?.full_name || 'Intern Veterinarian') : '',
     }
   })
-  const [medications, setMedications] = useState([emptyMedication()])
+  const [medications, setMedications] = useState(() => (
+    initialHandbookSync?.medications?.length > 0
+      ? initialHandbookSync.medications
+      : [emptyMedication()]
+  ))
+  const [selectedSupervisorDocId, setSelectedSupervisorDocId] = useState(() => (
+    profile?.supervisor_id || VETERINARY_DOCTORS[0].id
+  ))
+  const [editingPendingInternRx, setEditingPendingInternRx] = useState(null)
+  const [supervisedRxRev, setSupervisedRxRev] = useState(0)
   const [complaintDraft, setComplaintDraft] = useState('')
   const [saveMessage, setSaveMessage] = useState('')
   const [saveError, setSaveError] = useState('')
@@ -329,6 +361,18 @@ export default function Telemedicine() {
     () => (isRegisteredVet ? filterBookingsForDoctorSession(recentBookings, doctorSession) : []),
     [isRegisteredVet, recentBookings, doctorSession]
   )
+  const activeSupervisorDoctor = useMemo(() => {
+    const matched = doctorsList.find((d) => d.id === selectedSupervisorDocId)
+    return matched || doctorsList[0] || VETERINARY_DOCTORS[0]
+  }, [doctorsList, selectedSupervisorDocId])
+  const myPendingInternRxList = useMemo(() => {
+    void supervisedRxRev
+    if (!isRegisteredVet) return []
+    return getPendingSupervisorRxList({
+      supervisorId: profile?.id || myDoctorProfile?.id || '',
+      supervisorRegNo: profile?.bvc_reg_no || myDoctorProfile?.regNo || '',
+    })
+  }, [supervisedRxRev, isRegisteredVet, profile?.id, profile?.bvc_reg_no, myDoctorProfile?.id, myDoctorProfile?.regNo])
 
   const selectedShed = useMemo(
     () => registeredSheds.find((s) => s.id === selectedShedId) || null,
@@ -467,9 +511,32 @@ export default function Telemedicine() {
         if (nextConcern) setPrefillNotice(true)
       }
     }
+    function handleHandbookRxSync(event) {
+      const payload = event?.detail || consumeHandbookRxSync()
+      if (!payload) return
+      setRxDeliveredRecord(null)
+      setEditingPendingInternRx(null)
+      setImportedGuideTitle(payload.importedFromTitle || '')
+      setPrescription((prev) => ({
+        ...prev,
+        rxCode: prev.rxCode || buildRxVerificationId(),
+        diagnosis: payload.diagnosis || prev.diagnosis,
+        clinicalSigns: payload.clinicalSigns || prev.clinicalSigns,
+        advice: payload.advice || prev.advice,
+      }))
+      if (Array.isArray(payload.medications) && payload.medications.length > 0) {
+        setMedications(payload.medications)
+      }
+      setSaveMessage('')
+      setSaveError('')
+    }
+    function syncSupervisedQueue() {
+      setSupervisedRxRev((rev) => rev + 1)
+    }
 
     let bc = null
     let docsBc = null
+    let supRxBc = null
     if (typeof window !== 'undefined' && typeof BroadcastChannel !== 'undefined') {
       bc = new BroadcastChannel(TELEHEALTH_SIGNAL_CHANNEL)
       bc.onmessage = (event) => {
@@ -482,6 +549,8 @@ export default function Telemedicine() {
       }
       docsBc = new BroadcastChannel(POULTRYMEDIX_DOCTORS_CHANNEL)
       docsBc.onmessage = syncDoctorsOnly
+      supRxBc = new BroadcastChannel(SUPERVISED_RX_CHANNEL)
+      supRxBc.onmessage = syncSupervisedQueue
     }
 
     window.addEventListener(CLINICAL_LOGS_UPDATED_EVENT, syncBookings)
@@ -491,9 +560,12 @@ export default function Telemedicine() {
     window.addEventListener(POULTRYMEDIX_SHEDS_UPDATED_EVENT, syncShedsOnly)
     window.addEventListener('storage', syncBookings)
     window.addEventListener(POULTRYMEDIX_OPEN_TELEMEDICINE_EVENT, handlePrefillReferral)
+    window.addEventListener(POULTRYMEDIX_HANDBOOK_RX_SYNC_EVENT, handleHandbookRxSync)
+    window.addEventListener(POULTRYMEDIX_SUPERVISED_RX_UPDATED_EVENT, syncSupervisedQueue)
     return () => {
       if (bc) bc.close()
       if (docsBc) docsBc.close()
+      if (supRxBc) supRxBc.close()
       window.removeEventListener(CLINICAL_LOGS_UPDATED_EVENT, syncBookings)
       window.removeEventListener(POULTRYMEDIX_ROOMS_UPDATED_EVENT, syncRoomsOnly)
       window.removeEventListener(POULTRYMEDIX_DOCTORS_UPDATED_EVENT, syncDoctorsOnly)
@@ -501,6 +573,8 @@ export default function Telemedicine() {
       window.removeEventListener(POULTRYMEDIX_SHEDS_UPDATED_EVENT, syncShedsOnly)
       window.removeEventListener('storage', syncBookings)
       window.removeEventListener(POULTRYMEDIX_OPEN_TELEMEDICINE_EVENT, handlePrefillReferral)
+      window.removeEventListener(POULTRYMEDIX_HANDBOOK_RX_SYNC_EVENT, handleHandbookRxSync)
+      window.removeEventListener(POULTRYMEDIX_SUPERVISED_RX_UPDATED_EVENT, syncSupervisedQueue)
     }
   }, [])
 
@@ -1245,11 +1319,19 @@ export default function Telemedicine() {
     setSaveMessage('')
     setSaveError('')
     try {
-      assertDoctorPrescriptionAuthority({
-        role,
-        doctorSession,
-        bvcRegNo: prescription.bvcRegNo || prescription.registrationNumber,
-      })
+      if (isInternVet) {
+        assertInternPrescriptionSubmissionAuthority({
+          role,
+          supervisorId: activeSupervisorDoctor?.id,
+          internName: profile?.full_name || prescription.preparedByName || prescription.vetName,
+        })
+      } else {
+        assertDoctorPrescriptionAuthority({
+          role,
+          doctorSession,
+          bvcRegNo: prescription.bvcRegNo || prescription.registrationNumber,
+        })
+      }
     } catch (authErr) {
       setSaveError(authErr.message)
       return
@@ -1264,26 +1346,91 @@ export default function Telemedicine() {
     setRxReviewOpen(true)
   }
 
+  function loadPendingInternRxIntoBuilder(item) {
+    if (!item) return
+    setEditingPendingInternRx(item)
+    setRxDeliveredRecord(null)
+    setImportedGuideTitle('')
+    setSaveMessage('')
+    setSaveError('')
+    const activeDoc = myDoctorProfile || VETERINARY_DOCTORS[0]
+    setPrescription({
+      ...emptyPrescription,
+      ...(item.prescription || {}),
+      rxCode: item.rxCode,
+      preparedByName: item.preparedByName,
+      vetId: activeDoc.id,
+      vetName: profile?.full_name || activeDoc.name,
+      vetDegrees: activeDoc.degrees,
+      registrationNumber: profile?.bvc_reg_no || activeDoc.regNo,
+      bvcRegNo: profile?.bvc_reg_no || activeDoc.regNo,
+      clinicDetails: profile?.clinic_details || activeDoc.clinic,
+    })
+    if (Array.isArray(item.medications) && item.medications.length > 0) {
+      setMedications(item.medications.map((m) => ({ ...m })))
+    }
+    scrollToUnifiedWorkspace('pmx-rx-right-pane')
+  }
+
   function handleResetForNewRx() {
     const activeDoc = myDoctorProfile || VETERINARY_DOCTORS[0]
     setRxDeliveredRecord(null)
+    setEditingPendingInternRx(null)
+    setImportedGuideTitle('')
     setRxReviewOpen(false)
     setSaveMessage('')
     setSaveError('')
     setMedications([emptyMedication()])
     setPrescription({
       ...emptyPrescription,
+      rxCode: buildRxVerificationId(),
       vetId: activeDoc.id,
-      vetName: activeDoc.name,
-      vetDegrees: activeDoc.degrees,
-      registrationNumber: activeDoc.regNo,
-      bvcRegNo: activeDoc.regNo,
-      clinicDetails: activeDoc.clinic,
+      vetName: isInternVet ? (activeSupervisorDoctor?.name || activeDoc.name) : activeDoc.name,
+      vetDegrees: isInternVet ? (activeSupervisorDoctor?.degrees || activeDoc.degrees) : activeDoc.degrees,
+      registrationNumber: isInternVet ? (activeSupervisorDoctor?.regNo || activeDoc.regNo) : activeDoc.regNo,
+      bvcRegNo: isInternVet ? (activeSupervisorDoctor?.regNo || activeDoc.regNo) : activeDoc.regNo,
+      clinicDetails: isInternVet ? (activeSupervisorDoctor?.clinic || activeDoc.clinic) : activeDoc.clinic,
       digitalSignature: `${activeDoc.name} (${activeDoc.regNo})`,
+      preparedByName: isInternVet ? (profile?.full_name || 'Intern Veterinarian') : '',
     })
   }
 
-  function savePrescription() {
+  async function persistFinalizedPrescription(structuredPrescription, formattedMeds) {
+    const nowIso = structuredPrescription.timestamp || new Date().toISOString()
+    const activeRoom = vetRoomCode || activeVetPatient?.roomCode || ''
+    const matchedDoc = findDoctorProfile(
+      { id: prescription.vetId, name: structuredPrescription.vetName, regNo: structuredPrescription.bvcRegNo },
+      doctorsList
+    )
+    savePrescriptionLog(structuredPrescription)
+    broadcastLivePrescription({ roomCode: activeRoom, prescription: structuredPrescription })
+    setDoctorsList(incrementDoctorServiceCounter({
+      doctorId: matchedDoc.id,
+      doctorName: structuredPrescription.vetName,
+      bvcRegNo: structuredPrescription.bvcRegNo,
+    }))
+
+    const stored = JSON.parse(localStorage.getItem('poultry-telemedicine-prescriptions') || '[]')
+    const legacyRecord = { ...structuredPrescription, savedAt: nowIso }
+    localStorage.setItem('poultry-telemedicine-prescriptions', JSON.stringify([legacyRecord, ...(Array.isArray(stored) ? stored : [])].slice(0, 100)))
+    saveUnifiedLog('FARMER_PRESCRIPTION', legacyRecord)
+
+    const analyticsRecord = {
+      ...legacyRecord,
+      source: 'consult',
+      medications: formattedMeds.map((m) => ({
+        ...m,
+        generic: m.genericName,
+        tradeName: m.tradeName,
+        company: m.company || 'Registered Veterinary Pharmaceuticals',
+      })),
+    }
+    const analyticsRecords = JSON.parse(localStorage.getItem(prescriptionStorageKeys.consult) || '[]')
+    localStorage.setItem(prescriptionStorageKeys.consult, JSON.stringify([analyticsRecord, ...(Array.isArray(analyticsRecords) ? analyticsRecords : [])].slice(0, 100)))
+    notifyPrescriptionDataChanged()
+  }
+
+  async function savePrescription() {
     if (rxDeliveredRecord?.isImmutable) {
       setRxReviewOpen(true)
       return
@@ -1292,13 +1439,48 @@ export default function Telemedicine() {
     setSaveError('')
     setRxSubmitting(true)
     try {
+      if (isInternVet) {
+        const pendingRecord = await saveInternPendingPrescription({
+          supabaseClient: supabase,
+          role,
+          internId: profile?.id || 'intern-local',
+          internName: profile?.full_name || prescription.preparedByName || 'Intern Veterinarian',
+          internUniversity: profile?.university_name || '',
+          supervisorDoctor: activeSupervisorDoctor,
+          prescription,
+          medications,
+        })
+        setRxDeliveredRecord(pendingRecord)
+        setSupervisedRxRev((rev) => rev + 1)
+        setSaveMessage(t('rxSubmittedToSupervisorMsg', { supervisor: activeSupervisorDoctor?.name || prescription.vetName }))
+        return
+      }
+
+      if (editingPendingInternRx) {
+        const { lockedRecord } = await approveAndCoSignInternRx({
+          supabaseClient: supabase,
+          role,
+          doctorSession,
+          rxId: editingPendingInternRx.rxCode,
+          editedPrescription: prescription,
+          editedMedications: medications,
+          supervisorProfile: profile,
+        })
+        await persistFinalizedPrescription(lockedRecord, lockedRecord.medications)
+        setEditingPendingInternRx(null)
+        setSupervisedRxRev((rev) => rev + 1)
+        setRxDeliveredRecord(lockedRecord)
+        setSaveMessage(t('rxCoSignApprovedMsg'))
+        return
+      }
+
       assertDoctorPrescriptionAuthority({
         role,
         doctorSession,
         bvcRegNo: prescription.bvcRegNo || prescription.registrationNumber,
       })
 
-      const recordId = `PMX-RX-${Date.now().toString(36).toUpperCase()}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`
+      const recordId = buildRxVerificationId(prescription.rxCode)
       const nowIso = new Date().toISOString()
       const formattedMeds = medications.map((medication) => {
         const requiresWithdrawal = isWithdrawalRequiredMedication(medication)
@@ -1333,8 +1515,10 @@ export default function Telemedicine() {
       )
       const baseRecord = {
         id: recordId,
+        rxCode: recordId,
         type: 'prescription',
         source: 'vet_issued',
+        status: 'approved',
         roomId: activeRoom,
         roomCode: activeRoom,
         shedId: activeVetPatient?.shedId || '',
@@ -1369,32 +1553,7 @@ export default function Telemedicine() {
         doctorSession,
       })
 
-      savePrescriptionLog(structuredPrescription)
-      broadcastLivePrescription({ roomCode: activeRoom, prescription: structuredPrescription })
-      setDoctorsList(incrementDoctorServiceCounter({
-        doctorId: matchedDoc.id,
-        doctorName: structuredPrescription.vetName,
-        bvcRegNo: structuredPrescription.bvcRegNo,
-      }))
-
-      const stored = JSON.parse(localStorage.getItem('poultry-telemedicine-prescriptions') || '[]')
-      const legacyRecord = { ...structuredPrescription, savedAt: nowIso }
-      localStorage.setItem('poultry-telemedicine-prescriptions', JSON.stringify([legacyRecord, ...(Array.isArray(stored) ? stored : [])].slice(0, 100)))
-      saveUnifiedLog('FARMER_PRESCRIPTION', legacyRecord)
-
-      const analyticsRecord = {
-        ...legacyRecord,
-        source: 'consult',
-        medications: formattedMeds.map((m) => ({
-          ...m,
-          generic: m.genericName,
-          tradeName: m.tradeName,
-          company: m.company || 'Registered Veterinary Pharmaceuticals',
-        })),
-      }
-      const analyticsRecords = JSON.parse(localStorage.getItem(prescriptionStorageKeys.consult) || '[]')
-      localStorage.setItem(prescriptionStorageKeys.consult, JSON.stringify([analyticsRecord, ...(Array.isArray(analyticsRecords) ? analyticsRecords : [])].slice(0, 100)))
-      notifyPrescriptionDataChanged()
+      await persistFinalizedPrescription(structuredPrescription, formattedMeds)
 
       setRxDeliveredRecord(structuredPrescription)
       setSaveMessage(language === 'bn'
@@ -1436,7 +1595,7 @@ export default function Telemedicine() {
         </div>
       )}
 
-      {!isRegisteredVet && <section className="telemedicine-booking-card bg-white dark:bg-gray-800 text-gray-900 dark:text-white dark:border-gray-700" aria-labelledby="consult-booking-heading">
+      {!canAccessRxBuilder && <section className="telemedicine-booking-card bg-white dark:bg-gray-800 text-gray-900 dark:text-white dark:border-gray-700" aria-labelledby="consult-booking-heading">
         <div className="telemedicine-card-heading">
           <span className="telemedicine-hero-icon"><Icon name="stethoscope" size={22} /></span>
           <div><span className="telemedicine-eyebrow">{t('remoteVeterinarySupport')}</span><h2 id="consult-booking-heading">{t('bookVetConsultation')}</h2></div>
@@ -2003,6 +2162,39 @@ export default function Telemedicine() {
           onScheduleUpdated={() => setSlotVersion((v) => v + 1)}
         />
 
+        {/* Supervisor Pending Intern Prescriptions Queue */}
+        {myPendingInternRxList.length > 0 && (
+          <section className="pmx-supervisor-review-queue dark:bg-gray-900 dark:border-gray-700" aria-label={t('rxPendingInternQueueTitle')}>
+            <div className="pmx-supervisor-queue-head">
+              <strong>{t('rxPendingInternQueueTitle')} ({myPendingInternRxList.length})</strong>
+              <small>{t('rxPendingInternQueueSubtitle')}</small>
+            </div>
+            <div className="pmx-supervisor-queue-grid">
+              {myPendingInternRxList.map((draftItem) => (
+                <article key={draftItem.rxCode} className="pmx-supervisor-queue-card dark:bg-gray-800 dark:border-gray-700">
+                  <div className="pmx-supervisor-card-top">
+                    <span className="pmx-room-code-pill">{draftItem.rxCode}</span>
+                    <span className="pmx-pending-draft-chip">{t('rxPendingStatusBadge')}</span>
+                  </div>
+                  <strong>{draftItem.prescription?.diagnosis || t('rxNotEntered')}</strong>
+                  <small>
+                    {t('rxPreparedByLabel')}: {draftItem.preparedByName} · {draftItem.prescription?.birdType || 'Broiler'} ({draftItem.prescription?.flockSize || '—'})
+                  </small>
+                  <div className="pmx-supervisor-card-actions">
+                    <button
+                      type="button"
+                      className="pmx-secondary-btn"
+                      onClick={() => loadPendingInternRxIntoBuilder(draftItem)}
+                    >
+                      {t('rxInspectEditBtn')}
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
+
         <div style={{ marginBottom: '10px' }}>
           <h3 style={{ margin: '0 0 4px', fontSize: '15px', fontWeight: 800 }}>{t('activePatientQueueTitle')}</h3>
           <small style={{ color: '#64748b' }}>{t('docPersonalDashboardSubtitle')}</small>
@@ -2121,7 +2313,48 @@ export default function Telemedicine() {
         {callSessionNotice && <p className="telemedicine-status" style={{ marginTop: '10px' }} role="status">{callSessionNotice}</p>}
       </section>}
 
-      {isRegisteredVet && <section id="pmx-unified-vet-workspace" className={`telemedicine-prescription-section pmx-unified-vet-workspace${callMode ? ' has-active-call' : ''} bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-white`} aria-labelledby="prescription-builder-heading">
+      {canAccessRxBuilder && <section id="pmx-unified-vet-workspace" className={`telemedicine-prescription-section pmx-unified-vet-workspace${callMode ? ' has-active-call' : ''} bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-white`} aria-labelledby="prescription-builder-heading">
+        {isInternVet && (
+          <div className="pmx-intern-supervisor-banner dark:bg-gray-800 dark:border-gray-700">
+            <div>
+              <span className="telemedicine-eyebrow">{t('rxInternDraftingEyebrow')}</span>
+              <strong>
+                {profile?.full_name || t('roleInternVet')}
+                {profile?.intern_id ? ` · ${profile.intern_id}` : ''}
+                {profile?.university_name ? ` (${profile.university_name})` : ''}
+              </strong>
+              <small>{t('rxInternSupervisionHint')}</small>
+            </div>
+            <label className="telemedicine-field dark:text-gray-100" style={{ minWidth: '230px', marginBottom: 0 }}>
+              <span>{t('rxAssignedSupervisorLabel')}</span>
+              <select
+                value={selectedSupervisorDocId}
+                onChange={(e) => {
+                  const nextId = e.target.value
+                  setSelectedSupervisorDocId(nextId)
+                  const sup = doctorsList.find((d) => d.id === nextId)
+                  if (sup) {
+                    setPrescription((prev) => ({
+                      ...prev,
+                      vetId: sup.id,
+                      vetName: sup.name,
+                      vetDegrees: sup.degrees,
+                      registrationNumber: sup.regNo,
+                      bvcRegNo: sup.regNo,
+                      clinicDetails: sup.clinic,
+                    }))
+                  }
+                }}
+              >
+                {doctorsList.map((doc) => (
+                  <option key={doc.id} value={doc.id}>
+                    {doc.name} ({doc.regNo})
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
         <div
           ref={splitWorkspaceRef}
           className={`pmx-vet-split-layout${callMode ? ' has-active-call' : ''}${isFullscreenRx ? ' is-fullscreen-rx' : ''}${isResizingSplit ? ' is-dragging' : ''}`}
@@ -2218,7 +2451,27 @@ export default function Telemedicine() {
 
           <div id="pmx-rx-right-pane" className={`pmx-split-right-pane${isFullscreenRx ? ' is-fullscreen' : ''}`}>
             <div className="telemedicine-builder-heading">
-              <div><span className="telemedicine-eyebrow">{t('veterinarianWorkspace')}</span><h2 id="prescription-builder-heading">{t('digitalPrescriptionBuilder')}</h2><p>{t('prescriptionBuilderDescription')}</p></div>
+              <div>
+                <span className="telemedicine-eyebrow">{t('veterinarianWorkspace')}</span>
+                <h2 id="prescription-builder-heading">{t('digitalPrescriptionBuilder')}</h2>
+                <p>{t('prescriptionBuilderDescription')}</p>
+                {importedGuideTitle && (
+                  <div className="pmx-imported-guide-badge" role="status">
+                    <strong>{t('rxImportedFromGuideBadge')}</strong>
+                    <span> · {importedGuideTitle}</span>
+                  </div>
+                )}
+                {editingPendingInternRx && !rxDeliveredRecord?.isImmutable && (
+                  <div className="pmx-cosign-active-banner" role="status">
+                    <span>
+                      {t('rxReviewingInternDraftBadge', {
+                        intern: editingPendingInternRx.preparedByName,
+                        rxCode: editingPendingInternRx.rxCode,
+                      })}
+                    </span>
+                  </div>
+                )}
+              </div>
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
                 {callMode && (
                   <button
@@ -2230,14 +2483,27 @@ export default function Telemedicine() {
                     <span>{isFullscreenRx ? t('rxRestoreSplitBtn') : t('rxExpandFullscreenBtn')}</span>
                   </button>
                 )}
-                <button className="telemedicine-save-button" type="button" onClick={handleOpenRxReview} style={{ padding: '9px 15px', borderRadius: '10px' }}>
-                  <Icon name="send" size={17} />
-                  {rxDeliveredRecord?.isImmutable ? t('rxImmutableLockedBadge') : t('rxReviewAndSendBtn')}
-                </button>
-                <button className="telemedicine-print-button" type="button" onClick={printPrescription} style={{ padding: '9px 15px', borderRadius: '10px' }}>
-                  <Icon name="pdf" size={17} />
-                  {t('printSavePdf')}
-                </button>
+                {isInternVet && rxDeliveredRecord?.status !== 'approved' ? (
+                  <button className="telemedicine-save-button" type="button" onClick={handleOpenRxReview} style={{ padding: '9px 15px', borderRadius: '10px' }}>
+                    <Icon name="send" size={17} />
+                    {rxDeliveredRecord?.status === 'pending_approval' ? t('rxPendingStatusBadge') : t('rxSubmitToSupervisorBtn')}
+                  </button>
+                ) : (
+                  <>
+                    <button className="telemedicine-save-button" type="button" onClick={handleOpenRxReview} style={{ padding: '9px 15px', borderRadius: '10px' }}>
+                      <Icon name="send" size={17} />
+                      {rxDeliveredRecord?.isImmutable
+                        ? t('rxImmutableLockedBadge')
+                        : editingPendingInternRx
+                          ? t('rxApproveCoSignBtn')
+                          : t('rxReviewAndSendBtn')}
+                    </button>
+                    <button className="telemedicine-print-button" type="button" onClick={printPrescription} style={{ padding: '9px 15px', borderRadius: '10px' }}>
+                      <Icon name="pdf" size={17} />
+                      {t('printSavePdf')}
+                    </button>
+                  </>
+                )}
               </div>
             </div>
 
@@ -2310,6 +2576,8 @@ export default function Telemedicine() {
                     onRemove={(id) => setMedications((current) => current.filter((m) => m.id !== id))}
                     onApplyPreset={applyMasterMedicineToRow}
                     isLocked={Boolean(rxDeliveredRecord?.isImmutable)}
+                    flockSize={prescription.flockSize}
+                    averageWeight={prescription.averageWeight}
                   />
                 ))}
               </div>
@@ -2328,6 +2596,17 @@ export default function Telemedicine() {
           <aside className="telemedicine-preview-column dark:text-gray-100" aria-label={t('rxLivePreview')}>
             <div className="telemedicine-preview-topline"><span><Icon name="file" size={16} />{t('rxLivePreview')}</span><span>{t('rxPreviewBadge')}</span></div>
             <article className="prescription-preview dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700">
+              {/* Centered Diagonal Official Watermark (~7% opacity, @media print preserved) */}
+              <div className="pmx-rx-watermark-bg" aria-hidden="true">
+                <img src="/images/logo.png" alt="" />
+                <span>PoultryMedix • Verified Digital Veterinary Rx</span>
+              </div>
+              {/* Diagonal Banner for Unverified Intern Drafts */}
+              {((isInternVet && rxDeliveredRecord?.status !== 'approved') || (editingPendingInternRx && !rxDeliveredRecord?.isImmutable)) && (
+                <div className="pmx-rx-draft-diagonal-overlay" aria-label={t('rxDraftPendingDiagBanner')}>
+                  DRAFT — PENDING REGISTERED VET VERIFICATION
+                </div>
+              )}
               <header className="prescription-pad-header">
                 <div className="prescription-pad-brand"><span className="prescription-pad-logo"><Icon name="stethoscope" size={21} /></span><div><strong>{prescription.clinicDetails || t('rxClinicDefault')}</strong><span>{t('rxPadHeader')}</span></div></div>
                 <div className="prescription-pad-vet"><strong>{formatVetHeaderDisplay(prescription.vetName, prescription.vetDegrees) || t('rxVetDefault')}</strong><span>{prescription.registrationNumber ? `${t('rxRegPrefix')} ${prescription.registrationNumber}` : t('rxRegDefault')}</span></div>
@@ -2357,6 +2636,12 @@ export default function Telemedicine() {
                 <div className="prescription-rx-mark">℞</div>
                 {medications.map((medication, index) => {
                   const showWithdrawalWarn = isWithdrawalRequiredMedication(medication)
+                  const calcSummary = calculateFlockMedicationTotals({
+                    flockSize: prescription.flockSize,
+                    averageWeightKg: prescription.averageWeight,
+                    doseMgKg: medication.dosage || medication.suggestedDose,
+                    duration: medication.duration,
+                  })
                   return (
                     <div className="prescription-preview-medication" key={medication.id}>
                       <strong>
@@ -2374,6 +2659,11 @@ export default function Telemedicine() {
                           medication.duration && `${medication.duration} ${t(medication.durationType === 'Weeks' ? 'weeks' : 'days')}`,
                         ].filter(Boolean).join(' · ')}
                       </span>
+                      {calcSummary.hasBiomass && calcSummary.dailyActiveGm != null && (
+                        <small style={{ color: '#047857', fontWeight: 700 }}>
+                          {t('rxTotalBiomassLabel')}: {calcSummary.biomassKg} kg · {t('rxDailyActiveCalcLabel')}: {calcSummary.dailyActiveGm} g/day ({calcSummary.courseActiveGm} g / {calcSummary.days}d)
+                        </small>
+                      )}
                       {(medication.withdrawal || showWithdrawalWarn) && (
                         <small className={showWithdrawalWarn ? 'pmx-preview-withdrawal-warn' : ''}>
                           {t('rxWithdrawalPrefix')}: {medication.withdrawal || (language === 'bn' ? 'কমপক্ষে ৫-৭ দিন যাচাই করুন' : 'Mandatory withdrawal period')}
@@ -2400,12 +2690,44 @@ export default function Telemedicine() {
                   <small>{prescription.registrationNumber || t('rxSignatureSeal')}</small>
                 </div>
               </footer>
+              {(() => {
+                const preparedBy = rxDeliveredRecord?.preparedByName || editingPendingInternRx?.preparedByName || prescription.preparedByName
+                if (!preparedBy) return null
+                const dualLines = formatDualAttributionLines({
+                  preparedByName: preparedBy,
+                  verifiedByName: rxDeliveredRecord?.verifiedByName || prescription.vetName,
+                  verifiedByDegrees: rxDeliveredRecord?.verifiedByDegrees || prescription.vetDegrees,
+                  verifiedByRegNo: rxDeliveredRecord?.verifiedByRegNo || prescription.bvcRegNo || prescription.registrationNumber,
+                })
+                return (
+                  <div className="pmx-preview-dual-attribution dark:bg-gray-900 dark:border-gray-700">
+                    <div><strong>{t('rxPreparedByLabel')}:</strong> {dualLines.preparedByLine}</div>
+                    <div><strong>{t('rxVerifiedAuthorizedByLabel')}:</strong> {dualLines.verifiedByLine}</div>
+                  </div>
+                )
+              })()}
+              <div className="pmx-rx-verification-footer-strip dark:border-gray-700">
+                <span>
+                  <strong>{t('rxVerificationIdLabel')}:</strong>{' '}
+                  {rxDeliveredRecord?.rxCode || editingPendingInternRx?.rxCode || prescription.rxCode || 'PMX-RX-DRAFT'}
+                </span>
+                <span>
+                  {rxDeliveredRecord?.approvedAt || rxDeliveredRecord?.lockedAt || rxDeliveredRecord?.createdAt || new Date().toLocaleString()}
+                </span>
+                <span>Generated via PoultryMedix Clinical Stewardship Platform</span>
+              </div>
             </article>
             {saveMessage && <p className="telemedicine-status telemedicine-save-status" role="status">{saveMessage}</p>}
             {saveError && <p className="telemedicine-error" role="alert">{saveError}</p>}
             <button className="telemedicine-save-button" type="button" onClick={handleOpenRxReview}>
               <Icon name="send" size={17} />
-              {rxDeliveredRecord?.isImmutable ? t('rxImmutableLockedBadge') : t('rxReviewAndSendBtn')}
+              {isInternVet && rxDeliveredRecord?.status !== 'approved'
+                ? (rxDeliveredRecord?.status === 'pending_approval' ? t('rxPendingStatusBadge') : t('rxSubmitToSupervisorBtn'))
+                : rxDeliveredRecord?.isImmutable
+                  ? t('rxImmutableLockedBadge')
+                  : editingPendingInternRx
+                    ? t('rxApproveCoSignBtn')
+                    : t('rxReviewAndSendBtn')}
             </button>
             <p className="telemedicine-preview-note">{t('rxSyncNote')}</p>
           </aside>
@@ -2451,6 +2773,9 @@ export default function Telemedicine() {
           prescription={prescription}
           medications={medications}
           deliveredRecord={rxDeliveredRecord}
+          isInternVet={isInternVet}
+          supervisorDoctor={activeSupervisorDoctor}
+          isCoSignMode={Boolean(editingPendingInternRx)}
           isSubmitting={rxSubmitting}
           errorText={saveError}
           onConfirmSend={savePrescription}
