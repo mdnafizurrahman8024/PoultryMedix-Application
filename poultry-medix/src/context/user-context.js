@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react'
 
-export const USER_ROLES = ['FARMER', 'VET_STUDENT', 'REGISTERED_VET']
+export const USER_ROLES = ['FARMER', 'VET_STUDENT', 'INTERN_VET', 'REGISTERED_VET']
 
 export const UserContext = createContext(null)
 

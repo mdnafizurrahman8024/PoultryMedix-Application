@@ -8,7 +8,14 @@ import { getCountries } from './data/countries.js'
 import './App.css'
 import ThemeToggle from './components/ThemeToggle.jsx'
 import OnboardingScreen from './OnboardingScreen.jsx'
-import { useUser } from './context/user-context.js'
+import { USER_ROLES, useUser } from './context/user-context.js'
+import {
+  fetchAuthenticatedProfile,
+  fetchVerifiedSupervisors,
+  syncProfileAfterSignup,
+  toDbUserRole,
+  validateRoleSignupMetadata,
+} from './lib/roleAccessControl.js'
 import GatewaySandboxView from './veterinary/GatewaySandboxView.jsx'
 
 const languages = [
@@ -24,10 +31,30 @@ function BrandMark({ compact = false }) {
 
 function AuthApp() {
   const { language, setLanguage, t } = useLanguage()
-  const { isLoggedIn, role, setRole, setLoggedIn } = useUser()
+  const {
+    isLoggedIn,
+    role,
+    isDevMode,
+    setRole,
+    setLoggedIn,
+    applyAuthenticatedProfile,
+    clearAuthSession,
+  } = useUser()
+  const [selectedRole, setSelectedRole] = useState(() => role || 'FARMER')
   const [roleSelectionComplete, setRoleSelectionComplete] = useState(false)
   const [identity, setIdentity] = useState('')
   const [password, setPassword] = useState('')
+  const [fullName, setFullName] = useState('')
+  const [phone, setPhone] = useState('')
+  const [farmLocation, setFarmLocation] = useState('')
+  const [universityName, setUniversityName] = useState('')
+  const [studentId, setStudentId] = useState('')
+  const [internId, setInternId] = useState('')
+  const [supervisorId, setSupervisorId] = useState('')
+  const [supervisorSearch, setSupervisorSearch] = useState('')
+  const [supervisorsState, setSupervisorsState] = useState({ queryKey: '', supervisors: [] })
+  const [bvcRegNo, setBvcRegNo] = useState('')
+  const [clinicDetails, setClinicDetails] = useState('')
   const [location, setLocation] = useState('')
   const [remember, setRemember] = useState(true)
   const [shareData, setShareData] = useState(false)
@@ -44,37 +71,78 @@ function AuthApp() {
 
   useEffect(() => {
     let mounted = true
-    supabase.auth.getSession().then(({ data, error }) => {
+
+    async function hydrateAuthenticatedSession(session) {
+      if (!session?.user) {
+        if (mounted) clearAuthSession()
+        return
+      }
+      const profileRow = await fetchAuthenticatedProfile(supabase, session.user)
+      if (!mounted) return
+
+      if (profileRow) {
+        applyAuthenticatedProfile(profileRow)
+        setUserName(profileRow.full_name || session.user.user_metadata?.full_name || '')
+        return
+      }
+
+      // Production fallback strictly uses DB/user_metadata role without localStorage overrides
+      const metaRole = session.user.user_metadata?.role
+      const fallbackDbRole = metaRole ? toDbUserRole(metaRole) : 'farmer'
+      applyAuthenticatedProfile(null, fallbackDbRole)
+      setUserName(session.user.user_metadata?.full_name || '')
+    }
+
+    supabase.auth.getSession().then(async ({ data, error }) => {
       if (error) {
         console.error('Unable to restore the Supabase session.', error)
         if (mounted) setAuthInitializing(false)
         return
       }
       if (mounted && data.session) {
-        setLoggedIn(true)
-        if (!role) setRole('FARMER')
-        setUserName(data.session.user.user_metadata?.full_name || '')
+        await hydrateAuthenticatedSession(data.session)
+      } else if (mounted && !data.session) {
+        clearAuthSession()
       }
-      if (mounted && !data.session) setLoggedIn(false)
       if (mounted) setAuthInitializing(false)
     }).catch((error) => {
       console.error('Unable to restore the Supabase session.', error)
       if (mounted) setAuthInitializing(false)
     })
+
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!mounted) return
-      setLoggedIn(Boolean(session))
       setAuthInitializing(false)
       if (session) {
-        if (!role) setRole('FARMER')
-        setUserName(session.user.user_metadata?.full_name || '')
+        hydrateAuthenticatedSession(session)
+      } else {
+        clearAuthSession()
       }
     })
     return () => {
       mounted = false
       subscription.unsubscribe()
     }
-  }, [role, setLoggedIn, setRole])
+  }, [applyAuthenticatedProfile, clearAuthSession])
+
+  const supervisorQueryKey = `${isSignUp}:${selectedRole}:${supervisorSearch}`
+  const supervisorsLoading = Boolean(isSignUp && selectedRole === 'INTERN_VET' && supervisorsState.queryKey !== supervisorQueryKey)
+  const supervisorsList = supervisorsState.queryKey === supervisorQueryKey ? supervisorsState.supervisors : []
+
+  useEffect(() => {
+    if (!isSignUp || selectedRole !== 'INTERN_VET') return undefined
+    let cancelled = false
+    fetchVerifiedSupervisors(supabase, supervisorSearch).then((res) => {
+      if (cancelled) return
+      setSupervisorsState({
+        queryKey: supervisorQueryKey,
+        supervisors: res.ok ? res.supervisors : [],
+      })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [isSignUp, selectedRole, supervisorSearch, supervisorQueryKey])
 
   useEffect(() => {
     function closeLanguageMenu(event) {
@@ -111,6 +179,7 @@ function AuthApp() {
   async function handleSubmit(event) {
     event.preventDefault()
     setStatus({ type: '', key: '' })
+    let validatedMeta = null
     if (isSignUp) {
       const email = identity.trim()
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -121,6 +190,23 @@ function AuthApp() {
         setStatus({ type: 'error', key: 'authWeakPassword' })
         return
       }
+      const roleCheck = validateRoleSignupMetadata({
+        role: selectedRole,
+        fullName,
+        phone,
+        farmLocation: farmLocation || location,
+        universityName,
+        studentId,
+        internId,
+        supervisorId,
+        bvcRegNo,
+        clinicDetails,
+      })
+      if (!roleCheck.ok) {
+        setStatus({ type: 'error', key: roleCheck.errorKey })
+        return
+      }
+      validatedMeta = roleCheck
     }
     setLoading(true)
 
@@ -146,12 +232,16 @@ function AuthApp() {
         const { data, error } = await supabase.auth.signUp({
           email: identity.trim(),
           password,
-          options: { emailRedirectTo: window.location.origin },
+          options: {
+            emailRedirectTo: window.location.origin,
+            data: validatedMeta.metadata,
+          },
         })
         if (error) throw error
-        if (data.session) {
-          setUserName(data.session.user.user_metadata?.full_name || '')
-          setLoggedIn(true)
+        if (data.session?.user) {
+          const profileRow = await syncProfileAfterSignup(supabase, data.session.user, validatedMeta.metadata)
+          applyAuthenticatedProfile(profileRow || { id: data.session.user.id, ...validatedMeta.metadata }, validatedMeta.dbRole)
+          setUserName(validatedMeta.metadata.full_name)
         }
         setStatus({ type: 'success', key: 'accountCreated' })
       } else {
@@ -164,9 +254,10 @@ function AuthApp() {
           password,
         })
         if (error) throw error
+        const profileRow = await fetchAuthenticatedProfile(supabase, data.user)
+        applyAuthenticatedProfile(profileRow, profileRow?.role || toDbUserRole(data.user.user_metadata?.role || 'farmer'))
         setStatus({ type: 'success', key: 'signedIn' })
-        setUserName(data.user.user_metadata?.full_name || '')
-        setLoggedIn(true)
+        setUserName(profileRow?.full_name || data.user.user_metadata?.full_name || '')
       }
     } catch (error) {
       setStatus({ type: 'error', key: mapAuthError(error) })
@@ -200,6 +291,8 @@ function AuthApp() {
   }
 
   function continueAsGuest() {
+    if (!isDevMode) return
+    if (!role) setRole(selectedRole || 'FARMER')
     setUserName('Guest')
     setLoggedIn(true)
   }
@@ -211,19 +304,19 @@ function AuthApp() {
   if (isLoggedIn) {
     return <Dashboard
       onLogout={() => {
-        setLoggedIn(false)
+        clearAuthSession()
+        setRoleSelectionComplete(false)
       }}
       initialName={userName || (identity.includes('@') ? identity.split('@')[0] : '')}
-      initialLocation={location ? new Intl.DisplayNames([language], { type: 'region' }).of(location) : ''}
+      initialLocation={farmLocation || (location ? new Intl.DisplayNames([language], { type: 'region' }).of(location) : '')}
     />
   }
 
-  if (!role) {
-    return <OnboardingScreen onRoleSelected={() => setRoleSelectionComplete(true)} />
-  }
-
-  if (!isLoggedIn && !roleSelectionComplete) {
-    return <OnboardingScreen onRoleSelected={() => setRoleSelectionComplete(true)} />
+  if (!roleSelectionComplete && (!isDevMode || !role)) {
+    return <OnboardingScreen onRoleSelected={(pickedRole) => {
+      if (pickedRole) setSelectedRole(pickedRole)
+      setRoleSelectionComplete(true)
+    }} />
   }
 
   return (
@@ -316,7 +409,70 @@ function AuthApp() {
           </div>
 
           <form           className="login-form dark:text-gray-100" onSubmit={handleSubmit}>
-            <label className="field-label" htmlFor="identity">{isPhone ? t('phoneNumber') : isSignUp ? t('email') : t('phoneOrEmail')}</label>
+            {isSignUp && (
+              <>
+                <div className="pmx-signup-role-block">
+                  <div className="pmx-signup-role-head">
+                    <span className="field-label" style={{ margin: 0 }}>{t('roleLabel')}</span>
+                    <button
+                      type="button"
+                      className="text-button"
+                      style={{ fontSize: '11px' }}
+                      onClick={() => setRoleSelectionComplete(false)}
+                    >
+                      {t('authChangeRoleBtn')}
+                    </button>
+                  </div>
+                  <div className="pmx-signup-role-grid" role="radiogroup" aria-label={t('roleLabel')}>
+                    {USER_ROLES.map((rKey) => {
+                      const active = selectedRole === rKey
+                      return (
+                        <button
+                          key={rKey}
+                          type="button"
+                          className={`pmx-signup-role-pill${active ? ' is-selected' : ''}`}
+                          aria-pressed={active}
+                          onClick={() => setSelectedRole(rKey)}
+                        >
+                          {t(`roleOptions.${rKey}`)}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                <label className="field-label field-label--spaced" htmlFor="signup-fullname">{t('authFullName')}</label>
+                <div className="input-wrap">
+                  <Icon name="user" size={19} />
+                  <input
+                    className="dark:bg-gray-900 dark:text-white dark:border-gray-600 dark:placeholder-gray-400"
+                    id="signup-fullname"
+                    type="text"
+                    required
+                    maxLength={120}
+                    placeholder={t('authFullNamePlaceholder')}
+                    value={fullName}
+                    onChange={(event) => setFullName(event.target.value)}
+                  />
+                </div>
+
+                <label className="field-label field-label--spaced" htmlFor="signup-phone">{t('authOptionalPhone')}</label>
+                <div className="input-wrap">
+                  <Icon name="phone" size={19} />
+                  <input
+                    className="dark:bg-gray-900 dark:text-white dark:border-gray-600 dark:placeholder-gray-400"
+                    id="signup-phone"
+                    type="tel"
+                    maxLength={30}
+                    placeholder={t('phonePlaceholder')}
+                    value={phone}
+                    onChange={(event) => setPhone(event.target.value)}
+                  />
+                </div>
+              </>
+            )}
+
+            <label className="field-label field-label--spaced" htmlFor="identity">{isPhone ? t('phoneNumber') : isSignUp ? t('email') : t('phoneOrEmail')}</label>
             <div className="input-wrap">
               <Icon name={isPhone ? 'phone' : 'mail'} size={19} />
               <input
@@ -357,6 +513,154 @@ function AuthApp() {
                 <div className="input-wrap">
                   <Icon name="lock" size={19} />
                   <input className="dark:bg-gray-900 dark:text-white dark:border-gray-600 dark:placeholder-gray-400" id="otp" type="text" inputMode="numeric" autoComplete="one-time-code" placeholder={t('codePlaceholder')} value={otp} onChange={(event) => setOtp(event.target.value)} required />
+                </div>
+              </>
+            )}
+
+            {isSignUp && selectedRole === 'FARMER' && (
+              <>
+                <label className="field-label field-label--spaced" htmlFor="signup-farm-loc">{t('authFarmLocation')}</label>
+                <div className="input-wrap">
+                  <Icon name="pin" size={19} />
+                  <input
+                    className="dark:bg-gray-900 dark:text-white dark:border-gray-600 dark:placeholder-gray-400"
+                    id="signup-farm-loc"
+                    type="text"
+                    maxLength={160}
+                    placeholder={t('authFarmLocationPlaceholder')}
+                    value={farmLocation}
+                    onChange={(event) => setFarmLocation(event.target.value)}
+                  />
+                </div>
+              </>
+            )}
+
+            {isSignUp && (selectedRole === 'VET_STUDENT' || selectedRole === 'INTERN_VET') && (
+              <>
+                <label className="field-label field-label--spaced" htmlFor="signup-university">{t('authUniversityName')}</label>
+                <div className="input-wrap">
+                  <Icon name="graduationCap" size={19} />
+                  <input
+                    className="dark:bg-gray-900 dark:text-white dark:border-gray-600 dark:placeholder-gray-400"
+                    id="signup-university"
+                    type="text"
+                    required
+                    maxLength={160}
+                    placeholder={t('authUniversityPlaceholder')}
+                    value={universityName}
+                    onChange={(event) => setUniversityName(event.target.value)}
+                  />
+                </div>
+              </>
+            )}
+
+            {isSignUp && selectedRole === 'VET_STUDENT' && (
+              <>
+                <label className="field-label field-label--spaced" htmlFor="signup-student-id">{t('authStudentId')}</label>
+                <div className="input-wrap">
+                  <Icon name="clipboard" size={19} />
+                  <input
+                    className="dark:bg-gray-900 dark:text-white dark:border-gray-600 dark:placeholder-gray-400"
+                    id="signup-student-id"
+                    type="text"
+                    required
+                    maxLength={80}
+                    placeholder={t('authStudentIdPlaceholder')}
+                    value={studentId}
+                    onChange={(event) => setStudentId(event.target.value)}
+                  />
+                </div>
+              </>
+            )}
+
+            {isSignUp && selectedRole === 'INTERN_VET' && (
+              <>
+                <label className="field-label field-label--spaced" htmlFor="signup-intern-id">{t('authInternId')}</label>
+                <div className="input-wrap">
+                  <Icon name="userCheck" size={19} />
+                  <input
+                    className="dark:bg-gray-900 dark:text-white dark:border-gray-600 dark:placeholder-gray-400"
+                    id="signup-intern-id"
+                    type="text"
+                    required
+                    maxLength={80}
+                    placeholder={t('authInternIdPlaceholder')}
+                    value={internId}
+                    onChange={(event) => setInternId(event.target.value)}
+                  />
+                </div>
+
+                <label className="field-label field-label--spaced" htmlFor="signup-sup-search">{t('authSupervisorSearchLabel')}</label>
+                <div className="input-wrap">
+                  <Icon name="search" size={19} />
+                  <input
+                    className="dark:bg-gray-900 dark:text-white dark:border-gray-600 dark:placeholder-gray-400"
+                    id="signup-sup-search"
+                    type="search"
+                    maxLength={80}
+                    placeholder={t('authSupervisorSearchPlaceholder')}
+                    value={supervisorSearch}
+                    onChange={(event) => setSupervisorSearch(event.target.value)}
+                  />
+                </div>
+
+                <label className="field-label field-label--spaced" htmlFor="signup-supervisor-select">{t('authSupervisorSelectLabel')}</label>
+                <div className="input-wrap select-wrap">
+                  <Icon name="stethoscope" size={19} className="pin-icon" />
+                  <select
+                    className="dark:bg-gray-900 dark:text-white dark:border-gray-600"
+                    id="signup-supervisor-select"
+                    required
+                    value={supervisorId}
+                    onChange={(event) => setSupervisorId(event.target.value)}
+                  >
+                    <option value="">
+                      {supervisorsLoading ? t('pleaseWait') : t('authSupervisorSelectPlaceholder')}
+                    </option>
+                    {supervisorsList.map((sup) => (
+                      <option key={sup.id} value={sup.id}>
+                        {sup.full_name} · {sup.bvc_reg_no} ({sup.clinic_details})
+                      </option>
+                    ))}
+                  </select>
+                  <span className="select-chevron" />
+                </div>
+                {!supervisorsLoading && supervisorsList.length === 0 && (
+                  <p className="pmx-supervisor-empty-note">{t('authNoSupervisorsFound')}</p>
+                )}
+              </>
+            )}
+
+            {isSignUp && selectedRole === 'REGISTERED_VET' && (
+              <>
+                <label className="field-label field-label--spaced" htmlFor="signup-bvc-reg">{t('authBvcRegNo')}</label>
+                <div className="input-wrap">
+                  <Icon name="shield" size={19} />
+                  <input
+                    className="dark:bg-gray-900 dark:text-white dark:border-gray-600 dark:placeholder-gray-400"
+                    id="signup-bvc-reg"
+                    type="text"
+                    required
+                    maxLength={60}
+                    placeholder={t('authBvcRegPlaceholder')}
+                    value={bvcRegNo}
+                    onChange={(event) => setBvcRegNo(event.target.value)}
+                  />
+                </div>
+
+                <label className="field-label field-label--spaced" htmlFor="signup-clinic">{t('authClinicDetails')}</label>
+                <div className="input-wrap">
+                  <Icon name="stethoscope" size={19} />
+                  <input
+                    className="dark:bg-gray-900 dark:text-white dark:border-gray-600 dark:placeholder-gray-400"
+                    id="signup-clinic"
+                    type="text"
+                    required
+                    maxLength={240}
+                    placeholder={t('authClinicDetailsPlaceholder')}
+                    value={clinicDetails}
+                    onChange={(event) => setClinicDetails(event.target.value)}
+                  />
                 </div>
               </>
             )}

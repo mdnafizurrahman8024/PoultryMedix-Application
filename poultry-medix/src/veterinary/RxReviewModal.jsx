@@ -3,6 +3,7 @@ import { AlertTriangle, CheckCircle2, Lock, Printer, Send, ShieldCheck, X } from
 import {
   RX_MANDATORY_REGULATORY_BN,
   RX_MANDATORY_REGULATORY_EN,
+  formatDualAttributionLines,
   isWithdrawalRequiredMedication,
 } from '../lib/rxSecurityHelper.js'
 import { useLanguage } from '../context/useLanguage.js'
@@ -11,6 +12,9 @@ export default function RxReviewModal({
   prescription,
   medications,
   deliveredRecord,
+  isInternVet = false,
+  supervisorDoctor = null,
+  isCoSignMode = false,
   isSubmitting = false,
   errorText = '',
   onConfirmSend,
@@ -21,6 +25,13 @@ export default function RxReviewModal({
   const isBn = language === 'bn'
   const withdrawalCount = (medications || []).filter(isWithdrawalRequiredMedication).length
   const isSent = Boolean(deliveredRecord?.isImmutable)
+  const isInternPending = deliveredRecord?.status === 'pending_approval'
+  const dualAttr = formatDualAttributionLines({
+    preparedByName: deliveredRecord?.preparedByName || prescription?.preparedByName,
+    verifiedByName: deliveredRecord?.verifiedByName || prescription?.vetName,
+    verifiedByDegrees: deliveredRecord?.verifiedByDegrees || prescription?.vetDegrees,
+    verifiedByRegNo: deliveredRecord?.verifiedByRegNo || prescription?.bvcRegNo || prescription?.registrationNumber,
+  })
 
   return createPortal(
     <div
@@ -115,6 +126,13 @@ export default function RxReviewModal({
             </div>
           )}
 
+          {dualAttr.preparedByLine && (
+            <div className="pmx-dual-attr-box dark:bg-gray-800 dark:border-gray-700">
+              <div><strong>{t('rxPreparedByLabel')}:</strong> {dualAttr.preparedByLine}</div>
+              <div><strong>{t('rxVerifiedAuthorizedByLabel')}:</strong> {dualAttr.verifiedByLine}</div>
+            </div>
+          )}
+
           {isSent ? (
             <div className="pmx-rx-sent-banner" role="status">
               <CheckCircle2 size={17} aria-hidden="true" />
@@ -123,6 +141,19 @@ export default function RxReviewModal({
                 <small>{t('rxImmutableFooterHint')}</small>
               </div>
             </div>
+          ) : isInternPending ? (
+            <div className="pmx-rx-sent-banner" role="status">
+              <CheckCircle2 size={17} aria-hidden="true" />
+              <div>
+                <strong>{t('rxInternPendingSubmittedTitle')}</strong>
+                <small>{t('rxInternPendingSubmittedDesc', { supervisor: supervisorDoctor?.name || prescription?.vetName })}</small>
+              </div>
+            </div>
+          ) : isInternVet ? (
+            <p className="pmx-rx-immutable-warning">
+              <Lock size={13} aria-hidden="true" />
+              <span>{t('rxInternRequiresSupervisorNote', { supervisor: supervisorDoctor?.name || prescription?.vetName })}</span>
+            </p>
           ) : (
             <p className="pmx-rx-immutable-warning">
               <Lock size={13} aria-hidden="true" />
@@ -141,6 +172,10 @@ export default function RxReviewModal({
                   {t('close')}
                 </button>
               </>
+            ) : isInternPending ? (
+              <button type="button" className="pmx-primary-submit-btn" onClick={onClose}>
+                {t('close')}
+              </button>
             ) : (
               <>
                 <button type="button" className="pmx-secondary-btn dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700" onClick={onClose}>
@@ -153,7 +188,11 @@ export default function RxReviewModal({
                   onClick={onConfirmSend}
                 >
                   <Send size={15} aria-hidden="true" />
-                  {t('rxConfirmSignAndSendBtn')}
+                  {isInternVet
+                    ? t('rxSubmitToSupervisorBtn')
+                    : isCoSignMode
+                      ? t('rxApproveCoSignBtn')
+                      : t('rxConfirmSignAndSendBtn')}
                 </button>
               </>
             )}

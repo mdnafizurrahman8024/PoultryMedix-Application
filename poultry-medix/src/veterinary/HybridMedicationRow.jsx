@@ -8,6 +8,7 @@ import {
   isWithdrawalRequiredMedication,
 } from '../lib/rxSecurityHelper.js'
 import { mapFormulationToRxSelect } from '../lib/poultryMedicinesStore.js'
+import { calculateFlockMedicationTotals } from '../lib/supervisedRxStore.js'
 import { useLanguage } from '../context/useLanguage.js'
 
 function collectGenerics(medicineCategories, categoryId = '') {
@@ -54,11 +55,20 @@ export default function HybridMedicationRow({
   onRemove,
   onApplyPreset,
   isLocked = false,
+  flockSize = '',
+  averageWeight = '',
 }) {
   const { t, language } = useLanguage()
   const isBn = language === 'bn'
   const [comboOpen, setComboOpen] = useState(false)
   const [comboGeneric, setComboGeneric] = useState('')
+
+  const flockDoseTotals = calculateFlockMedicationTotals({
+    flockSize,
+    averageWeightKg: averageWeight,
+    doseMgKg: medication.dosage || medication.suggestedDose,
+    duration: medication.duration,
+  })
 
   const selectedCategoryId = medication.categoryId || ''
   const selectedGenericName = medication.genericName || ''
@@ -443,6 +453,19 @@ export default function HybridMedicationRow({
             />
           </label>
         </div>
+
+        {flockDoseTotals.hasBiomass && (
+          <div className="pmx-rx-biomass-calc" role="status">
+            <strong>{t('rxTotalBiomassLabel')}: {flockDoseTotals.biomassKg} kg</strong>
+            {flockDoseTotals.dailyActiveGm != null && (
+              <span>
+                {' · '}
+                {t('rxDailyActiveCalcLabel')}: {flockDoseTotals.dailyActiveGm} g/day
+                {flockDoseTotals.courseActiveGm != null ? ` · ${flockDoseTotals.days}d Total: ${flockDoseTotals.courseActiveGm} g` : ''}
+              </span>
+            )}
+          </div>
+        )}
       </div>
     </fieldset>
   )

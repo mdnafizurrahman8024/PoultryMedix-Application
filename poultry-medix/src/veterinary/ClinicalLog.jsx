@@ -110,11 +110,52 @@ function wrapPrintDocument(title, bodyHtml) {
     .doc-sig { text-align: center; width: 180px; }
     .doc-sig-line { border-bottom: 1px solid #0f172a; height: 35px; margin-bottom: 5px; }
     .doc-notice { font-size: 10px; color: #64748b; max-width: 390px; line-height: 1.4; }
+    .doc-sheet { position: relative; overflow: hidden; padding: 6px 2px; }
+    .doc-watermark-diagonal {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transform: rotate(-28deg);
+      opacity: 0.07;
+      pointer-events: none;
+      z-index: 0;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .doc-watermark-diagonal img { width: 88px; height: 88px; object-fit: contain; }
+    .doc-watermark-diagonal span { font-size: 16px; font-weight: 900; letter-spacing: 0.08em; color: #14532d; text-transform: uppercase; }
+    .doc-draft-diagonal-banner {
+      position: fixed;
+      top: 44%;
+      left: 50%;
+      transform: translate(-50%, -50%) rotate(-24deg);
+      padding: 8px 22px;
+      border: 2px dashed rgba(180, 83, 9, 0.72);
+      border-radius: 8px;
+      background: rgba(254, 243, 199, 0.85);
+      color: #92400e;
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: 0.07em;
+      pointer-events: none;
+      z-index: 5;
+      white-space: nowrap;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .doc-dual-attribution { margin-top: 12px; padding: 8px 12px; border: 1px solid #d1fae5; background: #f0fdf4; border-radius: 6px; font-size: 11px; color: #064e3b; display: grid; gap: 3px; }
+    .doc-verify-strip { margin-top: 10px; padding-top: 7px; border-top: 1px dashed #cbd5e1; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; font-size: 10px; color: #475569; }
     @media print { body { margin: 0; } }
   </style>
 </head>
 <body>
-  ${bodyHtml}
+  <div class="doc-sheet">
+    ${bodyHtml}
+  </div>
   <script>window.addEventListener('load', () => window.print())</script>
 </body>
 </html>`
@@ -124,8 +165,19 @@ function prescriptionMarkup(prescription) {
   const medications = Array.isArray(prescription.medications) ? prescription.medications : []
   const dateStr = prescription.formattedDate
     || (prescription.timestamp ? new Date(prescription.timestamp).toLocaleString('en-BD', { dateStyle: 'medium', timeStyle: 'short' }) : new Date().toLocaleString())
+  const logoSrc = typeof window !== 'undefined' ? `${window.location.origin}/images/logo.png` : '/images/logo.png'
+  const rxVerifId = prescription.rxCode || prescription.id || 'PMX-RX-VERIFIED'
+  const isDraftPending = prescription.status === 'pending_approval' || prescription.status === 'draft'
+  const preparedByName = prescription.preparedByName || ''
+  const verifiedByName = prescription.verifiedByName || prescription.vetName || 'Dr. Md Nafizur Rahman'
+  const verifiedRegNo = prescription.verifiedByRegNo || prescription.bvcRegNo || prescription.registrationNumber || 'BVC-REG-11842'
 
   return wrapPrintDocument(`Prescription - ${prescription.diagnosis || 'PoultryMedix'}`, `
+    <div class="doc-watermark-diagonal" aria-hidden="true">
+      <img src="${escapeHtml(logoSrc)}" alt="" />
+      <span>PoultryMedix • Verified Digital Veterinary Rx</span>
+    </div>
+    ${isDraftPending ? `<div class="doc-draft-diagonal-banner">DRAFT — PENDING REGISTERED VET VERIFICATION</div>` : ''}
     <div class="doc-header">
       <div>
         <h1 class="doc-title">POULTRY VETERINARY PRESCRIPTION</h1>
@@ -195,6 +247,17 @@ function prescriptionMarkup(prescription) {
         <strong style="font-size:11px;">Registered Veterinarian</strong><br>
         <small style="color:#64748b;font-size:10px;">Signature &amp; Seal</small>
       </div>
+    </div>
+    ${preparedByName ? `
+      <div class="doc-dual-attribution">
+        <div><strong>Prepared by:</strong> Dr. ${escapeHtml(preparedByName.replace(/^Dr\.?\s*/i, ''))}, Intern Veterinarian</div>
+        <div><strong>Verified &amp; Authorized by:</strong> Dr. ${escapeHtml(verifiedByName.replace(/^Dr\.?\s*/i, ''))}${verifiedByName.toLowerCase().includes('dvm') ? '' : ', DVM'} (BVC Reg. No: ${escapeHtml(verifiedRegNo)})</div>
+      </div>
+    ` : ''}
+    <div class="doc-verify-strip">
+      <span><strong>Rx Verification ID:</strong> ${escapeHtml(rxVerifId)}</span>
+      <span><strong>Timestamp:</strong> ${escapeHtml(dateStr)}</span>
+      <span>Generated via PoultryMedix Clinical Stewardship Platform</span>
     </div>
   `)
 }

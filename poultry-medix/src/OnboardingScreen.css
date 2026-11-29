@@ -96,23 +96,23 @@
 
 .onboarding-role-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
 }
 
 .onboarding-role-card {
   position: relative;
   display: grid;
-  min-height: 220px;
+  min-height: 175px;
   align-content: start;
-  gap: 18px;
-  padding: 22px 19px 19px;
-  border: 1px solid rgba(255, 255, 255, 0.78);
-  border-radius: 22px;
-  color: #355441;
+  gap: 14px;
+  padding: 20px 19px 18px;
+  border: 1px solid #dce6df;
+  border-radius: 20px;
+  color: #2f4b39;
   text-align: left;
-  background: rgba(255, 255, 255, 0.52);
-  box-shadow: 0 10px 25px rgba(56, 95, 73, 0.07);
+  background: #ffffff;
+  box-shadow: 0 8px 20px rgba(42, 72, 66, 0.06);
   cursor: pointer;
   transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease, background 180ms ease;
 }

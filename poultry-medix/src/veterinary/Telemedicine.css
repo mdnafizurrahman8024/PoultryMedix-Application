@@ -4982,3 +4982,201 @@ html[data-theme="dark"] .pmx-regimen-chip.is-selected {
     grid-template-columns: 1fr;
   }
 }
+
+/* Part 4: Handbook Rx Sync, Intern Co-Sign Queue, Diagonal Watermarks & Verification Footer */
+.prescription-preview {
+  position: relative;
+  overflow: hidden;
+}
+
+.pmx-rx-watermark-bg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transform: rotate(-28deg);
+  opacity: 0.07;
+  pointer-events: none;
+  z-index: 0;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.pmx-rx-watermark-bg img {
+  width: 84px;
+  height: 84px;
+  object-fit: contain;
+}
+
+.pmx-rx-watermark-bg span {
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: #14532d;
+  text-align: center;
+}
+
+.pmx-rx-draft-diagonal-overlay {
+  position: absolute;
+  top: 46%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(-22deg);
+  padding: 6px 16px;
+  border: 2px dashed rgba(180, 83, 9, 0.72);
+  border-radius: 8px;
+  background: rgba(254, 243, 199, 0.88);
+  color: #92400e;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 4;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.pmx-preview-dual-attribution,
+.pmx-dual-attr-box {
+  display: grid;
+  gap: 3px;
+  padding: 7px 10px;
+  border: 1px solid #d1fae5;
+  border-radius: 8px;
+  background: #f0fdf4;
+  color: #064e3b;
+  font-size: 9.5px;
+  line-height: 1.4;
+}
+
+.pmx-rx-verification-footer-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding-top: 7px;
+  border-top: 1px dashed #cbd5e1;
+  color: #5b6d60;
+  font-size: 8px;
+  line-height: 1.35;
+}
+
+.pmx-imported-guide-badge,
+.pmx-cosign-active-banner {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 4px 10px;
+  border: 1px solid #86efac;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #14532d;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.pmx-cosign-active-banner {
+  border-color: #fde68a;
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.pmx-rx-biomass-calc {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border: 1px solid #bbf7d0;
+  border-radius: 8px;
+  background: #f0fdf4;
+  color: #166534;
+  font-size: 11.5px;
+}
+
+.pmx-intern-supervisor-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding: 13px 15px;
+  border: 1px solid #d5e2d8;
+  border-radius: 13px;
+  background: #f5faf5;
+}
+
+.pmx-intern-supervisor-banner > div {
+  display: grid;
+  gap: 3px;
+}
+
+.pmx-intern-supervisor-banner small {
+  font-size: 11.5px;
+  color: #4b5d50;
+}
+
+.pmx-supervisor-review-queue {
+  margin-bottom: 16px;
+  padding: 13px 15px;
+  border: 1px solid #fde68a;
+  border-radius: 13px;
+  background: #fffdf5;
+}
+
+.pmx-supervisor-queue-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.pmx-supervisor-queue-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+}
+
+.pmx-supervisor-queue-card {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #ffffff;
+  font-size: 12px;
+}
+
+.pmx-supervisor-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
+.pmx-pending-draft-chip {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+@media print {
+  body[data-print-prescription="true"] .pmx-rx-watermark-bg {
+    opacity: 0.07 !important;
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
+  }
+
+  body[data-print-prescription="true"] .pmx-rx-draft-diagonal-overlay {
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
+  }
+}
