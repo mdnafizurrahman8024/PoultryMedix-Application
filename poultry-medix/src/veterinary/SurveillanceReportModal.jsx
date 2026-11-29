@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react'
 import { useLanguage } from '../context/useLanguage.js'
+import { useUser } from '../context/user-context.js'
 import { saveSurveillanceLog } from '../lib/clinicalLogsStore.js'
 import { notifyAnalyticsUpdated } from '../lib/analyticsEngine.js'
 import { awardContributionPoints } from '../lib/pointsStore.js'
@@ -37,6 +38,7 @@ export default function SurveillanceReportModal({
   onClose,
 }) {
   const { language, t } = useLanguage()
+  const { role, profile } = useUser()
   const isBn = language === 'bn'
 
   const [reporterRole, setReporterRole] = useState(defaultRole || 'ulo_hospital')
@@ -97,6 +99,10 @@ export default function SurveillanceReportModal({
 
     notifyAnalyticsUpdated()
     awardContributionPoints({
+      userId: profile?.id || '',
+      role,
+      reason: 'verified_outbreak_report',
+      referenceId: saved?.id || `${district}-${cleanUpazila}-${disease}`,
       source: 'surveillance-map',
       title: `${disease} — ${cleanUpazila}`,
       detail: `${district} · ${species}`,

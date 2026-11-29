@@ -137,6 +137,14 @@ export default function DigitalReceiptModal({
                 <small style={{ display: 'block', marginTop: 2, opacity: 0.8 }}>
                   {receipt.concern}
                 </small>
+                {Number(receipt.pointsRedeemed) > 0 && (
+                  <small style={{ display: 'block', marginTop: 3, color: '#047857', fontWeight: 700 }}>
+                    {t('pointsDiscountAppliedSummary', {
+                      points: receipt.pointsRedeemed,
+                      bdt: receipt.discountAppliedBdt,
+                    })}
+                  </small>
+                )}
               </div>
               <strong>৳ {receipt.amount}</strong>
             </div>

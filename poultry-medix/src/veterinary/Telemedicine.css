@@ -5180,3 +5180,95 @@ html[data-theme="dark"] .pmx-regimen-chip.is-selected {
     -webkit-print-color-adjust: exact !important;
   }
 }
+
+/* Part 2: Organic Doctor Reputation Badges & Farmer Points Discount */
+.pmx-doc-reputation-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pmx-doc-reputation-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.pmx-doc-reputation-pill.is-emerald {
+  border: 1px solid #86efac;
+  background: #ecfdf5;
+  color: #166534;
+}
+
+.pmx-doc-reputation-pill.is-teal {
+  border: 1px solid #99f6e4;
+  background: #f0fdfa;
+  color: #0f766e;
+}
+
+.pmx-points-discount-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border: 1px solid #cbd9ce;
+  border-radius: 12px;
+  background: #f8fbf9;
+}
+
+.pmx-points-discount-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  cursor: pointer;
+}
+
+.pmx-points-discount-toggle input {
+  margin-top: 3px;
+}
+
+.pmx-points-discount-toggle strong {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.pmx-points-discount-toggle small {
+  display: block;
+  font-size: 11px;
+  color: #5b7163;
+}
+
+.pmx-points-discount-badge {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid #bbf7d0;
+  background: #ecfdf5;
+  color: #166534;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+html[data-theme="dark"] .pmx-doc-reputation-pill.is-emerald {
+  border-color: #166534;
+  background: rgba(20, 83, 45, 0.35);
+  color: #a7f3d0;
+}
+
+html[data-theme="dark"] .pmx-doc-reputation-pill.is-teal {
+  border-color: #115e59;
+  background: rgba(17, 94, 89, 0.35);
+  color: #99f6e4;
+}
+
+html[data-theme="dark"] .pmx-points-discount-toggle small {
+  color: #9cb1a2;
+}

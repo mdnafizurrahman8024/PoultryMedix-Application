@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase.js'
 import { useLanguage } from '../context/useLanguage.js'
+import { useUser } from '../context/user-context.js'
 import Icon from '../components/Icon.jsx'
 import VoiceRecorder from '../components/VoiceRecorder.jsx'
 import { awardContributionPoints } from '../lib/pointsStore.js'
@@ -80,6 +81,7 @@ function safeExtension(file) {
 
 export default function DataHub({ onContributionSubmitted }) {
   const { t } = useLanguage()
+  const { role, profile } = useUser()
   const fileInput = useRef(null)
   const imageCameraInput = useRef(null)
   const videoCameraInput = useRef(null)
@@ -272,6 +274,10 @@ export default function DataHub({ onContributionSubmitted }) {
       if (insertError) throw insertError
       submissionSaved = true
       const award = awardContributionPoints({
+        userId: profile?.id || '',
+        role,
+        reason: role === 'FARMER' ? 'verified_outbreak_report' : (role === 'REGISTERED_VET' ? 'grand_round_session' : 'case_challenge_completed'),
+        referenceId: `dh-${topic}-${Date.now()}`,
         source: 'research-hub',
         title: topic,
         detail: [antibioticName.trim() || birdInformation.birdType, birdInformation.speciesBreed]

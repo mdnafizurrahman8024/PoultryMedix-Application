@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { GripHorizontal, GripVertical, Lock, Maximize2, Minimize2 } from 'lucide-react'
+import { Award, GripHorizontal, GripVertical, Lock, Maximize2, Minimize2 } from 'lucide-react'
 import Icon from '../components/Icon.jsx'
 import { saveHistoryEntry, saveUnifiedLog } from './historyStore.js'
 import { notifyPrescriptionDataChanged, prescriptionStorageKeys } from './prescriptionAnalytics.js'
@@ -29,14 +29,23 @@ import {
   getAuthenticatedDoctorSession,
   getDoctorAvailabilitySummary,
   getDoctorLocalizedFields,
+  getDoctorReputationBadges,
   getDoctorsDirectory,
   getSlotsForDoctorDate,
+  incrementDoctorContributionCount,
   incrementDoctorServiceCounter,
   lockDoctorTimeSlot,
   markSlotSessionStarted,
   releaseDoctorTimeSlot,
   toLocaleDigits,
 } from '../lib/doctorsStore.js'
+import {
+  POULTRYMEDIX_POINTS_UPDATED_EVENT,
+  awardVerifiedRolePoints,
+  calculatePointDiscountForConsultation,
+  getPointsWalletState,
+  redeemRoleSyncedPoints,
+} from '../lib/pointsStore.js'
 import {
   getAllMasterMedicineEntries,
   getMedicineCategories,
@@ -307,6 +316,8 @@ export default function Telemedicine() {
   const [activeVetPatient, setActiveVetPatient] = useState(null)
   const [doctorsList, setDoctorsList] = useState(() => getDoctorsDirectory())
   const [slotVersion, setSlotVersion] = useState(0)
+  const [pointsRev, setPointsRev] = useState(0)
+  const [usePointsDiscount, setUsePointsDiscount] = useState(false)
   const [detailsModalDoctorId, setDetailsModalDoctorId] = useState('')
   const [recentBookings, setRecentBookings] = useState(() => loadConsultationBookings())
   const [callMode, setCallMode] = useState('')
@@ -466,6 +477,16 @@ export default function Telemedicine() {
   const farmerRoomSignal = activeRooms[activeRoomCode] || null
   const isDoctorCallingFarmer = farmerRoomSignal?.status === 'DOCTOR_CALLING'
   const isRoomCompleted = farmerRoomSignal?.status === 'COMPLETED'
+  const farmerPointsBalance = useMemo(() => {
+    void pointsRev
+    return getPointsWalletState({ userId: profile?.id || '', role: 'FARMER' }).total
+  }, [pointsRev, profile?.id])
+
+  const pointDiscountQuote = useMemo(() => calculatePointDiscountForConsultation({
+    pointsBalance: farmerPointsBalance,
+    feeBdt: CONSULTATION_FEE_BDT,
+    enabled: usePointsDiscount,
+  }), [farmerPointsBalance, usePointsDiscount])
   const farmerCanJoinCall = Boolean(
     activePaidBooking &&
     scheduleStatus.isWithinWindow &&
@@ -486,6 +507,9 @@ export default function Telemedicine() {
     }
     function syncSlotsOnly() {
       setSlotVersion((v) => v + 1)
+    }
+    function syncPointsOnly() {
+      setPointsRev((r) => r + 1)
     }
     function syncShedsOnly() {
       const nextSheds = getSheds()
@@ -600,6 +624,7 @@ export default function Telemedicine() {
     window.addEventListener(POULTRYMEDIX_OPEN_TELEMEDICINE_EVENT, handlePrefillReferral)
     window.addEventListener(POULTRYMEDIX_HANDBOOK_RX_SYNC_EVENT, handleHandbookRxSync)
     window.addEventListener(POULTRYMEDIX_SUPERVISED_RX_UPDATED_EVENT, syncSupervisedQueue)
+    window.addEventListener(POULTRYMEDIX_POINTS_UPDATED_EVENT, syncPointsOnly)
     return () => {
       if (bc) bc.close()
       if (docsBc) docsBc.close()
@@ -613,6 +638,7 @@ export default function Telemedicine() {
       window.removeEventListener(POULTRYMEDIX_OPEN_TELEMEDICINE_EVENT, handlePrefillReferral)
       window.removeEventListener(POULTRYMEDIX_HANDBOOK_RX_SYNC_EVENT, handleHandbookRxSync)
       window.removeEventListener(POULTRYMEDIX_SUPERVISED_RX_UPDATED_EVENT, syncSupervisedQueue)
+      window.removeEventListener(POULTRYMEDIX_POINTS_UPDATED_EVENT, syncPointsOnly)
     }
   }, [])
 
@@ -956,6 +982,7 @@ export default function Telemedicine() {
         booking: resolved,
         doctor: selectedVet,
         methodLabel: t(methodMeta.labelKey),
+        amountBdt: pointDiscountQuote.finalFeeBdt,
         isQuickSandbox: true,
         language,
         fields: {},
@@ -1006,8 +1033,35 @@ export default function Telemedicine() {
     }
     setSlotVersion((v) => v + 1)
 
+    let redeemedPointsCount = 0
+    let appliedDiscountBdt = 0
+    if (pointDiscountQuote.applied && pointDiscountQuote.pointsToRedeem > 0) {
+      try {
+        await redeemRoleSyncedPoints({
+          supabaseClient: supabase,
+          userId: profile?.id || '',
+          role: 'FARMER',
+          amount: pointDiscountQuote.pointsToRedeem,
+          reason: 'telemedicine_fee_discount',
+          referenceId: receipt.trxId,
+          title: `Telemedicine Fee Discount · ${matchedDoc?.name || receipt.doctorName}`,
+          detail: `-৳ ${pointDiscountQuote.discountBdt} on ${receipt.trxId}`,
+          language,
+        })
+        redeemedPointsCount = pointDiscountQuote.pointsToRedeem
+        appliedDiscountBdt = pointDiscountQuote.discountBdt
+        setUsePointsDiscount(false)
+      } catch {
+        // Keep base receipt safely if balance shifted before checkout finished
+      }
+    }
+
     const enrichedReceipt = {
       ...receipt,
+      amount: receipt.amount ?? pointDiscountQuote.finalFeeBdt,
+      originalAmount: pointDiscountQuote.originalFeeBdt,
+      pointsRedeemed: redeemedPointsCount,
+      discountAppliedBdt: appliedDiscountBdt,
       doctorId: matchedDoc?.id || selectedVet.id,
       farmerId: farmerClientId,
       vetDegrees: matchedDoc?.degrees || selectedVet.degrees,
@@ -1320,6 +1374,24 @@ export default function Telemedicine() {
     })
     setDoctorsList(updatedDocs)
 
+    if (isRegisteredVet) {
+      awardVerifiedRolePoints({
+        supabaseClient: supabase,
+        userId: profile?.id || '',
+        role: 'REGISTERED_VET',
+        reason: 'telemedicine_consultation_completed',
+        referenceId: activeVetPatient?.trxId || resolvedRoomId,
+        title: `Completed Telemedicine Consult · ${resolvedRoomId}`,
+        detail: `${resolvedDoctorObj.name} · ${sessionInfo.duration}`,
+        language,
+      }).catch(() => {})
+      setDoctorsList(incrementDoctorContributionCount({
+        doctorId: resolvedDoctorObj.id,
+        doctorName: resolvedDoctorObj.name,
+        bvcRegNo: resolvedDoctorObj.regNo,
+      }))
+    }
+
     saveCallSessionLog({
       bookingId: verifiedReceipt?.trxId || activePaidBooking?.trxId || activeVetPatient?.trxId || resolvedRoomId,
       roomId: resolvedRoomId,
@@ -1593,6 +1665,22 @@ export default function Telemedicine() {
 
       await persistFinalizedPrescription(structuredPrescription, formattedMeds)
 
+      awardVerifiedRolePoints({
+        supabaseClient: supabase,
+        userId: profile?.id || '',
+        role: 'REGISTERED_VET',
+        reason: 'telemedicine_consultation_completed',
+        referenceId: activeVetPatient?.trxId || activeRoom || structuredPrescription.rxCode,
+        title: `Telemedicine Rx Issued · ${structuredPrescription.rxCode}`,
+        detail: `${structuredPrescription.vetName} · ${structuredPrescription.diagnosis}`,
+        language,
+      }).catch(() => {})
+      setDoctorsList(incrementDoctorContributionCount({
+        doctorId: matchedDoc.id,
+        doctorName: structuredPrescription.vetName,
+        bvcRegNo: structuredPrescription.bvcRegNo,
+      }))
+
       setRxDeliveredRecord(structuredPrescription)
       setSaveMessage(language === 'bn'
         ? 'ডিজিটাল প্রেসক্রিপশনটি অপরিবর্তনীয় (Immutable) হিসেবে লক হয়ে ফার্মারের ক্লিনিক্যাল লগে পাঠানো হয়েছে!'
@@ -1648,6 +1736,7 @@ export default function Telemedicine() {
               const isSelectedDoc = doc.id === selectedVet.id
               const locDoc = getDoctorLocalizedFields(doc, language)
               const availSummary = getDoctorAvailabilitySummary(doc.id, getLocalTodayDateStr())
+              const repBadges = getDoctorReputationBadges(doc)
               return (
                 <button
                   key={`${doc.id}-${slotVersion}`}
@@ -1679,6 +1768,16 @@ export default function Telemedicine() {
                     <span>•</span>
                     <span>{locDoc.displayLocation}</span>
                   </div>
+                  {repBadges.length > 0 && (
+                    <div className="pmx-doc-reputation-row">
+                      {repBadges.map((badge) => (
+                        <span key={badge.id} className={`pmx-doc-reputation-pill is-${badge.tone}`}>
+                          <Award size={11} aria-hidden="true" />
+                          <span>{language === 'bn' ? badge.labelBn : badge.labelEn}</span>
+                        </span>
+                      ))}
+                    </div>
+                  )}
                   <div className="pmx-specialist-card-footer">
                     {availSummary.badgeStatus === 'available' ? (
                       <span className="pmx-slot-status-badge is-available">
@@ -1942,7 +2041,28 @@ export default function Telemedicine() {
           <Field label={t('preferredDate')}><input required type="date" min={getLocalTodayDateStr()} value={booking.date} onChange={(event) => updateBooking('date', event.target.value)} /></Field>
           <Field label={t('preferredTime')}><input required type="time" value={booking.time} onChange={(event) => updateBooking('time', event.target.value)} /></Field>
           <fieldset className="telemedicine-payment-options dark:border-gray-700 dark:text-gray-100">
-            <legend>{t('selectPaymentMethod')} (৳ {CONSULTATION_FEE_BDT})</legend>
+            <legend>{t('selectPaymentMethod')} (৳ {pointDiscountQuote.finalFeeBdt}{pointDiscountQuote.applied ? ` · -৳${pointDiscountQuote.discountBdt}` : ''})</legend>
+            <div className="pmx-points-discount-box dark:bg-gray-800 dark:border-gray-700">
+              <label className="pmx-points-discount-toggle">
+                <input
+                  type="checkbox"
+                  checked={Boolean(usePointsDiscount && pointDiscountQuote.canApply)}
+                  disabled={!pointDiscountQuote.canApply}
+                  onChange={(event) => setUsePointsDiscount(event.target.checked)}
+                />
+                <span>
+                  <strong>{t('usePointsForDiscountToggle')}</strong>
+                  <small>
+                    {t('pointsDiscountConversionNote', { balance: farmerPointsBalance })}
+                  </small>
+                </span>
+              </label>
+              <span className="pmx-points-discount-badge">
+                {pointDiscountQuote.applied
+                  ? `-৳ ${pointDiscountQuote.discountBdt} (${pointDiscountQuote.pointsToRedeem} pts)`
+                  : (pointDiscountQuote.canApply ? `৳ ${CONSULTATION_FEE_BDT} → ৳ ${CONSULTATION_FEE_BDT - 50}+` : t('pointsDiscountMinHint'))}
+              </span>
+            </div>
             <div className="telemedicine-payment-grid">
               {PAYMENT_METHODS.map((method) => (
                 <label className={`telemedicine-payment-option dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700${booking.payment === method.id ? ' selected' : ''}`} key={method.id}>
@@ -2793,6 +2913,7 @@ export default function Telemedicine() {
         <PaymentCheckoutModal
           booking={checkoutBooking || resolveBookingPayloadWithTarget(booking)}
           doctor={selectedVet}
+          amountBdt={pointDiscountQuote.finalFeeBdt}
           districtLabel={t(`districts.${booking.district}`, booking.district)}
           onClose={() => setCheckoutOpen(false)}
           onSuccess={handlePaymentVerified}

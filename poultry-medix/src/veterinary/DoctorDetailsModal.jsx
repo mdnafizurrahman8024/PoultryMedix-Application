@@ -5,6 +5,7 @@ import {
   formatSlotTimeDisplay,
   getDoctorAvailabilitySummary,
   getDoctorLocalizedFields,
+  getDoctorReputationBadges,
   getSlotsForDoctorDate,
   toLocaleDigits,
 } from '../lib/doctorsStore.js'
@@ -24,6 +25,7 @@ export default function DoctorDetailsModal({
   const todayStr = getLocalTodayDateStr()
 
   const localizedDoc = useMemo(() => getDoctorLocalizedFields(doctor, language), [doctor, language])
+  const reputationBadges = useMemo(() => getDoctorReputationBadges(doctor), [doctor])
   const summary = useMemo(
     () => getDoctorAvailabilitySummary(doctor.id, todayStr),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -113,6 +115,16 @@ export default function DoctorDetailsModal({
                 {toLocaleDigits(doctor.consultationsServed, language)} {t('doctorServedLabel')}
               </span>
             </div>
+            {reputationBadges.length > 0 && (
+              <div className="pmx-doc-reputation-row" style={{ marginTop: 6 }}>
+                {reputationBadges.map((badge) => (
+                  <span key={badge.id} className={`pmx-doc-reputation-pill is-${badge.tone}`}>
+                    <Award size={11} aria-hidden="true" />
+                    <span>{isBn ? badge.labelBn : badge.labelEn}</span>
+                  </span>
+                ))}
+              </div>
+            )}
             <p className="pmx-doc-modal-bio dark:text-gray-300">{localizedDoc.displayBio}</p>
           </div>
 

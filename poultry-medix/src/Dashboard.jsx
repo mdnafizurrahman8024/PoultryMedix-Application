@@ -36,8 +36,7 @@ import {
 import {
   POULTRYMEDIX_POINTS_UPDATED_EVENT,
   formatPointsValue,
-  getPointsHistory,
-  getPointsTotal,
+  getPointsWalletState,
 } from './lib/pointsStore.js'
 import ThemeToggle from './components/ThemeToggle.jsx'
 import { USER_ROLES, useUser } from './context/user-context.js'
@@ -63,6 +62,7 @@ import {
 import { BASELINE_DISEASE_CHAPTERS } from './lib/handbookChaptersStore.js'
 import { canAccessVetCircle } from './lib/vetCircleStore.js'
 import MyContributionsPanel from './veterinary/MyContributionsPanel.jsx'
+import PointsWalletModal from './veterinary/PointsWalletModal.jsx'
 import './Dashboard.css'
 import './VeterinaryFeatures.css'
 
@@ -179,9 +179,16 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
       window.removeEventListener(POULTRYMEDIX_OPEN_ULO_EVENT, handleOpenUlo)
     }
   }, [])
-  const [points, setPoints] = useState(() => getPointsTotal())
-  const [pointsHistory, setPointsHistory] = useState(() => getPointsHistory())
+  const [pointsRevision, setPointsRevision] = useState(0)
+  const [pointsWalletOpen, setPointsWalletOpen] = useState(false)
+  const [pointsWalletInitialTab, setPointsWalletInitialTab] = useState('redeem')
   const [pointsToast, setPointsToast] = useState(false)
+  const walletState = useMemo(() => {
+    void pointsRevision
+    return getPointsWalletState({ userId: profile?.id || '', role })
+  }, [pointsRevision, profile?.id, role])
+  const points = walletState.total
+  const pointsHistory = walletState.transactions
   const [fontSize, setFontSize] = useState(() => {
     const savedSize = Number(localStorage.getItem('poultry-font-size'))
     return Number.isInteger(savedSize) && savedSize >= 14 && savedSize <= 24 ? savedSize : 16
@@ -430,15 +437,14 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
 
   useEffect(() => {
     function handlePointsUpdate(event) {
-      setPoints(event?.detail?.total ?? getPointsTotal())
-      setPointsHistory(event?.detail?.history ?? getPointsHistory())
-      setPointsToast(true)
+      setPointsRevision((r) => r + 1)
+      const delta = Number(event?.detail?.entry?.amount ?? event?.detail?.entry?.points ?? 0)
+      if (delta > 0) setPointsToast(true)
     }
 
     function handleStorageSync(event) {
-      if (!event?.key || event.key.startsWith('poultrymedix_points_')) {
-        setPoints(getPointsTotal())
-        setPointsHistory(getPointsHistory())
+      if (!event?.key || event.key.startsWith('poultrymedix_point')) {
+        setPointsRevision((r) => r + 1)
       }
     }
 
@@ -893,15 +899,20 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
                     <p className="points-popover-empty">{t('pointsEmptyNote')}</p>
                   ) : (
                     <ul>
-                      {pointsHistory.slice(0, 5).map((entry) => (
-                        <li key={entry.id}>
-                          <div>
-                            <strong>{entry.title || t('bottomContribute')}</strong>
-                            {entry.detail && <small>{entry.detail}</small>}
-                          </div>
-                          <span className="points-entry-badge">+{entry.points}</span>
-                        </li>
-                      ))}
+                      {pointsHistory.slice(0, 5).map((entry) => {
+                        const amt = Number(entry.amount ?? entry.points) || 0
+                        return (
+                          <li key={entry.id}>
+                            <div>
+                              <strong>{entry.title || t('bottomContribute')}</strong>
+                              {entry.detail && <small>{entry.detail}</small>}
+                            </div>
+                            <span className={`points-entry-badge${amt < 0 ? ' is-debit' : ''}`}>
+                              {amt >= 0 ? `+${amt}` : amt}
+                            </span>
+                          </li>
+                        )
+                      })}
                     </ul>
                   )}
                 </div>
@@ -909,18 +920,18 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
                   <button
                     type="button"
                     className="points-action-primary"
-                    onClick={() => { setShowPointsPopup(false); setActiveView('data') }}
+                    onClick={() => { setShowPointsPopup(false); setPointsWalletInitialTab('redeem'); setPointsWalletOpen(true) }}
                   >
-                    <Icon name="brain" size={14} />
-                    <span>{t('pointsGoContributeBtn')}</span>
+                    <Icon name="star" size={14} />
+                    <span>{t('pointsOpenWalletBtn')}</span>
                   </button>
                   <button
                     type="button"
                     className="points-action-secondary"
-                    onClick={() => { setShowPointsPopup(false); setActiveView('map') }}
+                    onClick={() => { setShowPointsPopup(false); setPointsWalletInitialTab('challenges'); setPointsWalletOpen(true) }}
                   >
-                    <Icon name="map" size={14} />
-                    <span>{t('pointsGoSurveillanceBtn')}</span>
+                    <Icon name="brain" size={14} />
+                    <span>{t('walletTabChallenges')}</span>
                   </button>
                 </div>
               </div>
@@ -1579,6 +1590,14 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
         }}
         onClose={() => setPostGovtNoticeOpen(false)}
       />
+
+      {pointsWalletOpen && (
+        <PointsWalletModal
+          initialTab={pointsWalletInitialTab}
+          onNavigateView={(view) => setActiveView(view)}
+          onClose={() => setPointsWalletOpen(false)}
+        />
+      )}
     </main>
   )
 }

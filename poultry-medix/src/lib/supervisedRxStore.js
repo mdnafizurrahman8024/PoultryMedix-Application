@@ -10,6 +10,8 @@ import {
   buildImmutableRxLockFields,
   isWithdrawalRequiredMedication,
 } from './rxSecurityHelper.js'
+import { awardVerifiedRolePoints } from './pointsStore.js'
+import { incrementDoctorContributionCount } from './doctorsStore.js'
 
 export const HANDBOOK_RX_PREFILL_KEY = 'poultrymedix_handbook_rx_prefill_v1'
 export const SUPERVISED_RX_QUEUE_KEY = 'poultrymedix_supervised_rx_queue_v1'
@@ -491,6 +493,40 @@ export async function approveAndCoSignInternRx({
 
   const nextList = existingList.map((item) => (item.id === target.id ? updatedQueueItem : item))
   writeQueueRaw(nextList, { action: 'approved', rxCode: target.rxCode })
+
+  // Award +5 Points to both the Intern Doctor (co-signed Rx) & the supervising Registered Vet
+  try {
+    await awardVerifiedRolePoints({
+      supabaseClient,
+      userId: target.createdById && !String(target.createdById).startsWith('intern-local') ? target.createdById : '',
+      role: 'INTERN_VET',
+      reason: 'intern_rx_cosigned',
+      referenceId: target.rxCode,
+      title: `Co-Signed Intern Rx · ${target.rxCode}`,
+      detail: `${finalRxData.diagnosis || 'Clinical Rx'} · Approved by ${supName}`,
+    })
+  } catch {
+    // Ignore local wallet fallback failure
+  }
+
+  try {
+    await awardVerifiedRolePoints({
+      supabaseClient,
+      userId: supervisorProfile?.id || '',
+      role: 'REGISTERED_VET',
+      reason: 'reg_vet_rx_cosign',
+      referenceId: target.rxCode,
+      title: `Verified Intern Rx Co-Sign · ${target.rxCode}`,
+      detail: `${target.preparedByName} · ${finalRxData.diagnosis || 'Clinical Rx'}`,
+    })
+    incrementDoctorContributionCount({
+      doctorId: doctorSession?.doctorId,
+      doctorName: supName,
+      bvcRegNo: supRegNo,
+    })
+  } catch {
+    // Ignore local wallet fallback failure
+  }
 
   return { queueItem: updatedQueueItem, lockedRecord }
 }
