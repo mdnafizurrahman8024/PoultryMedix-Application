@@ -29,6 +29,8 @@ export const BASELINE_DOCTORS = [
     avatarTone: 'emerald',
     experienceYears: 7,
     consultationsServed: 142,
+    verifiedContributionsCount: 14,
+    sponsoredStudentsCount: 4,
     privacyProtected: true,
   },
   {
@@ -50,6 +52,8 @@ export const BASELINE_DOCTORS = [
     avatarTone: 'teal',
     experienceYears: 9,
     consultationsServed: 98,
+    verifiedContributionsCount: 11,
+    sponsoredStudentsCount: 3,
     privacyProtected: true,
   },
   {
@@ -71,6 +75,8 @@ export const BASELINE_DOCTORS = [
     avatarTone: 'sage',
     experienceYears: 6,
     consultationsServed: 74,
+    verifiedContributionsCount: 6,
+    sponsoredStudentsCount: 2,
     privacyProtected: true,
   },
   {
@@ -92,6 +98,8 @@ export const BASELINE_DOCTORS = [
     avatarTone: 'forest',
     experienceYears: 8,
     consultationsServed: 115,
+    verifiedContributionsCount: 8,
+    sponsoredStudentsCount: 1,
     privacyProtected: true,
   },
 ]
@@ -204,6 +212,8 @@ function mergeWithBaseline(list) {
       ...saved,
       experienceYears: Math.max(1, Number(saved.experienceYears) || base.experienceYears),
       consultationsServed: Math.max(base.consultationsServed, Number(saved.consultationsServed) || base.consultationsServed),
+      verifiedContributionsCount: Math.max(base.verifiedContributionsCount || 0, Number(saved.verifiedContributionsCount) || base.verifiedContributionsCount || 0),
+      sponsoredStudentsCount: Math.max(base.sponsoredStudentsCount || 0, Number(saved.sponsoredStudentsCount) || base.sponsoredStudentsCount || 0),
     }
   })
 }
@@ -282,6 +292,64 @@ export function incrementDoctorServiceCounter({ doctorId = '', doctorName = '', 
       : doc
   ))
   return persistDoctorsDirectory(next)
+}
+
+export function incrementDoctorContributionCount({ doctorId = '', doctorName = '', bvcRegNo = '', delta = 1 } = {}) {
+  const current = getDoctorsDirectory()
+  const matched = findDoctorProfile({ id: doctorId, name: doctorName, regNo: bvcRegNo }, current)
+  if (!matched) return current
+  const inc = Math.max(1, Number(delta) || 1)
+  const next = current.map((doc) => (
+    doc.id === matched.id
+      ? { ...doc, verifiedContributionsCount: (Number(doc.verifiedContributionsCount) || 0) + inc }
+      : doc
+  ))
+  return persistDoctorsDirectory(next)
+}
+
+export function incrementDoctorMentorshipCount({ doctorId = '', doctorName = '', bvcRegNo = '', delta = 1 } = {}) {
+  const current = getDoctorsDirectory()
+  const matched = findDoctorProfile({ id: doctorId, name: doctorName, regNo: bvcRegNo }, current)
+  if (!matched) return current
+  const inc = Math.max(1, Number(delta) || 1)
+  const next = current.map((doc) => (
+    doc.id === matched.id
+      ? { ...doc, sponsoredStudentsCount: (Number(doc.sponsoredStudentsCount) || 0) + inc }
+      : doc
+  ))
+  return persistDoctorsDirectory(next)
+}
+
+/**
+ * Computes strictly organic (non-paid-boosted) Telemedicine reputation badges
+ * from verified clinical contributions, consultations, and student mentorships.
+ */
+export function getDoctorReputationBadges(doc) {
+  if (!doc) return []
+  const badges = []
+  const contribs = Number(doc.verifiedContributionsCount) || 0
+  const served = Number(doc.consultationsServed) || 0
+  const sponsored = Number(doc.sponsoredStudentsCount) || 0
+
+  if (contribs >= 8 || served >= 100) {
+    badges.push({
+      id: 'top_clinical_contributor',
+      tone: 'emerald',
+      labelEn: 'Top Clinical Contributor',
+      labelBn: 'শীর্ষ ক্লিনিক্যাল অবদানকারী',
+    })
+  }
+  if (sponsored > 0) {
+    const unitEn = sponsored === 1 ? 'Student' : 'Students'
+    badges.push({
+      id: 'community_mentor',
+      tone: 'teal',
+      sponsoredCount: sponsored,
+      labelEn: `Community Mentor • Sponsored ${sponsored} ${unitEn}`,
+      labelBn: `কমিউনিটি মেন্টর • ${toLocaleDigits(sponsored, 'bn')} জন শিক্ষার্থী স্পন্সরড`,
+    })
+  }
+  return badges
 }
 
 /* ============================================================================

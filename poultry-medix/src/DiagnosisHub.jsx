@@ -9,6 +9,7 @@ import { getSheds, POULTRYMEDIX_SHEDS_UPDATED_EVENT } from './lib/shedManager.js
 import { generateDiagnosticExplanation, getReportAiFallbackNote } from './lib/aiServiceAdapter.js'
 import { getVerifiedVeterinarySources } from './lib/veterinarySources.js'
 import { readAttachmentAsDataUrl } from './lib/bookingContextHelper.js'
+import { awardWeeklyClinicalLogPoints } from './lib/pointsStore.js'
 import { requestTelemedicineReferral } from './lib/uloDirectory.js'
 import {
   assessDiagnosisEscalation,
@@ -78,7 +79,7 @@ export default function DiagnosisHub({
   onTogglePrescription,
 }) {
   const { t, language } = useLanguage()
-  const { profile } = useUser()
+  const { role, profile } = useUser()
   const [internalSmartOpen, setInternalSmartOpen] = useState(true)
   const [internalRxOpen, setInternalRxOpen] = useState(false)
   const isSmartOpen = typeof smartOpen === 'boolean' ? smartOpen : internalSmartOpen
@@ -441,6 +442,13 @@ export default function DiagnosisHub({
         guidanceSummary: `Screened condition: ${topDisease} (${topConfidence})`,
         breakdown: rankedPredictions,
         district: 'Rajshahi',
+      })
+      awardWeeklyClinicalLogPoints({
+        supabaseClient: supabase,
+        userId: profile?.id || '',
+        role,
+        shedName: taggedShed?.name || '',
+        language,
       })
 
       const initialAnswer = {
