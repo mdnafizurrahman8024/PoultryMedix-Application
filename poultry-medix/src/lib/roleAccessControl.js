@@ -12,6 +12,7 @@ import {
   getUpazilasForDistrict,
   matchBangladeshLocationFromGeocode,
 } from '../data/bangladeshLocations.js'
+import { isFiniteCoordinatePair, resolveAdminCentroid } from './geoLocation.js'
 
 export {
   BD_VET_UNIVERSITIES,
@@ -100,7 +101,7 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PHONE_REGEX = /^[+]?[0-9][\d\s()-]{7,17}$/
 
-const PROFILE_SELECT_COLUMNS = [
+const PROFILE_SELECT_COLUMN_LIST = [
   'id',
   'full_name',
   'email',
@@ -111,6 +112,11 @@ const PROFILE_SELECT_COLUMNS = [
   'district',
   'upazila',
   'union_name',
+  'latitude',
+  'longitude',
+  'location_source',
+  'location_updated_at',
+  'precise_location_consent',
   'avatar_url',
   'research_consent',
   'farm_type',
@@ -143,7 +149,42 @@ const PROFILE_SELECT_COLUMNS = [
   'is_verified',
   'total_points',
   'onboarding_completed',
-].join(', ')
+]
+
+const PROFILE_LOCATION_COLUMNS = [
+  'latitude',
+  'longitude',
+  'location_source',
+  'location_updated_at',
+  'precise_location_consent',
+]
+
+const PROFILE_SELECT_COLUMNS = PROFILE_SELECT_COLUMN_LIST.join(', ')
+const PROFILE_SELECT_COLUMNS_WITHOUT_LOCATION = PROFILE_SELECT_COLUMN_LIST
+  .filter((col) => !PROFILE_LOCATION_COLUMNS.includes(col))
+  .join(', ')
+
+function isMissingLocationColumnError(error) {
+  const text = `${error?.code || ''} ${error?.message || ''} ${error?.details || ''}`
+  return /42703|PGRST204|column/i.test(text) && PROFILE_LOCATION_COLUMNS.some((col) => text.includes(col))
+}
+
+function stripLocationColumns(row = {}) {
+  const copy = { ...row }
+  for (const col of PROFILE_LOCATION_COLUMNS) delete copy[col]
+  return copy
+}
+
+/**
+ * Runs a profiles query; if the precise-coordinate migration has not been applied yet, retries
+ * once without the location columns so sign-in and profile saves keep working.
+ */
+async function runProfileQueryWithLocationFallback(buildQuery) {
+  const first = await buildQuery(PROFILE_SELECT_COLUMNS, (row) => row)
+  if (!first.error || !isMissingLocationColumnError(first.error)) return first
+  console.warn('[auth-profile] Location columns missing; apply migration 202612010001_profile_precise_coordinates.sql')
+  return buildQuery(PROFILE_SELECT_COLUMNS_WITHOUT_LOCATION, stripLocationColumns)
+}
 
 export function toDbUserRole(role = 'FARMER') {
   const key = String(role || '').trim()
@@ -339,6 +380,10 @@ export function validateRoleSignupMetadata({
   district = '',
   upazila = '',
   unionName = '',
+  latitude = null,
+  longitude = null,
+  locationSource = '',
+  preciseLocationConsent = false,
   farmLocation = '',
   researchConsent = false,
   farmType = '',
@@ -397,6 +442,23 @@ export function validateRoleSignupMetadata({
   const cleanUnion = cleanMetadataText(unionName, 80)
   const derivedLocation = [cleanUnion, cleanUpazila, cleanDistrict].filter(Boolean).join(', ')
   const cleanFarmLoc = cleanMetadataText(farmLocation || derivedLocation, 160)
+
+  // Precise pin / GPS point wins; otherwise fall back to the upazila or district centroid.
+  let cleanLat = null
+  let cleanLng = null
+  let cleanLocSource = null
+  if (isFiniteCoordinatePair(latitude, longitude)) {
+    cleanLat = Math.round(Number(latitude) * 1e6) / 1e6
+    cleanLng = Math.round(Number(longitude) * 1e6) / 1e6
+    cleanLocSource = ['map_pin', 'gps'].includes(locationSource) ? locationSource : 'map_pin'
+  } else {
+    const centroid = resolveAdminCentroid(cleanDistrict, cleanUpazila)
+    if (centroid) {
+      cleanLat = centroid.lat
+      cleanLng = centroid.lng
+      cleanLocSource = 'admin_centroid'
+    }
+  }
 
   if (enforceExtendedRequired && (!cleanDistrict || !cleanUpazila)) {
     return { ok: false, errorKey: 'authDistrictUpazilaRequired' }
@@ -481,6 +543,11 @@ export function validateRoleSignupMetadata({
       district: cleanDistrict,
       upazila: cleanUpazila,
       union_name: cleanUnion,
+      latitude: cleanLat,
+      longitude: cleanLng,
+      location_source: cleanLocSource,
+      location_updated_at: cleanLat !== null ? new Date().toISOString() : null,
+      precise_location_consent: cleanLocSource !== 'admin_centroid' && cleanLat !== null && Boolean(preciseLocationConsent),
       avatar_url: cleanMetadataText(avatarUrl, 300),
       research_consent: Boolean(researchConsent),
       farm_type: dbRole === 'farmer' ? cleanFarmType : '',
@@ -553,11 +620,11 @@ export async function fetchVerifiedSupervisors(supabaseClient, searchQuery = '')
 export async function fetchAuthenticatedProfile(supabaseClient, user) {
   if (!supabaseClient || !user?.id) return null
   try {
-    const { data, error } = await supabaseClient
+    const { data, error } = await runProfileQueryWithLocationFallback((cols) => supabaseClient
       .from('profiles')
-      .select(PROFILE_SELECT_COLUMNS)
+      .select(cols)
       .eq('id', user.id)
-      .maybeSingle()
+      .maybeSingle())
 
     if (error) {
       console.warn('[auth-profile] Failed loading profile row from Supabase:', error.message)
@@ -584,15 +651,15 @@ export async function syncProfileAfterSignup(supabaseClient, user, signupMetadat
     if (existing) return existing
 
     const cleanEmail = isPhoneAuthEmailAlias(user.email) ? '' : (user.email || '')
-    const { data, error } = await supabaseClient
+    const { data, error } = await runProfileQueryWithLocationFallback((cols, shape) => supabaseClient
       .from('profiles')
-      .insert({
+      .insert(shape({
         id: user.id,
         email: cleanEmail,
         ...signupMetadata,
-      })
-      .select(PROFILE_SELECT_COLUMNS)
-      .single()
+      }))
+      .select(cols)
+      .single())
 
     if (error) {
       console.warn('[auth-profile] Fallback profile insert note:', error.message)
@@ -655,12 +722,12 @@ export async function savePostLoginOnboardingProfile(supabaseClient, user, paylo
       const updateBody = { ...meta }
       delete updateBody.total_points
       delete updateBody.is_verified
-      const { data, error } = await supabaseClient
+      const { data, error } = await runProfileQueryWithLocationFallback((cols, shape) => supabaseClient
         .from('profiles')
-        .update(updateBody)
+        .update(shape(updateBody))
         .eq('id', user.id)
-        .select(PROFILE_SELECT_COLUMNS)
-        .single()
+        .select(cols)
+        .single())
       if (error) {
         console.warn('[auth-profile] Onboarding update note:', error.message)
         return { ok: false, errorKey: 'authError' }
@@ -671,15 +738,15 @@ export async function savePostLoginOnboardingProfile(supabaseClient, user, paylo
     }
 
     const cleanEmail = isPhoneAuthEmailAlias(user.email) ? '' : (user.email || '')
-    const { data, error } = await supabaseClient
+    const { data, error } = await runProfileQueryWithLocationFallback((cols, shape) => supabaseClient
       .from('profiles')
-      .insert({
+      .insert(shape({
         id: user.id,
         email: cleanEmail,
         ...meta,
-      })
-      .select(PROFILE_SELECT_COLUMNS)
-      .single()
+      }))
+      .select(cols)
+      .single())
     if (error) {
       console.warn('[auth-profile] Onboarding insert note:', error.message)
       return { ok: false, errorKey: 'authError' }
@@ -747,12 +814,12 @@ export async function saveEditedProfile(supabaseClient, existingProfile, payload
   }
 
   try {
-    const { data, error } = await supabaseClient
+    const { data, error } = await runProfileQueryWithLocationFallback((cols, shape) => supabaseClient
       .from('profiles')
-      .update(editableFields)
+      .update(shape(editableFields))
       .eq('id', userId)
-      .select(PROFILE_SELECT_COLUMNS)
-      .single()
+      .select(cols)
+      .single())
     if (error) {
       console.warn('[auth-profile] Save profile update note:', error.message)
       return { ok: false, errorKey: 'authError' }

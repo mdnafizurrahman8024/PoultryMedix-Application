@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { Check, FileCheck2, ImagePlus, Loader2, MapPin, Upload, X } from 'lucide-react'
+import { Suspense, lazy, useMemo, useState } from 'react'
+import { Check, Crosshair, FileCheck2, ImagePlus, Loader2, MapPin, Upload, X } from 'lucide-react'
 import Icon from './Icon.jsx'
 import SearchableSelect from './SearchableSelect.jsx'
 import { useLanguage } from '../context/useLanguage.js'
@@ -14,6 +14,15 @@ import {
   getUpazilaOptions,
   matchBangladeshLocationFromGeocode,
 } from '../lib/roleAccessControl.js'
+import {
+  formatCoordinatePair,
+  isFiniteCoordinatePair,
+  resolveAdminCentroid,
+  reverseGeocode,
+} from '../lib/geoLocation.js'
+import './MapPinPicker.css'
+
+const MapPinPicker = lazy(() => import('./MapPinPicker.jsx'))
 
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 
@@ -97,6 +106,10 @@ export default function AuthRoleFields({
   const { language } = useLanguage()
   const [geoLoading, setGeoLoading] = useState(false)
   const [geoFeedback, setGeoFeedback] = useState({ type: '', text: '' })
+  const [mapPickerOpen, setMapPickerOpen] = useState(false)
+  const [pinAutofillLoading, setPinAutofillLoading] = useState(false)
+  const [pinFeedback, setPinFeedback] = useState({ type: '', text: '' })
+  const hasPin = isFiniteCoordinatePair(values.latitude, values.longitude)
 
   const districtOptions = useMemo(() => (
     getDistrictOptions().map((dist) => ({
@@ -146,44 +159,25 @@ export default function AuthRoleFields({
         const { latitude, longitude } = coords
         let payload = null
         try {
-          const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${encodeURIComponent(latitude)}&lon=${encodeURIComponent(longitude)}&zoom=18&addressdetails=1&accept-language=en,bn`
-          const res = await fetch(url, { headers: { Accept: 'application/json' } })
-          if (res.ok) payload = await res.json().catch(() => null)
+          payload = await reverseGeocode(latitude, longitude)
         } catch {
           // Offline / reverse-geocode unreachable: matchBangladeshLocationFromGeocode falls back to bundled coordinates
         }
 
-        const matched = matchBangladeshLocationFromGeocode({
-          address: payload?.address || {},
-          displayName: payload?.display_name || '',
-          lat: latitude,
-          lon: longitude,
-        })
-
         setGeoLoading(false)
-        if (!matched.ok) {
-          setGeoFeedback({
-            type: 'error',
-            text: matched.outsideBangladesh ? t('authGeoOutsideBd') : t('authGeoMatchFailed'),
-          })
+        const result = applyAdminMatchFromCoordinates(latitude, longitude, payload)
+        if (!result.ok) {
+          setGeoFeedback({ type: 'error', text: result.errorText })
           return
         }
 
-        onFieldChange('district', matched.district)
-        onFieldChange('upazila', matched.upazila || '')
-        onFieldChange('unionName', matched.unionName || '')
-
-        const distText = language === 'bn' ? matched.districtLabelBn : matched.districtLabelEn
-        const upzMatch = getUpazilaOptions(matched.district).find((u) => u.nameEn === matched.upazila)
-        const upzText = upzMatch ? (language === 'bn' ? upzMatch.nameBn : upzMatch.nameEn) : matched.upazila
-        const unMatch = matched.unionName
-          ? getUnionOptions(matched.district, matched.upazila).find((un) => un.nameEn === matched.unionName)
-          : null
-        const unText = unMatch ? (language === 'bn' ? unMatch.nameBn : unMatch.nameEn) : matched.unionName
-        const summary = [unText, upzText, distText].filter(Boolean).join(', ')
+        // Keep the precise GPS point unless the user already placed a manual map pin
+        if (!hasPin || values.locationSource !== 'map_pin') {
+          setPinFields(latitude, longitude, 'gps')
+        }
         setGeoFeedback({
           type: 'success',
-          text: t('authGeoDetectedSummary').replace('{location}', summary),
+          text: t('authGeoDetectedSummary').replace('{location}', result.summary),
         })
       },
       (err) => {
@@ -196,6 +190,80 @@ export default function AuthRoleFields({
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
     )
   }
+
+  function setPinFields(lat, lng, source) {
+    onFieldChange('latitude', Math.round(Number(lat) * 1e6) / 1e6)
+    onFieldChange('longitude', Math.round(Number(lng) * 1e6) / 1e6)
+    onFieldChange('locationSource', source)
+  }
+
+  function clearPin() {
+    onFieldChange('latitude', null)
+    onFieldChange('longitude', null)
+    onFieldChange('locationSource', '')
+    setPinFeedback({ type: '', text: '' })
+  }
+
+  /** Fills District / Upazila / Union from coordinates (+ optional Nominatim payload). */
+  function applyAdminMatchFromCoordinates(lat, lng, payload) {
+    const matched = matchBangladeshLocationFromGeocode({
+      address: payload?.address || {},
+      displayName: payload?.display_name || '',
+      lat,
+      lon: lng,
+    })
+    if (!matched.ok) {
+      return {
+        ok: false,
+        errorText: matched.outsideBangladesh ? t('authGeoOutsideBd') : t('authGeoMatchFailed'),
+      }
+    }
+
+    onFieldChange('district', matched.district)
+    onFieldChange('upazila', matched.upazila || '')
+    onFieldChange('unionName', matched.unionName || '')
+
+    const distText = language === 'bn' ? matched.districtLabelBn : matched.districtLabelEn
+    const upzMatch = getUpazilaOptions(matched.district).find((u) => u.nameEn === matched.upazila)
+    const upzText = upzMatch ? (language === 'bn' ? upzMatch.nameBn : upzMatch.nameEn) : matched.upazila
+    const unMatch = matched.unionName
+      ? getUnionOptions(matched.district, matched.upazila).find((un) => un.nameEn === matched.unionName)
+      : null
+    const unText = unMatch ? (language === 'bn' ? unMatch.nameBn : unMatch.nameEn) : matched.unionName
+    return { ok: true, summary: [unText, upzText, distText].filter(Boolean).join(', ') }
+  }
+
+  function handlePinConfirmed({ lat, lng, source, geocode, autofill }) {
+    setMapPickerOpen(false)
+    setPinFields(lat, lng, source === 'gps' ? 'gps' : 'map_pin')
+    setPinFeedback({ type: '', text: '' })
+    if (!autofill) return
+    const result = applyAdminMatchFromCoordinates(lat, lng, geocode)
+    setPinFeedback(result.ok
+      ? { type: 'success', text: t('mapPinAutofillDone').replace('{location}', result.summary) }
+      : { type: 'error', text: result.errorText })
+  }
+
+  async function autofillFromSavedPin() {
+    if (!hasPin) return
+    setPinAutofillLoading(true)
+    let payload = null
+    try {
+      payload = await reverseGeocode(values.latitude, values.longitude)
+    } catch {
+      // bundled centroid matching still works offline
+    }
+    const result = applyAdminMatchFromCoordinates(Number(values.latitude), Number(values.longitude), payload)
+    setPinAutofillLoading(false)
+    setPinFeedback(result.ok
+      ? { type: 'success', text: t('mapPinAutofillDone').replace('{location}', result.summary) }
+      : { type: 'error', text: result.errorText })
+  }
+
+  const pickerFallbackCenter = useMemo(
+    () => resolveAdminCentroid(values.district, values.upazila),
+    [values.district, values.upazila]
+  )
 
   function toggleInterestTag(tag) {
     const current = Array.isArray(values.clinicalInterestTags) ? values.clinicalInterestTags : []
@@ -293,6 +361,76 @@ export default function AuthRoleFields({
           </p>
         )}
       </div>
+
+      <div className="pmx-precise-loc-card">
+        <div className="pmx-precise-loc-row">
+          <button
+            type="button"
+            className="pmx-location-detect-btn"
+            onClick={() => setMapPickerOpen(true)}
+          >
+            <Crosshair size={15} aria-hidden="true" />
+            <span>{hasPin ? t('mapPinEditBtn') : t('mapPinOpenBtn')}</span>
+          </button>
+          {hasPin && (
+            <>
+              <span className="pmx-precise-loc-coords">{formatCoordinatePair(values.latitude, values.longitude)}</span>
+              <span className="pmx-optional-tag">
+                {values.locationSource === 'gps' ? t('mapPinSourceGps') : t('mapPinSourceMapPin')}
+              </span>
+            </>
+          )}
+        </div>
+
+        {hasPin && (
+          <div className="pmx-precise-loc-btns">
+            <button
+              type="button"
+              className="pmx-precise-loc-link"
+              onClick={autofillFromSavedPin}
+              disabled={pinAutofillLoading}
+            >
+              {pinAutofillLoading ? t('mapPinResolving') : t('mapPinAutofillBtn')}
+            </button>
+            <button type="button" className="pmx-precise-loc-link is-danger" onClick={clearPin}>
+              {t('mapPinClearBtn')}
+            </button>
+          </div>
+        )}
+
+        {pinFeedback.text && (
+          <p
+            className={`pmx-location-detect-status ${pinFeedback.type === 'error' ? 'is-error' : 'is-success'}`}
+            role={pinFeedback.type === 'error' ? 'alert' : 'status'}
+          >
+            {pinFeedback.text}
+          </p>
+        )}
+
+        {hasPin && selectedRole === 'FARMER' && (
+          <label className="pmx-precise-loc-consent">
+            <input
+              type="checkbox"
+              checked={Boolean(values.preciseLocationConsent)}
+              onChange={(event) => onFieldChange('preciseLocationConsent', event.target.checked)}
+            />
+            <span>{t('mapPinPreciseConsent')}</span>
+          </label>
+        )}
+        <p className="pmx-precise-loc-note">{t('mapPinPrivacyNote')}</p>
+      </div>
+
+      {mapPickerOpen && (
+        <Suspense fallback={null}>
+          <MapPinPicker
+            initialPosition={hasPin ? { lat: values.latitude, lng: values.longitude, source: values.locationSource } : null}
+            fallbackCenter={pickerFallbackCenter}
+            onConfirm={handlePinConfirmed}
+            onClose={() => setMapPickerOpen(false)}
+            t={t}
+          />
+        </Suspense>
+      )}
 
       <div className="pmx-auth-row-2">
         <div className="pmx-auth-field-group">

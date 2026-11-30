@@ -30,9 +30,11 @@ import {
 import { DLS_EMERGENCY_HELPLINE, requestUloDirectoryModal } from '../lib/uloDirectory.js'
 import { useLanguage } from '../context/useLanguage.js'
 import { useUser } from '../context/user-context.js'
+import { getProfileCoordinates, haversineKm } from '../lib/geoLocation.js'
 import SurveillanceReportModal from './SurveillanceReportModal.jsx'
 
 const bangladeshCenter = [23.685, 90.3563]
+const NEARBY_OUTBREAK_RADIUS_KM = 50
 const themeStyles = {
   emerald: { background: 'rgba(16, 185, 129, .13)', border: '#6ee7b7', accent: '#047857' },
   indigo: { background: 'rgba(79, 70, 229, .13)', border: '#a5b4fc', accent: '#3730a3' },
@@ -242,11 +244,14 @@ function AntibioticHierarchy({ source, district }) {
 
 export default function EpidemiologyMap() {
   const { language, t } = useLanguage()
-  const { role } = useUser()
+  const { role, profile } = useUser()
   const isBn = language === 'bn'
   const mapContainerRef = useRef(null)
   const mapRef = useRef(null)
   const markersRef = useRef([])
+  const farmLayerRef = useRef(null)
+  // The viewer's own saved location; only ever drawn on their own map view
+  const farmCoords = useMemo(() => getProfileCoordinates(profile), [profile])
 
   const [outbreakDistricts, setOutbreakDistricts] = useState(() => getLiveOutbreakDistricts())
   const [selectedDistrict, setSelectedDistrict] = useState('')
@@ -271,6 +276,19 @@ export default function EpidemiologyMap() {
     () => outbreakDistricts.filter((d) => d.isZoonotic).length,
     [outbreakDistricts]
   )
+
+  const nearbyOutbreaks = useMemo(() => {
+    if (!farmCoords) return []
+    return visibleDistricts
+      .map((d) => ({
+        district: d,
+        km: Array.isArray(d.coordinates)
+          ? haversineKm(farmCoords.lat, farmCoords.lng, d.coordinates[0], d.coordinates[1])
+          : Infinity,
+      }))
+      .filter((row) => row.km <= NEARBY_OUTBREAK_RADIUS_KM)
+      .sort((a, b) => a.km - b.km)
+  }, [farmCoords, visibleDistricts])
 
   useEffect(() => {
     const onSourceFilter = (event) => setSource(event.detail || 'all')
@@ -373,6 +391,46 @@ export default function EpidemiologyMap() {
       markersRef.current.push(marker)
     })
   }, [visibleDistricts, selectedDistrict, language, isBn, t])
+
+  // Farm pin + alert radius ring
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map) return undefined
+    farmLayerRef.current?.remove()
+    farmLayerRef.current = null
+    if (!farmCoords) return undefined
+
+    const center = [farmCoords.lat, farmCoords.lng]
+    const group = L.layerGroup().addTo(map)
+    L.circle(center, {
+      radius: NEARBY_OUTBREAK_RADIUS_KM * 1000,
+      color: '#2563eb',
+      weight: 1.5,
+      dashArray: '6 6',
+      fillColor: '#3b82f6',
+      fillOpacity: 0.05,
+      interactive: false,
+    }).addTo(group)
+    L.circleMarker(center, {
+      color: '#ffffff',
+      weight: 3,
+      fillColor: '#2563eb',
+      fillOpacity: 1,
+      radius: 8,
+    })
+      .bindPopup(escapeHtml(farmCoords.precise ? t('outbreakMyFarmPin') : t('outbreakMyFarmPinApprox')))
+      .addTo(group)
+    farmLayerRef.current = group
+    return () => {
+      group.remove()
+      if (farmLayerRef.current === group) farmLayerRef.current = null
+    }
+  }, [farmCoords, t])
+
+  function centerOnFarm() {
+    if (!farmCoords) return
+    mapRef.current?.flyTo([farmCoords.lat, farmCoords.lng], 9, { animate: true, duration: 0.8 })
+  }
 
   function selectDistrict(district) {
     setSelectedDistrict(district.name)
@@ -537,12 +595,40 @@ export default function EpidemiologyMap() {
               <span className="zoonotic-filter-count">{totalZoonoticDistricts}</span>
             </button>
 
+            {farmCoords && (
+              <button className="map-locate-button" type="button" onClick={centerOnFarm}>
+                <MapPin size={13} aria-hidden="true" />
+                <span>{farmCoords.precise ? t('outbreakMyFarmPin') : t('outbreakMyFarmPinApprox')}</span>
+              </button>
+            )}
+
             <button className="map-locate-button" type="button" onClick={centerOnLocation}>
               <MapPin size={13} aria-hidden="true" />
               <span>{t('myLocation')}</span>
             </button>
           </div>
         </div>
+
+        <p
+          className={`onehealth-radius-alert${nearbyOutbreaks.length > 0 ? ' is-alert' : ''}`}
+          role={nearbyOutbreaks.length > 0 ? 'alert' : 'status'}
+        >
+          <AlertTriangle size={14} aria-hidden="true" />
+          <span>
+            {!farmCoords
+              ? t('outbreakSetPinHint')
+              : nearbyOutbreaks.length > 0
+                ? t('outbreakNearbyAlert', {
+                    count: nearbyOutbreaks.length,
+                    km: NEARBY_OUTBREAK_RADIUS_KM,
+                    names: nearbyOutbreaks
+                      .slice(0, 4)
+                      .map(({ district, km }) => `${t(`districts.${district.name}`, district.name)} (${Math.round(km)} km)`)
+                      .join(', '),
+                  })
+                : t('outbreakNoNearby', { km: NEARBY_OUTBREAK_RADIUS_KM })}
+          </span>
+        </p>
 
         <div ref={mapContainerRef} className="amr-leaflet-map min-h-[430px]" style={{ height: '430px', minHeight: '430px', width: '100%' }} />
 

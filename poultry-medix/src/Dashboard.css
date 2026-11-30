@@ -7145,3 +7145,11 @@ html[data-theme="dark"] .pmx-wallet-ledger-row small {
   background: #f8fafc;
   color: #334155;
 }
+
+.weather-farm-pin-note {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.8;
+}
