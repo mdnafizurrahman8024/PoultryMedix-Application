@@ -117,6 +117,8 @@ const PROFILE_SELECT_COLUMN_LIST = [
   'location_source',
   'location_updated_at',
   'precise_location_consent',
+  'contribution_points',
+  'clinic_phone_public',
   'avatar_url',
   'research_consent',
   'farm_type',
@@ -151,12 +153,15 @@ const PROFILE_SELECT_COLUMN_LIST = [
   'onboarding_completed',
 ]
 
+// Columns added by recent migrations; if a database has not been migrated yet, queries retry without them
 const PROFILE_LOCATION_COLUMNS = [
   'latitude',
   'longitude',
   'location_source',
   'location_updated_at',
   'precise_location_consent',
+  'contribution_points',
+  'clinic_phone_public',
 ]
 
 const PROFILE_SELECT_COLUMNS = PROFILE_SELECT_COLUMN_LIST.join(', ')
@@ -384,6 +389,7 @@ export function validateRoleSignupMetadata({
   longitude = null,
   locationSource = '',
   preciseLocationConsent = false,
+  clinicPhonePublic = false,
   farmLocation = '',
   researchConsent = false,
   farmType = '',
@@ -576,6 +582,7 @@ export function validateRoleSignupMetadata({
       digital_signature_url: dbRole === 'reg_vet' ? cleanMetadataText(digitalSignatureUrl, 300) : '',
       consultation_fee_bdt: dbRole === 'reg_vet' ? cleanFee : 500,
       consultation_schedule_note: dbRole === 'reg_vet' ? cleanScheduleNote : '',
+      clinic_phone_public: dbRole === 'reg_vet' && Boolean(clinicPhonePublic),
       verification_status: 'pending',
       onboarding_completed: true,
     },

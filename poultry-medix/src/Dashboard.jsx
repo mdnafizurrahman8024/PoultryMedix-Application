@@ -79,6 +79,7 @@ import './Dashboard.css'
 import './VeterinaryFeatures.css'
 
 const EpidemiologyMap = React.lazy(() => import('./veterinary/EpidemiologyMap.jsx'))
+const VetHospitalFinder = React.lazy(() => import('./veterinary/VetHospitalFinder.jsx'))
 const FarmBlueprint = React.lazy(() => import('./veterinary/FarmBlueprint.jsx'))
 const FreeSeminarHub = React.lazy(() => import('./veterinary/FreeSeminarHub.jsx'))
 const DiseaseHandbook = React.lazy(() => import('./veterinary/DiseaseHandbook.jsx'))
@@ -256,6 +257,7 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
     clinicDetails: profile?.clinic_details || '',
     consultationFeeBdt: profile?.consultation_fee_bdt ?? 500,
     consultationScheduleNote: profile?.consultation_schedule_note || '',
+    clinicPhonePublic: Boolean(profile?.clinic_phone_public),
     studentIdCardFile: null,
     bvcCertificateFile: null,
     digitalSignatureFile: null,
@@ -1626,7 +1628,23 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
           <Suspense fallback={<div className="p-4 text-center">{t('loadingMap')}</div>}>
             <EpidemiologyMap />
           </Suspense>
-        ) : activeView === 'data' ? <DataHub /> : activeView === 'history' ? <ClinicalLog /> : activeView === 'team' ? <TeamPage /> : activeView === 'privacy' ? <PrivacyPolicy /> : activeView === 'telemedicine' ? <Telemedicine /> : activeView === 'blueprint' ? (
+        ) : activeView === 'data' ? <DataHub /> : activeView === 'history' ? <ClinicalLog /> : activeView === 'team' ? <TeamPage /> : activeView === 'privacy' ? <PrivacyPolicy /> : activeView === 'telemedicine' || activeView === 'hospitals' ? (
+          <>
+            <div className="pmx-care-tabs" role="tablist" aria-label={t('consultVetNav')}>
+              <button type="button" role="tab" aria-selected={activeView === 'telemedicine'} className={activeView === 'telemedicine' ? 'is-active' : ''} onClick={() => setActiveView('telemedicine')}>
+                <Icon name="stethoscope" size={16} /> {t('careTabTelemedicine')}
+              </button>
+              <button type="button" role="tab" aria-selected={activeView === 'hospitals'} className={activeView === 'hospitals' ? 'is-active' : ''} onClick={() => setActiveView('hospitals')}>
+                <Icon name="pin" size={16} /> {t('careTabHospitals')}
+              </button>
+            </div>
+            {activeView === 'telemedicine' ? <Telemedicine /> : (
+              <Suspense fallback={<div className="p-4 text-center">{t('loadingMap')}</div>}>
+                <VetHospitalFinder />
+              </Suspense>
+            )}
+          </>
+        ) : activeView === 'blueprint' ? (
           <Suspense fallback={<div className="p-4 text-center">{t('pleaseWait')}</div>}>
             <FarmBlueprint />
           </Suspense>
@@ -1679,18 +1697,21 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
             ['telemedicine', 'stethoscope', 'consultVetNav'],
             ['blueprint', 'blueprint', 'blueprintNav'],
             ...(showVetCircle ? [] : [['seminars', 'graduationCap', 'seminarsNav']]),
-          ].map(([view, icon, label]) => (
+          ].map(([view, icon, label]) => {
+            const isActiveNav = activeView === view || (view === 'telemedicine' && activeView === 'hospitals')
+            return (
             <button
               type="button"
               key={view}
-              aria-current={activeView === view ? 'page' : undefined}
-              className={activeView === view ? 'active' : undefined}
+              aria-current={isActiveNav ? 'page' : undefined}
+              className={isActiveNav ? 'active' : undefined}
               onClick={() => setActiveView(view)}
             >
               <Icon name={icon} size={19} />
               <span>{t(label)}</span>
             </button>
-          ))}
+            )
+          })}
         </div>
       </nav>
 
@@ -1707,6 +1728,9 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
                 <div className="profile-photo-row">
                   {avatar ? <img className="profile-avatar-large" src={avatar} alt={t('profilePhoto')} /> : <span className="profile-avatar-large profile-avatar-placeholder"><Icon name="user" size={22} /></span>}
                   <label className="settings-action upload-avatar"><Icon name="upload" size={15} /> {t('uploadPhoto')}<input type="file" accept="image/*" onChange={handleAvatarChange} /></label>
+                </div>
+                <div className="pmx-profile-points-row">
+                  <span>{t('finderContributionPoints', { points: profile?.contribution_points || 0 })}</span>
                 </div>
                 <label className="settings-label">{t('displayName')}<input value={name} onChange={(event) => { setName(event.target.value); setProfileForm((p) => ({ ...p, fullName: event.target.value })) }} placeholder={t('namePlaceholder')} /></label>
                 <label className="settings-label">{t('location')}<input value={profileLocation} onChange={(event) => setProfileLocation(event.target.value)} placeholder={t('profileLocationPlaceholder')} /></label>

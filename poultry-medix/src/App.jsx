@@ -60,6 +60,7 @@ const INITIAL_FORM_VALUES = {
   clinicDetails: '',
   consultationFeeBdt: 500,
   consultationScheduleNote: '',
+  clinicPhonePublic: false,
   avatarFile: null,
   studentIdCardFile: null,
   bvcCertificateFile: null,
