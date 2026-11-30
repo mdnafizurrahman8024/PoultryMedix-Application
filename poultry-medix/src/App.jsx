@@ -11,6 +11,7 @@ import {
   clearPendingOAuthRole,
   fetchAuthenticatedProfile,
   fetchVerifiedSupervisors,
+  isPhoneAuthEmailAlias,
   isValidSixDigitOtp,
   parsePhoneOrEmailIdentity,
   readPendingOAuthRole,
@@ -27,6 +28,7 @@ import GatewaySandboxView from './veterinary/GatewaySandboxView.jsx'
 
 const INITIAL_FORM_VALUES = {
   fullName: '',
+  backupEmail: '',
   phone: '',
   preferredLanguage: 'en',
   district: '',
@@ -81,8 +83,8 @@ function AuthApp() {
   const [confirmPassword, setConfirmPassword] = useState('')
   const [otpEmail, setOtpEmail] = useState('')
   const [otpCode, setOtpCode] = useState('')
-  const [emailOtpSent, setEmailOtpSent] = useState(false)
-  const [recoveryEmail, setRecoveryEmail] = useState('')
+  const [recoveryIdentity, setRecoveryIdentity] = useState('')
+  const [recoveryChannel, setRecoveryChannel] = useState('email')
   const [newPassword, setNewPassword] = useState('')
   const [confirmNewPassword, setConfirmNewPassword] = useState('')
   const [formValues, setFormValues] = useState(() => ({ ...INITIAL_FORM_VALUES, preferredLanguage: language || 'en' }))
@@ -135,6 +137,7 @@ function AuthApp() {
       setFormValues((prev) => ({
         ...prev,
         fullName: prev.fullName || profileRow?.full_name || meta.full_name || '',
+        backupEmail: prev.backupEmail || profileRow?.backup_email || meta.backup_email || '',
         phone: prev.phone || profileRow?.phone || session.user.phone || '',
         district: prev.district || profileRow?.district || '',
         upazila: prev.upazila || profileRow?.upazila || '',
@@ -338,35 +341,6 @@ function AuthApp() {
     }
   }
 
-  async function handleSendEmailOtp(event) {
-    event?.preventDefault?.()
-    setStatus({ type: '', key: '' })
-    const parsed = parsePhoneOrEmailIdentity(otpEmail)
-    if (parsed.mode !== 'email') {
-      setStatus({ type: 'error', key: 'authInvalidEmail' })
-      return
-    }
-    savePendingOAuthRole(selectedRole)
-    setLoading(true)
-    try {
-      const { error } = await supabase.auth.signInWithOtp({
-        email: parsed.value,
-        options: {
-          shouldCreateUser: true,
-          data: { role: toDbUserRole(selectedRole) },
-        },
-      })
-      if (error) throw error
-      setOtpEmail(parsed.value)
-      setEmailOtpSent(true)
-      setStatus({ type: 'success', key: 'authEmailOtpSent' })
-    } catch (error) {
-      setStatus({ type: 'error', key: classifyAuthError(error) })
-    } finally {
-      setLoading(false)
-    }
-  }
-
   async function handleVerifyEmailOtp(event) {
     event.preventDefault()
     setStatus({ type: '', key: '' })
@@ -381,13 +355,12 @@ function AuthApp() {
     }
     setLoading(true)
     try {
-      const primaryType = authFlowView === 'verify_signup_otp' ? 'signup' : 'email'
       let result = await supabase.auth.verifyOtp({
         email: parsed.value,
         token: otpCode.trim(),
-        type: primaryType,
+        type: 'signup',
       })
-      if (result.error && primaryType === 'signup') {
+      if (result.error) {
         result = await supabase.auth.verifyOtp({
           email: parsed.value,
           token: otpCode.trim(),
@@ -395,7 +368,6 @@ function AuthApp() {
         })
       }
       if (result.error) throw result.error
-      setEmailOtpSent(false)
       setOtpCode('')
       setAuthFlowView('credentials')
       await hydrateAuthenticatedSession(result.data?.session)
@@ -432,21 +404,35 @@ function AuthApp() {
   async function handleRequestPasswordReset(event) {
     event?.preventDefault?.()
     setStatus({ type: '', key: '' })
-    const parsed = parsePhoneOrEmailIdentity(recoveryEmail)
-    if (parsed.mode !== 'email') {
-      setStatus({ type: 'error', key: 'authInvalidEmail' })
+    const parsed = parsePhoneOrEmailIdentity(recoveryIdentity)
+    if (parsed.mode === 'invalid') {
+      setStatus({ type: 'error', key: parsed.errorKey || 'authInvalidEmailOrPhone' })
       return
     }
     setLoading(true)
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(parsed.value, {
-        redirectTo: window.location.origin,
-      })
-      if (error) throw error
-      setRecoveryEmail(parsed.value)
-      setOtpCode('')
-      setAuthFlowView('forgot_verify_otp')
-      setStatus({ type: 'success', key: 'authRecoveryOtpSent' })
+      if (parsed.mode === 'phone') {
+        const { error } = await supabase.auth.signInWithOtp({
+          phone: parsed.value,
+          options: { shouldCreateUser: false },
+        })
+        if (error) throw error
+        setRecoveryChannel('phone')
+        setRecoveryIdentity(parsed.value)
+        setOtpCode('')
+        setAuthFlowView('forgot_verify_otp')
+        setStatus({ type: 'success', key: 'authRecoveryPhoneOtpSent' })
+      } else {
+        const { error } = await supabase.auth.resetPasswordForEmail(parsed.value, {
+          redirectTo: window.location.origin,
+        })
+        if (error) throw error
+        setRecoveryChannel('email')
+        setRecoveryIdentity(parsed.value)
+        setOtpCode('')
+        setAuthFlowView('forgot_verify_otp')
+        setStatus({ type: 'success', key: 'authRecoveryOtpSent' })
+      }
     } catch (error) {
       setStatus({ type: 'error', key: classifyAuthError(error) })
     } finally {
@@ -457,9 +443,9 @@ function AuthApp() {
   async function handleVerifyRecoveryOtp(event) {
     event.preventDefault()
     setStatus({ type: '', key: '' })
-    const parsed = parsePhoneOrEmailIdentity(recoveryEmail)
-    if (parsed.mode !== 'email') {
-      setStatus({ type: 'error', key: 'authInvalidEmail' })
+    const parsed = parsePhoneOrEmailIdentity(recoveryIdentity)
+    if (parsed.mode === 'invalid') {
+      setStatus({ type: 'error', key: parsed.errorKey || 'authInvalidEmailOrPhone' })
       return
     }
     if (!isValidSixDigitOtp(otpCode)) {
@@ -469,11 +455,10 @@ function AuthApp() {
     setLoading(true)
     try {
       isRecoveryModeRef.current = true
-      const { error } = await supabase.auth.verifyOtp({
-        email: parsed.value,
-        token: otpCode.trim(),
-        type: 'recovery',
-      })
+      const verifyPayload = parsed.mode === 'phone' || recoveryChannel === 'phone'
+        ? { phone: parsed.value, token: otpCode.trim(), type: 'sms' }
+        : { email: parsed.value, token: otpCode.trim(), type: 'recovery' }
+      const { error } = await supabase.auth.verifyOtp(verifyPayload)
       if (error) {
         isRecoveryModeRef.current = false
         throw error
@@ -557,7 +542,10 @@ function AuthApp() {
     try {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
-        options: { redirectTo: window.location.origin },
+        options: {
+          redirectTo: window.location.origin,
+          queryParams: { prompt: 'select_account' },
+        },
       })
       if (error) throw error
     } catch (error) {
@@ -650,7 +638,6 @@ function AuthApp() {
       onSetAuthFlowView={(nextView) => {
         if (nextView === 'credentials') {
           isRecoveryModeRef.current = false
-          setEmailOtpSent(false)
         }
         setAuthFlowView(nextView)
         setStatus({ type: '', key: '' })
@@ -672,13 +659,17 @@ function AuthApp() {
       onOtpEmailChange={setOtpEmail}
       otpCode={otpCode}
       onOtpCodeChange={setOtpCode}
-      emailOtpSent={emailOtpSent}
-      recoveryEmail={recoveryEmail}
-      onRecoveryEmailChange={setRecoveryEmail}
+      recoveryIdentity={recoveryIdentity}
+      onRecoveryIdentityChange={setRecoveryIdentity}
       newPassword={newPassword}
       onNewPasswordChange={setNewPassword}
       confirmNewPassword={confirmNewPassword}
       onConfirmNewPasswordChange={setConfirmNewPassword}
+      onboardingEmail={
+        pendingOnboardingUser?.email && !isPhoneAuthEmailAlias(pendingOnboardingUser.email)
+          ? pendingOnboardingUser.email
+          : ''
+      }
       remember={remember}
       onRememberChange={setRemember}
       shareData={shareData}
@@ -695,7 +686,6 @@ function AuthApp() {
       isDevMode={isDevMode}
       postLoginOnboarding={Boolean(pendingOnboardingUser)}
       onSubmit={handleSubmit}
-      onSendEmailOtp={handleSendEmailOtp}
       onVerifyEmailOtp={handleVerifyEmailOtp}
       onResendSignupOtp={handleResendSignupOtp}
       onRequestPasswordReset={handleRequestPasswordReset}

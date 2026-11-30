@@ -190,7 +190,7 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
       window.removeEventListener(POULTRYMEDIX_OPEN_TELEMEDICINE_EVENT, handleOpenTelemedicine)
       window.removeEventListener(POULTRYMEDIX_OPEN_ULO_EVENT, handleOpenUlo)
     }
-  }, [])
+  }, [profile?.district])
   const [pointsRevision, setPointsRevision] = useState(0)
   const [pointsWalletOpen, setPointsWalletOpen] = useState(false)
   const [pointsWalletInitialTab, setPointsWalletInitialTab] = useState('redeem')
@@ -218,6 +218,7 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
   const [supSearchState, setSupSearchState] = useState({ queryKey: '', supervisors: [] })
   const [profileForm, setProfileForm] = useState(() => ({
     fullName: profile?.full_name || initialName || '',
+    backupEmail: profile?.backup_email || '',
     phone: profile?.phone || '',
     preferredLanguage: profile?.preferred_language || language || 'en',
     district: profile?.district || '',
@@ -1698,6 +1699,7 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
                     supervisorSearch={supSearchQuery}
                     onSupervisorSearchChange={setSupSearchQuery}
                     showBackupPhone={true}
+                    showBackupEmail={true}
                     hideAvatarPicker={true}
                     onPreferredLanguageChange={setLanguage}
                     t={t}

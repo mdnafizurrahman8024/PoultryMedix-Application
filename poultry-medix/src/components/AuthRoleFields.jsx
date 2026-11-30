@@ -88,6 +88,7 @@ export default function AuthRoleFields({
   supervisorSearch = '',
   onSupervisorSearchChange,
   showBackupPhone = false,
+  showBackupEmail = false,
   hideAvatarPicker = false,
   onPreferredLanguageChange,
   t,
@@ -172,6 +173,31 @@ export default function AuthRoleFields({
               onChange={(event) => onFieldChange('phone', event.target.value)}
             />
           </div>
+        </div>
+      )}
+
+      {showBackupEmail && (
+        <div className="pmx-auth-field-group">
+          <div className="pmx-upload-head">
+            <label className="field-label field-label--spaced" htmlFor="signup-backup-email" style={{ margin: 0 }}>
+              {t('authBackupEmailLabel')}
+            </label>
+            <span className="pmx-optional-tag">{t('authOptionalBadge')}</span>
+          </div>
+          <div className="input-wrap">
+            <Icon name="mail" size={18} />
+            <input
+              className="dark:bg-gray-900 dark:text-white dark:border-gray-600 dark:placeholder-gray-400"
+              id="signup-backup-email"
+              type="email"
+              maxLength={160}
+              autoComplete="email"
+              placeholder={t('emailPlaceholder')}
+              value={values.backupEmail || ''}
+              onChange={(event) => onFieldChange('backupEmail', event.target.value)}
+            />
+          </div>
+          <p className="pmx-field-hint">{t('authBackupEmailHint')}</p>
         </div>
       )}
 
