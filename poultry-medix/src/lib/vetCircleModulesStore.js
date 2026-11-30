@@ -654,7 +654,9 @@ export async function reviewSponsorshipApplication({
       userName: targetApp.studentName,
       enrollmentType: 'doctor_sponsored',
       sponsoredByDoctorId: targetOffer.doctorId,
-      sponsoredByName: targetOffer.doctorName,
+      sponsoredByName: /\bDVM\b/i.test(String(targetOffer.doctorName || ''))
+        ? String(targetOffer.doctorName).trim()
+        : `${String(targetOffer.doctorName || '').trim()}, DVM`,
       certificateCode: certCode,
       completedAt: nowIso, // Unlocked for immediate digital certificate preview/completion
       enrolledAt: nowIso,
@@ -745,8 +747,12 @@ export function buildWorkshopCertificateHtml({
   issuedAt = new Date().toISOString(),
 } = {}) {
   const esc = (val) => String(val ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]))
-  const sponsorLine = sponsoredByName
-    ? `<div class="sponsor-seal">Sponsored by ${esc(sponsoredByName)}</div>`
+  const cleanSponsor = String(sponsoredByName || '').replace(/^Sponsored by\s+/i, '').trim()
+  const formattedSponsor = cleanSponsor
+    ? (/\bDVM\b/i.test(cleanSponsor) ? cleanSponsor : `${cleanSponsor}, DVM`)
+    : ''
+  const sponsorLine = formattedSponsor
+    ? `<div class="sponsor-seal">Sponsored by ${esc(formattedSponsor)}</div>`
     : ''
   return `<!doctype html>
 <html>
