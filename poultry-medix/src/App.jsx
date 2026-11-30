@@ -31,6 +31,7 @@ const INITIAL_FORM_VALUES = {
   preferredLanguage: 'en',
   district: '',
   upazila: '',
+  unionName: '',
   farmType: '',
   farmName: '',
   approxFlockSize: '',
@@ -137,6 +138,7 @@ function AuthApp() {
         phone: prev.phone || profileRow?.phone || session.user.phone || '',
         district: prev.district || profileRow?.district || '',
         upazila: prev.upazila || profileRow?.upazila || '',
+        unionName: prev.unionName || profileRow?.union_name || '',
       }))
       return
     }
@@ -595,8 +597,8 @@ function AuthApp() {
   if (isLoggedIn && !pendingOnboardingUser && authFlowView !== 'recovery_set_password') {
     const derivedLoc =
       profile?.farm_location ||
-      (profile?.upazila && profile?.district ? `${profile.upazila}, ${profile.district}` : '') ||
-      (formValues.upazila && formValues.district ? `${formValues.upazila}, ${formValues.district}` : '')
+      ([profile?.union_name, profile?.upazila, profile?.district].filter(Boolean).join(', ')) ||
+      ([formValues.unionName, formValues.upazila, formValues.district].filter(Boolean).join(', '))
     return (
       <Dashboard
         onLogout={() => {

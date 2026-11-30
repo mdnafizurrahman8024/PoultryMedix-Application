@@ -1,12 +1,16 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Check, FileCheck2, ImagePlus, Upload, X } from 'lucide-react'
 import Icon from './Icon.jsx'
+import SearchableSelect from './SearchableSelect.jsx'
+import { useLanguage } from '../context/useLanguage.js'
 import {
+  BD_VET_UNIVERSITIES,
   FARMER_FARM_TYPES,
   FARMER_SHED_TYPES,
   STUDENT_INTEREST_TAGS,
   VET_STUDENT_YEARS,
-  getAuthDistricts,
+  getDistrictOptions,
+  getUnionsForUpazila,
   getUpazilasForDistrict,
 } from '../lib/roleAccessControl.js'
 
@@ -88,10 +92,38 @@ export default function AuthRoleFields({
   onPreferredLanguageChange,
   t,
 }) {
-  const [customUpazilaMode, setCustomUpazilaMode] = useState(false)
-  const districts = getAuthDistricts()
-  const presetUpazilas = getUpazilasForDistrict(values.district)
-  const usePresetUpazilaSelect = presetUpazilas.length > 0 && !customUpazilaMode && (!values.upazila || presetUpazilas.includes(values.upazila))
+  const { language } = useLanguage()
+  const districtOptions = useMemo(() => (
+    getDistrictOptions().map((dist) => ({
+      value: dist.id,
+      label: language === 'bn' ? `${dist.nameBn} (${dist.nameEn})` : dist.nameEn,
+      searchText: `${dist.nameEn} ${dist.nameBn}`,
+    }))
+  ), [language])
+
+  const upazilaOptions = useMemo(() => (
+    getUpazilasForDistrict(values.district).map((upz) => ({
+      value: upz,
+      label: upz,
+      searchText: upz,
+    }))
+  ), [values.district])
+
+  const unionOptions = useMemo(() => (
+    getUnionsForUpazila(values.district, values.upazila).map((unionName) => ({
+      value: unionName,
+      label: unionName,
+      searchText: unionName,
+    }))
+  ), [values.district, values.upazila])
+
+  const universityOptions = useMemo(() => (
+    BD_VET_UNIVERSITIES.map((uni) => ({
+      value: uni,
+      label: uni,
+      searchText: uni,
+    }))
+  ), [])
 
   function toggleInterestTag(tag) {
     const current = Array.isArray(values.clinicalInterestTags) ? values.clinicalInterestTags : []
@@ -146,75 +178,65 @@ export default function AuthRoleFields({
       <div className="pmx-auth-row-2">
         <div className="pmx-auth-field-group">
           <label className="field-label field-label--spaced" htmlFor="signup-district">{t('authDistrictLabel')}</label>
-          <div className="input-wrap select-wrap">
-            <Icon name="pin" size={17} className="pin-icon" />
-            <select
-              className="dark:bg-gray-900 dark:text-white dark:border-gray-600"
-              id="signup-district"
-              required
-              value={values.district}
-              onChange={(event) => {
-                const nextDistrict = event.target.value
-                onFieldChange('district', nextDistrict)
-                onFieldChange('upazila', '')
-                setCustomUpazilaMode(false)
-              }}
-            >
-              <option value="" disabled>{t('authDistrictPlaceholder')}</option>
-              {districts.map((dist) => (
-                <option key={dist} value={dist}>
-                  {t(`districts.${dist}`) !== `districts.${dist}` ? t(`districts.${dist}`) : dist}
-                </option>
-              ))}
-            </select>
-            <span className="select-chevron" />
-          </div>
+          <SearchableSelect
+            id="signup-district"
+            value={values.district}
+            options={districtOptions}
+            placeholder={t('authDistrictPlaceholder')}
+            searchPlaceholder={t('authSearchDistrictPlaceholder')}
+            emptyText={t('authNoMatchesFound')}
+            icon={<Icon name="pin" size={17} />}
+            required
+            onChange={(nextDistrict) => {
+              onFieldChange('district', nextDistrict)
+              onFieldChange('upazila', '')
+              onFieldChange('unionName', '')
+            }}
+          />
         </div>
 
         <div className="pmx-auth-field-group">
           <label className="field-label field-label--spaced" htmlFor="signup-upazila">{t('authUpazilaLabel')}</label>
-          {usePresetUpazilaSelect ? (
-            <div className="input-wrap select-wrap">
-              <Icon name="map" size={17} className="pin-icon" />
-              <select
-                className="dark:bg-gray-900 dark:text-white dark:border-gray-600"
-                id="signup-upazila"
-                required
-                value={values.upazila}
-                onChange={(event) => {
-                  const chosen = event.target.value
-                  if (chosen === '__custom__') {
-                    setCustomUpazilaMode(true)
-                    onFieldChange('upazila', '')
-                  } else {
-                    onFieldChange('upazila', chosen)
-                  }
-                }}
-              >
-                <option value="" disabled>{t('authUpazilaPlaceholder')}</option>
-                {presetUpazilas.map((upz) => (
-                  <option key={upz} value={upz}>{upz}</option>
-                ))}
-                <option value="__custom__">{t('authUpazilaOtherOption')}</option>
-              </select>
-              <span className="select-chevron" />
-            </div>
-          ) : (
-            <div className="input-wrap">
-              <Icon name="map" size={17} />
-              <input
-                className="dark:bg-gray-900 dark:text-white dark:border-gray-600 dark:placeholder-gray-400"
-                id="signup-upazila"
-                type="text"
-                required
-                maxLength={80}
-                placeholder={t('authUpazilaInputPlaceholder')}
-                value={values.upazila}
-                onChange={(event) => onFieldChange('upazila', event.target.value)}
-              />
-            </div>
-          )}
+          <SearchableSelect
+            id="signup-upazila"
+            value={values.upazila}
+            options={upazilaOptions}
+            placeholder={t('authUpazilaPlaceholder')}
+            searchPlaceholder={t('authSearchUpazilaPlaceholder')}
+            otherOptionLabel={t('authUpazilaOtherOption')}
+            customInputPlaceholder={t('authUpazilaInputPlaceholder')}
+            backToListLabel={t('authBackToListBtn')}
+            emptyText={t('authNoMatchesFound')}
+            icon={<Icon name="map" size={17} />}
+            disabled={!values.district}
+            allowCustom={true}
+            required
+            onChange={(nextUpazila) => {
+              onFieldChange('upazila', nextUpazila)
+              onFieldChange('unionName', '')
+            }}
+          />
         </div>
+      </div>
+
+      <div className="pmx-auth-field-group">
+        <label className="field-label field-label--spaced" htmlFor="signup-union">{t('authUnionLabel')}</label>
+        <SearchableSelect
+          id="signup-union"
+          value={values.unionName || ''}
+          options={unionOptions}
+          placeholder={t('authUnionPlaceholder')}
+          searchPlaceholder={t('authSearchUnionPlaceholder')}
+          otherOptionLabel={t('authUnionOtherOption')}
+          customInputPlaceholder={t('authUnionInputPlaceholder')}
+          backToListLabel={t('authBackToListBtn')}
+          emptyText={t('authNoMatchesFound')}
+          icon={<Icon name="pin" size={17} />}
+          disabled={!values.district || !values.upazila}
+          allowCustom={true}
+          required
+          onChange={(nextUnion) => onFieldChange('unionName', nextUnion)}
+        />
       </div>
 
       <div className="pmx-auth-field-group">
@@ -360,19 +382,21 @@ export default function AuthRoleFields({
 
           <div className="pmx-auth-field-group">
             <label className="field-label field-label--spaced" htmlFor="signup-university">{t('authUniversityName')}</label>
-            <div className="input-wrap">
-              <Icon name="graduationCap" size={18} />
-              <input
-                className="dark:bg-gray-900 dark:text-white dark:border-gray-600 dark:placeholder-gray-400"
-                id="signup-university"
-                type="text"
-                required
-                maxLength={140}
-                placeholder={t('authUniversityPlaceholder')}
-                value={values.universityName}
-                onChange={(event) => onFieldChange('universityName', event.target.value)}
-              />
-            </div>
+            <SearchableSelect
+              id="signup-university"
+              value={values.universityName}
+              options={universityOptions}
+              placeholder={t('authUniversitySelectPlaceholder')}
+              searchPlaceholder={t('authSearchUniversityPlaceholder')}
+              otherOptionLabel={t('authOtherUniversityOption')}
+              customInputPlaceholder={t('authUniversityPlaceholder')}
+              backToListLabel={t('authBackToListBtn')}
+              emptyText={t('authNoMatchesFound')}
+              icon={<Icon name="graduationCap" size={18} />}
+              allowCustom={true}
+              required
+              onChange={(nextUni) => onFieldChange('universityName', nextUni)}
+            />
           </div>
 
           <div className="pmx-auth-row-2">
@@ -455,19 +479,21 @@ export default function AuthRoleFields({
 
           <div className="pmx-auth-field-group">
             <label className="field-label field-label--spaced" htmlFor="signup-intern-university">{t('authUniversityName')}</label>
-            <div className="input-wrap">
-              <Icon name="graduationCap" size={18} />
-              <input
-                className="dark:bg-gray-900 dark:text-white dark:border-gray-600 dark:placeholder-gray-400"
-                id="signup-intern-university"
-                type="text"
-                required
-                maxLength={140}
-                placeholder={t('authUniversityPlaceholder')}
-                value={values.universityName}
-                onChange={(event) => onFieldChange('universityName', event.target.value)}
-              />
-            </div>
+            <SearchableSelect
+              id="signup-intern-university"
+              value={values.universityName}
+              options={universityOptions}
+              placeholder={t('authUniversitySelectPlaceholder')}
+              searchPlaceholder={t('authSearchUniversityPlaceholder')}
+              otherOptionLabel={t('authOtherUniversityOption')}
+              customInputPlaceholder={t('authUniversityPlaceholder')}
+              backToListLabel={t('authBackToListBtn')}
+              emptyText={t('authNoMatchesFound')}
+              icon={<Icon name="graduationCap" size={18} />}
+              allowCustom={true}
+              required
+              onChange={(nextUni) => onFieldChange('universityName', nextUni)}
+            />
           </div>
 
           <div className="pmx-auth-field-group">
