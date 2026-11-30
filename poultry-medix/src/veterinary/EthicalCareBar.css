@@ -518,3 +518,24 @@ html[data-theme="dark"] .ulo-type-tag {
     padding: 8px;
   }
 }
+
+.ulo-distance-tag {
+  background: #ecfdf5;
+  color: #047857;
+}
+
+.ulo-distance-note {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #047857;
+}
+
+html[data-theme="dark"] .ulo-distance-tag {
+  background: rgba(4, 120, 87, 0.25);
+  color: #6ee7b7;
+}
+
+html[data-theme="dark"] .ulo-distance-note {
+  color: #6ee7b7;
+}

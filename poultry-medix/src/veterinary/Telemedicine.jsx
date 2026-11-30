@@ -116,6 +116,13 @@ import {
 import { supabase } from '../lib/supabase.js'
 import { useUser } from '../context/user-context.js'
 import { useLanguage } from '../context/useLanguage.js'
+import {
+  formatDistanceKm,
+  getProfileCoordinates,
+  haversineKm,
+  isFiniteCoordinatePair,
+  resolvePlaceTextCoordinates,
+} from '../lib/geoLocation.js'
 import PaymentCheckoutModal from './PaymentCheckoutModal.jsx'
 import DigitalReceiptModal from './DigitalReceiptModal.jsx'
 import ConsultationCallRoom from './ConsultationCallRoom.jsx'
@@ -316,6 +323,19 @@ export default function Telemedicine() {
   const [vetRoomCode, setVetRoomCode] = useState('')
   const [activeVetPatient, setActiveVetPatient] = useState(null)
   const [doctorsList, setDoctorsList] = useState(() => getDoctorsDirectory())
+  // Nearest registered vets first, measured from the saved farm pin (or area centre)
+  const doctorsByDistance = useMemo(() => {
+    const origin = getProfileCoordinates(profile)
+    const rows = doctorsList.map((doc) => {
+      const docCoords = isFiniteCoordinatePair(doc.latitude, doc.longitude)
+        ? { lat: Number(doc.latitude), lng: Number(doc.longitude) }
+        : resolvePlaceTextCoordinates(doc.location)
+      const km = origin && docCoords ? haversineKm(origin.lat, origin.lng, docCoords.lat, docCoords.lng) : Infinity
+      return { doc, distanceKm: Number.isFinite(km) ? km : null }
+    })
+    if (!origin) return rows
+    return rows.slice().sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity))
+  }, [doctorsList, profile])
   const [slotVersion, setSlotVersion] = useState(0)
   const [pointsRev, setPointsRev] = useState(0)
   const [usePointsDiscount, setUsePointsDiscount] = useState(false)
@@ -1777,7 +1797,7 @@ export default function Telemedicine() {
             <small>{t('doctorDirectorySubtitle')}</small>
           </div>
           <div className="pmx-specialist-grid">
-            {doctorsList.map((doc) => {
+            {doctorsByDistance.map(({ doc, distanceKm }) => {
               const isSelectedDoc = doc.id === selectedVet.id
               const locDoc = getDoctorLocalizedFields(doc, language)
               const availSummary = getDoctorAvailabilitySummary(doc.id, getLocalTodayDateStr())
@@ -1812,6 +1832,12 @@ export default function Telemedicine() {
                     </span>
                     <span>•</span>
                     <span>{locDoc.displayLocation}</span>
+                    {distanceKm !== null && (
+                      <>
+                        <span>•</span>
+                        <span>{formatDistanceKm(distanceKm, language)}</span>
+                      </>
+                    )}
                   </div>
                   {repBadges.length > 0 && (
                     <div className="pmx-doc-reputation-row">

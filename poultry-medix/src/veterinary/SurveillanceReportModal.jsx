@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { useLanguage } from '../context/useLanguage.js'
 import { useUser } from '../context/user-context.js'
+import { getPrivacySafeCoordinates, getProfileCoordinates } from '../lib/geoLocation.js'
 import { saveSurveillanceLog } from '../lib/clinicalLogsStore.js'
 import { notifyAnalyticsUpdated } from '../lib/analyticsEngine.js'
 import { awardContributionPoints } from '../lib/pointsStore.js'
@@ -85,6 +86,16 @@ export default function SurveillanceReportModal({
 
     const parsedMortality = Math.max(0, Number.parseInt(mortalityCount, 10) || 0)
 
+    // Reporter's own saved farm point, only when reporting from their own district; stored
+    // grid-snapped + jittered unless they consented to share the exact pin.
+    const ownCoords = getProfileCoordinates(profile)
+    const geoPoint = ownCoords?.precise && profile?.district && profile.district === district
+      ? getPrivacySafeCoordinates(ownCoords.lat, ownCoords.lng, {
+          seed: profile?.id || '',
+          consented: Boolean(profile?.precise_location_consent),
+        })
+      : null
+
     const saved = saveSurveillanceLog({
       district,
       upazila: cleanUpazila,
@@ -95,6 +106,7 @@ export default function SurveillanceReportModal({
       antibioticPrescribed,
       mortalityCount: parsedMortality,
       notes,
+      geoPoint,
     })
 
     notifyAnalyticsUpdated()

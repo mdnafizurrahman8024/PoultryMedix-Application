@@ -74,6 +74,7 @@ import {
   resolveProfileAvatarDisplayUrl,
   saveEditedProfile,
 } from './lib/roleAccessControl.js'
+import { getProfileCoordinates } from './lib/geoLocation.js'
 import './Dashboard.css'
 import './VeterinaryFeatures.css'
 
@@ -120,7 +121,11 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
   const pointsPopupRef = useRef(null)
   const notificationsPopupRef = useRef(null)
   const hasGeolocation = typeof navigator !== 'undefined' && Boolean(navigator.geolocation)
-  const canFetchWeather = Boolean(openWeatherApiKey && (hasGeolocation || profile?.district))
+  // Saved farm pin / GPS point gives farm-level weather without asking for device location again
+  const farmCoords = getProfileCoordinates(profile)
+  const farmPinLat = farmCoords?.precise ? farmCoords.lat : null
+  const farmPinLng = farmCoords?.precise ? farmCoords.lng : null
+  const canFetchWeather = Boolean(openWeatherApiKey && (farmPinLat !== null || hasGeolocation || profile?.district))
   const [weather, setWeather] = useState(null)
   const [weatherError, setWeatherError] = useState('')
   const [weatherLoadingState, setWeatherLoading] = useState(() => canFetchWeather)
@@ -128,7 +133,7 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
   const weatherLoading = Boolean(canFetchWeather && weatherLoadingState)
   const weatherErrorMessage = !openWeatherApiKey
       ? t('weatherKeyMissing')
-      : !hasGeolocation && !profile?.district
+      : farmPinLat === null && !hasGeolocation && !profile?.district
         ? t('geoUnavailable')
         : weatherError
           ? t(weatherError)
@@ -224,6 +229,11 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
     district: profile?.district || '',
     upazila: profile?.upazila || '',
     unionName: profile?.union_name || '',
+    // admin_centroid rows are derived from District/Upazila, so they are not shown as a pin
+    latitude: profile?.location_source && profile.location_source !== 'admin_centroid' ? (profile?.latitude ?? null) : null,
+    longitude: profile?.location_source && profile.location_source !== 'admin_centroid' ? (profile?.longitude ?? null) : null,
+    locationSource: profile?.location_source && profile.location_source !== 'admin_centroid' ? profile.location_source : '',
+    preciseLocationConsent: Boolean(profile?.precise_location_consent),
     farmType: profile?.farm_type || '',
     farmName: profile?.farm_name || '',
     approxFlockSize: profile?.approx_flock_size != null ? String(profile.approx_flock_size) : '',
@@ -521,8 +531,10 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
     let active = true
 
     async function fetchWeatherByQueryParams(paramsObj) {
+      const queryParams = { ...paramsObj }
+      delete queryParams.fromFarmPin
       const query = new URLSearchParams({
-        ...paramsObj,
+        ...queryParams,
         appid: openWeatherApiKey,
         units: 'metric',
         lang: language,
@@ -554,6 +566,7 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
           humidity: current.main.humidity,
           wind: Math.round((current.wind?.speed || 0) * 3.6),
           uv: Number.isFinite(uv?.value) ? uv.value : null,
+          fromFarmPin: Boolean(paramsObj.fromFarmPin),
         })
         setWeatherError('')
       }
@@ -576,6 +589,15 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
         }
       }
       if (active) setWeatherError(errKey)
+    }
+
+    if (farmPinLat !== null && farmPinLng !== null) {
+      fetchWeatherByQueryParams({ lat: String(farmPinLat), lon: String(farmPinLng), fromFarmPin: true })
+        .catch(() => fallbackToSavedDistrictWeather('weatherFetchError'))
+        .finally(() => {
+          if (active) setWeatherLoading(false)
+        })
+      return () => { active = false }
     }
 
     if (!hasGeolocation) {
@@ -603,7 +625,7 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
     }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 600000 })
 
     return () => { active = false }
-  }, [hasGeolocation, language, savedDistrict, savedLocationTitle, savedUpazila, t, weatherRefresh])
+  }, [farmPinLat, farmPinLng, hasGeolocation, language, savedDistrict, savedLocationTitle, savedUpazila, t, weatherRefresh])
 
   useEffect(() => {
     if (!settingsOpen && !profileAction && !allNoticesModalOpen && !postGovtNoticeOpen) return undefined
@@ -1371,7 +1393,7 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
           <div className="weather-card-top">
             <div className="weather-location">
               <span className="weather-location-icon"><Icon name="pin" size={15} /></span>
-              <div><p>{t('localWeather')}</p><h2 id="weather-heading">{weather ? `${weather.city}${weather.country ? `, ${weather.country}` : ''}` : (savedLocationTitle || t('yourLocation'))}</h2></div>
+              <div><p>{t('localWeather')}</p><h2 id="weather-heading">{weather ? `${weather.city}${weather.country ? `, ${weather.country}` : ''}` : (savedLocationTitle || t('yourLocation'))}</h2>{weather?.fromFarmPin && <small className="weather-farm-pin-note">{t('weatherUsingFarmPin')}</small>}</div>
             </div>
             <span className="live-chip"><span />{t('liveWeather')}</span>
           </div>

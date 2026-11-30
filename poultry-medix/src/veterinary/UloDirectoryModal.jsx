@@ -11,6 +11,13 @@ import {
   X,
 } from 'lucide-react'
 import { useLanguage } from '../context/useLanguage.js'
+import { useUser } from '../context/user-context.js'
+import {
+  formatDistanceKm,
+  getProfileCoordinates,
+  haversineKm,
+  resolveAdminCentroid,
+} from '../lib/geoLocation.js'
 import {
   DLS_EMERGENCY_HELPLINE,
   DLS_PORTAL_URL,
@@ -22,6 +29,8 @@ import './EthicalCareBar.css'
 export default function UloDirectoryModal({ initialDistrict = '', onClose }) {
   const { language, t } = useLanguage()
   const isBn = language === 'bn'
+  const { profile } = useUser()
+  const userCoords = useMemo(() => getProfileCoordinates(profile), [profile])
 
   const [query, setQuery] = useState('')
   const [selectedDistrict, setSelectedDistrict] = useState(() => initialDistrict || 'all')
@@ -46,7 +55,7 @@ export default function UloDirectoryModal({ initialDistrict = '', onClose }) {
 
   const filteredEntries = useMemo(() => {
     const cleanedQuery = query.trim().toLowerCase()
-    return ULO_DIRECTORY_ENTRIES.filter((entry) => {
+    const matches = ULO_DIRECTORY_ENTRIES.filter((entry) => {
       if (selectedDistrict !== 'all' && entry.district.toLowerCase() !== selectedDistrict.toLowerCase()) {
         return false
       }
@@ -65,7 +74,16 @@ export default function UloDirectoryModal({ initialDistrict = '', onClose }) {
       ].join(' ').toLowerCase()
       return haystack.includes(cleanedQuery)
     })
-  }, [query, selectedDistrict, t])
+    if (!userCoords) return matches.map((entry) => ({ entry, distanceKm: null }))
+    // Rank by straight-line distance from the saved farm location to each office's district centre
+    return matches
+      .map((entry) => {
+        const centroid = resolveAdminCentroid(entry.district)
+        const km = centroid ? haversineKm(userCoords.lat, userCoords.lng, centroid.lat, centroid.lng) : Infinity
+        return { entry, distanceKm: Number.isFinite(km) ? km : null }
+      })
+      .sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity))
+  }, [query, selectedDistrict, t, userCoords])
 
   return createPortal(
     <div
@@ -185,6 +203,10 @@ export default function UloDirectoryModal({ initialDistrict = '', onClose }) {
             </select>
           </div>
 
+          {userCoords && filteredEntries.length > 1 && (
+            <p className="ulo-distance-note">{t('uloSortedByDistance')}</p>
+          )}
+
           {/* Search Results List */}
           <div className="ulo-directory-list">
             {filteredEntries.length === 0 ? (
@@ -194,12 +216,15 @@ export default function UloDirectoryModal({ initialDistrict = '', onClose }) {
                   : 'No matching centers found for this search. Switch district filter to All Districts or call 16358.'}
               </p>
             ) : (
-              filteredEntries.map((entry) => (
+              filteredEntries.map(({ entry, distanceKm }) => (
                 <article className="ulo-entry-card" key={entry.id}>
                   <div className="ulo-entry-top">
                     <div className="ulo-entry-badges">
                       <span className="ulo-district-tag">{t(`districts.${entry.district}`, entry.district)}</span>
                       <span className="ulo-type-tag">{isBn ? entry.typeBn : entry.type}</span>
+                      {distanceKm !== null && (
+                        <span className="ulo-type-tag ulo-distance-tag">{formatDistanceKm(distanceKm, language)}</span>
+                      )}
                     </div>
                     <span className="ulo-entry-hours">{isBn ? entry.hoursBn : entry.hoursEn}</span>
                   </div>

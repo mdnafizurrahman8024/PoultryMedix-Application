@@ -34,6 +34,10 @@ const INITIAL_FORM_VALUES = {
   district: '',
   upazila: '',
   unionName: '',
+  latitude: null,
+  longitude: null,
+  locationSource: '',
+  preciseLocationConsent: false,
   farmType: '',
   farmName: '',
   approxFlockSize: '',
@@ -142,6 +146,14 @@ function AuthApp() {
         district: prev.district || profileRow?.district || '',
         upazila: prev.upazila || profileRow?.upazila || '',
         unionName: prev.unionName || profileRow?.union_name || '',
+        ...(prev.latitude == null && ['map_pin', 'gps'].includes(profileRow?.location_source)
+          ? {
+              latitude: profileRow.latitude ?? null,
+              longitude: profileRow.longitude ?? null,
+              locationSource: profileRow.location_source,
+            }
+          : {}),
+        preciseLocationConsent: prev.preciseLocationConsent || Boolean(profileRow?.precise_location_consent),
       }))
       return
     }

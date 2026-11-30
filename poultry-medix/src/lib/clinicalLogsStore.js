@@ -409,8 +409,12 @@ export function saveSurveillanceLog({
   mortalityCount = 0,
   flockSize = '',
   notes = '',
+  geoPoint = null,
 }) {
   const normalizedRole = normalizeReporterSource(reporterRole)
+  const cleanGeoPoint = geoPoint && Number.isFinite(Number(geoPoint.lat)) && Number.isFinite(Number(geoPoint.lng))
+    ? { lat: Number(geoPoint.lat), lng: Number(geoPoint.lng), jittered: Boolean(geoPoint.jittered) }
+    : null
   const zoonotic = getZoonoticInfo(disease)
   const defaultReporters = {
     ulo_hospital: 'Govt. ULO Veterinary Officer',
@@ -435,6 +439,7 @@ export function saveSurveillanceLog({
     isZoonotic: zoonotic.isZoonotic,
     zoonoticSeverity: zoonotic.severity || '',
     notes: String(notes || '').trim(),
+    geoPoint: cleanGeoPoint,
     syncedToCloud: false,
   })
 }
