@@ -93,6 +93,7 @@ const PROFILE_SELECT_COLUMNS = [
   'id',
   'full_name',
   'email',
+  'backup_email',
   'phone',
   'role',
   'preferred_language',
@@ -268,6 +269,15 @@ export function classifyAuthError(error) {
     return 'authGoogleOAuthUnavailable'
   }
   if (
+    code === 'phone_provider_disabled' ||
+    message.includes('unsupported phone provider') ||
+    message.includes('phone logins are disabled') ||
+    message.includes('signups not allowed for otp') ||
+    message.includes('sms')
+  ) {
+    return 'authPhoneRecoverySmsUnavailable'
+  }
+  if (
     code === 'otp_expired' ||
     message.includes('token has expired') ||
     message.includes('invalid otp') ||
@@ -312,6 +322,7 @@ export function validateRoleSignupMetadata({
   role = 'FARMER',
   fullName = '',
   identity = '',
+  backupEmail = '',
   phone = '',
   preferredLanguage = 'en',
   district = '',
@@ -356,6 +367,10 @@ export function validateRoleSignupMetadata({
 
   let resolvedEmail = ''
   let resolvedPhone = cleanMetadataText(phone, 32)
+  const cleanBackupEmail = cleanMetadataText(backupEmail, 160).toLowerCase()
+  if (cleanBackupEmail && !EMAIL_REGEX.test(cleanBackupEmail)) {
+    return { ok: false, errorKey: 'authInvalidEmail' }
+  }
   if (requireIdentity) {
     const parsedCreds = resolveAuthCredentialsFromIdentity(identity)
     if (parsedCreds.mode === 'invalid') {
@@ -449,6 +464,7 @@ export function validateRoleSignupMetadata({
     metadata: {
       full_name: cleanName,
       role: dbRole,
+      backup_email: cleanBackupEmail,
       phone: resolvedPhone,
       preferred_language: cleanLanguage,
       district: cleanDistrict,

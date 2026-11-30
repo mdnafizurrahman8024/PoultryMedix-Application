@@ -1688,6 +1688,35 @@ html[data-theme="dark"] .pmx-custom-fallback-back {
   color: #4ade80;
 }
 
+.pmx-verified-email-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid #cce7d4;
+  background: #f3fbf5;
+  color: #14532d;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.pmx-verified-email-pill svg {
+  flex-shrink: 0;
+  color: #16a34a;
+}
+
+.pmx-verified-email-pill strong {
+  font-weight: 700;
+  word-break: break-all;
+}
+
+html[data-theme="dark"] .pmx-verified-email-pill {
+  border-color: #264831;
+  background: rgba(20, 83, 45, 0.25);
+  color: #bbf7d0;
+}
+
 @media (max-width: 540px) {
   .pmx-auth-row-2,
   .pmx-hybrid-sup-toggle,

@@ -77,13 +77,13 @@ export default function AuthScreen({
   onOtpEmailChange,
   otpCode,
   onOtpCodeChange,
-  emailOtpSent,
-  recoveryEmail,
-  onRecoveryEmailChange,
+  recoveryIdentity,
+  onRecoveryIdentityChange,
   newPassword,
   onNewPasswordChange,
   confirmNewPassword,
   onConfirmNewPasswordChange,
+  onboardingEmail = '',
   remember,
   onRememberChange,
   shareData,
@@ -100,7 +100,6 @@ export default function AuthScreen({
   isDevMode,
   postLoginOnboarding = false,
   onSubmit,
-  onSendEmailOtp,
   onVerifyEmailOtp,
   onResendSignupOtp,
   onRequestPasswordReset,
@@ -114,6 +113,7 @@ export default function AuthScreen({
 }) {
   const parsedSignupIdentity = isSignUp ? parsePhoneOrEmailIdentity(identity) : { mode: 'invalid' }
   const showBackupPhone = postLoginOnboarding || parsedSignupIdentity.mode !== 'phone'
+  const showBackupEmail = postLoginOnboarding || parsedSignupIdentity.mode === 'phone'
 
   const signupPwdStatus = isSignUp && (password || confirmPassword)
     ? validatePasswordStrengthAndMatch({ password, confirmPassword, minLength: 6, requireConfirm: true })
@@ -128,13 +128,6 @@ export default function AuthScreen({
         kicker: t('authOnboardingKicker'),
         title: t('authOnboardingTitle'),
         desc: t('authOnboardingDescription'),
-      }
-    }
-    if (authFlowView === 'email_otp') {
-      return {
-        kicker: t('authEmailOtpKicker'),
-        title: t('authEmailOtpTitle'),
-        desc: t('authEmailOtpDescription'),
       }
     }
     if (authFlowView === 'verify_signup_otp') {
@@ -272,6 +265,12 @@ export default function AuthScreen({
 
             {postLoginOnboarding ? (
               <form className="login-form dark:text-gray-100" onSubmit={onCompleteOnboarding}>
+                {onboardingEmail && (
+                  <div className="pmx-verified-email-pill">
+                    <MailCheck size={16} aria-hidden="true" />
+                    <span>{t('authGoogleVerifiedEmailPrefix')}: <strong>{onboardingEmail}</strong></span>
+                  </div>
+                )}
                 <AuthRoleFields
                   selectedRole={selectedRole}
                   values={formValues}
@@ -282,6 +281,7 @@ export default function AuthScreen({
                   supervisorSearch={supervisorSearch}
                   onSupervisorSearchChange={onSupervisorSearchChange}
                   showBackupPhone={true}
+                  showBackupEmail={true}
                   onPreferredLanguageChange={setLanguage}
                   t={t}
                 />
@@ -363,20 +363,22 @@ export default function AuthScreen({
                 className="login-form dark:text-gray-100"
                 onSubmit={authFlowView === 'forgot_verify_otp' ? onVerifyRecoveryOtp : onRequestPasswordReset}
               >
-                <label className="field-label field-label--spaced" htmlFor="recovery-email">{t('email')}</label>
+                <label className="field-label field-label--spaced" htmlFor="recovery-identity">{t('authRecoveryIdentityLabel')}</label>
                 <div className="input-wrap">
-                  <Icon name="mail" size={19} />
+                  <Icon name="user" size={19} />
                   <input
                     className="dark:bg-gray-900 dark:text-white dark:border-gray-600 dark:placeholder-gray-400"
-                    id="recovery-email"
-                    type="email"
-                    autoComplete="email"
-                    placeholder={t('emailPlaceholder')}
-                    value={recoveryEmail}
-                    onChange={(event) => onRecoveryEmailChange(event.target.value)}
+                    id="recovery-identity"
+                    type="text"
+                    autoComplete="username"
+                    readOnly={authFlowView === 'forgot_verify_otp'}
+                    placeholder={t('identityPlaceholder')}
+                    value={recoveryIdentity}
+                    onChange={(event) => onRecoveryIdentityChange(event.target.value)}
                     required
                   />
                 </div>
+                <p className="pmx-field-hint">{t('authRecoveryIdentityHint')}</p>
 
                 {authFlowView === 'forgot_verify_otp' && (
                   <>
@@ -416,9 +418,14 @@ export default function AuthScreen({
                 </button>
 
                 {authFlowView === 'forgot_verify_otp' && (
-                  <button className="outline-button" type="button" onClick={onRequestPasswordReset} disabled={loading}>
-                    {t('authResendSixDigitBtn')}
-                  </button>
+                  <>
+                    <button className="outline-button" type="button" onClick={onRequestPasswordReset} disabled={loading}>
+                      {t('authResendSixDigitBtn')}
+                    </button>
+                    <button className="outline-button" type="button" onClick={() => onSetAuthFlowView('forgot_request')} disabled={loading}>
+                      {t('authChangeRecoveryTargetBtn')}
+                    </button>
+                  </>
                 )}
 
                 <button className="outline-button" type="button" onClick={() => onSetAuthFlowView('credentials')} disabled={loading}>
@@ -426,10 +433,10 @@ export default function AuthScreen({
                   {t('authBackToSignInBtn')}
                 </button>
               </form>
-            ) : authFlowView === 'email_otp' || authFlowView === 'verify_signup_otp' ? (
+            ) : authFlowView === 'verify_signup_otp' ? (
               <form
                 className="login-form dark:text-gray-100"
-                onSubmit={authFlowView === 'verify_signup_otp' || emailOtpSent ? onVerifyEmailOtp : onSendEmailOtp}
+                onSubmit={onVerifyEmailOtp}
               >
                 <label className="field-label field-label--spaced" htmlFor="otp-email">{t('email')}</label>
                 <div className="input-wrap">
@@ -439,7 +446,7 @@ export default function AuthScreen({
                     id="otp-email"
                     type="email"
                     autoComplete="email"
-                    disabled={authFlowView === 'verify_signup_otp'}
+                    disabled
                     placeholder={t('emailPlaceholder')}
                     value={otpEmail}
                     onChange={(event) => onOtpEmailChange(event.target.value)}
@@ -447,27 +454,23 @@ export default function AuthScreen({
                   />
                 </div>
 
-                {(authFlowView === 'verify_signup_otp' || emailOtpSent) && (
-                  <>
-                    <label className="field-label field-label--spaced" htmlFor="email-otp-code">{t('authSixDigitCodeLabel')}</label>
-                    <div className="input-wrap">
-                      <MailCheck size={18} />
-                      <input
-                        className="pmx-otp-code-input dark:bg-gray-900 dark:text-white dark:border-gray-600 dark:placeholder-gray-400"
-                        id="email-otp-code"
-                        type="text"
-                        inputMode="numeric"
-                        autoComplete="one-time-code"
-                        maxLength={6}
-                        pattern="\d{6}"
-                        placeholder={t('authSixDigitCodePlaceholder')}
-                        value={otpCode}
-                        onChange={(event) => onOtpCodeChange(sanitizeSixDigitOtp(event.target.value))}
-                        required
-                      />
-                    </div>
-                  </>
-                )}
+                <label className="field-label field-label--spaced" htmlFor="email-otp-code">{t('authSixDigitCodeLabel')}</label>
+                <div className="input-wrap">
+                  <MailCheck size={18} />
+                  <input
+                    className="pmx-otp-code-input dark:bg-gray-900 dark:text-white dark:border-gray-600 dark:placeholder-gray-400"
+                    id="email-otp-code"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    pattern="\d{6}"
+                    placeholder={t('authSixDigitCodePlaceholder')}
+                    value={otpCode}
+                    onChange={(event) => onOtpCodeChange(sanitizeSixDigitOtp(event.target.value))}
+                    required
+                  />
+                </div>
 
                 {status.key && (
                   <p className={`status-message status-${status.type}`} role={status.type === 'error' ? 'alert' : 'status'}>
@@ -478,22 +481,18 @@ export default function AuthScreen({
                 <button className="primary-button" type="submit" disabled={loading}>
                   {loading
                     ? <><span className="auth-spinner" aria-hidden="true" />{t('pleaseWait')}</>
-                    : authFlowView === 'verify_signup_otp' || emailOtpSent
-                      ? t('authVerifySixDigitCodeBtn')
-                      : t('authSendSixDigitCodeBtn')}
+                    : t('authVerifySixDigitCodeBtn')}
                   {!loading && <Icon name="arrow" size={18} />}
                 </button>
 
-                {(authFlowView === 'verify_signup_otp' || emailOtpSent) && (
-                  <button
-                    className="outline-button"
-                    type="button"
-                    onClick={authFlowView === 'verify_signup_otp' ? onResendSignupOtp : onSendEmailOtp}
-                    disabled={loading}
-                  >
-                    {t('authResendSixDigitBtn')}
-                  </button>
-                )}
+                <button
+                  className="outline-button"
+                  type="button"
+                  onClick={onResendSignupOtp}
+                  disabled={loading}
+                >
+                  {t('authResendSixDigitBtn')}
+                </button>
 
                 <button className="outline-button" type="button" onClick={() => onSetAuthFlowView('credentials')} disabled={loading}>
                   <ArrowLeft size={16} aria-hidden="true" />
@@ -565,6 +564,7 @@ export default function AuthScreen({
                         supervisorSearch={supervisorSearch}
                         onSupervisorSearchChange={onSupervisorSearchChange}
                         showBackupPhone={showBackupPhone}
+                        showBackupEmail={showBackupEmail}
                         onPreferredLanguageChange={setLanguage}
                         t={t}
                       />
@@ -582,7 +582,7 @@ export default function AuthScreen({
                         className="text-button"
                         type="button"
                         onClick={() => {
-                          if (identity.includes('@')) onRecoveryEmailChange(identity.trim())
+                          if (identity.trim()) onRecoveryIdentityChange(identity.trim())
                           onOtpCodeChange('')
                           onSetAuthFlowView('forgot_request')
                         }}
@@ -631,22 +631,6 @@ export default function AuthScreen({
                   {loading ? <span className="auth-spinner auth-spinner--dark" aria-hidden="true" /> : <Icon name="google" size={19} />}
                   {t('continueWithGoogle')}
                 </button>
-
-                {!isSignUp && (
-                  <button
-                    className="outline-button"
-                    type="button"
-                    onClick={() => {
-                      if (identity.includes('@')) onOtpEmailChange(identity.trim())
-                      onOtpCodeChange('')
-                      onSetAuthFlowView('email_otp')
-                    }}
-                    disabled={loading}
-                  >
-                    <MailCheck size={17} aria-hidden="true" />
-                    {t('authSignInWithEmailOtpBtn')}
-                  </button>
-                )}
 
                 <button className="outline-button create-button" type="button" onClick={() => onToggleSignUp(!isSignUp)} disabled={loading}>
                   {isSignUp ? t('alreadyHaveAccount') : t('createAccount')} <Icon name="arrow" size={17} />
