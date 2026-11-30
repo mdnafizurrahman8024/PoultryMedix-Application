@@ -1897,5 +1897,16 @@
   "authSearchUniversityPlaceholder": "১৬টি ভেটেরিনারি বিশ্ববিদ্যালয়ের মধ্যে খুঁজুন...",
   "authOtherUniversityOption": "অন্যান্য বিশ্ববিদ্যালয়",
   "authNoMatchesFound": "কোনো ফলাফল পাওয়া যায়নি",
-  "authBackToListBtn": "তালিকা থেকে নির্বাচন করুন"
+  "authBackToListBtn": "তালিকা থেকে নির্বাচন করুন",
+  "authUseTypedOption": "\"{value}\" ব্যবহার করুন",
+  "authCustomUpazilaHint": "বাংলা বা ইংরেজিতে উপজেলা খুঁজুন অথবা আপনার সিটি থানার নাম লিখুন।",
+  "authCustomUnionHint": "সরকারি ইউনিয়ন খুঁজুন অথবা গ্রাম, মহল্লা বা ওয়ার্ডের নাম সরাসরি লিখে যোগ করুন।",
+  "authAutoDetectLocationBtn": "GPS / ম্যাপ দিয়ে অবস্থান শনাক্ত করুন",
+  "authGeoDetectingBtn": "আপনার অবস্থান শনাক্ত হচ্ছে...",
+  "authGeoUnsupported": "এই ব্রাউজারে লোকেশন শনাক্তকরণ সমর্থিত নয়।",
+  "authGeoPermissionDenied": "লোকেশন অনুমতি দেওয়া হয়নি। জেলা, উপজেলা ও ইউনিয়ন নিজে নির্বাচন করুন।",
+  "authGeoUnavailable": "এই মুহূর্তে GPS লোকেশন পাওয়া যায়নি। অনুগ্রহ করে নিজে নির্বাচন করুন।",
+  "authGeoOutsideBd": "শনাক্তকৃত অবস্থান বাংলাদেশের বাইরে মনে হচ্ছে। অনুগ্রহ করে বাংলাদেশের জেলা নিজে নির্বাচন করুন।",
+  "authGeoMatchFailed": "সঠিক প্রশাসনিক এলাকা মেলানো যায়নি। অনুগ্রহ করে জেলা ও উপজেলা নির্বাচন করুন।",
+  "authGeoDetectedSummary": "শনাক্তকৃত অবস্থান: {location}"
 }

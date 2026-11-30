@@ -1,7 +1,13 @@
 /**
- * Complete Bangladesh 64-District -> Upazila/Thana -> Union/Pourashava Hierarchy
+ * Official Bangladesh 64-District -> 495-Upazila/Thana -> 4,567 Real Union/Pourashava Hierarchy
+ * Powered by local bundled bangladesh-geocode JSON data (EN & BN) + OSM Nominatim reverse-geocode matcher
  * & Official 16 Bangladeshi Veterinary Universities / Colleges
  */
+
+import rawDivisions from './bd-geocode/divisions.json' with { type: 'json' }
+import rawDistricts from './bd-geocode/districts.json' with { type: 'json' }
+import rawUpazilas from './bd-geocode/upazilas.json' with { type: 'json' }
+import rawUnions from './bd-geocode/unions.json' with { type: 'json' }
 
 export const BD_VET_UNIVERSITIES = [
   'Chattogram Veterinary and Animal Sciences University (CVASU)',
@@ -22,220 +28,397 @@ export const BD_VET_UNIVERSITIES = [
   'Gono Bishwabidyalay',
 ]
 
-export const BD_64_DISTRICTS = [
-  // Dhaka Division (13)
-  { id: 'Dhaka', nameEn: 'Dhaka', nameBn: 'ঢাকা' },
-  { id: 'Faridpur', nameEn: 'Faridpur', nameBn: 'ফরিদপুর' },
-  { id: 'Gazipur', nameEn: 'Gazipur', nameBn: 'গাজীপুর' },
-  { id: 'Gopalganj', nameEn: 'Gopalganj', nameBn: 'গোপালগঞ্জ' },
-  { id: 'Kishoreganj', nameEn: 'Kishoreganj', nameBn: 'কিশোরগঞ্জ' },
-  { id: 'Madaripur', nameEn: 'Madaripur', nameBn: 'মাদারীপুর' },
-  { id: 'Manikganj', nameEn: 'Manikganj', nameBn: 'মানিকগঞ্জ' },
-  { id: 'Munshiganj', nameEn: 'Munshiganj', nameBn: 'মুন্সিগঞ্জ' },
-  { id: 'Narayanganj', nameEn: 'Narayanganj', nameBn: 'নারায়ণগঞ্জ' },
-  { id: 'Narsingdi', nameEn: 'Narsingdi', nameBn: 'নরসিংদী' },
-  { id: 'Rajbari', nameEn: 'Rajbari', nameBn: 'রাজবাড়ী' },
-  { id: 'Shariatpur', nameEn: 'Shariatpur', nameBn: 'শরীয়তপুর' },
-  { id: 'Tangail', nameEn: 'Tangail', nameBn: 'টাঙ্গাইল' },
-  // Chattogram Division (11)
-  { id: 'Bandarban', nameEn: 'Bandarban', nameBn: 'বান্দরবান' },
-  { id: 'Brahmanbaria', nameEn: 'Brahmanbaria', nameBn: 'ব্রাহ্মণবাড়িয়া' },
-  { id: 'Chandpur', nameEn: 'Chandpur', nameBn: 'চাঁদপুর' },
-  { id: 'Chattogram', nameEn: 'Chattogram', nameBn: 'চট্টগ্রাম' },
-  { id: 'Cumilla', nameEn: 'Cumilla', nameBn: 'কুমিল্লা' },
-  { id: "Cox's Bazar", nameEn: "Cox's Bazar", nameBn: 'কক্সবাজার' },
-  { id: 'Feni', nameEn: 'Feni', nameBn: 'ফেনী' },
-  { id: 'Khagrachari', nameEn: 'Khagrachari', nameBn: 'খাগড়াছড়ি' },
-  { id: 'Lakshmipur', nameEn: 'Lakshmipur', nameBn: 'লক্ষ্মীপুর' },
-  { id: 'Noakhali', nameEn: 'Noakhali', nameBn: 'নোয়াখালী' },
-  { id: 'Rangamati', nameEn: 'Rangamati', nameBn: 'রাঙ্গামাটি' },
-  // Rajshahi Division (8)
-  { id: 'Bogura', nameEn: 'Bogura', nameBn: 'বগুড়া' },
-  { id: 'Chapainawabganj', nameEn: 'Chapainawabganj', nameBn: 'চাঁপাইনবাবগঞ্জ' },
-  { id: 'Joypurhat', nameEn: 'Joypurhat', nameBn: 'জয়পুরহাট' },
-  { id: 'Naogaon', nameEn: 'Naogaon', nameBn: 'নওগাঁ' },
-  { id: 'Natore', nameEn: 'Natore', nameBn: 'নাটোর' },
-  { id: 'Pabna', nameEn: 'Pabna', nameBn: 'পাবনা' },
-  { id: 'Rajshahi', nameEn: 'Rajshahi', nameBn: 'রাজশাহী' },
-  { id: 'Sirajganj', nameEn: 'Sirajganj', nameBn: 'সিরাজগঞ্জ' },
-  // Khulna Division (10)
-  { id: 'Bagerhat', nameEn: 'Bagerhat', nameBn: 'বাগেরহাট' },
-  { id: 'Chuadanga', nameEn: 'Chuadanga', nameBn: 'চুয়াডাঙ্গা' },
-  { id: 'Jashore', nameEn: 'Jashore', nameBn: 'যশোর' },
-  { id: 'Jhenaidah', nameEn: 'Jhenaidah', nameBn: 'ঝিনাইদহ' },
-  { id: 'Khulna', nameEn: 'Khulna', nameBn: 'খুলনা' },
-  { id: 'Kushtia', nameEn: 'Kushtia', nameBn: 'কুষ্টিয়া' },
-  { id: 'Magura', nameEn: 'Magura', nameBn: 'মাগুরা' },
-  { id: 'Meherpur', nameEn: 'Meherpur', nameBn: 'মেহেরপুর' },
-  { id: 'Narail', nameEn: 'Narail', nameBn: 'নড়াইল' },
-  { id: 'Satkhira', nameEn: 'Satkhira', nameBn: 'সাতক্ষীরা' },
-  // Barishal Division (6)
-  { id: 'Barguna', nameEn: 'Barguna', nameBn: 'বরগুনা' },
-  { id: 'Barishal', nameEn: 'Barishal', nameBn: 'বরিশাল' },
-  { id: 'Bhola', nameEn: 'Bhola', nameBn: 'ভোলা' },
-  { id: 'Jhalokati', nameEn: 'Jhalokati', nameBn: 'ঝালকাঠি' },
-  { id: 'Patuakhali', nameEn: 'Patuakhali', nameBn: 'পটুয়াখালী' },
-  { id: 'Pirojpur', nameEn: 'Pirojpur', nameBn: 'পিরোজপুর' },
-  // Sylhet Division (4)
-  { id: 'Habiganj', nameEn: 'Habiganj', nameBn: 'হবিগঞ্জ' },
-  { id: 'Moulvibazar', nameEn: 'Moulvibazar', nameBn: 'মৌলভীবাজার' },
-  { id: 'Sunamganj', nameEn: 'Sunamganj', nameBn: 'সুনামগঞ্জ' },
-  { id: 'Sylhet', nameEn: 'Sylhet', nameBn: 'সিলেট' },
-  // Rangpur Division (8)
-  { id: 'Dinajpur', nameEn: 'Dinajpur', nameBn: 'দিনাজপুর' },
-  { id: 'Gaibandha', nameEn: 'Gaibandha', nameBn: 'গাইবান্ধা' },
-  { id: 'Kurigram', nameEn: 'Kurigram', nameBn: 'কুড়িগ্রাম' },
-  { id: 'Lalmonirhat', nameEn: 'Lalmonirhat', nameBn: 'লালমনিরহাট' },
-  { id: 'Nilphamari', nameEn: 'Nilphamari', nameBn: 'নীলফামারী' },
-  { id: 'Panchagarh', nameEn: 'Panchagarh', nameBn: 'পঞ্চগড়' },
-  { id: 'Rangpur', nameEn: 'Rangpur', nameBn: 'রংপুর' },
-  { id: 'Thakurgaon', nameEn: 'Thakurgaon', nameBn: 'ঠাকুরগাঁও' },
-  // Mymensingh Division (4)
-  { id: 'Jamalpur', nameEn: 'Jamalpur', nameBn: 'জামালপুর' },
-  { id: 'Mymensingh', nameEn: 'Mymensingh', nameBn: 'ময়মনসিংহ' },
-  { id: 'Netrokona', nameEn: 'Netrokona', nameBn: 'নেত্রকোণা' },
-  { id: 'Sherpur', nameEn: 'Sherpur', nameBn: 'শেরপুর' },
-]
-
-export const BD_UPAZILAS_BY_DISTRICT = {
-  Dhaka: ['Dhamrai', 'Dohar', 'Keraniganj', 'Nawabganj', 'Savar', 'Dhaka Metro'],
-  Faridpur: ['Alfadanga', 'Bhanga', 'Boalmari', 'Charbhadrasan', 'Faridpur Sadar', 'Madhukhali', 'Nagarkanda', 'Sadarpur', 'Saltha'],
-  Gazipur: ['Gazipur Sadar', 'Kaliakoir', 'Kaliganj', 'Kapasia', 'Sreepur'],
-  Gopalganj: ['Gopalganj Sadar', 'Kashiani', 'Kotalipara', 'Muksudpur', 'Tungipara'],
-  Kishoreganj: ['Austagram', 'Bajitpur', 'Bhairab', 'Hossainpur', 'Itna', 'Karimganj', 'Katiadi', 'Kishoreganj Sadar', 'Kuliarchar', 'Mithamain', 'Nikli', 'Pakundia', 'Tarail'],
-  Madaripur: ['Kalkini', 'Madaripur Sadar', 'Rajoir', 'Shibchar', 'Dasar'],
-  Manikganj: ['Daulatpur', 'Ghior', 'Harirampur', 'Manikganj Sadar', 'Saturia', 'Shivalaya', 'Singair'],
-  Munshiganj: ['Gazaria', 'Lohajang', 'Munshiganj Sadar', 'Sirajdikhan', 'Sreenagar', 'Tongibari'],
-  Narayanganj: ['Araihazar', 'Bandar', 'Narayanganj Sadar', 'Rupganj', 'Sonargaon'],
-  Narsingdi: ['Belabo', 'Monohardi', 'Narsingdi Sadar', 'Palash', 'Raipura', 'Shibpur'],
-  Rajbari: ['Baliakandi', 'Goalandaghat', 'Kalukhali', 'Pangsha', 'Rajbari Sadar'],
-  Shariatpur: ['Bhedarganj', 'Damudya', 'Gosairhat', 'Naria', 'Shariatpur Sadar', 'Zajira'],
-  Tangail: ['Basail', 'Bhuapur', 'Delduar', 'Dhanbari', 'Ghatail', 'Gopalpur', 'Kalihati', 'Madhupur', 'Mirzapur', 'Nagarpur', 'Sakhipur', 'Tangail Sadar'],
-
-  Bandarban: ['Ali Kadam', 'Bandarban Sadar', 'Lama', 'Naikhongchhari', 'Rowangchhari', 'Ruma', 'Thanchi'],
-  Brahmanbaria: ['Akhaura', 'Ashuganj', 'Bancharampur', 'Bijoynagar', 'Brahmanbaria Sadar', 'Kasba', 'Nabinagar', 'Nasirnagar', 'Sarail'],
-  Chandpur: ['Chandpur Sadar', 'Faridganj', 'Haimchar', 'Haziganj', 'Kachua', 'Matlab Dakshin', 'Matlab Uttar', 'Shahrasti'],
-  Chattogram: ['Anwara', 'Banshkhali', 'Boalkhali', 'Chandanaish', 'Fatikchhari', 'Hathazari', 'Karnaphuli', 'Lohagara', 'Mirsharai', 'Patiya', 'Rangunia', 'Raozan', 'Sandwip', 'Satkania', 'Sitakunda'],
-  Cumilla: ['Barura', 'Brahmanpara', 'Burichang', 'Chandina', 'Chauddagram', 'Cumilla Adarsha Sadar', 'Cumilla Sadar Dakshin', 'Daudkandi', 'Debidwar', 'Homna', 'Laksam', 'Lalmai', 'Meghna', 'Monohargonj', 'Muradnagar', 'Nangalkot', 'Titas'],
-  "Cox's Bazar": ['Chakaria', "Cox's Bazar Sadar", 'Eidgaon', 'Kutubdia', 'Maheshkhali', 'Pekua', 'Ramu', 'Teknaf', 'Ukhia'],
-  Feni: ['Chhagalnaiya', 'Daganbhuiyan', 'Feni Sadar', 'Fulgazi', 'Parshuram', 'Sonagazi'],
-  Khagrachari: ['Dighinala', 'Guimara', 'Khagrachari Sadar', 'Lakshmichhari', 'Mahalchhari', 'Manikchhari', 'Matiranga', 'Panchhari', 'Ramgarh'],
-  Lakshmipur: ['Kamalnagar', 'Lakshmipur Sadar', 'Raipur', 'Ramganj', 'Ramgati'],
-  Noakhali: ['Begumganj', 'Chatkhil', 'Companiganj', 'Hatiya', 'Kabirhat', 'Noakhali Sadar', 'Senbagh', 'Sonaimuri', 'Subarnachar'],
-  Rangamati: ['Bagaichhari', 'Barkal', 'Belaichhari', 'Juraichhari', 'Kaptai', 'Kawkhali', 'Langadu', 'Naniarchar', 'Rajasthali', 'Rangamati Sadar'],
-
-  Bogura: ['Adamdighi', 'Bogura Sadar', 'Dhunat', 'Dhupchanchia', 'Gabtali', 'Kahaloo', 'Nandigram', 'Sariakandi', 'Shajahanpur', 'Sherpur', 'Shibganj', 'Sonatala'],
-  Chapainawabganj: ['Bholahat', 'Chapainawabganj Sadar', 'Gomastapur', 'Nachole', 'Shibganj'],
-  Joypurhat: ['Akkelpur', 'Joypurhat Sadar', 'Kalai', 'Khetlal', 'Panchbibi'],
-  Naogaon: ['Atrai', 'Badalgachhi', 'Dhamoirhat', 'Manda', 'Mohadevpur', 'Naogaon Sadar', 'Niamatpur', 'Patnitala', 'Porsha', 'Raninagar', 'Sapahar'],
-  Natore: ['Bagatipara', 'Baraigram', 'Gurudaspur', 'Lalpur', 'Naldanga', 'Natore Sadar', 'Singra'],
-  Pabna: ['Atghoria', 'Bera', 'Bhangura', 'Chatmohar', 'Faridpur', 'Ishwardi', 'Pabna Sadar', 'Santhia', 'Sujanagar'],
-  Rajshahi: ['Bagha', 'Bagmara', 'Charghat', 'Durgapur', 'Godagari', 'Mohonpur', 'Paba', 'Puthia', 'Tanore', 'Rajshahi Metro'],
-  Sirajganj: ['Belkuchi', 'Chauhali', 'Kamarkhanda', 'Kazipur', 'Raiganj', 'Shahjadpur', 'Sirajganj Sadar', 'Tarash', 'Ullapara'],
-
-  Bagerhat: ['Bagerhat Sadar', 'Chitalmari', 'Fakirhat', 'Kachua', 'Mollahat', 'Mongla', 'Morrelganj', 'Rampal', 'Sarankhola'],
-  Chuadanga: ['Alamdanga', 'Chuadanga Sadar', 'Damurhuda', 'Jibannagar'],
-  Jashore: ['Abhaynagar', 'Bagherpara', 'Chaugachha', 'Jashore Sadar', 'Jhikargachha', 'Keshabpur', 'Manirampur', 'Sharsha'],
-  Jhenaidah: ['Harinakunda', 'Jhenaidah Sadar', 'Kaliganj', 'Kotchandpur', 'Maheshpur', 'Shailkupa'],
-  Khulna: ['Batiaghata', 'Dacope', 'Dighalia', 'Dumuria', 'Koyra', 'Paikgachha', 'Phultala', 'Rupsha', 'Terokhada'],
-  Kushtia: ['Bheramara', 'Daulatpur', 'Khoksa', 'Kumarkhali', 'Kushtia Sadar', 'Mirpur'],
-  Magura: ['Magura Sadar', 'Mohammadpur', 'Shalikha', 'Sreepur'],
-  Meherpur: ['Gangni', 'Meherpur Sadar', 'Mujibnagar'],
-  Narail: ['Kalia', 'Lohagara', 'Narail Sadar'],
-  Satkhira: ['Assasuni', 'Debhata', 'Kalaroa', 'Kaliganj', 'Satkhira Sadar', 'Shyamnagar', 'Tala'],
-
-  Barguna: ['Amtali', 'Bamna', 'Barguna Sadar', 'Betagi', 'Patharghata', 'Taltali'],
-  Barishal: ['Agailjhara', 'Babuganj', 'Bakerganj', 'Banaripara', 'Barishal Sadar', 'Gaurnadi', 'Hizla', 'Mehendiganj', 'Muladi', 'Wazirpur'],
-  Bhola: ['Bhola Sadar', 'Burhanuddin', 'Char Fasson', 'Daulatkhan', 'Lalmohan', 'Manpura', 'Tazumuddin'],
-  Jhalokati: ['Jhalokati Sadar', 'Kathalia', 'Nalchity', 'Rajapur'],
-  Patuakhali: ['Bauphal', 'Dashmina', 'Dumki', 'Galachipa', 'Kalapara', 'Mirzaganj', 'Patuakhali Sadar', 'Rangabali'],
-  Pirojpur: ['Bhandaria', 'Kawkhali', 'Mathbaria', 'Nazirpur', 'Nesarabad', 'Pirojpur Sadar', 'Zianagar'],
-
-  Habiganj: ['Ajmiriganj', 'Bahubal', 'Baniyachong', 'Chunarughat', 'Habiganj Sadar', 'Lakhai', 'Madhabpur', 'Nabiganj', 'Shaistaganj'],
-  Moulvibazar: ['Barlekha', 'Juri', 'Kamalganj', 'Kulaura', 'Moulvibazar Sadar', 'Rajnagar', 'Sreemangal'],
-  Sunamganj: ['Bishwamvarpur', 'Chhatak', 'Dakshin Sunamganj', 'Derai', 'Dharamapasha', 'Dowarabazar', 'Jagannathpur', 'Jamalganj', 'Madhyanagar', 'Sullah', 'Sunamganj Sadar', 'Tahirpur'],
-  Sylhet: ['Balaganj', 'Beanibazar', 'Bishwanath', 'Companiganj', 'Dakshin Surma', 'Fenchuganj', 'Golapganj', 'Gowainghat', 'Jaintiapur', 'Kanaighat', 'Osmani Nagar', 'Sylhet Sadar', 'Zakiganj'],
-
-  Dinajpur: ['Birampur', 'Birganj', 'Biral', 'Bochaganj', 'Chirirbandar', 'Dinajpur Sadar', 'Fulbari', 'Ghoraghat', 'Hakimpur', 'Kaharole', 'Khansama', 'Nawabganj', 'Parbatipur'],
-  Gaibandha: ['Fulchhari', 'Gaibandha Sadar', 'Gobindaganj', 'Palashbari', 'Sadullapur', 'Saghata', 'Sundarganj'],
-  Kurigram: ['Bhurungamari', 'Char Rajibpur', 'Chilmari', 'Kurigram Sadar', 'Nageshwari', 'Phulbari', 'Rajarhat', 'Raomari', 'Ulipur'],
-  Lalmonirhat: ['Aditmari', 'Hatibandha', 'Kaliganj', 'Lalmonirhat Sadar', 'Patgram'],
-  Nilphamari: ['Dimla', 'Domar', 'Jaldhaka', 'Kishoreganj', 'Nilphamari Sadar', 'Saidpur'],
-  Panchagarh: ['Atwari', 'Boda', 'Debiganj', 'Panchagarh Sadar', 'Tetulia'],
-  Rangpur: ['Badarganj', 'Gangachhara', 'Kaunia', 'Mithapukur', 'Pirgachha', 'Pirganj', 'Rangpur Sadar', 'Taraganj'],
-  Thakurgaon: ['Baliadangi', 'Haripur', 'Pirganj', 'Ranisankail', 'Thakurgaon Sadar'],
-
-  Jamalpur: ['Baksiganj', 'Dewanganj', 'Islampur', 'Jamalpur Sadar', 'Madarganj', 'Melandaha', 'Sarishabari'],
-  Mymensingh: ['Bhaluka', 'Dhobaura', 'Fulbaria', 'Gaffargaon', 'Gauripur', 'Haluaghat', 'Ishwarganj', 'Muktagachha', 'Mymensingh Sadar', 'Nandail', 'Phulpur', 'Tarakanda', 'Trishal'],
-  Netrokona: ['Atpara', 'Barhatta', 'Durgapur', 'Kalmakanda', 'Kendua', 'Khaliajuri', 'Madan', 'Mohanganj', 'Netrokona Sadar', 'Purbadhala'],
-  Sherpur: ['Jhenaigati', 'Nakla', 'Nalitabari', 'Sherpur Sadar', 'Sreebardi'],
+const DISTRICT_SPELLING_ALIASES = {
+  comilla: 'Cumilla',
+  cumilla: 'Cumilla',
+  chittagong: 'Chattogram',
+  chattogram: 'Chattogram',
+  bogra: 'Bogura',
+  bogura: 'Bogura',
+  jessore: 'Jashore',
+  jashore: 'Jashore',
+  barisal: 'Barishal',
+  barishal: 'Barishal',
+  khagrachhari: 'Khagrachari',
+  khagrachari: 'Khagrachari',
+  chapainababganj: 'Chapainawabganj',
+  chapainawabganj: 'Chapainawabganj',
+  'chapai nawabganj': 'Chapainawabganj',
+  netrakona: 'Netrokona',
+  netrokona: 'Netrokona',
+  jhalakathi: 'Jhalokati',
+  jhalokathi: 'Jhalokati',
+  jhalokati: 'Jhalokati',
+  maulvibazar: 'Moulvibazar',
+  moulvibazar: 'Moulvibazar',
+  coxsbazar: "Cox's Bazar",
+  'coxs bazar': "Cox's Bazar",
+  "cox's bazar": "Cox's Bazar",
+  'brahman baria': 'Brahmanbaria',
+  brahmanbaria: 'Brahmanbaria',
+  narsingdhi: 'Narsingdi',
+  nawabganj: 'Chapainawabganj',
+  kushtia: 'Kushtia',
+  kustia: 'Kushtia',
+  gaibanda: 'Gaibandha',
+  munshigonj: 'Munshiganj',
+  habigonj: 'Habiganj',
+  sirajgonj: 'Sirajganj',
+  lakshmipur: 'Lakshmipur',
+  laxmipur: 'Lakshmipur',
+  bandarban: 'Bandarban',
+  panchagar: 'Panchagarh',
 }
 
-export const BD_UNIONS_BY_UPAZILA = {
-  // Gazipur poultry belt
-  'Gazipur::Sreepur': ['Sreepur Pourashava', 'Barmi', 'Gazipur', 'Gosinga', 'Kaoraid', 'Maona', 'Prahladpur', 'Rajabari', 'Telihati'],
-  'Gazipur::Kapasia': ['Barishabo', 'Chandpur', 'Durgapur', 'Ghagotia', 'Kapasia Sadar', 'Karihata', 'Rayed', 'Sanmania', 'Singhashree', 'Targaon', 'Tok'],
-  'Gazipur::Kaliakoir': ['Kaliakoir Pourashava', 'Atabaha', 'Boali', 'Chapair', 'Dhaljora', 'Fulbaria', 'Madhyapara', 'Mouchak', 'Sreefaltali', 'Sutrapur'],
-  'Gazipur::Kaliganj': ['Kaliganj Pourashava', 'Bahadurshadi', 'Baktarpur', 'Jamalpur', 'Jangalia', 'Moktarpur', 'Nagari', 'Tumulia'],
-  'Gazipur::Gazipur Sadar': ['Barhia', 'Bhadun', 'Mirzapur', 'Pirujali', 'Tongi / Gazipur City Ward'],
-  // Rajshahi poultry hubs
-  'Rajshahi::Paba': ['Nowhata Pourashava', 'Katakhali Pourashava', 'Baragachhi', 'Damkura', 'Darshanpara', 'Haragram', 'Harian', 'Hujuripara', 'Parila', 'Shyampur'],
-  'Rajshahi::Mohonpur': ['Keshorehat Pourashava', 'Bakshimail', 'Dhurail', 'Ghasigram', 'Jahanabad', 'Maugachhi', 'Raighati'],
-  'Rajshahi::Charghat': ['Charghat Pourashava', 'Bhayalaxmipur', 'Charghat', 'Nimpara', 'Salua', 'Sardah', 'Yusufpur'],
-  'Rajshahi::Bagha': ['Arani Pourashava', 'Bagha Pourashava', 'Arani', 'Bajubagha', 'Bausa', 'Chakrajapur', 'Gargari', 'Manigram', 'Pakuria'],
-  'Rajshahi::Godagari': ['Godagari Pourashava', 'Kakonhat Pourashava', 'Basudevpur', 'Char Ashariadaha', 'Deopara', 'Gogram', 'Matikata', 'Mohanpur', 'Pakri', 'Rishikul'],
-  'Rajshahi::Tanore': ['Mundumala Pourashava', 'Tanore Pourashava', 'Badhair', 'Chanduria', 'Kalma', 'Kamargaon', 'Pachandar', 'Saranjai', 'Talonda'],
-  'Rajshahi::Durgapur': ['Durgapur Pourashava', 'Deluabari', 'Jhaluka', 'Joynagar', 'Kismat Gankoir', 'Maria', 'Naopara', 'Pananagar'],
-  'Rajshahi::Puthia': ['Puthia Pourashava', 'Baneshwar', 'Belpukur', 'Bhalukgachhi', 'Jeopara', 'Puthia', 'Shilmaria'],
-  'Rajshahi::Bagmara': ['Bhawaniganj Pourashava', 'Taherpur Pourashava', 'Auchpara', 'Bagmara', 'Barabihanali', 'Basupara', 'Dwippur', 'Ganipur', 'Goalkandi', 'Gobindapara', 'Hamirkutsa', 'Jogipara', 'Jhikra', 'Kachari Koalipara', 'Maria', 'Nardas', 'Sreepur', 'Subhadanga'],
-  // Dhaka hubs
-  'Dhaka::Savar': ['Savar Pourashava', 'Aminbazar', 'Ashulia', 'Banagram', 'Bhakurta', 'Birulia', 'Dhamsona', 'Kaundia', 'Pathalia', 'Savar', 'Shimulia', 'Tetuljhora', 'Yearpur'],
-  'Dhaka::Dhamrai': ['Dhamrai Pourashava', 'Amta', 'Baishakanda', 'Balia', 'Bhararia', 'Chauhat', 'Dhamrai', 'Gangutia', 'Jadabpur', 'Kulla', 'Kushura', 'Nannar', 'Roail', 'Sanora', 'Sombhag', 'Sutipara', 'Sujapur'],
-  'Dhaka::Keraniganj': ['Aganagar', 'Basta', 'Hazratpur', 'Kalatia', 'Kalindi', 'Konda', 'Ruhitpur', 'Sakta', 'Shuvadhya', 'Taranagar', 'Teghoria', 'Zinjira'],
-  // Mymensingh hubs
-  'Mymensingh::Mymensingh Sadar': ['BAU Campus / Char Nilakshmia', 'Akua', 'Ashtadhar', 'Baira', 'Bhabkhali', 'Borar Char', 'Char Ishwardia', 'Dapunia', 'Ghagra', 'Khagdahar', 'Kustia', 'Paranganj', 'Sirta'],
-  'Mymensingh::Bhaluka': ['Bhaluka Pourashava', 'Bharaduba', 'Birunia', 'Dhitpur', 'Dakatia', 'Habirbari', 'Kachina', 'Mallikbari', 'Meduary', 'Rajoi', 'Uthura'],
-  'Mymensingh::Trishal': ['Trishal Pourashava', 'Amirabari', 'Bailor', 'Balipara', 'Dhanikhola', 'Harirampur', 'Kanthal', 'Mathbari', 'Mokshapur', 'Rampur', 'Sakhua', 'Trishal'],
-  // Bogura hubs
-  'Bogura::Sherpur': ['Sherpur Pourashava', 'Bhabanipur', 'Garidaha', 'Khanpur', 'Khamarkandi', 'Kusumbi', 'Mirzapur', 'Shahbandegi', 'Simabari', 'Sughat', 'Bishalpur'],
-  'Bogura::Bogura Sadar': ['Bogura Pourashava / Ward', 'Erulia', 'Fapor', 'Gokul', 'Lahiri Para', 'Namuja', 'Nishindara', 'Noongola', 'Rajapur', 'Shabgram', 'Shakpala', 'Shekherkola'],
-  'Bogura::Shajahanpur': ['Amrool', 'Aria', 'Ashhekpur', 'Chopinagar', 'Gohail', 'Khottapara', 'Madla', 'Majhira', 'Kharna'],
-  // Cumilla & Chattogram hubs
-  'Cumilla::Daudkandi': ['Daudkandi Pourashava', 'Bara Para', 'Bateshwar', 'Daudkandi North', 'Eliotganj North', 'Eliotganj South', 'Gauripur', 'Goalmari', 'Jinglatali', 'Maruka', 'Mohammadpur West', 'Padua', 'Panchgachhia West', 'Sundalpur'],
-  'Cumilla::Chandina': ['Chandina Pourashava', 'Barera', 'Barkaroi', 'Bataighasi', 'Dollai Nawabpur', 'Etbarpur', 'Galla', 'Joag', 'Keran Khal', 'Madhaiya', 'Maijkhar', 'Mohichail', 'Suhilpur'],
-  'Chattogram::Hathazari': ['Hathazari Pourashava', 'Burischar', 'Chhibatali', 'Chikandandi', 'Dhalai', 'Farhadabad', 'Fatehpur', 'Gardwara', 'Guman Mardan', 'Mekhal', 'Mirzapur', 'Nangalmora', 'Shikarpur', 'Uttar Madarsha', 'Dakshin Madarsha'],
-  'Chattogram::Sitakunda': ['Sitakunda Pourashava', 'Banshbareya', 'Barabkunda', 'Bariadyala', 'Bhatiary', 'Kumira', 'Muradpur', 'Salimpur', 'Sonaichhari', 'Syedpur'],
-  'Chattogram::Mirsharai': ['Baraiyarhat Pourashava', 'Mirsharai Pourashava', 'Dhum', 'Durgapur', 'Haitkandi', 'Hinguli', 'Ichhakhali', 'Karerhat', 'Katachhara', 'Khayachhara', 'Maghadia', 'Mayani', 'Mithanala', 'Osmanpur', 'Saherkhali', 'Wahedpur', 'Zorwarganj'],
-  // Pabna / Sirajganj / Sylhet / Jashore / Dinajpur
-  'Pabna::Ishwardi': ['Ishwardi Pourashava', 'Dashuria', 'Lakshmikunda', 'Muladuli', 'Paksey', 'Sahapur', 'Sara', 'Solimpur'],
-  'Pabna::Santhia': ['Santhia Pourashava', 'Ataiykula', 'Bhulbaria', 'Dhopadaha', 'Gaurigram', 'Karamja', 'Kashinathpur', 'Khetupara', 'Nandanpur', 'Nagdemra', 'Raghunathpur'],
-  'Sirajganj::Shahjadpur': ['Shahjadpur Pourashava', 'Beltail', 'Gala', 'Garadaha', 'Habibullah Nagar', 'Jalalpur', 'Kaizuri', 'Khashatbaria', 'Narina', 'Patazia', 'Porjana', 'Potajia', 'Rupbati', 'Sonatani'],
-  'Sylhet::Sylhet Sadar': ['Sylhet City Ward', 'Hatkhola', 'Jalalabad', 'Kandigaon', 'Khadimnagar', 'Khadimpara', 'Mogalgaon', 'Tultikar', 'Tukerbazar'],
-  'Dinajpur::Dinajpur Sadar': ['Dinajpur Pourashava', 'Auliapur', 'Askarpur', 'Chehelgazi', 'Fazilpur', 'Kamalpur', 'Koshba', 'Sankarpur', 'Shashara', 'Shekhpura', 'Sundarban'],
-  'Jashore::Jashore Sadar': ['Jashore Pourashava', 'Arabpur', 'Basundia', 'Chanchra', 'Churamankati', 'Deapara', 'Fatepur', 'Haibatpur', 'Ichhali', 'Kachua', 'Kashimpur', 'Lebutala', 'Narendrapur', 'Noapara', 'Ramnagar', 'Upashahar'],
-  'Rangpur::Mithapukur': ['Balua Masimpur', 'Bara Hazratpur', 'Barabala', 'Bhangni', 'Chengmari', 'Durgapur', 'Emadpur', 'Gopalpur', 'Kafrikhal', 'Khoragachh', 'Latifpur', 'Lothipur', 'Mayenpur', 'Mirzapur', 'Milonpur', 'Pairaband', 'Ranipukur'],
+export function normalizeBilingualSearchText(raw = '') {
+  return String(raw || '')
+    .normalize('NFKC')
+    .replace(/য়/g, 'য়')
+    .replace(/ড়/g, 'ড়')
+    .replace(/ঢ়/g, 'ঢ়')
+    .replace(/[’'`]/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase()
+}
+
+export function normalizeAdminToken(raw = '') {
+  const cleaned = normalizeBilingualSearchText(raw)
+    .replace(/\b(district|zila|zilla|upazila|upazilla|thana|union parishad|union|parishad)\b/gi, ' ')
+    .replace(/(জেলা|উপজেলা|থানা|ইউনিয়ন|ইউনিয়ন|পরিষদ)/g, ' ')
+    .replace(/[^a-z0-9\u0980-\u09ff']/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return DISTRICT_SPELLING_ALIASES[cleaned] ? normalizeBilingualSearchText(DISTRICT_SPELLING_ALIASES[cleaned]) : cleaned
+}
+
+export const BD_DIVISIONS = rawDivisions.map((d) => ({
+  id: String(d.id),
+  nameEn: String(d.name || '').trim(),
+  nameBn: String(d.bn_name || d.name || '').trim(),
+}))
+
+export const BD_64_DISTRICTS = rawDistricts
+  .map((d) => {
+    const canonicalId = String(d.canonical_id || DISTRICT_SPELLING_ALIASES[normalizeBilingualSearchText(d.name)] || d.name || '').trim()
+    return {
+      id: canonicalId,
+      geocodeId: String(d.id),
+      divisionId: String(d.division_id),
+      officialNameEn: String(d.name || '').trim(),
+      nameEn: canonicalId,
+      nameBn: String(d.bn_name || canonicalId).trim(),
+      lat: Number.isFinite(Number(d.lat)) ? Number(d.lat) : null,
+      lon: Number.isFinite(Number(d.lon)) ? Number(d.lon) : null,
+    }
+  })
+  .sort((a, b) => a.nameEn.localeCompare(b.nameEn))
+
+const districtByGeoId = new Map()
+const districtByLookupKey = new Map()
+
+for (const dist of BD_64_DISTRICTS) {
+  districtByGeoId.set(dist.geocodeId, dist)
+  for (const variant of [dist.id, dist.officialNameEn, dist.nameEn, dist.nameBn]) {
+    const k1 = normalizeBilingualSearchText(variant)
+    const k2 = normalizeAdminToken(variant)
+    if (k1) districtByLookupKey.set(k1, dist)
+    if (k2) districtByLookupKey.set(k2, dist)
+  }
+}
+
+for (const [alias, canonical] of Object.entries(DISTRICT_SPELLING_ALIASES)) {
+  const dist = districtByLookupKey.get(normalizeBilingualSearchText(canonical))
+  if (dist) {
+    districtByLookupKey.set(alias, dist)
+  }
+}
+
+const unionsByUpazilaGeoId = new Map()
+for (const un of rawUnions) {
+  const upzId = String(un.upazilla_id || '')
+  if (!upzId) continue
+  if (!unionsByUpazilaGeoId.has(upzId)) unionsByUpazilaGeoId.set(upzId, [])
+  unionsByUpazilaGeoId.get(upzId).push({
+    id: String(un.id),
+    upazilaId: upzId,
+    value: String(un.name || '').trim(),
+    nameEn: String(un.name || '').trim(),
+    nameBn: String(un.bn_name || un.name || '').trim(),
+  })
+}
+
+const upazilaItemsByDistrictId = {}
+const unionItemsByDistrictUpazilaKey = {}
+export const BD_UPAZILAS_BY_DISTRICT = {}
+export const BD_UNIONS_BY_UPAZILA = {}
+
+for (const dist of BD_64_DISTRICTS) {
+  upazilaItemsByDistrictId[dist.id] = []
+  BD_UPAZILAS_BY_DISTRICT[dist.id] = []
+}
+
+for (const upz of rawUpazilas) {
+  const dist = districtByGeoId.get(String(upz.district_id || ''))
+  if (!dist) continue
+  const nameEn = String(upz.name || '').trim()
+  const nameBn = String(upz.bn_name || nameEn).trim()
+  const item = {
+    id: String(upz.id),
+    districtId: dist.id,
+    value: nameEn,
+    nameEn,
+    nameBn,
+    lat: Number.isFinite(Number(upz.lat)) ? Number(upz.lat) : null,
+    lon: Number.isFinite(Number(upz.lon)) ? Number(upz.lon) : null,
+  }
+  upazilaItemsByDistrictId[dist.id].push(item)
+  BD_UPAZILAS_BY_DISTRICT[dist.id].push(nameEn)
+
+  const unionList = (unionsByUpazilaGeoId.get(item.id) || [])
+    .slice()
+    .sort((a, b) => a.nameEn.localeCompare(b.nameEn))
+  const compositeKey = `${dist.id}::${nameEn}`
+  unionItemsByDistrictUpazilaKey[compositeKey] = unionList
+  BD_UNIONS_BY_UPAZILA[compositeKey] = unionList.map((u) => u.nameEn)
+}
+
+for (const dist of BD_64_DISTRICTS) {
+  upazilaItemsByDistrictId[dist.id].sort((a, b) => a.nameEn.localeCompare(b.nameEn))
+  BD_UPAZILAS_BY_DISTRICT[dist.id].sort((a, b) => a.localeCompare(b))
+}
+
+export function resolveDistrictRecord(district = '') {
+  const clean = String(district || '').trim()
+  if (!clean) return null
+  return (
+    districtByLookupKey.get(normalizeBilingualSearchText(clean)) ||
+    districtByLookupKey.get(normalizeAdminToken(clean)) ||
+    null
+  )
 }
 
 export function getDistrictOptions() {
   return BD_64_DISTRICTS
 }
 
+export function getUpazilaOptions(district = '') {
+  const dist = resolveDistrictRecord(district)
+  if (!dist) return []
+  return upazilaItemsByDistrictId[dist.id] || []
+}
+
 export function getUpazilasForDistrict(district = '') {
-  const clean = String(district || '').trim()
-  if (!clean) return []
-  return Array.isArray(BD_UPAZILAS_BY_DISTRICT[clean]) ? BD_UPAZILAS_BY_DISTRICT[clean] : []
+  return getUpazilaOptions(district).map((item) => item.nameEn)
+}
+
+export function resolveUpazilaRecord(district = '', upazila = '') {
+  const list = getUpazilaOptions(district)
+  if (list.length === 0) return null
+  const kRaw = normalizeBilingualSearchText(upazila)
+  const kAdmin = normalizeAdminToken(upazila)
+  if (!kRaw && !kAdmin) return null
+  return (
+    list.find(
+      (u) =>
+        normalizeBilingualSearchText(u.nameEn) === kRaw ||
+        normalizeBilingualSearchText(u.nameBn) === kRaw ||
+        normalizeAdminToken(u.nameEn) === kAdmin ||
+        normalizeAdminToken(u.nameBn) === kAdmin
+    ) || null
+  )
+}
+
+export function getUnionOptions(district = '', upazila = '') {
+  const dist = resolveDistrictRecord(district)
+  const upz = dist ? resolveUpazilaRecord(dist.id, upazila) : null
+  if (!dist || !upz) return []
+  return unionItemsByDistrictUpazilaKey[`${dist.id}::${upz.nameEn}`] || []
 }
 
 export function getUnionsForUpazila(district = '', upazila = '') {
-  const cleanDist = String(district || '').trim()
-  const cleanUpz = String(upazila || '').trim()
-  if (!cleanDist || !cleanUpz) return []
-  const explicit = BD_UNIONS_BY_UPAZILA[`${cleanDist}::${cleanUpz}`]
-  if (Array.isArray(explicit) && explicit.length > 0) return explicit
-  return [
-    `${cleanUpz} Sadar Union`,
-    `${cleanUpz} Pourashava / Municipal Ward`,
-    `${cleanUpz} Bazar / East Union`,
-    `${cleanUpz} West Union`,
+  return getUnionOptions(district, upazila).map((item) => item.nameEn)
+}
+
+function approxSqDistance(lat1, lon1, lat2, lon2) {
+  if (!Number.isFinite(lat1) || !Number.isFinite(lon1) || !Number.isFinite(lat2) || !Number.isFinite(lon2)) {
+    return Infinity
+  }
+  const dLat = lat1 - lat2
+  const dLon = (lon1 - lon2) * Math.cos(((lat1 + lat2) * Math.PI) / 360)
+  return dLat * dLat + dLon * dLon
+}
+
+function isWithinBangladeshBounds(lat, lon) {
+  return Number.isFinite(lat) && Number.isFinite(lon) && lat >= 20.3 && lat <= 26.85 && lon >= 87.9 && lon <= 92.9
+}
+
+export function matchBangladeshLocationFromGeocode({ address = {}, displayName = '', lat = null, lon = null } = {}) {
+  const numLat = lat != null ? Number(lat) : null
+  const numLon = lon != null ? Number(lon) : null
+  const countryCode = String(address?.country_code || '').toLowerCase()
+
+  if (countryCode && countryCode !== 'bd') {
+    return { ok: false, outsideBangladesh: true, district: '', upazila: '', unionName: '' }
+  }
+  if (!countryCode && numLat !== null && numLon !== null && !isWithinBangladeshBounds(numLat, numLon)) {
+    return { ok: false, outsideBangladesh: true, district: '', upazila: '', unionName: '' }
+  }
+
+  const displayParts = String(displayName || '')
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean)
+
+  const districtCandidates = [
+    address.state_district,
+    address.county,
+    address.city_district,
+    address.city,
+    address.town,
+    address.state,
+    ...displayParts,
+  ].filter(Boolean)
+
+  let matchedDistrict = null
+  for (const cand of districtCandidates) {
+    matchedDistrict = resolveDistrictRecord(cand)
+    if (matchedDistrict) break
+  }
+
+  if (!matchedDistrict && isWithinBangladeshBounds(numLat, numLon)) {
+    let bestDistSq = Infinity
+    for (const d of BD_64_DISTRICTS) {
+      const sq = approxSqDistance(numLat, numLon, d.lat, d.lon)
+      if (sq < bestDistSq) {
+        bestDistSq = sq
+        matchedDistrict = d
+      }
+    }
+  }
+
+  if (!matchedDistrict) {
+    return { ok: false, outsideBangladesh: false, district: '', upazila: '', unionName: '' }
+  }
+
+  const upazilas = getUpazilaOptions(matchedDistrict.id)
+  const upazilaCandidates = [
+    address.county,
+    address.town,
+    address.subdistrict,
+    address.city_district,
+    address.suburb,
+    address.municipality,
+    ...displayParts,
+  ].filter(Boolean)
+
+  let matchedUpazila = null
+  for (const cand of upazilaCandidates) {
+    const cleanCand = normalizeAdminToken(cand)
+    if (!cleanCand || cleanCand === normalizeAdminToken(matchedDistrict.nameEn)) continue
+    matchedUpazila = resolveUpazilaRecord(matchedDistrict.id, cand)
+    if (matchedUpazila) break
+    // Try secondary token containment (e.g., "Cumilla Adarsha Sadar" matching "Adarsha Sadar")
+    const fuzzy = upazilas.find((u) => {
+      const en = normalizeAdminToken(u.nameEn)
+      const bn = normalizeAdminToken(u.nameBn)
+      return (en.length >= 4 && cleanCand.includes(en)) || (bn.length >= 3 && cleanCand.includes(bn))
+    })
+    if (fuzzy) {
+      matchedUpazila = fuzzy
+      break
+    }
+  }
+
+  // Metro / City Corporation custom fallback (e.g. Dhaka City Thanas like Mirpur / Uttara / Dhanmondi)
+  const rawCityArea = [
+    address.suburb,
+    address.city_district,
+    address.town,
+    address.county,
   ]
+    .map((v) => String(v || '').trim())
+    .find((v) => {
+      const norm = normalizeAdminToken(v)
+      return norm && norm !== normalizeAdminToken(matchedDistrict.nameEn) && norm !== 'dhaka' && norm !== 'bangladesh'
+    }) || ''
+
+  let finalUpazila = matchedUpazila ? matchedUpazila.nameEn : ''
+  if (!finalUpazila && isWithinBangladeshBounds(numLat, numLon)) {
+    // Only use raw Metro Thana directly when user is in a City Corporation zone (where rural upazilas don't include Metro Thanas)
+    const hasCityCorpHint = /city corporation|মেট্রো|সিটি কর্পোরেশন/i.test(`${address.city || ''} ${address.municipality || ''} ${displayName || ''}`)
+    if (hasCityCorpHint && rawCityArea) {
+      finalUpazila = rawCityArea.replace(/\s+(Thana|Police Station|থানা)$/i, '').trim()
+    } else if (upazilas.length > 0) {
+      let bestUpzSq = Infinity
+      for (const u of upazilas) {
+        const sq = approxSqDistance(numLat, numLon, u.lat, u.lon)
+        if (sq < bestUpzSq) {
+          bestUpzSq = sq
+          matchedUpazila = u
+        }
+      }
+      finalUpazila = matchedUpazila ? matchedUpazila.nameEn : ''
+    }
+  }
+
+  const unions = matchedUpazila ? getUnionOptions(matchedDistrict.id, matchedUpazila.nameEn) : []
+  const unionCandidates = [
+    address.village,
+    address.hamlet,
+    address.neighbourhood,
+    address.quarter,
+    address.suburb,
+    address.municipality,
+    address.town,
+    address.road,
+    ...displayParts,
+  ].filter(Boolean)
+
+  let matchedUnionName = ''
+  if (unions.length > 0) {
+    for (const cand of unionCandidates) {
+      const kRaw = normalizeBilingualSearchText(cand)
+      const kAdmin = normalizeAdminToken(cand)
+      const exact = unions.find(
+        (un) =>
+          normalizeBilingualSearchText(un.nameEn) === kRaw ||
+          normalizeBilingualSearchText(un.nameBn) === kRaw ||
+          normalizeAdminToken(un.nameEn) === kAdmin ||
+          normalizeAdminToken(un.nameBn) === kAdmin
+      )
+      if (exact) {
+        matchedUnionName = exact.nameEn
+        break
+      }
+    }
+  }
+
+  if (!matchedUnionName) {
+    const specificArea = [
+      address.village,
+      address.neighbourhood,
+      address.quarter,
+      address.suburb,
+      address.hamlet,
+    ]
+      .map((v) => String(v || '').trim())
+      .find((v) => {
+        const norm = normalizeAdminToken(v)
+        return norm && norm !== normalizeAdminToken(finalUpazila) && norm !== normalizeAdminToken(matchedDistrict.nameEn)
+      })
+    if (specificArea) {
+      matchedUnionName = specificArea
+    }
+  }
+
+  return {
+    ok: true,
+    outsideBangladesh: false,
+    district: matchedDistrict.id,
+    districtLabelEn: matchedDistrict.nameEn,
+    districtLabelBn: matchedDistrict.nameBn,
+    upazila: finalUpazila,
+    unionName: matchedUnionName,
+  }
 }
