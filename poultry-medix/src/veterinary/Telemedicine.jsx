@@ -99,6 +99,7 @@ import {
   assertInternPrescriptionSubmissionAuthority,
   buildImmutableRxLockFields,
   formatDualAttributionLines,
+  formatManualSupervisorDraftStamp,
   isWithdrawalRequiredMedication,
 } from '../lib/rxSecurityHelper.js'
 import {
@@ -332,16 +333,21 @@ export default function Telemedicine() {
     const activeDoc = authSess.isAuthenticatedDoctor
       ? findDoctorProfile({ id: authSess.doctorId, regNo: authSess.regNo })
       : VETERINARY_DOCTORS[0]
+    const isInternManualInit = role === 'INTERN_VET' && Boolean(profile?.manual_supervisor)
     return {
       ...emptyPrescription,
       rxCode: buildRxVerificationId(),
-      vetId: activeDoc.id,
-      vetName: activeDoc.name,
-      vetDegrees: activeDoc.degrees,
-      registrationNumber: activeDoc.regNo,
-      bvcRegNo: activeDoc.regNo,
-      clinicDetails: activeDoc.clinic,
-      digitalSignature: `${activeDoc.name} (${activeDoc.regNo})`,
+      vetId: isInternManualInit ? 'manual-supervisor' : activeDoc.id,
+      vetName: isInternManualInit ? (profile?.manual_supervisor_name || activeDoc.name) : activeDoc.name,
+      vetDegrees: isInternManualInit ? (profile?.manual_supervisor_designation_org || '') : activeDoc.degrees,
+      registrationNumber: isInternManualInit ? (profile?.manual_supervisor_bvc_no || 'PHYSICAL-SIGNATURE-REQUIRED') : activeDoc.regNo,
+      bvcRegNo: isInternManualInit ? (profile?.manual_supervisor_bvc_no || 'PHYSICAL-SIGNATURE-REQUIRED') : activeDoc.regNo,
+      clinicDetails: isInternManualInit ? (profile?.manual_supervisor_designation_org || '') : activeDoc.clinic,
+      digitalSignature: isInternManualInit ? '' : `${activeDoc.name} (${activeDoc.regNo})`,
+      manualSupervisor: isInternManualInit,
+      manualSupervisorName: isInternManualInit ? (profile?.manual_supervisor_name || '') : '',
+      manualSupervisorDesignationOrg: isInternManualInit ? (profile?.manual_supervisor_designation_org || '') : '',
+      manualSupervisorBvcNo: isInternManualInit ? (profile?.manual_supervisor_bvc_no || '') : '',
       district: initialPrefill?.district && BANGLADESH_DISTRICTS.includes(initialPrefill.district)
         ? initialPrefill.district
         : emptyPrescription.district,
@@ -361,6 +367,11 @@ export default function Telemedicine() {
   const [selectedSupervisorDocId, setSelectedSupervisorDocId] = useState(() => (
     profile?.supervisor_id || VETERINARY_DOCTORS[0].id
   ))
+  const [useManualSupervisor, setUseManualSupervisor] = useState(() => Boolean(profile?.manual_supervisor))
+  const [manualSupName, setManualSupName] = useState(() => profile?.manual_supervisor_name || '')
+  const [manualSupDesigOrg, setManualSupDesigOrg] = useState(() => profile?.manual_supervisor_designation_org || '')
+  const [manualSupBvcNo, setManualSupBvcNo] = useState(() => profile?.manual_supervisor_bvc_no || '')
+  const [manualSupContact, setManualSupContact] = useState(() => profile?.manual_supervisor_contact || '')
   const [editingPendingInternRx, setEditingPendingInternRx] = useState(null)
   const [supervisedRxRev, setSupervisedRxRev] = useState(0)
   const [complaintDraft, setComplaintDraft] = useState('')
@@ -386,9 +397,28 @@ export default function Telemedicine() {
     [isRegisteredVet, recentBookings, doctorSession]
   )
   const activeSupervisorDoctor = useMemo(() => {
+    if (isInternVet && useManualSupervisor) {
+      return {
+        id: 'manual-supervisor',
+        name: manualSupName.trim() || 'Supervising Veterinarian',
+        degrees: manualSupDesigOrg.trim() || 'Supervising Academic / Clinical Vet',
+        regNo: manualSupBvcNo.trim().toUpperCase() || 'PHYSICAL-SIGNATURE-REQUIRED',
+        clinic: manualSupDesigOrg.trim() || 'External / University Clinic',
+      }
+    }
     const matched = doctorsList.find((d) => d.id === selectedSupervisorDocId)
     return matched || doctorsList[0] || VETERINARY_DOCTORS[0]
-  }, [doctorsList, selectedSupervisorDocId])
+  }, [isInternVet, useManualSupervisor, manualSupName, manualSupDesigOrg, manualSupBvcNo, doctorsList, selectedSupervisorDocId])
+
+  const internDraftBannerStamp = useMemo(() => {
+    if (isInternVet && useManualSupervisor) {
+      return formatManualSupervisorDraftStamp({
+        internName: profile?.full_name || prescription.preparedByName,
+        manualSupervisorName: manualSupName || activeSupervisorDoctor?.name,
+      })
+    }
+    return 'DRAFT — PENDING REGISTERED VET VERIFICATION'
+  }, [isInternVet, useManualSupervisor, profile?.full_name, prescription.preparedByName, manualSupName, activeSupervisorDoctor?.name])
   const myPendingInternRxList = useMemo(() => {
     void supervisedRxRev
     if (!isRegisteredVet) return []
@@ -1434,6 +1464,8 @@ export default function Telemedicine() {
           role,
           supervisorId: activeSupervisorDoctor?.id,
           internName: profile?.full_name || prescription.preparedByName || prescription.vetName,
+          manualSupervisor: useManualSupervisor,
+          manualSupervisorName: manualSupName,
         })
       } else {
         assertDoctorPrescriptionAuthority({
@@ -1557,12 +1589,25 @@ export default function Telemedicine() {
           internName: profile?.full_name || prescription.preparedByName || 'Intern Veterinarian',
           internUniversity: profile?.university_name || '',
           supervisorDoctor: activeSupervisorDoctor,
+          manualSupervisor: useManualSupervisor,
+          manualSupervisorDetails: useManualSupervisor
+            ? {
+                name: manualSupName,
+                designationOrg: manualSupDesigOrg,
+                bvcNo: manualSupBvcNo,
+                contact: manualSupContact,
+              }
+            : null,
           prescription,
           medications,
         })
         setRxDeliveredRecord(pendingRecord)
         setSupervisedRxRev((rev) => rev + 1)
-        setSaveMessage(t('rxSubmittedToSupervisorMsg', { supervisor: activeSupervisorDoctor?.name || prescription.vetName }))
+        setSaveMessage(
+          useManualSupervisor
+            ? t('rxManualDraftSavedMsg', { supervisor: activeSupervisorDoctor?.name || manualSupName })
+            : t('rxSubmittedToSupervisorMsg', { supervisor: activeSupervisorDoctor?.name || prescription.vetName })
+        )
         return
       }
 
@@ -2474,43 +2519,143 @@ export default function Telemedicine() {
       {canAccessRxBuilder && <section id="pmx-unified-vet-workspace" className={`telemedicine-prescription-section pmx-unified-vet-workspace${callMode ? ' has-active-call' : ''} bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-white`} aria-labelledby="prescription-builder-heading">
         {isInternVet && (
           <div className="pmx-intern-supervisor-banner dark:bg-gray-800 dark:border-gray-700">
-            <div>
+            <div style={{ flex: '1 1 260px' }}>
               <span className="telemedicine-eyebrow">{t('rxInternDraftingEyebrow')}</span>
               <strong>
                 {profile?.full_name || t('roleInternVet')}
                 {profile?.intern_id ? ` · ${profile.intern_id}` : ''}
                 {profile?.university_name ? ` (${profile.university_name})` : ''}
               </strong>
-              <small>{t('rxInternSupervisionHint')}</small>
-            </div>
-            <label className="telemedicine-field dark:text-gray-100" style={{ minWidth: '230px', marginBottom: 0 }}>
-              <span>{t('rxAssignedSupervisorLabel')}</span>
-              <select
-                value={selectedSupervisorDocId}
-                onChange={(e) => {
-                  const nextId = e.target.value
-                  setSelectedSupervisorDocId(nextId)
-                  const sup = doctorsList.find((d) => d.id === nextId)
-                  if (sup) {
+              <small>{useManualSupervisor ? t('rxManualSupModeHint') : t('rxInternSupervisionHint')}</small>
+              <div className="pmx-hybrid-sup-toggle" style={{ marginTop: '8px', maxWidth: '380px' }} role="tablist" aria-label={t('authSupervisorModeTitle')}>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={!useManualSupervisor}
+                  className={`pmx-hybrid-sup-tab${!useManualSupervisor ? ' is-selected' : ''}`}
+                  onClick={() => {
+                    setUseManualSupervisor(false)
+                    const sup = doctorsList.find((d) => d.id === selectedSupervisorDocId) || doctorsList[0]
+                    if (sup) {
+                      setPrescription((prev) => ({
+                        ...prev,
+                        manualSupervisor: false,
+                        vetId: sup.id,
+                        vetName: sup.name,
+                        vetDegrees: sup.degrees,
+                        registrationNumber: sup.regNo,
+                        bvcRegNo: sup.regNo,
+                        clinicDetails: sup.clinic,
+                      }))
+                    }
+                  }}
+                >
+                  {t('authSupOptionAppVet')}
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={useManualSupervisor}
+                  className={`pmx-hybrid-sup-tab${useManualSupervisor ? ' is-selected' : ''}`}
+                  onClick={() => {
+                    setUseManualSupervisor(true)
                     setPrescription((prev) => ({
                       ...prev,
-                      vetId: sup.id,
-                      vetName: sup.name,
-                      vetDegrees: sup.degrees,
-                      registrationNumber: sup.regNo,
-                      bvcRegNo: sup.regNo,
-                      clinicDetails: sup.clinic,
+                      manualSupervisor: true,
+                      manualSupervisorName: manualSupName,
+                      manualSupervisorDesignationOrg: manualSupDesigOrg,
+                      manualSupervisorBvcNo: manualSupBvcNo,
+                      vetName: manualSupName || prev.vetName,
+                      vetDegrees: manualSupDesigOrg || '',
+                      registrationNumber: manualSupBvcNo || 'PHYSICAL-SIGNATURE-REQUIRED',
+                      bvcRegNo: manualSupBvcNo || 'PHYSICAL-SIGNATURE-REQUIRED',
+                      clinicDetails: manualSupDesigOrg || prev.clinicDetails,
                     }))
-                  }
-                }}
-              >
-                {doctorsList.map((doc) => (
-                  <option key={doc.id} value={doc.id}>
-                    {doc.name} ({doc.regNo})
-                  </option>
-                ))}
-              </select>
-            </label>
+                  }}
+                >
+                  {t('authSupOptionManualToggle')}
+                </button>
+              </div>
+            </div>
+
+            {!useManualSupervisor ? (
+              <label className="telemedicine-field dark:text-gray-100" style={{ minWidth: '240px', marginBottom: 0 }}>
+                <span>{t('rxAssignedSupervisorLabel')}</span>
+                <select
+                  value={selectedSupervisorDocId}
+                  onChange={(e) => {
+                    const nextId = e.target.value
+                    setSelectedSupervisorDocId(nextId)
+                    const sup = doctorsList.find((d) => d.id === nextId)
+                    if (sup) {
+                      setPrescription((prev) => ({
+                        ...prev,
+                        manualSupervisor: false,
+                        vetId: sup.id,
+                        vetName: sup.name,
+                        vetDegrees: sup.degrees,
+                        registrationNumber: sup.regNo,
+                        bvcRegNo: sup.regNo,
+                        clinicDetails: sup.clinic,
+                      }))
+                    }
+                  }}
+                >
+                  {doctorsList.map((doc) => (
+                    <option key={doc.id} value={doc.id}>
+                      {doc.name} ({doc.regNo})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <div className="pmx-rx-manual-sup-grid">
+                <label className="telemedicine-field dark:text-gray-100" style={{ marginBottom: 0 }}>
+                  <span>{t('authManualSupNameLabel')}</span>
+                  <input
+                    value={manualSupName}
+                    placeholder={t('authManualSupNamePlaceholder')}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      setManualSupName(val)
+                      setPrescription((prev) => ({ ...prev, manualSupervisor: true, manualSupervisorName: val, vetName: val || prev.vetName }))
+                    }}
+                  />
+                </label>
+                <label className="telemedicine-field dark:text-gray-100" style={{ marginBottom: 0 }}>
+                  <span>{t('authManualSupDesigLabel')}</span>
+                  <input
+                    value={manualSupDesigOrg}
+                    placeholder={t('authManualSupDesigPlaceholder')}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      setManualSupDesigOrg(val)
+                      setPrescription((prev) => ({ ...prev, manualSupervisorDesignationOrg: val, vetDegrees: val, clinicDetails: val }))
+                    }}
+                  />
+                </label>
+                <label className="telemedicine-field dark:text-gray-100" style={{ marginBottom: 0 }}>
+                  <span>{t('authManualSupBvcLabel')}</span>
+                  <input
+                    value={manualSupBvcNo}
+                    placeholder={t('authBvcRegPlaceholder')}
+                    onChange={(e) => {
+                      const val = e.target.value.toUpperCase()
+                      setManualSupBvcNo(val)
+                      setPrescription((prev) => ({ ...prev, manualSupervisorBvcNo: val, registrationNumber: val || 'PHYSICAL-SIGNATURE-REQUIRED', bvcRegNo: val || 'PHYSICAL-SIGNATURE-REQUIRED' }))
+                    }}
+                  />
+                </label>
+                <label className="telemedicine-field dark:text-gray-100" style={{ marginBottom: 0 }}>
+                  <span>{t('authManualSupContactLabel')}</span>
+                  <input
+                    value={manualSupContact}
+                    placeholder={t('authManualSupContactPlaceholder')}
+                    onChange={(e) => setManualSupContact(e.target.value)}
+                  />
+                </label>
+              </div>
+            )}
           </div>
         )}
         <div
@@ -2642,10 +2787,22 @@ export default function Telemedicine() {
                   </button>
                 )}
                 {isInternVet && rxDeliveredRecord?.status !== 'approved' ? (
-                  <button className="telemedicine-save-button" type="button" onClick={handleOpenRxReview} style={{ padding: '9px 15px', borderRadius: '10px' }}>
-                    <Icon name="send" size={17} />
-                    {rxDeliveredRecord?.status === 'pending_approval' ? t('rxPendingStatusBadge') : t('rxSubmitToSupervisorBtn')}
-                  </button>
+                  <>
+                    <button className="telemedicine-save-button" type="button" onClick={handleOpenRxReview} style={{ padding: '9px 15px', borderRadius: '10px' }}>
+                      <Icon name="send" size={17} />
+                      {useManualSupervisor
+                        ? t('rxSavePrintManualDraftBtn')
+                        : rxDeliveredRecord?.status === 'pending_approval'
+                          ? t('rxPendingStatusBadge')
+                          : t('rxSubmitToSupervisorBtn')}
+                    </button>
+                    {useManualSupervisor && (
+                      <button className="telemedicine-print-button" type="button" onClick={printPrescription} style={{ padding: '9px 15px', borderRadius: '10px' }}>
+                        <Icon name="pdf" size={17} />
+                        {t('rxPrintWatermarkedDraftBtn')}
+                      </button>
+                    )}
+                  </>
                 ) : (
                   <>
                     <button className="telemedicine-save-button" type="button" onClick={handleOpenRxReview} style={{ padding: '9px 15px', borderRadius: '10px' }}>
@@ -2762,7 +2919,7 @@ export default function Telemedicine() {
               {/* Diagonal Banner for Unverified Intern Drafts */}
               {((isInternVet && rxDeliveredRecord?.status !== 'approved') || (editingPendingInternRx && !rxDeliveredRecord?.isImmutable)) && (
                 <div className="pmx-rx-draft-diagonal-overlay" aria-label={t('rxDraftPendingDiagBanner')}>
-                  DRAFT — PENDING REGISTERED VET VERIFICATION
+                  {internDraftBannerStamp}
                 </div>
               )}
               <header className="prescription-pad-header">
@@ -2880,13 +3037,23 @@ export default function Telemedicine() {
             <button className="telemedicine-save-button" type="button" onClick={handleOpenRxReview}>
               <Icon name="send" size={17} />
               {isInternVet && rxDeliveredRecord?.status !== 'approved'
-                ? (rxDeliveredRecord?.status === 'pending_approval' ? t('rxPendingStatusBadge') : t('rxSubmitToSupervisorBtn'))
+                ? (useManualSupervisor
+                    ? t('rxSavePrintManualDraftBtn')
+                    : rxDeliveredRecord?.status === 'pending_approval'
+                      ? t('rxPendingStatusBadge')
+                      : t('rxSubmitToSupervisorBtn'))
                 : rxDeliveredRecord?.isImmutable
                   ? t('rxImmutableLockedBadge')
                   : editingPendingInternRx
                     ? t('rxApproveCoSignBtn')
                     : t('rxReviewAndSendBtn')}
             </button>
+            {isInternVet && useManualSupervisor && rxDeliveredRecord?.status !== 'approved' && (
+              <button className="telemedicine-print-button" type="button" onClick={printPrescription} style={{ width: '100%', justifyContent: 'center', marginTop: '8px' }}>
+                <Icon name="pdf" size={17} />
+                {t('rxPrintWatermarkedDraftBtn')}
+              </button>
+            )}
             <p className="telemedicine-preview-note">{t('rxSyncNote')}</p>
           </aside>
         </div>
@@ -2933,6 +3100,7 @@ export default function Telemedicine() {
           medications={medications}
           deliveredRecord={rxDeliveredRecord}
           isInternVet={isInternVet}
+          isManualSupervisorDraft={Boolean(isInternVet && useManualSupervisor)}
           supervisorDoctor={activeSupervisorDoctor}
           isCoSignMode={Boolean(editingPendingInternRx)}
           isSubmitting={rxSubmitting}

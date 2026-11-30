@@ -3,6 +3,7 @@ import { Check, FileCheck2, ImagePlus, Upload, X } from 'lucide-react'
 import Icon from './Icon.jsx'
 import {
   FARMER_FARM_TYPES,
+  FARMER_SHED_TYPES,
   STUDENT_INTEREST_TAGS,
   VET_STUDENT_YEARS,
   getAuthDistricts,
@@ -83,6 +84,8 @@ export default function AuthRoleFields({
   supervisorSearch = '',
   onSupervisorSearchChange,
   showBackupPhone = false,
+  hideAvatarPicker = false,
+  onPreferredLanguageChange,
   t,
 }) {
   const [customUpazilaMode, setCustomUpazilaMode] = useState(false)
@@ -214,14 +217,46 @@ export default function AuthRoleFields({
         </div>
       </div>
 
-      <OptionalFilePicker
-        id="signup-avatar-photo"
-        label={t('authProfilePhotoLabel')}
-        file={values.avatarFile}
-        onChange={(f) => onFileChange('avatarFile', f)}
-        accept="image/png,image/jpeg,image/webp"
-        t={t}
-      />
+      <div className="pmx-auth-field-group">
+        <div className="pmx-upload-head">
+          <span className="field-label field-label--spaced" style={{ margin: 0 }}>{t('authPreferredLanguageLabel')}</span>
+          <span className="pmx-optional-tag">{t('authOptionalBadge')}</span>
+        </div>
+        <div className="pmx-chip-grid" role="radiogroup" aria-label={t('authPreferredLanguageLabel')}>
+          {[
+            ['en', 'English (EN)'],
+            ['bn', 'বাংলা (BN)'],
+          ].map(([langCode, langLabel]) => {
+            const active = (values.preferredLanguage || 'en') === langCode
+            return (
+              <button
+                key={langCode}
+                type="button"
+                aria-pressed={active}
+                className={`pmx-select-chip${active ? ' is-selected' : ''}`}
+                onClick={() => {
+                  onFieldChange('preferredLanguage', langCode)
+                  onPreferredLanguageChange?.(langCode)
+                }}
+              >
+                {active && <Check size={13} aria-hidden="true" />}
+                {langLabel}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
+      {!hideAvatarPicker && (
+        <OptionalFilePicker
+          id="signup-avatar-photo"
+          label={t('authProfilePhotoLabel')}
+          file={values.avatarFile}
+          onChange={(f) => onFileChange('avatarFile', f)}
+          accept="image/png,image/jpeg,image/webp"
+          t={t}
+        />
+      )}
 
       {selectedRole === 'FARMER' && (
         <div className="pmx-role-specific-box">
@@ -242,6 +277,30 @@ export default function AuthRoleFields({
                   >
                     {active && <Check size={13} aria-hidden="true" />}
                     {t(`authFarmTypes.${ftype}`)}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <div className="pmx-auth-field-group">
+            <div className="pmx-upload-head">
+              <span className="field-label field-label--spaced" style={{ margin: 0 }}>{t('authShedTypeLabel')}</span>
+              <span className="pmx-optional-tag">{t('authOptionalBadge')}</span>
+            </div>
+            <div className="pmx-chip-grid" role="radiogroup" aria-label={t('authShedTypeLabel')}>
+              {FARMER_SHED_TYPES.map((sType) => {
+                const active = values.shedType === sType
+                return (
+                  <button
+                    key={sType}
+                    type="button"
+                    aria-pressed={active}
+                    className={`pmx-select-chip${active ? ' is-selected' : ''}`}
+                    onClick={() => onFieldChange('shedType', active ? '' : sType)}
+                  >
+                    {active && <Check size={13} aria-hidden="true" />}
+                    {t(`authShedTypes.${sType}`)}
                   </button>
                 )
               })}
@@ -428,48 +487,167 @@ export default function AuthRoleFields({
             </div>
           </div>
 
-          <div className="pmx-auth-field-group">
-            <label className="field-label field-label--spaced" htmlFor="signup-supervisor-search">{t('authSupervisorSearchLabel')}</label>
-            <div className="input-wrap">
-              <Icon name="search" size={17} />
-              <input
-                className="dark:bg-gray-900 dark:text-white dark:border-gray-600 dark:placeholder-gray-400"
-                id="signup-supervisor-search"
-                type="text"
-                maxLength={80}
-                placeholder={t('authSupervisorSearchPlaceholder')}
-                value={supervisorSearch}
-                onChange={(event) => onSupervisorSearchChange(event.target.value)}
-              />
+          <div className="pmx-hybrid-sup-header">
+            <span className="field-label field-label--spaced" style={{ margin: 0 }}>{t('authSupervisorModeTitle')}</span>
+            <div className="pmx-hybrid-sup-toggle" role="tablist" aria-label={t('authSupervisorModeTitle')}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={!values.manualSupervisor}
+                className={`pmx-hybrid-sup-tab${!values.manualSupervisor ? ' is-selected' : ''}`}
+                onClick={() => onFieldChange('manualSupervisor', false)}
+              >
+                {t('authSupOptionAppVet')}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={Boolean(values.manualSupervisor)}
+                className={`pmx-hybrid-sup-tab${values.manualSupervisor ? ' is-selected' : ''}`}
+                onClick={() => onFieldChange('manualSupervisor', true)}
+              >
+                {t('authSupOptionManualToggle')}
+              </button>
             </div>
           </div>
 
-          <div className="pmx-auth-field-group">
-            <label className="field-label field-label--spaced" htmlFor="signup-supervisor-select">{t('authSupervisorSelectLabel')}</label>
-            <div className="input-wrap select-wrap">
-              <Icon name="stethoscope" size={17} className="pin-icon" />
-              <select
-                className="dark:bg-gray-900 dark:text-white dark:border-gray-600"
-                id="signup-supervisor-select"
-                required
-                value={values.supervisorId}
-                onChange={(event) => onFieldChange('supervisorId', event.target.value)}
-              >
-                <option value="">
-                  {supervisorsLoading ? t('pleaseWait') : t('authSupervisorSelectPlaceholder')}
-                </option>
-                {supervisorsList.map((sup) => (
-                  <option key={sup.id} value={sup.id}>
-                    {sup.full_name} ({sup.bvc_reg_no}){sup.clinic_details ? ` · ${sup.clinic_details}` : ''}
-                  </option>
-                ))}
-              </select>
-              <span className="select-chevron" />
+          {!values.manualSupervisor ? (
+            <>
+              <div className="pmx-auth-field-group">
+                <label className="field-label field-label--spaced" htmlFor="signup-supervisor-search">{t('authSupervisorSearchLabel')}</label>
+                <div className="input-wrap">
+                  <Icon name="search" size={17} />
+                  <input
+                    className="dark:bg-gray-900 dark:text-white dark:border-gray-600 dark:placeholder-gray-400"
+                    id="signup-supervisor-search"
+                    type="text"
+                    maxLength={80}
+                    placeholder={t('authSupervisorSearchPlaceholder')}
+                    value={supervisorSearch}
+                    onChange={(event) => onSupervisorSearchChange?.(event.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="pmx-auth-field-group">
+                <label className="field-label field-label--spaced" htmlFor="signup-supervisor-select">{t('authSupervisorSelectLabel')}</label>
+                <div className="input-wrap select-wrap">
+                  <Icon name="stethoscope" size={17} className="pin-icon" />
+                  <select
+                    className="dark:bg-gray-900 dark:text-white dark:border-gray-600"
+                    id="signup-supervisor-select"
+                    required
+                    value={values.supervisorId}
+                    onChange={(event) => onFieldChange('supervisorId', event.target.value)}
+                  >
+                    <option value="">
+                      {supervisorsLoading ? t('pleaseWait') : t('authSupervisorSelectPlaceholder')}
+                    </option>
+                    {supervisorsList.map((sup) => (
+                      <option key={sup.id} value={sup.id}>
+                        {sup.full_name} ({sup.bvc_reg_no}){sup.clinic_details ? ` · ${sup.clinic_details}` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="select-chevron" />
+                </div>
+                {!supervisorsLoading && supervisorsList.length === 0 && (
+                  <p className="pmx-supervisor-empty-note">
+                    {t('authNoSupervisorsFound')}{' '}
+                    <button
+                      type="button"
+                      className="pmx-inline-switch-manual"
+                      onClick={() => onFieldChange('manualSupervisor', true)}
+                    >
+                      {t('authSwitchToManualSupBtn')}
+                    </button>
+                  </p>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="pmx-manual-sup-card">
+              <p className="pmx-field-hint">{t('authManualSupHelpNote')}</p>
+
+              <div className="pmx-auth-field-group">
+                <label className="field-label field-label--spaced" htmlFor="signup-manual-sup-name">{t('authManualSupNameLabel')}</label>
+                <div className="input-wrap">
+                  <Icon name="userCheck" size={17} />
+                  <input
+                    className="dark:bg-gray-900 dark:text-white dark:border-gray-600 dark:placeholder-gray-400"
+                    id="signup-manual-sup-name"
+                    type="text"
+                    required
+                    maxLength={120}
+                    placeholder={t('authManualSupNamePlaceholder')}
+                    value={values.manualSupervisorName}
+                    onChange={(event) => onFieldChange('manualSupervisorName', event.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="pmx-auth-field-group">
+                <label className="field-label field-label--spaced" htmlFor="signup-manual-sup-desig">{t('authManualSupDesigLabel')}</label>
+                <div className="input-wrap">
+                  <Icon name="stethoscope" size={17} />
+                  <input
+                    className="dark:bg-gray-900 dark:text-white dark:border-gray-600 dark:placeholder-gray-400"
+                    id="signup-manual-sup-desig"
+                    type="text"
+                    required
+                    maxLength={180}
+                    placeholder={t('authManualSupDesigPlaceholder')}
+                    value={values.manualSupervisorDesignationOrg}
+                    onChange={(event) => onFieldChange('manualSupervisorDesignationOrg', event.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="pmx-auth-row-2">
+                <div className="pmx-auth-field-group">
+                  <div className="pmx-upload-head">
+                    <label className="field-label field-label--spaced" htmlFor="signup-manual-sup-bvc" style={{ margin: 0 }}>
+                      {t('authManualSupBvcLabel')}
+                    </label>
+                    <span className="pmx-optional-tag">{t('authOptionalBadge')}</span>
+                  </div>
+                  <div className="input-wrap">
+                    <Icon name="shield" size={17} />
+                    <input
+                      className="dark:bg-gray-900 dark:text-white dark:border-gray-600 dark:placeholder-gray-400"
+                      id="signup-manual-sup-bvc"
+                      type="text"
+                      maxLength={60}
+                      placeholder={t('authBvcRegPlaceholder')}
+                      value={values.manualSupervisorBvcNo}
+                      onChange={(event) => onFieldChange('manualSupervisorBvcNo', event.target.value.toUpperCase())}
+                    />
+                  </div>
+                </div>
+
+                <div className="pmx-auth-field-group">
+                  <div className="pmx-upload-head">
+                    <label className="field-label field-label--spaced" htmlFor="signup-manual-sup-contact" style={{ margin: 0 }}>
+                      {t('authManualSupContactLabel')}
+                    </label>
+                    <span className="pmx-optional-tag">{t('authOptionalBadge')}</span>
+                  </div>
+                  <div className="input-wrap">
+                    <Icon name="phone" size={17} />
+                    <input
+                      className="dark:bg-gray-900 dark:text-white dark:border-gray-600 dark:placeholder-gray-400"
+                      id="signup-manual-sup-contact"
+                      type="text"
+                      maxLength={80}
+                      placeholder={t('authManualSupContactPlaceholder')}
+                      value={values.manualSupervisorContact}
+                      onChange={(event) => onFieldChange('manualSupervisorContact', event.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
             </div>
-            {!supervisorsLoading && supervisorsList.length === 0 && (
-              <p className="pmx-supervisor-empty-note">{t('authNoSupervisorsFound')}</p>
-            )}
-          </div>
+          )}
 
           <div className="pmx-auth-field-group">
             <div className="pmx-upload-head">

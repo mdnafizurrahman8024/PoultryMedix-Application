@@ -1775,5 +1775,32 @@
   "authDegreesRequired": "Enter your academic degrees (e.g. DVM, MS).",
   "authDesignationRequired": "Enter your current professional designation.",
   "authClinicDetailsRequired": "Enter your current workplace or clinic details.",
-  "authSelectedModePrefix": "Selected Mode"
+  "authSelectedModePrefix": "Selected Mode",
+  "authSupabaseWakingRetry": "Our authentication server is waking up or temporarily unreachable. Please retry in a few seconds.",
+  "authPhoneInstantLoginHint": "Use your mobile number (e.g. 017XXXXXXXX) or email directly with password — no SMS code required.",
+  "authPreferredLanguageLabel": "Preferred Language",
+  "authShedTypeLabel": "Shed Type",
+  "authShedTypes": {
+    "Open": "Open Shed",
+    "Controlled": "Controlled Shed"
+  },
+  "authSupervisorModeTitle": "Supervising Veterinarian Mode",
+  "authSupOptionAppVet": "Registered App Vet",
+  "authSupOptionManualToggle": "Supervisor not on app? Enter manually",
+  "authSwitchToManualSupBtn": "Enter manual supervisor instead",
+  "authManualSupHelpNote": "Enter your university professor or field supervising vet details. Draft prescriptions will carry their name for physical signature.",
+  "authManualSupNameLabel": "Supervisor Name",
+  "authManualSupNamePlaceholder": "e.g. Prof. Dr. / Dr. Kamrul Hasan",
+  "authManualSupDesigLabel": "Supervisor Designation & Organization",
+  "authManualSupDesigPlaceholder": "e.g. Professor, Dept. of Veterinary & Animal Sciences, RU",
+  "authManualSupBvcLabel": "Supervisor BVC Reg No.",
+  "authManualSupContactLabel": "Supervisor Phone / Email",
+  "authManualSupContactPlaceholder": "e.g. +88017... or prof@univ.edu.bd",
+  "authManualSupNameRequired": "Enter your supervising veterinarian's full name.",
+  "authManualSupDesigRequired": "Enter your supervising veterinarian's designation and institution.",
+  "rxManualSupModeHint": "External / manual supervisor selected — draft Rx stamps supervisor name for physical signature.",
+  "rxSavePrintManualDraftBtn": "Save & Preview Manual Draft Rx",
+  "rxPrintWatermarkedDraftBtn": "Print Watermarked Draft Rx",
+  "rxManualDraftSavedTitle": "Manual Supervisor Draft Rx Saved",
+  "rxManualDraftSavedMsg": "Watermarked draft Rx saved cleanly for physical signature by {supervisor}."
 }

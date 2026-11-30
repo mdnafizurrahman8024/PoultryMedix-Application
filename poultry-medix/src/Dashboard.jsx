@@ -68,6 +68,12 @@ import {
 } from './lib/vetCircleModulesStore.js'
 import MyContributionsPanel from './veterinary/MyContributionsPanel.jsx'
 import PointsWalletModal from './veterinary/PointsWalletModal.jsx'
+import AuthRoleFields from './components/AuthRoleFields.jsx'
+import {
+  fetchVerifiedSupervisors,
+  resolveProfileAvatarDisplayUrl,
+  saveEditedProfile,
+} from './lib/roleAccessControl.js'
 import './Dashboard.css'
 import './VeterinaryFeatures.css'
 
@@ -93,7 +99,7 @@ const openWeatherApiKey = import.meta.env.VITE_OPENWEATHER_API_KEY
 
 function Dashboard({ onLogout, initialName, initialLocation }) {
   const { t, language, setLanguage } = useLanguage()
-  const { role, setRole, profile } = useUser()
+  const { role, setRole, profile, updateAuthenticatedProfile } = useUser()
   const showVetCircle = canAccessVetCircle(role)
   const [handbookTargetChapterId, setHandbookTargetChapterId] = useState('')
   const [vetCircleTargetTab, setVetCircleTargetTab] = useState('feed')
@@ -203,9 +209,45 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
     const savedFamily = localStorage.getItem('poultry-font-family')
     return ['system', 'hind-siliguri', 'noto-bengali', 'inter', 'poppins'].includes(savedFamily) ? savedFamily : 'system'
   })
-  const [name, setName] = useState(() => localStorage.getItem('poultry-profile-name') || initialName || '')
-  const [profileLocation, setProfileLocation] = useState(() => localStorage.getItem('poultry-profile-location') || initialLocation || '')
+  const [name, setName] = useState(() => profile?.full_name || localStorage.getItem('poultry-profile-name') || initialName || '')
+  const [profileLocation, setProfileLocation] = useState(() => profile?.farm_location || localStorage.getItem('poultry-profile-location') || initialLocation || '')
   const [avatar, setAvatar] = useState(() => localStorage.getItem('poultry-profile-avatar') || '')
+  const [pendingAvatarFile, setPendingAvatarFile] = useState(null)
+  const [profileSaving, setProfileSaving] = useState(false)
+  const [supSearchQuery, setSupSearchQuery] = useState('')
+  const [supSearchState, setSupSearchState] = useState({ queryKey: '', supervisors: [] })
+  const [profileForm, setProfileForm] = useState(() => ({
+    fullName: profile?.full_name || initialName || '',
+    phone: profile?.phone || '',
+    preferredLanguage: profile?.preferred_language || language || 'en',
+    district: profile?.district || '',
+    upazila: profile?.upazila || '',
+    farmType: profile?.farm_type || '',
+    farmName: profile?.farm_name || '',
+    approxFlockSize: profile?.approx_flock_size != null ? String(profile.approx_flock_size) : '',
+    shedType: profile?.shed_type || '',
+    universityName: profile?.university_name || '',
+    studentId: profile?.student_id || '',
+    academicYearSemester: profile?.academic_year_semester || '',
+    clinicalInterestTags: Array.isArray(profile?.clinical_interest_tags) ? profile.clinical_interest_tags : [],
+    internId: profile?.intern_id || '',
+    supervisorId: profile?.supervisor_id || '',
+    manualSupervisor: Boolean(profile?.manual_supervisor),
+    manualSupervisorName: profile?.manual_supervisor_name || '',
+    manualSupervisorDesignationOrg: profile?.manual_supervisor_designation_org || '',
+    manualSupervisorBvcNo: profile?.manual_supervisor_bvc_no || '',
+    manualSupervisorContact: profile?.manual_supervisor_contact || '',
+    internPlacementLocation: profile?.intern_placement_location || '',
+    bvcRegNo: profile?.bvc_reg_no || '',
+    academicDegrees: profile?.academic_degrees || '',
+    designation: profile?.designation || '',
+    clinicDetails: profile?.clinic_details || '',
+    consultationFeeBdt: profile?.consultation_fee_bdt ?? 500,
+    consultationScheduleNote: profile?.consultation_schedule_note || '',
+    studentIdCardFile: null,
+    bvcCertificateFile: null,
+    digitalSignatureFile: null,
+  }))
   const [dailyTipsEnabled, setDailyTipsEnabled] = useState(() => localStorage.getItem('poultry-notify-tips') !== 'false')
   const [noticesEnabled, setNoticesEnabled] = useState(() => localStorage.getItem('poultry-notify-notices') !== 'false')
   const [feedback, setFeedback] = useState('')
@@ -696,14 +738,74 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
     }
   }
 
-  function saveProfile() {
+  useEffect(() => {
+    if (!profile?.avatar_url) return undefined
+    let active = true
+    resolveProfileAvatarDisplayUrl(supabase, profile.avatar_url).then((resolved) => {
+      if (!active || !resolved) return
+      setAvatar(resolved)
+      try {
+        localStorage.setItem('poultry-profile-avatar', resolved)
+      } catch {
+        // ignore storage quota
+      }
+    })
+    return () => { active = false }
+  }, [profile?.avatar_url])
+
+  const shouldLoadProfileSupervisors = Boolean(settingsOpen && role === 'INTERN_VET')
+  const supQueryKey = `${shouldLoadProfileSupervisors}:${supSearchQuery}`
+  const profileSupsLoading = Boolean(shouldLoadProfileSupervisors && supSearchState.queryKey !== supQueryKey)
+  const profileSupsList = supSearchState.queryKey === supQueryKey ? supSearchState.supervisors : []
+
+  useEffect(() => {
+    if (!shouldLoadProfileSupervisors) return undefined
+    let cancelled = false
+    fetchVerifiedSupervisors(supabase, supSearchQuery).then((res) => {
+      if (cancelled) return
+      setSupSearchState({
+        queryKey: supQueryKey,
+        supervisors: res.ok ? res.supervisors : [],
+      })
+    })
+    return () => { cancelled = true }
+  }, [shouldLoadProfileSupervisors, supSearchQuery, supQueryKey])
+
+  async function saveProfile() {
+    setProfileSaving(true)
+    setSettingsMessage('')
     try {
-      localStorage.setItem('poultry-profile-name', name.trim())
-      localStorage.setItem('poultry-profile-location', profileLocation.trim())
+      const displayName = String(name || profileForm.fullName || '').trim()
+      const res = await saveEditedProfile(supabase, profile || { id: '', role }, {
+        ...profileForm,
+        role,
+        fullName: displayName,
+        farmLocation: profileLocation,
+        avatarFile: pendingAvatarFile,
+        enforceExtendedRequired: false,
+      })
+      if (!res.ok) {
+        setSettingsMessage(t(res.errorKey || 'profileSaveError'))
+        return
+      }
+      if (res.profile) {
+        updateAuthenticatedProfile(res.profile)
+        if (res.profile.avatar_url) {
+          const resolved = await resolveProfileAvatarDisplayUrl(supabase, res.profile.avatar_url)
+          if (resolved) setAvatar(resolved)
+        }
+      }
+      const resolvedLocation = profileLocation.trim()
+        || (profileForm.upazila && profileForm.district ? `${profileForm.upazila}, ${profileForm.district}` : profileForm.district || '')
+      localStorage.setItem('poultry-profile-name', displayName)
+      localStorage.setItem('poultry-profile-location', resolvedLocation)
       if (avatar) localStorage.setItem('poultry-profile-avatar', avatar)
+      setPendingAvatarFile(null)
       setSettingsMessage(t('profileSaved'))
     } catch {
       setSettingsMessage(t('profileSaveError'))
+    } finally {
+      setProfileSaving(false)
     }
   }
 
@@ -743,10 +845,11 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
       setSettingsMessage(t('imageOnlyError'))
       return
     }
-    if (file.size > 1024 * 1024) {
+    if (file.size > 2 * 1024 * 1024) {
       setSettingsMessage(t('imageTooLarge'))
       return
     }
+    setPendingAvatarFile(file)
     const reader = new FileReader()
     reader.onload = () => {
       if (typeof reader.result === 'string') {
@@ -1545,9 +1648,25 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
                   {avatar ? <img className="profile-avatar-large" src={avatar} alt={t('profilePhoto')} /> : <span className="profile-avatar-large profile-avatar-placeholder"><Icon name="user" size={22} /></span>}
                   <label className="settings-action upload-avatar"><Icon name="upload" size={15} /> {t('uploadPhoto')}<input type="file" accept="image/*" onChange={handleAvatarChange} /></label>
                 </div>
-                <label className="settings-label">{t('displayName')}<input value={name} onChange={(event) => setName(event.target.value)} placeholder={t('namePlaceholder')} /></label>
+                <label className="settings-label">{t('displayName')}<input value={name} onChange={(event) => { setName(event.target.value); setProfileForm((p) => ({ ...p, fullName: event.target.value })) }} placeholder={t('namePlaceholder')} /></label>
                 <label className="settings-label">{t('location')}<input value={profileLocation} onChange={(event) => setProfileLocation(event.target.value)} placeholder={t('profileLocationPlaceholder')} /></label>
-                <button className="save-profile-button" type="button" onClick={saveProfile}>{t('saveProfile')}</button>
+                <div className="pmx-settings-role-fields">
+                  <AuthRoleFields
+                    selectedRole={role}
+                    values={profileForm}
+                    onFieldChange={(field, val) => setProfileForm((prev) => ({ ...prev, [field]: val }))}
+                    onFileChange={(field, file) => setProfileForm((prev) => ({ ...prev, [field]: file }))}
+                    supervisorsList={profileSupsList}
+                    supervisorsLoading={profileSupsLoading}
+                    supervisorSearch={supSearchQuery}
+                    onSupervisorSearchChange={setSupSearchQuery}
+                    showBackupPhone={true}
+                    hideAvatarPicker={true}
+                    onPreferredLanguageChange={setLanguage}
+                    t={t}
+                  />
+                </div>
+                <button className="save-profile-button" type="button" onClick={saveProfile} disabled={profileSaving}>{profileSaving ? t('pleaseWait') : t('saveProfile')}</button>
                 {settingsMessage && <p className="settings-feedback" role="status">{settingsMessage}</p>}
               </section>
 

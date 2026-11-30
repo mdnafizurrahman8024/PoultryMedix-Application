@@ -38,6 +38,7 @@ import {
 } from '../lib/oneHealthSurveillance.js'
 import { buildDigitalReceiptMarkup } from '../lib/paymentAdapter.js'
 import { formatVetHeaderDisplay } from '../lib/doctorsStore.js'
+import { formatManualSupervisorDraftStamp } from '../lib/rxSecurityHelper.js'
 
 const historyTabs = [
   { id: 'unified', labelKey: 'historyAllClinicalLogsTab' },
@@ -167,17 +168,24 @@ function prescriptionMarkup(prescription) {
     || (prescription.timestamp ? new Date(prescription.timestamp).toLocaleString('en-BD', { dateStyle: 'medium', timeStyle: 'short' }) : new Date().toLocaleString())
   const logoSrc = typeof window !== 'undefined' ? `${window.location.origin}/images/logo.png` : '/images/logo.png'
   const rxVerifId = prescription.rxCode || prescription.id || 'PMX-RX-VERIFIED'
-  const isDraftPending = prescription.status === 'pending_approval' || prescription.status === 'draft'
+  const isManualDraft = Boolean(prescription.manualSupervisor && prescription.manualSupervisorName)
+  const isDraftPending = isManualDraft || prescription.status === 'pending_approval' || prescription.status === 'draft' || prescription.status === 'draft_manual_supervisor'
   const preparedByName = prescription.preparedByName || ''
   const verifiedByName = prescription.verifiedByName || prescription.vetName || 'Dr. Md Nafizur Rahman'
   const verifiedRegNo = prescription.verifiedByRegNo || prescription.bvcRegNo || prescription.registrationNumber || 'BVC-REG-11842'
+  const draftBannerText = isManualDraft
+    ? formatManualSupervisorDraftStamp({
+        internName: preparedByName,
+        manualSupervisorName: prescription.manualSupervisorName,
+      })
+    : 'DRAFT — PENDING REGISTERED VET VERIFICATION'
 
   return wrapPrintDocument(`Prescription - ${prescription.diagnosis || 'PoultryMedix'}`, `
     <div class="doc-watermark-diagonal" aria-hidden="true">
       <img src="${escapeHtml(logoSrc)}" alt="" />
       <span>PoultryMedix • Verified Digital Veterinary Rx</span>
     </div>
-    ${isDraftPending ? `<div class="doc-draft-diagonal-banner">DRAFT — PENDING REGISTERED VET VERIFICATION</div>` : ''}
+    ${isDraftPending ? `<div class="doc-draft-diagonal-banner">${escapeHtml(draftBannerText)}</div>` : ''}
     <div class="doc-header">
       <div>
         <h1 class="doc-title">POULTRY VETERINARY PRESCRIPTION</h1>
@@ -251,7 +259,9 @@ function prescriptionMarkup(prescription) {
     ${preparedByName ? `
       <div class="doc-dual-attribution">
         <div><strong>Prepared by:</strong> Dr. ${escapeHtml(preparedByName.replace(/^Dr\.?\s*/i, ''))}, Intern Veterinarian</div>
-        <div><strong>Verified &amp; Authorized by:</strong> Dr. ${escapeHtml(verifiedByName.replace(/^Dr\.?\s*/i, ''))}${verifiedByName.toLowerCase().includes('dvm') ? '' : ', DVM'} (BVC Reg. No: ${escapeHtml(verifiedRegNo)})</div>
+        ${isManualDraft
+          ? `<div><strong>Requires Physical Supervisor Signature:</strong> ${escapeHtml(prescription.manualSupervisorName)} (${escapeHtml(prescription.manualSupervisorDesignationOrg || prescription.clinicDetails || 'Supervising Veterinarian')}${prescription.manualSupervisorBvcNo ? ` · BVC: ${escapeHtml(prescription.manualSupervisorBvcNo)}` : ''})</div>`
+          : `<div><strong>Verified &amp; Authorized by:</strong> Dr. ${escapeHtml(verifiedByName.replace(/^Dr\.?\s*/i, ''))}${verifiedByName.toLowerCase().includes('dvm') ? '' : ', DVM'} (BVC Reg. No: ${escapeHtml(verifiedRegNo)})</div>`}
       </div>
     ` : ''}
     <div class="doc-verify-strip">

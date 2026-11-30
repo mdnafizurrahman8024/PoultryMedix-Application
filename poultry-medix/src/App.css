@@ -1331,8 +1331,94 @@ html[data-theme="dark"] .pmx-upload-drop {
   color: #d1fae5;
 }
 
+.pmx-hybrid-sup-header {
+  display: grid;
+  gap: 6px;
+}
+
+.pmx-hybrid-sup-toggle {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid #d5e2d8;
+  border-radius: 10px;
+  background: #eff5f0;
+}
+
+.pmx-hybrid-sup-tab {
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #3c5945;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.pmx-hybrid-sup-tab.is-selected {
+  background: #15803d;
+  color: #ffffff;
+}
+
+.pmx-manual-sup-card {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px dashed #9fc5a8;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.pmx-inline-switch-manual {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #15803d;
+  font: inherit;
+  font-weight: 800;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.pmx-settings-role-fields {
+  margin-top: 10px;
+  margin-bottom: 10px;
+}
+
+.pmx-rx-manual-sup-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  flex: 1 1 360px;
+}
+
+html[data-theme="dark"] .pmx-hybrid-sup-toggle {
+  border-color: #304938;
+  background: #142018;
+}
+
+html[data-theme="dark"] .pmx-hybrid-sup-tab {
+  color: #b7ccb9;
+}
+
+html[data-theme="dark"] .pmx-hybrid-sup-tab.is-selected {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .pmx-manual-sup-card {
+  border-color: #365742;
+  background: #17231b;
+}
+
 @media (max-width: 540px) {
-  .pmx-auth-row-2 {
+  .pmx-auth-row-2,
+  .pmx-hybrid-sup-toggle,
+  .pmx-rx-manual-sup-grid {
     grid-template-columns: 1fr;
   }
 

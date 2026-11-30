@@ -50,6 +50,19 @@ export function UserProvider({ children }) {
     setUserContext((current) => ({ ...current, isLoggedIn }))
   }, [])
 
+  const updateAuthenticatedProfile = useCallback((nextProfileFields) => {
+    if (!nextProfileFields || typeof nextProfileFields !== 'object') return
+    setUserContext((current) => ({
+      ...current,
+      profile: {
+        ...(current.profile || {}),
+        ...nextProfileFields,
+        role: current.profile?.role || toDbUserRole(current.role),
+        appRole: current.role || toAppUserRole(current.profile?.role || 'farmer'),
+      },
+    }))
+  }, [])
+
   const clearAuthSession = useCallback(() => {
     setUserContext((current) => ({
       isLoggedIn: false,
@@ -65,8 +78,9 @@ export function UserProvider({ children }) {
     setRole,
     setLoggedIn,
     applyAuthenticatedProfile,
+    updateAuthenticatedProfile,
     clearAuthSession,
-  }), [applyAuthenticatedProfile, clearAuthSession, setLoggedIn, setRole, userContext])
+  }), [applyAuthenticatedProfile, clearAuthSession, setLoggedIn, setRole, updateAuthenticatedProfile, userContext])
 
   return <UserContext.Provider value={value}>{children}</UserContext.Provider>
 }
