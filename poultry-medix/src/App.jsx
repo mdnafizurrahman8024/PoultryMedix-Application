@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Dashboard from './Dashboard.jsx'
 import OnboardingScreen from './OnboardingScreen.jsx'
 import AuthScreen from './AuthScreen.jsx'
@@ -7,9 +7,12 @@ import { supabase } from './lib/supabase.js'
 import './App.css'
 import { useUser } from './context/user-context.js'
 import {
+  classifyAuthError,
   clearPendingOAuthRole,
   fetchAuthenticatedProfile,
   fetchVerifiedSupervisors,
+  isValidSixDigitOtp,
+  parsePhoneOrEmailIdentity,
   readPendingOAuthRole,
   resolveAuthCredentialsFromIdentity,
   savePendingOAuthRole,
@@ -17,6 +20,7 @@ import {
   syncProfileAfterSignup,
   toAppUserRole,
   toDbUserRole,
+  validatePasswordStrengthAndMatch,
   validateRoleSignupMetadata,
 } from './lib/roleAccessControl.js'
 import GatewaySandboxView from './veterinary/GatewaySandboxView.jsx'
@@ -70,8 +74,16 @@ function AuthApp() {
 
   const [selectedRole, setSelectedRole] = useState(() => readPendingOAuthRole() || role || 'FARMER')
   const [welcomeGateOpen, setWelcomeGateOpen] = useState(true)
+  const [authFlowView, setAuthFlowView] = useState('credentials')
   const [identity, setIdentity] = useState('')
   const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [otpEmail, setOtpEmail] = useState('')
+  const [otpCode, setOtpCode] = useState('')
+  const [emailOtpSent, setEmailOtpSent] = useState(false)
+  const [recoveryEmail, setRecoveryEmail] = useState('')
+  const [newPassword, setNewPassword] = useState('')
+  const [confirmNewPassword, setConfirmNewPassword] = useState('')
   const [formValues, setFormValues] = useState(() => ({ ...INITIAL_FORM_VALUES, preferredLanguage: language || 'en' }))
   const [supervisorSearch, setSupervisorSearch] = useState('')
   const [supervisorsState, setSupervisorsState] = useState({ queryKey: '', supervisors: [] })
@@ -83,6 +95,7 @@ function AuthApp() {
   const [authInitializing, setAuthInitializing] = useState(true)
   const [pendingOnboardingUser, setPendingOnboardingUser] = useState(null)
   const [userName, setUserName] = useState('')
+  const isRecoveryModeRef = useRef(false)
 
   const handleFieldChange = useCallback((field, value) => {
     setFormValues((prev) => ({ ...prev, [field]: value }))
@@ -145,6 +158,10 @@ function AuthApp() {
 
   useEffect(() => {
     let mounted = true
+    const hasRecoveryUrlHint = typeof window !== 'undefined' && (
+      window.location.hash.includes('type=recovery') ||
+      window.location.search.includes('type=recovery')
+    )
 
     supabase.auth.getSession().then(async ({ data, error }) => {
       if (error) {
@@ -153,7 +170,14 @@ function AuthApp() {
         return
       }
       if (mounted && data.session) {
-        await hydrateAuthenticatedSession(data.session)
+        if (hasRecoveryUrlHint || isRecoveryModeRef.current) {
+          isRecoveryModeRef.current = true
+          setWelcomeGateOpen(false)
+          setAuthFlowView('recovery_set_password')
+          setStatus({ type: 'info', key: 'authEnterNewPasswordNotice' })
+        } else {
+          await hydrateAuthenticatedSession(data.session)
+        }
       } else if (mounted && !data.session) {
         setPendingOnboardingUser(null)
         clearAuthSession()
@@ -164,12 +188,21 @@ function AuthApp() {
       if (mounted) setAuthInitializing(false)
     })
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
       if (!mounted) return
       setAuthInitializing(false)
+      if (event === 'PASSWORD_RECOVERY') {
+        isRecoveryModeRef.current = true
+        setWelcomeGateOpen(false)
+        setAuthFlowView('recovery_set_password')
+        setStatus({ type: 'info', key: 'authEnterNewPasswordNotice' })
+        return
+      }
       if (session) {
+        if (isRecoveryModeRef.current) return
         hydrateAuthenticatedSession(session)
       } else {
+        isRecoveryModeRef.current = false
         setPendingOnboardingUser(null)
         clearAuthSession()
       }
@@ -200,26 +233,6 @@ function AuthApp() {
     }
   }, [shouldLoadSupervisors, supervisorSearch, supervisorQueryKey])
 
-  function mapAuthError(error) {
-    const code = error?.code || ''
-    const message = error?.message?.toLowerCase() || ''
-    if (
-      message.includes('failed to fetch') ||
-      message.includes('network') ||
-      message.includes('timeout') ||
-      message.includes('502') ||
-      message.includes('503') ||
-      message.includes('econnrefused')
-    ) {
-      return 'authSupabaseWakingRetry'
-    }
-    if (code === 'invalid_credentials' || message.includes('invalid login credentials')) return 'authIncorrectPassword'
-    if (code === 'user_already_exists' || message.includes('already registered') || message.includes('already been registered')) return 'authEmailExists'
-    if (code === 'weak_password' || message.includes('password should be')) return 'authWeakPassword'
-    if (message.includes('rate limit')) return 'authRateLimit'
-    return 'authError'
-  }
-
   async function handleSubmit(event) {
     event.preventDefault()
     setStatus({ type: '', key: '' })
@@ -232,8 +245,14 @@ function AuthApp() {
 
     let validatedMeta = null
     if (isSignUp) {
-      if (password.length < 8) {
-        setStatus({ type: 'error', key: 'authWeakPassword' })
+      const pwdCheck = validatePasswordStrengthAndMatch({
+        password,
+        confirmPassword,
+        minLength: 6,
+        requireConfirm: true,
+      })
+      if (!pwdCheck.ok) {
+        setStatus({ type: 'error', key: pwdCheck.errorKey })
         return
       }
       const roleCheck = validateRoleSignupMetadata({
@@ -290,9 +309,17 @@ function AuthApp() {
           const profileRow = await syncProfileAfterSignup(supabase, data.session.user, validatedMeta.metadata)
           applyAuthenticatedProfile(profileRow || { id: data.session.user.id, ...validatedMeta.metadata }, validatedMeta.dbRole)
           setUserName(validatedMeta.metadata.full_name)
+          clearPendingOAuthRole()
+          setStatus({ type: 'success', key: 'accountCreated' })
+        } else if (creds.mode === 'email') {
+          setOtpEmail(creds.authEmail)
+          setOtpCode('')
+          setAuthFlowView('verify_signup_otp')
+          setStatus({ type: 'success', key: 'authSignupOtpSent' })
+        } else {
+          clearPendingOAuthRole()
+          setStatus({ type: 'success', key: 'accountCreated' })
         }
-        clearPendingOAuthRole()
-        setStatus({ type: 'success', key: 'accountCreated' })
       } else {
         const { data, error } = await supabase.auth.signInWithPassword({
           email: creds.authEmail,
@@ -303,7 +330,192 @@ function AuthApp() {
         setStatus({ type: 'success', key: 'signedIn' })
       }
     } catch (error) {
-      setStatus({ type: 'error', key: mapAuthError(error) })
+      setStatus({ type: 'error', key: classifyAuthError(error) })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleSendEmailOtp(event) {
+    event?.preventDefault?.()
+    setStatus({ type: '', key: '' })
+    const parsed = parsePhoneOrEmailIdentity(otpEmail)
+    if (parsed.mode !== 'email') {
+      setStatus({ type: 'error', key: 'authInvalidEmail' })
+      return
+    }
+    savePendingOAuthRole(selectedRole)
+    setLoading(true)
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        email: parsed.value,
+        options: {
+          shouldCreateUser: true,
+          data: { role: toDbUserRole(selectedRole) },
+        },
+      })
+      if (error) throw error
+      setOtpEmail(parsed.value)
+      setEmailOtpSent(true)
+      setStatus({ type: 'success', key: 'authEmailOtpSent' })
+    } catch (error) {
+      setStatus({ type: 'error', key: classifyAuthError(error) })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleVerifyEmailOtp(event) {
+    event.preventDefault()
+    setStatus({ type: '', key: '' })
+    const parsed = parsePhoneOrEmailIdentity(otpEmail)
+    if (parsed.mode !== 'email') {
+      setStatus({ type: 'error', key: 'authInvalidEmail' })
+      return
+    }
+    if (!isValidSixDigitOtp(otpCode)) {
+      setStatus({ type: 'error', key: 'authOtpInvalidOrExpired' })
+      return
+    }
+    setLoading(true)
+    try {
+      const primaryType = authFlowView === 'verify_signup_otp' ? 'signup' : 'email'
+      let result = await supabase.auth.verifyOtp({
+        email: parsed.value,
+        token: otpCode.trim(),
+        type: primaryType,
+      })
+      if (result.error && primaryType === 'signup') {
+        result = await supabase.auth.verifyOtp({
+          email: parsed.value,
+          token: otpCode.trim(),
+          type: 'email',
+        })
+      }
+      if (result.error) throw result.error
+      setEmailOtpSent(false)
+      setOtpCode('')
+      setAuthFlowView('credentials')
+      await hydrateAuthenticatedSession(result.data?.session)
+      setStatus({ type: 'success', key: 'signedIn' })
+    } catch (error) {
+      setStatus({ type: 'error', key: classifyAuthError(error) })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleResendSignupOtp() {
+    setStatus({ type: '', key: '' })
+    const parsed = parsePhoneOrEmailIdentity(otpEmail)
+    if (parsed.mode !== 'email') {
+      setStatus({ type: 'error', key: 'authInvalidEmail' })
+      return
+    }
+    setLoading(true)
+    try {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: parsed.value,
+      })
+      if (error) throw error
+      setStatus({ type: 'success', key: 'authEmailOtpSent' })
+    } catch (error) {
+      setStatus({ type: 'error', key: classifyAuthError(error) })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleRequestPasswordReset(event) {
+    event?.preventDefault?.()
+    setStatus({ type: '', key: '' })
+    const parsed = parsePhoneOrEmailIdentity(recoveryEmail)
+    if (parsed.mode !== 'email') {
+      setStatus({ type: 'error', key: 'authInvalidEmail' })
+      return
+    }
+    setLoading(true)
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(parsed.value, {
+        redirectTo: window.location.origin,
+      })
+      if (error) throw error
+      setRecoveryEmail(parsed.value)
+      setOtpCode('')
+      setAuthFlowView('forgot_verify_otp')
+      setStatus({ type: 'success', key: 'authRecoveryOtpSent' })
+    } catch (error) {
+      setStatus({ type: 'error', key: classifyAuthError(error) })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleVerifyRecoveryOtp(event) {
+    event.preventDefault()
+    setStatus({ type: '', key: '' })
+    const parsed = parsePhoneOrEmailIdentity(recoveryEmail)
+    if (parsed.mode !== 'email') {
+      setStatus({ type: 'error', key: 'authInvalidEmail' })
+      return
+    }
+    if (!isValidSixDigitOtp(otpCode)) {
+      setStatus({ type: 'error', key: 'authOtpInvalidOrExpired' })
+      return
+    }
+    setLoading(true)
+    try {
+      isRecoveryModeRef.current = true
+      const { error } = await supabase.auth.verifyOtp({
+        email: parsed.value,
+        token: otpCode.trim(),
+        type: 'recovery',
+      })
+      if (error) {
+        isRecoveryModeRef.current = false
+        throw error
+      }
+      setNewPassword('')
+      setConfirmNewPassword('')
+      setOtpCode('')
+      setAuthFlowView('recovery_set_password')
+      setStatus({ type: 'success', key: 'authRecoveryVerifiedEnterPwd' })
+    } catch (error) {
+      setStatus({ type: 'error', key: classifyAuthError(error) })
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function handleUpdateRecoveryPassword(event) {
+    event.preventDefault()
+    setStatus({ type: '', key: '' })
+    const pwdCheck = validatePasswordStrengthAndMatch({
+      password: newPassword,
+      confirmPassword: confirmNewPassword,
+      minLength: 6,
+      requireConfirm: true,
+    })
+    if (!pwdCheck.ok) {
+      setStatus({ type: 'error', key: pwdCheck.errorKey })
+      return
+    }
+    setLoading(true)
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword })
+      if (error) throw error
+      isRecoveryModeRef.current = false
+      setNewPassword('')
+      setConfirmNewPassword('')
+      setAuthFlowView('credentials')
+      setStatus({ type: 'success', key: 'authPasswordUpdatedSuccess' })
+      const { data } = await supabase.auth.getSession()
+      if (data?.session) {
+        await hydrateAuthenticatedSession(data.session)
+      }
+    } catch (error) {
+      setStatus({ type: 'error', key: classifyAuthError(error) })
     } finally {
       setLoading(false)
     }
@@ -317,6 +529,7 @@ function AuthApp() {
     try {
       const result = await savePostLoginOnboardingProfile(supabase, pendingOnboardingUser, {
         ...formValues,
+        preferredLanguage: formValues.preferredLanguage || language,
         role: selectedRole,
         researchConsent: shareData,
       })
@@ -328,8 +541,8 @@ function AuthApp() {
       applyAuthenticatedProfile(result.profile, result.dbRole)
       setUserName(result.profile?.full_name || formValues.fullName)
       setStatus({ type: 'success', key: 'signedIn' })
-    } catch {
-      setStatus({ type: 'error', key: 'authError' })
+    } catch (error) {
+      setStatus({ type: 'error', key: classifyAuthError(error) })
     } finally {
       setLoading(false)
     }
@@ -346,7 +559,8 @@ function AuthApp() {
       })
       if (error) throw error
     } catch (error) {
-      setStatus({ type: 'error', key: mapAuthError(error) })
+      const mapped = classifyAuthError(error)
+      setStatus({ type: 'error', key: mapped === 'authError' ? 'authGoogleOAuthUnavailable' : mapped })
     } finally {
       setLoading(false)
     }
@@ -361,8 +575,10 @@ function AuthApp() {
   }
 
   async function handleSignOutOnboarding() {
+    isRecoveryModeRef.current = false
     setPendingOnboardingUser(null)
     clearPendingOAuthRole()
+    setAuthFlowView('credentials')
     setWelcomeGateOpen(true)
     await supabase.auth.signOut().catch(() => null)
     clearAuthSession()
@@ -376,7 +592,7 @@ function AuthApp() {
     )
   }
 
-  if (isLoggedIn && !pendingOnboardingUser) {
+  if (isLoggedIn && !pendingOnboardingUser && authFlowView !== 'recovery_set_password') {
     const derivedLoc =
       profile?.farm_location ||
       (profile?.upazila && profile?.district ? `${profile.upazila}, ${profile.district}` : '') ||
@@ -384,7 +600,9 @@ function AuthApp() {
     return (
       <Dashboard
         onLogout={() => {
+          isRecoveryModeRef.current = false
           setPendingOnboardingUser(null)
+          setAuthFlowView('credentials')
           setWelcomeGateOpen(true)
           clearAuthSession()
         }}
@@ -402,11 +620,13 @@ function AuthApp() {
             setSelectedRole(pickedRole)
             savePendingOAuthRole(pickedRole)
           }
+          setAuthFlowView('credentials')
           setStatus({ type: '', key: '' })
           setWelcomeGateOpen(false)
         }}
         onSignInRequested={() => {
           setIsSignUp(false)
+          setAuthFlowView('credentials')
           setStatus({ type: '', key: '' })
           setWelcomeGateOpen(false)
         }}
@@ -424,15 +644,39 @@ function AuthApp() {
         setStatus({ type: '', key: '' })
         setWelcomeGateOpen(true)
       }}
+      authFlowView={authFlowView}
+      onSetAuthFlowView={(nextView) => {
+        if (nextView === 'credentials') {
+          isRecoveryModeRef.current = false
+          setEmailOtpSent(false)
+        }
+        setAuthFlowView(nextView)
+        setStatus({ type: '', key: '' })
+      }}
       isSignUp={isSignUp}
       onToggleSignUp={(next) => {
         setIsSignUp(typeof next === 'boolean' ? next : !isSignUp)
+        setAuthFlowView('credentials')
+        setConfirmPassword('')
         setStatus({ type: '', key: '' })
       }}
       identity={identity}
       onIdentityChange={setIdentity}
       password={password}
       onPasswordChange={setPassword}
+      confirmPassword={confirmPassword}
+      onConfirmPasswordChange={setConfirmPassword}
+      otpEmail={otpEmail}
+      onOtpEmailChange={setOtpEmail}
+      otpCode={otpCode}
+      onOtpCodeChange={setOtpCode}
+      emailOtpSent={emailOtpSent}
+      recoveryEmail={recoveryEmail}
+      onRecoveryEmailChange={setRecoveryEmail}
+      newPassword={newPassword}
+      onNewPasswordChange={setNewPassword}
+      confirmNewPassword={confirmNewPassword}
+      onConfirmNewPasswordChange={setConfirmNewPassword}
       remember={remember}
       onRememberChange={setRemember}
       shareData={shareData}
@@ -445,11 +689,16 @@ function AuthApp() {
       supervisorSearch={supervisorSearch}
       onSupervisorSearchChange={setSupervisorSearch}
       status={status}
-      onSetStatus={setStatus}
       loading={loading}
       isDevMode={isDevMode}
       postLoginOnboarding={Boolean(pendingOnboardingUser)}
       onSubmit={handleSubmit}
+      onSendEmailOtp={handleSendEmailOtp}
+      onVerifyEmailOtp={handleVerifyEmailOtp}
+      onResendSignupOtp={handleResendSignupOtp}
+      onRequestPasswordReset={handleRequestPasswordReset}
+      onVerifyRecoveryOtp={handleVerifyRecoveryOtp}
+      onUpdateRecoveryPassword={handleUpdateRecoveryPassword}
       onCompleteOnboarding={handleCompletePostLoginOnboarding}
       onGoogleSignIn={handleGoogleSignIn}
       onContinueAsGuest={continueAsGuest}

@@ -217,6 +217,69 @@ export function resolveAuthCredentialsFromIdentity(identity = '') {
   return { mode: 'invalid', authEmail: '', realEmail: '', realPhone: '', errorKey: parsed.errorKey }
 }
 
+export function validatePasswordStrengthAndMatch({
+  password = '',
+  confirmPassword = '',
+  minLength = 6,
+  requireConfirm = true,
+} = {}) {
+  const pwd = String(password ?? '')
+  const confirm = String(confirmPassword ?? '')
+  if (pwd.length < minLength) {
+    return { ok: false, errorKey: 'authWeakPassword' }
+  }
+  if (requireConfirm && pwd !== confirm) {
+    return { ok: false, errorKey: 'authPasswordMismatch' }
+  }
+  return { ok: true, errorKey: null }
+}
+
+export function sanitizeSixDigitOtp(raw = '') {
+  return String(raw ?? '').replace(/\D/g, '').slice(0, 6)
+}
+
+export function isValidSixDigitOtp(raw = '') {
+  return /^\d{6}$/.test(String(raw ?? '').trim())
+}
+
+export function classifyAuthError(error) {
+  const code = String(error?.code || '').toLowerCase()
+  const message = String(error?.message || '').toLowerCase()
+  if (
+    message.includes('failed to fetch') ||
+    message.includes('network') ||
+    message.includes('timeout') ||
+    message.includes('502') ||
+    message.includes('503') ||
+    message.includes('econnrefused')
+  ) {
+    return 'authSupabaseWakingRetry'
+  }
+  if (
+    message.includes('provider is not enabled') ||
+    message.includes('unsupported provider') ||
+    message.includes('redirect_uri') ||
+    message.includes('unauthorized_client') ||
+    message.includes('oauth')
+  ) {
+    return 'authGoogleOAuthUnavailable'
+  }
+  if (
+    code === 'otp_expired' ||
+    message.includes('token has expired') ||
+    message.includes('invalid otp') ||
+    message.includes('expired or is invalid') ||
+    message.includes('otp')
+  ) {
+    return 'authOtpInvalidOrExpired'
+  }
+  if (code === 'invalid_credentials' || message.includes('invalid login credentials')) return 'authIncorrectPassword'
+  if (code === 'user_already_exists' || message.includes('already registered') || message.includes('already been registered')) return 'authEmailExists'
+  if (code === 'weak_password' || message.includes('password should be')) return 'authWeakPassword'
+  if (message.includes('rate limit')) return 'authRateLimit'
+  return 'authError'
+}
+
 export function savePendingOAuthRole(role = 'FARMER') {
   try {
     localStorage.setItem(PENDING_OAUTH_ROLE_KEY, toAppUserRole(role))
