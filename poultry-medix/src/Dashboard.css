@@ -7153,3 +7153,70 @@ html[data-theme="dark"] .pmx-wallet-ledger-row small {
   font-weight: 600;
   opacity: 0.8;
 }
+
+/* Telemedicine / finder sub-tabs */
+.pmx-care-tabs {
+  display: flex;
+  gap: 4px;
+  max-width: 1280px;
+  margin: 0 auto 4px;
+  padding: 4px;
+  border-radius: 12px;
+  border: 1px solid #d6e6d9;
+  background: #f6fbf7;
+}
+
+.pmx-care-tabs button {
+  flex: 1 1 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 0;
+  background: transparent;
+  color: #35513f;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pmx-care-tabs button.is-active {
+  background: #166534;
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .pmx-care-tabs {
+  border-color: #2f4b39;
+  background: #17231b;
+}
+
+html[data-theme="dark"] .pmx-care-tabs button {
+  color: #b7cbbd;
+}
+
+html[data-theme="dark"] .pmx-care-tabs button.is-active {
+  background: #15803d;
+  color: #ffffff;
+}
+
+.pmx-profile-points-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.pmx-profile-points-row span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+}

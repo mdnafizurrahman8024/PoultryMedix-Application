@@ -1065,6 +1065,15 @@ export default function AuthRoleFields({
             </div>
           </div>
 
+          <label className="pmx-precise-loc-consent">
+            <input
+              type="checkbox"
+              checked={Boolean(values.clinicPhonePublic)}
+              onChange={(event) => onFieldChange('clinicPhonePublic', event.target.checked)}
+            />
+            <span>{t('finderVetPhoneOptIn')}</span>
+          </label>
+
           <div className="pmx-auth-row-2">
             <OptionalFilePicker
               id="signup-bvc-cert"
