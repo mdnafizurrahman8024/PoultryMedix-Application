@@ -617,8 +617,8 @@ export default function DiagnosisHub({
     }
     const locationLabel = resolveFarmUpazilaDistrict({
       profileLocation: profile?.farm_location || localProfileLoc,
-      shedDistrict: currentReport.shedDistrict,
-      shedUpazila: currentReport.shedUpazila,
+      shedDistrict: currentReport.shedDistrict || profile?.district || '',
+      shedUpazila: currentReport.shedUpazila || profile?.upazila || '',
       weatherCity,
       geoCity: geoLocationCity,
     })
@@ -645,8 +645,8 @@ export default function DiagnosisHub({
       birdAgeDays: currentReport.birdAgeDays || '',
       shedId: currentReport.shedId || '',
       shedName: currentReport.shedName || '',
-      district: currentReport.shedDistrict || '',
-      upazila: currentReport.shedUpazila || ctx.locationLabel,
+      district: currentReport.shedDistrict || profile?.district || '',
+      upazila: currentReport.shedUpazila || profile?.upazila || ctx.locationLabel,
       photos: currentReport.photoAttachments || [],
     })
   }

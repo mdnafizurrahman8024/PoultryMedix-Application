@@ -3,7 +3,14 @@
  */
 
 import { isValidBvcRegistration } from './rxSecurityHelper.js'
-import { DISTRICT_UPAZILAS, SURVEILLANCE_DISTRICTS } from './oneHealthSurveillance.js'
+import {
+  BD_VET_UNIVERSITIES,
+  getDistrictOptions,
+  getUnionsForUpazila,
+  getUpazilasForDistrict,
+} from '../data/bangladeshLocations.js'
+
+export { BD_VET_UNIVERSITIES, getDistrictOptions, getUnionsForUpazila, getUpazilasForDistrict }
 
 export const DB_USER_ROLES = ['farmer', 'vet_student', 'intern_vet', 'reg_vet']
 export const PENDING_OAUTH_ROLE_KEY = 'poultry-medix-pending-auth-role'
@@ -91,6 +98,7 @@ const PROFILE_SELECT_COLUMNS = [
   'preferred_language',
   'district',
   'upazila',
+  'union_name',
   'avatar_url',
   'research_consent',
   'farm_type',
@@ -150,12 +158,7 @@ export function cleanMetadataText(value, maxLen = 160) {
 }
 
 export function getAuthDistricts() {
-  return SURVEILLANCE_DISTRICTS
-}
-
-export function getUpazilasForDistrict(district = '') {
-  const clean = cleanMetadataText(district, 60)
-  return Array.isArray(DISTRICT_UPAZILAS[clean]) ? DISTRICT_UPAZILAS[clean] : []
+  return getDistrictOptions().map((d) => d.id)
 }
 
 export function normalizeBangladeshPhone(raw = '') {
@@ -313,6 +316,7 @@ export function validateRoleSignupMetadata({
   preferredLanguage = 'en',
   district = '',
   upazila = '',
+  unionName = '',
   farmLocation = '',
   researchConsent = false,
   farmType = '',
@@ -364,11 +368,15 @@ export function validateRoleSignupMetadata({
   const cleanLanguage = String(preferredLanguage || '').toLowerCase() === 'bn' ? 'bn' : 'en'
   const cleanDistrict = cleanMetadataText(district, 80)
   const cleanUpazila = cleanMetadataText(upazila, 80)
-  const derivedLocation = cleanDistrict && cleanUpazila ? `${cleanUpazila}, ${cleanDistrict}` : cleanDistrict || cleanUpazila
-  const cleanFarmLoc = cleanMetadataText(farmLocation || derivedLocation, 140)
+  const cleanUnion = cleanMetadataText(unionName, 80)
+  const derivedLocation = [cleanUnion, cleanUpazila, cleanDistrict].filter(Boolean).join(', ')
+  const cleanFarmLoc = cleanMetadataText(farmLocation || derivedLocation, 160)
 
   if (enforceExtendedRequired && (!cleanDistrict || !cleanUpazila)) {
     return { ok: false, errorKey: 'authDistrictUpazilaRequired' }
+  }
+  if (enforceExtendedRequired && !cleanUnion) {
+    return { ok: false, errorKey: 'authUnionRequired' }
   }
 
   const cleanFarmType = FARMER_FARM_TYPES.includes(farmType) ? farmType : cleanMetadataText(farmType, 40)
@@ -445,6 +453,7 @@ export function validateRoleSignupMetadata({
       preferred_language: cleanLanguage,
       district: cleanDistrict,
       upazila: cleanUpazila,
+      union_name: cleanUnion,
       avatar_url: cleanMetadataText(avatarUrl, 300),
       research_consent: Boolean(researchConsent),
       farm_type: dbRole === 'farmer' ? cleanFarmType : '',

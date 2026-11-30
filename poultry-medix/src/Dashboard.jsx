@@ -120,16 +120,16 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
   const pointsPopupRef = useRef(null)
   const notificationsPopupRef = useRef(null)
   const hasGeolocation = typeof navigator !== 'undefined' && Boolean(navigator.geolocation)
-  const canFetchWeather = Boolean(hasGeolocation && openWeatherApiKey)
+  const canFetchWeather = Boolean(openWeatherApiKey && (hasGeolocation || profile?.district))
   const [weather, setWeather] = useState(null)
   const [weatherError, setWeatherError] = useState('')
   const [weatherLoadingState, setWeatherLoading] = useState(() => canFetchWeather)
   const [weatherRefresh, setWeatherRefresh] = useState(0)
   const weatherLoading = Boolean(canFetchWeather && weatherLoadingState)
-  const weatherErrorMessage = !hasGeolocation
-      ? t('geoUnavailable')
-      : !openWeatherApiKey
-        ? t('weatherKeyMissing')
+  const weatherErrorMessage = !openWeatherApiKey
+      ? t('weatherKeyMissing')
+      : !hasGeolocation && !profile?.district
+        ? t('geoUnavailable')
         : weatherError
           ? t(weatherError)
           : ''
@@ -181,7 +181,7 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
     function handleOpenUlo(event) {
       setSettingsOpen(false)
       setProfileAction('')
-      setUloDistrict(event?.detail?.district || '')
+      setUloDistrict(event?.detail?.district || profile?.district || '')
       setUloModalOpen(true)
     }
     window.addEventListener(POULTRYMEDIX_OPEN_TELEMEDICINE_EVENT, handleOpenTelemedicine)
@@ -222,6 +222,7 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
     preferredLanguage: profile?.preferred_language || language || 'en',
     district: profile?.district || '',
     upazila: profile?.upazila || '',
+    unionName: profile?.union_name || '',
     farmType: profile?.farm_type || '',
     farmName: profile?.farm_name || '',
     approxFlockSize: profile?.approx_flock_size != null ? String(profile.approx_flock_size) : '',
@@ -510,63 +511,98 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
     }
   }, [])
 
+  const savedDistrict = profile?.district || profileForm.district || ''
+  const savedUpazila = profile?.upazila || profileForm.upazila || ''
+  const savedLocationTitle = [savedUpazila, savedDistrict].filter(Boolean).join(', ')
+
   useEffect(() => {
-    if (!canFetchWeather) return undefined
+    if (!openWeatherApiKey) return undefined
     let active = true
+
+    async function fetchWeatherByQueryParams(paramsObj) {
+      const query = new URLSearchParams({
+        ...paramsObj,
+        appid: openWeatherApiKey,
+        units: 'metric',
+        lang: language,
+      })
+      const weatherUrl = `https://api.openweathermap.org/data/2.5/weather?${query.toString()}`
+      const optionalWeatherRequest = (url) => fetch(url)
+        .then((response) => response.ok ? response.json() : null)
+        .catch(() => null)
+      const [response, uv, places] = await Promise.all([
+        fetch(weatherUrl),
+        paramsObj.lat ? optionalWeatherRequest(`https://api.openweathermap.org/data/2.5/uvi?${query.toString()}`) : Promise.resolve(null),
+        paramsObj.lat ? optionalWeatherRequest(`https://api.openweathermap.org/geo/1.0/reverse?${query.toString()}&limit=1`) : Promise.resolve(null),
+      ])
+      const current = await response.json().catch(() => null)
+      if (!response.ok || !current?.main || !Array.isArray(current.weather)) {
+        throw new Error('weatherFetchError')
+      }
+      const place = Array.isArray(places) ? places[0] : null
+      const currentWeather = current.weather[0]
+      if (active) {
+        setWeather({
+          city: place?.local_names?.[language] || place?.name || savedLocationTitle || current.name || t('yourLocation'),
+          country: place?.country || current.sys?.country || '',
+          temperature: Math.round(current.main.temp),
+          feelsLike: Math.round(current.main.feels_like),
+          condition: currentWeather?.description || t('weatherUnavailable'),
+          icon: /^\d{2}[dn]$/.test(currentWeather?.icon || '') ? currentWeather.icon : '01d',
+          theme: resolveWeatherTheme(currentWeather),
+          humidity: current.main.humidity,
+          wind: Math.round((current.wind?.speed || 0) * 3.6),
+          uv: Number.isFinite(uv?.value) ? uv.value : null,
+        })
+        setWeatherError('')
+      }
+    }
+
+    async function fallbackToSavedDistrictWeather(errKey) {
+      if (savedDistrict) {
+        try {
+          await fetchWeatherByQueryParams({
+            q: savedUpazila ? `${savedUpazila}, ${savedDistrict}, BD` : `${savedDistrict}, BD`,
+          })
+          return
+        } catch {
+          try {
+            await fetchWeatherByQueryParams({ q: `${savedDistrict}, BD` })
+            return
+          } catch {
+            // fall through to geo error
+          }
+        }
+      }
+      if (active) setWeatherError(errKey)
+    }
+
+    if (!hasGeolocation) {
+      fallbackToSavedDistrictWeather('geoUnavailable').finally(() => {
+        if (active) setWeatherLoading(false)
+      })
+      return () => { active = false }
+    }
 
     navigator.geolocation.getCurrentPosition(async ({ coords }) => {
       try {
-        const query = new URLSearchParams({
+        await fetchWeatherByQueryParams({
           lat: String(coords.latitude),
           lon: String(coords.longitude),
-          appid: openWeatherApiKey,
-          units: 'metric',
-          lang: language,
         })
-        const weatherUrl = `https://api.openweathermap.org/data/2.5/weather?${query.toString()}`
-        const optionalWeatherRequest = (url) => fetch(url)
-          .then((response) => response.ok ? response.json() : null)
-          .catch(() => null)
-        const [response, uv, places] = await Promise.all([
-          fetch(weatherUrl),
-          optionalWeatherRequest(`https://api.openweathermap.org/data/2.5/uvi?${query.toString()}`),
-          optionalWeatherRequest(`https://api.openweathermap.org/geo/1.0/reverse?${query.toString()}&limit=1`),
-        ])
-        const current = await response.json().catch(() => null)
-        if (!response.ok || !current?.main || !Array.isArray(current.weather)) {
-          throw new Error('weatherFetchError')
-        }
-        const place = Array.isArray(places) ? places[0] : null
-        const currentWeather = current.weather[0]
-        if (active) {
-          setWeather({
-            city: place?.local_names?.[language] || place?.name || current.name || t('yourLocation'),
-            country: place?.country || current.sys?.country || '',
-            temperature: Math.round(current.main.temp),
-            feelsLike: Math.round(current.main.feels_like),
-            condition: currentWeather?.description || t('weatherUnavailable'),
-            icon: /^\d{2}[dn]$/.test(currentWeather?.icon || '') ? currentWeather.icon : '01d',
-            theme: resolveWeatherTheme(currentWeather),
-            humidity: current.main.humidity,
-            wind: Math.round((current.wind?.speed || 0) * 3.6),
-            uv: Number.isFinite(uv?.value) ? uv.value : null,
-          })
-          setWeatherError('')
-        }
       } catch {
-        if (active) setWeatherError('weatherFetchError')
+        await fallbackToSavedDistrictWeather('weatherFetchError')
       } finally {
         if (active) setWeatherLoading(false)
       }
     }, () => {
-      if (active) {
-        setWeatherError('geoPermissionError')
-        setWeatherLoading(false)
-      }
+      fallbackToSavedDistrictWeather('geoPermissionError').finally(() => {
+        if (active) setWeatherLoading(false)
+      })
     }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 600000 })
 
     return () => { active = false }
-  }, [canFetchWeather, language, t, weatherRefresh])
+  }, [hasGeolocation, language, savedDistrict, savedLocationTitle, savedUpazila, t, weatherRefresh])
 
   useEffect(() => {
     if (!settingsOpen && !profileAction && !allNoticesModalOpen && !postGovtNoticeOpen) return undefined
@@ -795,8 +831,9 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
           if (resolved) setAvatar(resolved)
         }
       }
-      const resolvedLocation = profileLocation.trim()
-        || (profileForm.upazila && profileForm.district ? `${profileForm.upazila}, ${profileForm.district}` : profileForm.district || '')
+      const resolvedLocation = [profileForm.unionName, profileForm.upazila, profileForm.district].filter(Boolean).join(', ')
+        || profileLocation.trim()
+      if (resolvedLocation) setProfileLocation(resolvedLocation)
       localStorage.setItem('poultry-profile-name', displayName)
       localStorage.setItem('poultry-profile-location', resolvedLocation)
       if (avatar) localStorage.setItem('poultry-profile-avatar', avatar)
@@ -1333,7 +1370,7 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
           <div className="weather-card-top">
             <div className="weather-location">
               <span className="weather-location-icon"><Icon name="pin" size={15} /></span>
-              <div><p>{t('localWeather')}</p><h2 id="weather-heading">{weather ? `${weather.city}${weather.country ? `, ${weather.country}` : ''}` : t('yourLocation')}</h2></div>
+              <div><p>{t('localWeather')}</p><h2 id="weather-heading">{weather ? `${weather.city}${weather.country ? `, ${weather.country}` : ''}` : (savedLocationTitle || t('yourLocation'))}</h2></div>
             </div>
             <span className="live-chip"><span />{t('liveWeather')}</span>
           </div>
@@ -1742,8 +1779,8 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
 
       {uloModalOpen && (
         <UloDirectoryModal
-          key={uloDistrict || 'all'}
-          initialDistrict={uloDistrict}
+          key={uloDistrict || savedDistrict || 'all'}
+          initialDistrict={uloDistrict || savedDistrict}
           onClose={() => setUloModalOpen(false)}
         />
       )}
