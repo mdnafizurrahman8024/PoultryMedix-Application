@@ -931,8 +931,8 @@
   .login-panel {
     min-height: 100svh;
     justify-content: flex-start;
-    padding: 72px 0 0;
-    background: #fff;
+    padding: 16px 14px 28px;
+    background: #f5f8f3;
   }
 
   .mobile-brand-row {
@@ -974,13 +974,13 @@
 
   .login-card {
     width: 100%;
-    min-height: calc(100svh - 130px);
+    min-height: auto;
     margin: 0;
-    padding: 26px 24px;
-    border: 0;
-    border-radius: 0;
+    padding: 22px 18px;
+    border: 1px solid #dde6db;
+    border-radius: 20px;
     background: #fff;
-    box-shadow: none;
+    box-shadow: 0 10px 28px rgba(32, 58, 38, 0.08);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
@@ -1018,43 +1018,333 @@
   }
 }
 
-/* Part 1: 4-Role Sign-Up Selector & Supervisor Search Helper */
-.pmx-signup-role-block {
-  margin-top: 2px;
+/* 4-Mode Landing Selector, Dynamic Role Fields & Verification Pickers */
+.pmx-auth-stack {
+  width: min(100%, 580px);
+  display: grid;
+  gap: 16px;
 }
 
-.pmx-signup-role-head {
+.pmx-auth-stack > .login-card {
+  width: 100%;
+}
+
+.pmx-mode-showcase {
+  padding: 16px;
+  border: 1px solid #d5e2d5;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 12px 30px rgba(27, 57, 34, 0.07);
+}
+
+.pmx-mode-showcase-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.pmx-mode-kicker {
+  display: block;
+  color: #15803d;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.9px;
+  text-transform: uppercase;
+}
+
+.pmx-mode-heading {
+  margin: 2px 0 0;
+  color: #163020;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.pmx-mode-quick-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 7px 12px;
+  border: 1px solid #15803d;
+  border-radius: 999px;
+  background: #ecfdf3;
+  color: #166534;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease;
+}
+
+.pmx-mode-quick-cta:hover {
+  background: #15803d;
+  color: #ffffff;
+}
+
+.pmx-mode-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.pmx-mode-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 12px 13px;
+  border: 1.5px solid #dbe6db;
+  border-radius: 14px;
+  background: #ffffff;
+  color: #1e3728;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+
+.pmx-mode-card:hover {
+  border-color: #86efac;
+  background: #f7fcf8;
+}
+
+.pmx-mode-card.is-selected {
+  border-color: #15803d;
+  background: #ecfdf3;
+  box-shadow: 0 0 0 2px rgba(21, 128, 61, 0.16);
+}
+
+.pmx-mode-card-top {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 7px;
+}
+
+.pmx-mode-card-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: #eef5ee;
+  color: #166534;
+  flex: 0 0 auto;
+}
+
+.pmx-mode-card.is-selected .pmx-mode-card-icon {
+  background: #15803d;
+  color: #ffffff;
+}
+
+.pmx-mode-card-badge {
+  font-size: 10px;
+  font-weight: 700;
+  color: #53715c;
+  letter-spacing: 0.2px;
+}
+
+.pmx-mode-card.is-selected .pmx-mode-card-badge {
+  color: #166534;
+}
+
+.pmx-mode-card-check {
+  margin-left: auto;
+  color: #15803d;
+  flex: 0 0 auto;
+}
+
+.pmx-mode-card-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  line-height: 1.25;
+  color: #152b1d;
+}
+
+.pmx-mode-card-summary {
+  font-size: 11px;
+  line-height: 1.4;
+  color: #4f6655;
+}
+
+.pmx-selected-role-banner {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 6px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid #bbf7d0;
+  background: #f0fdf4;
+  color: #14532d;
+  font-size: 11.5px;
+  font-weight: 600;
 }
 
-.pmx-signup-role-grid {
+.pmx-selected-role-banner strong {
+  font-weight: 800;
+}
+
+.pmx-role-fields-stack {
+  display: grid;
+  gap: 10px;
+}
+
+.pmx-auth-field-group {
+  display: grid;
+  gap: 4px;
+}
+
+.pmx-auth-row-2 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.pmx-role-specific-box {
+  display: grid;
+  gap: 10px;
+  margin-top: 2px;
+  padding: 12px;
+  border: 1px solid #dce6db;
+  border-radius: 14px;
+  background: #f9fbf8;
+}
+
+.pmx-role-specific-title {
+  font-size: 11px;
+  font-weight: 800;
+  color: #166534;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+
+.pmx-vet-pending-banner {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid #fde68a;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 11px;
+  line-height: 1.45;
+  font-weight: 600;
+}
+
+.pmx-chip-grid {
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
-.pmx-signup-role-pill {
-  padding: 8px 10px;
+.pmx-select-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
   border: 1.5px solid #d5e2d8;
-  border-radius: 10px;
+  border-radius: 999px;
   background: #ffffff;
-  color: #294534;
+  color: #2c4a38;
   font: inherit;
   font-size: 11px;
   font-weight: 700;
-  text-align: center;
   cursor: pointer;
   transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
 }
 
-.pmx-signup-role-pill.is-selected {
+.pmx-select-chip.is-selected {
   border-color: #15803d;
   background: #ecfdf3;
   color: #14532d;
+}
+
+.pmx-upload-field {
+  display: grid;
+  gap: 4px;
+}
+
+.pmx-upload-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pmx-optional-tag {
+  font-size: 10px;
+  font-weight: 600;
+  color: #6b7d6f;
+}
+
+.pmx-field-hint {
+  margin: 0;
+  font-size: 10.5px;
+  color: #647467;
+}
+
+.pmx-upload-drop {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 6px 12px;
+  border: 1.5px dashed #bfd2c2;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #2f523b;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.pmx-upload-drop:hover {
+  border-color: #15803d;
+  background: #f0fdf4;
+}
+
+.pmx-upload-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 1px solid #bbf7d0;
+  border-radius: 10px;
+  background: #f0fdf4;
+  color: #14532d;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.pmx-upload-preview-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pmx-upload-clear {
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: #166534;
+  cursor: pointer;
+}
+
+.pmx-upload-err {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: #b91c1c;
 }
 
 .pmx-supervisor-empty-note {
@@ -1064,20 +1354,74 @@
   line-height: 1.4;
 }
 
-html[data-theme="dark"] .pmx-signup-role-pill {
+html[data-theme="dark"] .pmx-mode-showcase {
+  border-color: #2d4234;
+  background: #142018;
+}
+
+html[data-theme="dark"] .pmx-mode-kicker {
+  color: #4ade80;
+}
+
+html[data-theme="dark"] .pmx-mode-heading,
+html[data-theme="dark"] .pmx-mode-card-title {
+  color: #ecfdf5;
+}
+
+html[data-theme="dark"] .pmx-mode-card {
+  border-color: #2f4737;
+  background: #1a2920;
+  color: #e2eee5;
+}
+
+html[data-theme="dark"] .pmx-mode-card.is-selected {
+  border-color: #22c55e;
+  background: rgba(20, 83, 45, 0.5);
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.25);
+}
+
+html[data-theme="dark"] .pmx-mode-card-badge,
+html[data-theme="dark"] .pmx-mode-card-summary {
+  color: #b8ccb9;
+}
+
+html[data-theme="dark"] .pmx-role-specific-box {
+  border-color: #2e4535;
+  background: #16221a;
+}
+
+html[data-theme="dark"] .pmx-select-chip {
   border-color: #36503e;
   background: #17231b;
   color: #e2eee5;
 }
 
-html[data-theme="dark"] .pmx-signup-role-pill.is-selected {
+html[data-theme="dark"] .pmx-select-chip.is-selected {
   border-color: #22c55e;
-  background: rgba(20, 83, 45, 0.45);
+  background: rgba(20, 83, 45, 0.48);
   color: #dcfce7;
 }
 
-@media (max-width: 480px) {
-  .pmx-signup-role-grid {
+html[data-theme="dark"] .pmx-upload-drop {
+  border-color: #3a5642;
+  background: #17231b;
+  color: #d1fae5;
+}
+
+html[data-theme="dark"] .pmx-selected-role-banner {
+  border-color: #22543d;
+  background: rgba(20, 83, 45, 0.4);
+  color: #dcfce7;
+}
+
+@media (max-width: 540px) {
+  .pmx-mode-grid,
+  .pmx-auth-row-2 {
     grid-template-columns: 1fr;
+  }
+
+  .pmx-mode-showcase-head {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }
