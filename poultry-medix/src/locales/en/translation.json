@@ -1897,5 +1897,16 @@
   "authSearchUniversityPlaceholder": "Search among 16 Bangladesh veterinary universities...",
   "authOtherUniversityOption": "Other University",
   "authNoMatchesFound": "No matches found",
-  "authBackToListBtn": "Choose from list"
+  "authBackToListBtn": "Choose from list",
+  "authUseTypedOption": "Use \"{value}\"",
+  "authCustomUpazilaHint": "Search any Bangladesh upazila in English or বাংলা, or type your city thana.",
+  "authCustomUnionHint": "Search official unions or type any village, mahalla, or ward to add it directly.",
+  "authAutoDetectLocationBtn": "Auto-detect via GPS / Map",
+  "authGeoDetectingBtn": "Detecting your location...",
+  "authGeoUnsupported": "Geolocation is not supported in this browser.",
+  "authGeoPermissionDenied": "Location permission was denied. Select District, Upazila, and Union manually.",
+  "authGeoUnavailable": "Unable to read your GPS location right now. Please select it manually.",
+  "authGeoOutsideBd": "Detected coordinates appear outside Bangladesh. Select your Bangladesh district manually.",
+  "authGeoMatchFailed": "Could not match an exact administrative area. Select your District and Upazila manually.",
+  "authGeoDetectedSummary": "Detected location: {location}"
 }

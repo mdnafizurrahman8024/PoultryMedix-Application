@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Check, FileCheck2, ImagePlus, Upload, X } from 'lucide-react'
+import { Check, FileCheck2, ImagePlus, Loader2, MapPin, Upload, X } from 'lucide-react'
 import Icon from './Icon.jsx'
 import SearchableSelect from './SearchableSelect.jsx'
 import { useLanguage } from '../context/useLanguage.js'
@@ -10,8 +10,9 @@ import {
   STUDENT_INTEREST_TAGS,
   VET_STUDENT_YEARS,
   getDistrictOptions,
-  getUnionsForUpazila,
-  getUpazilasForDistrict,
+  getUnionOptions,
+  getUpazilaOptions,
+  matchBangladeshLocationFromGeocode,
 } from '../lib/roleAccessControl.js'
 
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024
@@ -94,29 +95,35 @@ export default function AuthRoleFields({
   t,
 }) {
   const { language } = useLanguage()
+  const [geoLoading, setGeoLoading] = useState(false)
+  const [geoFeedback, setGeoFeedback] = useState({ type: '', text: '' })
+
   const districtOptions = useMemo(() => (
     getDistrictOptions().map((dist) => ({
       value: dist.id,
-      label: language === 'bn' ? `${dist.nameBn} (${dist.nameEn})` : dist.nameEn,
-      searchText: `${dist.nameEn} ${dist.nameBn}`,
+      label: language === 'bn' ? dist.nameBn : dist.nameEn,
+      sublabel: language === 'bn' ? dist.nameEn : dist.nameBn,
+      searchText: `${dist.nameEn} ${dist.officialNameEn} ${dist.nameBn}`,
     }))
   ), [language])
 
   const upazilaOptions = useMemo(() => (
-    getUpazilasForDistrict(values.district).map((upz) => ({
-      value: upz,
-      label: upz,
-      searchText: upz,
+    getUpazilaOptions(values.district).map((upz) => ({
+      value: upz.nameEn,
+      label: language === 'bn' ? upz.nameBn : upz.nameEn,
+      sublabel: language === 'bn' ? upz.nameEn : upz.nameBn,
+      searchText: `${upz.nameEn} ${upz.nameBn}`,
     }))
-  ), [values.district])
+  ), [values.district, language])
 
   const unionOptions = useMemo(() => (
-    getUnionsForUpazila(values.district, values.upazila).map((unionName) => ({
-      value: unionName,
-      label: unionName,
-      searchText: unionName,
+    getUnionOptions(values.district, values.upazila).map((unionItem) => ({
+      value: unionItem.nameEn,
+      label: language === 'bn' ? unionItem.nameBn : unionItem.nameEn,
+      sublabel: language === 'bn' ? unionItem.nameEn : unionItem.nameBn,
+      searchText: `${unionItem.nameEn} ${unionItem.nameBn}`,
     }))
-  ), [values.district, values.upazila])
+  ), [values.district, values.upazila, language])
 
   const universityOptions = useMemo(() => (
     BD_VET_UNIVERSITIES.map((uni) => ({
@@ -125,6 +132,70 @@ export default function AuthRoleFields({
       searchText: uni,
     }))
   ), [])
+
+  function handleAutoDetectLocation() {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setGeoFeedback({ type: 'error', text: t('authGeoUnsupported') })
+      return
+    }
+    setGeoLoading(true)
+    setGeoFeedback({ type: '', text: '' })
+
+    navigator.geolocation.getCurrentPosition(
+      async ({ coords }) => {
+        const { latitude, longitude } = coords
+        let payload = null
+        try {
+          const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${encodeURIComponent(latitude)}&lon=${encodeURIComponent(longitude)}&zoom=18&addressdetails=1&accept-language=en,bn`
+          const res = await fetch(url, { headers: { Accept: 'application/json' } })
+          if (res.ok) payload = await res.json().catch(() => null)
+        } catch {
+          // Offline / reverse-geocode unreachable: matchBangladeshLocationFromGeocode falls back to bundled coordinates
+        }
+
+        const matched = matchBangladeshLocationFromGeocode({
+          address: payload?.address || {},
+          displayName: payload?.display_name || '',
+          lat: latitude,
+          lon: longitude,
+        })
+
+        setGeoLoading(false)
+        if (!matched.ok) {
+          setGeoFeedback({
+            type: 'error',
+            text: matched.outsideBangladesh ? t('authGeoOutsideBd') : t('authGeoMatchFailed'),
+          })
+          return
+        }
+
+        onFieldChange('district', matched.district)
+        onFieldChange('upazila', matched.upazila || '')
+        onFieldChange('unionName', matched.unionName || '')
+
+        const distText = language === 'bn' ? matched.districtLabelBn : matched.districtLabelEn
+        const upzMatch = getUpazilaOptions(matched.district).find((u) => u.nameEn === matched.upazila)
+        const upzText = upzMatch ? (language === 'bn' ? upzMatch.nameBn : upzMatch.nameEn) : matched.upazila
+        const unMatch = matched.unionName
+          ? getUnionOptions(matched.district, matched.upazila).find((un) => un.nameEn === matched.unionName)
+          : null
+        const unText = unMatch ? (language === 'bn' ? unMatch.nameBn : unMatch.nameEn) : matched.unionName
+        const summary = [unText, upzText, distText].filter(Boolean).join(', ')
+        setGeoFeedback({
+          type: 'success',
+          text: t('authGeoDetectedSummary').replace('{location}', summary),
+        })
+      },
+      (err) => {
+        setGeoLoading(false)
+        setGeoFeedback({
+          type: 'error',
+          text: err?.code === 1 ? t('authGeoPermissionDenied') : t('authGeoUnavailable'),
+        })
+      },
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
+    )
+  }
 
   function toggleInterestTag(tag) {
     const current = Array.isArray(values.clinicalInterestTags) ? values.clinicalInterestTags : []
@@ -201,6 +272,28 @@ export default function AuthRoleFields({
         </div>
       )}
 
+      <div className="pmx-location-detect-bar">
+        <button
+          type="button"
+          className="pmx-location-detect-btn"
+          onClick={handleAutoDetectLocation}
+          disabled={geoLoading}
+        >
+          {geoLoading
+            ? <Loader2 size={15} className="pmx-spin" aria-hidden="true" />
+            : <MapPin size={15} aria-hidden="true" />}
+          <span>{geoLoading ? t('authGeoDetectingBtn') : t('authAutoDetectLocationBtn')}</span>
+        </button>
+        {geoFeedback.text && (
+          <p
+            className={`pmx-location-detect-status ${geoFeedback.type === 'error' ? 'is-error' : 'is-success'}`}
+            role={geoFeedback.type === 'error' ? 'alert' : 'status'}
+          >
+            {geoFeedback.text}
+          </p>
+        )}
+      </div>
+
       <div className="pmx-auth-row-2">
         <div className="pmx-auth-field-group">
           <label className="field-label field-label--spaced" htmlFor="signup-district">{t('authDistrictLabel')}</label>
@@ -212,7 +305,6 @@ export default function AuthRoleFields({
             searchPlaceholder={t('authSearchDistrictPlaceholder')}
             emptyText={t('authNoMatchesFound')}
             icon={<Icon name="pin" size={17} />}
-            required
             onChange={(nextDistrict) => {
               onFieldChange('district', nextDistrict)
               onFieldChange('upazila', '')
@@ -229,14 +321,12 @@ export default function AuthRoleFields({
             options={upazilaOptions}
             placeholder={t('authUpazilaPlaceholder')}
             searchPlaceholder={t('authSearchUpazilaPlaceholder')}
-            otherOptionLabel={t('authUpazilaOtherOption')}
-            customInputPlaceholder={t('authUpazilaInputPlaceholder')}
-            backToListLabel={t('authBackToListBtn')}
+            useCustomTemplate={t('authUseTypedOption')}
+            customTypeHint={t('authCustomUpazilaHint')}
             emptyText={t('authNoMatchesFound')}
             icon={<Icon name="map" size={17} />}
             disabled={!values.district}
             allowCustom={true}
-            required
             onChange={(nextUpazila) => {
               onFieldChange('upazila', nextUpazila)
               onFieldChange('unionName', '')
@@ -253,14 +343,12 @@ export default function AuthRoleFields({
           options={unionOptions}
           placeholder={t('authUnionPlaceholder')}
           searchPlaceholder={t('authSearchUnionPlaceholder')}
-          otherOptionLabel={t('authUnionOtherOption')}
-          customInputPlaceholder={t('authUnionInputPlaceholder')}
-          backToListLabel={t('authBackToListBtn')}
+          useCustomTemplate={t('authUseTypedOption')}
+          customTypeHint={t('authCustomUnionHint')}
           emptyText={t('authNoMatchesFound')}
           icon={<Icon name="pin" size={17} />}
           disabled={!values.district || !values.upazila}
           allowCustom={true}
-          required
           onChange={(nextUnion) => onFieldChange('unionName', nextUnion)}
         />
       </div>
@@ -414,13 +502,11 @@ export default function AuthRoleFields({
               options={universityOptions}
               placeholder={t('authUniversitySelectPlaceholder')}
               searchPlaceholder={t('authSearchUniversityPlaceholder')}
-              otherOptionLabel={t('authOtherUniversityOption')}
-              customInputPlaceholder={t('authUniversityPlaceholder')}
-              backToListLabel={t('authBackToListBtn')}
+              useCustomTemplate={t('authUseTypedOption')}
+              customTypeHint={t('authUniversityPlaceholder')}
               emptyText={t('authNoMatchesFound')}
               icon={<Icon name="graduationCap" size={18} />}
               allowCustom={true}
-              required
               onChange={(nextUni) => onFieldChange('universityName', nextUni)}
             />
           </div>
@@ -511,13 +597,11 @@ export default function AuthRoleFields({
               options={universityOptions}
               placeholder={t('authUniversitySelectPlaceholder')}
               searchPlaceholder={t('authSearchUniversityPlaceholder')}
-              otherOptionLabel={t('authOtherUniversityOption')}
-              customInputPlaceholder={t('authUniversityPlaceholder')}
-              backToListLabel={t('authBackToListBtn')}
+              useCustomTemplate={t('authUseTypedOption')}
+              customTypeHint={t('authUniversityPlaceholder')}
               emptyText={t('authNoMatchesFound')}
               icon={<Icon name="graduationCap" size={18} />}
               allowCustom={true}
-              required
               onChange={(nextUni) => onFieldChange('universityName', nextUni)}
             />
           </div>

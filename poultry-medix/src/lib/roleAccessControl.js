@@ -6,11 +6,22 @@ import { isValidBvcRegistration } from './rxSecurityHelper.js'
 import {
   BD_VET_UNIVERSITIES,
   getDistrictOptions,
+  getUnionOptions,
   getUnionsForUpazila,
+  getUpazilaOptions,
   getUpazilasForDistrict,
+  matchBangladeshLocationFromGeocode,
 } from '../data/bangladeshLocations.js'
 
-export { BD_VET_UNIVERSITIES, getDistrictOptions, getUnionsForUpazila, getUpazilasForDistrict }
+export {
+  BD_VET_UNIVERSITIES,
+  getDistrictOptions,
+  getUnionOptions,
+  getUnionsForUpazila,
+  getUpazilaOptions,
+  getUpazilasForDistrict,
+  matchBangladeshLocationFromGeocode,
+}
 
 export const DB_USER_ROLES = ['farmer', 'vet_student', 'intern_vet', 'reg_vet']
 export const PENDING_OAUTH_ROLE_KEY = 'poultry-medix-pending-auth-role'

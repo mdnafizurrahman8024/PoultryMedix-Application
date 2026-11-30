@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Check, ChevronDown, ListFilter, Search, X } from 'lucide-react'
+import { Check, ChevronDown, Plus, Search, X } from 'lucide-react'
+import { normalizeBilingualSearchText } from '../data/bangladeshLocations.js'
 
 export default function SearchableSelect({
   id,
@@ -9,44 +10,71 @@ export default function SearchableSelect({
   placeholder = 'Select...',
   searchPlaceholder = 'Search...',
   disabled = false,
-  required = false,
   icon = null,
   allowCustom = false,
-  otherOptionLabel = 'Other / Custom',
-  customInputPlaceholder = 'Enter custom value...',
-  backToListLabel = 'Choose from list',
+  useCustomTemplate = 'Use "{value}"',
+  customTypeHint = 'Type a village, mahalla, or ward to add it directly.',
   emptyText = 'No matches found',
 }) {
   const containerRef = useRef(null)
   const searchInputRef = useRef(null)
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const [forceCustomMode, setForceCustomMode] = useState(false)
 
   const normalizedOptions = useMemo(() => (
-    (Array.isArray(options) ? options : []).map((opt) => (
-      typeof opt === 'string'
-        ? { value: opt, label: opt, searchText: opt.toLowerCase() }
-        : {
-            value: String(opt.value ?? ''),
-            label: String(opt.label ?? opt.value ?? ''),
-            searchText: `${opt.label ?? ''} ${opt.searchText ?? ''} ${opt.value ?? ''}`.toLowerCase(),
-          }
-    ))
+    (Array.isArray(options) ? options : []).map((opt) => {
+      if (typeof opt === 'string') {
+        return {
+          value: opt,
+          label: opt,
+          sublabel: '',
+          normSearch: normalizeBilingualSearchText(opt),
+          normValue: normalizeBilingualSearchText(opt),
+          normLabel: normalizeBilingualSearchText(opt),
+          normSublabel: '',
+        }
+      }
+      const valStr = String(opt.value ?? '')
+      const lblStr = String(opt.label ?? opt.value ?? '')
+      const subStr = String(opt.sublabel ?? '')
+      return {
+        value: valStr,
+        label: lblStr,
+        sublabel: subStr,
+        normSearch: normalizeBilingualSearchText(`${lblStr} ${subStr} ${opt.searchText ?? ''} ${valStr}`),
+        normValue: normalizeBilingualSearchText(valStr),
+        normLabel: normalizeBilingualSearchText(lblStr),
+        normSublabel: normalizeBilingualSearchText(subStr),
+      }
+    })
   ), [options])
 
-  const selectedOption = useMemo(
-    () => normalizedOptions.find((opt) => opt.value === value) || null,
-    [normalizedOptions, value]
-  )
+  const selectedOption = useMemo(() => {
+    if (!value) return null
+    const normVal = normalizeBilingualSearchText(value)
+    return (
+      normalizedOptions.find((opt) => opt.value === value) ||
+      normalizedOptions.find((opt) => opt.normValue === normVal || opt.normLabel === normVal || opt.normSublabel === normVal) ||
+      null
+    )
+  }, [normalizedOptions, value])
 
-  const isCustomActive = allowCustom && (forceCustomMode || (Boolean(value) && !selectedOption))
+  const trimmedQuery = query.trim()
+  const normQuery = normalizeBilingualSearchText(trimmedQuery)
 
   const filteredOptions = useMemo(() => {
-    const cleanQ = query.trim().toLowerCase()
-    if (!cleanQ) return normalizedOptions
-    return normalizedOptions.filter((opt) => opt.searchText.includes(cleanQ))
-  }, [normalizedOptions, query])
+    if (!normQuery) return normalizedOptions
+    return normalizedOptions.filter((opt) => opt.normSearch.includes(normQuery))
+  }, [normalizedOptions, normQuery])
+
+  const hasExactMatch = useMemo(() => {
+    if (!normQuery) return true
+    return normalizedOptions.some(
+      (opt) => opt.normValue === normQuery || opt.normLabel === normQuery || opt.normSublabel === normQuery
+    )
+  }, [normalizedOptions, normQuery])
+
+  const showInlineCustomUse = allowCustom && Boolean(trimmedQuery) && !hasExactMatch
 
   useEffect(() => {
     if (!open) return undefined
@@ -72,40 +100,31 @@ export default function SearchableSelect({
     }
   }, [open])
 
-  if (isCustomActive) {
-    return (
-      <div className="pmx-custom-fallback-wrap" ref={containerRef}>
-        <div className="input-wrap">
-          {icon}
-          <input
-            className="dark:bg-gray-900 dark:text-white dark:border-gray-600 dark:placeholder-gray-400"
-            id={id}
-            type="text"
-            required={required}
-            maxLength={140}
-            placeholder={customInputPlaceholder}
-            value={value}
-            onChange={(event) => onChange(event.target.value)}
-            disabled={disabled}
-          />
-        </div>
-        {normalizedOptions.length > 0 && (
-          <button
-            type="button"
-            className="pmx-custom-fallback-back"
-            onClick={() => {
-              setForceCustomMode(false)
-              onChange('')
-              setOpen(true)
-            }}
-          >
-            <ListFilter size={13} aria-hidden="true" />
-            {backToListLabel}
-          </button>
-        )}
-      </div>
-    )
+  function commitSelection(nextValue) {
+    onChange(nextValue)
+    setOpen(false)
+    setQuery('')
   }
+
+  function handleSearchKeyDown(event) {
+    if (event.key !== 'Enter') return
+    event.preventDefault()
+    if (filteredOptions.length === 1 && !showInlineCustomUse) {
+      commitSelection(filteredOptions[0].value)
+      return
+    }
+    if (allowCustom && trimmedQuery && (filteredOptions.length === 0 || showInlineCustomUse)) {
+      commitSelection(trimmedQuery)
+      return
+    }
+    if (filteredOptions.length > 0) {
+      commitSelection(filteredOptions[0].value)
+    }
+  }
+
+  const displayTriggerText = selectedOption
+    ? selectedOption.label
+    : (value ? String(value) : placeholder)
 
   return (
     <div className={`pmx-searchable-select${disabled ? ' is-disabled' : ''}`} ref={containerRef}>
@@ -124,8 +143,8 @@ export default function SearchableSelect({
       >
         <span className="pmx-ss-trigger-left">
           {icon}
-          <span className={`pmx-ss-value${selectedOption ? '' : ' is-placeholder'}`}>
-            {selectedOption ? selectedOption.label : placeholder}
+          <span className={`pmx-ss-value${selectedOption || value ? '' : ' is-placeholder'}`}>
+            {displayTriggerText}
           </span>
         </span>
         <ChevronDown size={16} className={`pmx-ss-chevron${open ? ' is-open' : ''}`} aria-hidden="true" />
@@ -142,6 +161,7 @@ export default function SearchableSelect({
               placeholder={searchPlaceholder}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={handleSearchKeyDown}
             />
             {query && (
               <button
@@ -156,9 +176,24 @@ export default function SearchableSelect({
           </div>
 
           <div className="pmx-ss-list" role="listbox">
+            {showInlineCustomUse && (
+              <button
+                type="button"
+                className="pmx-ss-option pmx-ss-other-option"
+                onClick={() => commitSelection(trimmedQuery)}
+              >
+                <span className="pmx-ss-opt-copy">
+                  <span className="pmx-ss-opt-primary pmx-ss-use-inline">
+                    <Plus size={14} aria-hidden="true" />
+                    <span>{useCustomTemplate.replace('{value}', trimmedQuery)}</span>
+                  </span>
+                </span>
+              </button>
+            )}
+
             {filteredOptions.length > 0 ? (
               filteredOptions.map((opt) => {
-                const isSelected = opt.value === value
+                const isSelected = selectedOption ? opt.value === selectedOption.value : opt.value === value
                 return (
                   <button
                     key={opt.value}
@@ -166,35 +201,24 @@ export default function SearchableSelect({
                     role="option"
                     aria-selected={isSelected}
                     className={`pmx-ss-option${isSelected ? ' is-selected' : ''}`}
-                    onClick={() => {
-                      setForceCustomMode(false)
-                      onChange(opt.value)
-                      setOpen(false)
-                      setQuery('')
-                    }}
+                    onClick={() => commitSelection(opt.value)}
                   >
-                    <span>{opt.label}</span>
+                    <span className="pmx-ss-opt-copy">
+                      <span className="pmx-ss-opt-primary">{opt.label}</span>
+                      {opt.sublabel && opt.sublabel !== opt.label && (
+                        <span className="pmx-ss-opt-sub">{opt.sublabel}</span>
+                      )}
+                    </span>
                     {isSelected && <Check size={14} aria-hidden="true" />}
                   </button>
                 )
               })
             ) : (
-              <div className="pmx-ss-empty">{emptyText}</div>
-            )}
-
-            {allowCustom && (
-              <button
-                type="button"
-                className="pmx-ss-option pmx-ss-other-option"
-                onClick={() => {
-                  setOpen(false)
-                  setQuery('')
-                  setForceCustomMode(true)
-                  onChange('')
-                }}
-              >
-                <span>{otherOptionLabel}</span>
-              </button>
+              !showInlineCustomUse && (
+                <div className="pmx-ss-empty">
+                  {allowCustom && !trimmedQuery ? customTypeHint : emptyText}
+                </div>
+              )
             )}
           </div>
         </div>
