@@ -378,7 +378,7 @@ begin
   )
   values (
     app_rec.workshop_id, app_rec.student_id, 'doctor_sponsored', caller_id,
-    'Sponsored by ' || coalesce(doc_name, 'Registered Veterinarian'),
+    'Sponsored by ' || case when coalesce(doc_name, '') ~* '\mDVM\M' then doc_name else coalesce(doc_name, 'Registered Veterinarian') || ', DVM' end,
     cert_code,
     null
   )
