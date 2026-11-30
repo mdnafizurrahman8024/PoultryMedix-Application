@@ -4,6 +4,7 @@ import {
   RX_MANDATORY_REGULATORY_BN,
   RX_MANDATORY_REGULATORY_EN,
   formatDualAttributionLines,
+  formatManualSupervisorDraftStamp,
   isWithdrawalRequiredMedication,
 } from '../lib/rxSecurityHelper.js'
 import { useLanguage } from '../context/useLanguage.js'
@@ -13,6 +14,7 @@ export default function RxReviewModal({
   medications,
   deliveredRecord,
   isInternVet = false,
+  isManualSupervisorDraft = false,
   supervisorDoctor = null,
   isCoSignMode = false,
   isSubmitting = false,
@@ -25,7 +27,14 @@ export default function RxReviewModal({
   const isBn = language === 'bn'
   const withdrawalCount = (medications || []).filter(isWithdrawalRequiredMedication).length
   const isSent = Boolean(deliveredRecord?.isImmutable)
+  const isManualDraftSaved = Boolean(deliveredRecord?.status === 'draft_manual_supervisor')
   const isInternPending = deliveredRecord?.status === 'pending_approval'
+  const manualDraftStamp = isManualSupervisorDraft
+    ? formatManualSupervisorDraftStamp({
+        internName: deliveredRecord?.preparedByName || prescription?.preparedByName,
+        manualSupervisorName: supervisorDoctor?.name || prescription?.vetName,
+      })
+    : ''
   const dualAttr = formatDualAttributionLines({
     preparedByName: deliveredRecord?.preparedByName || prescription?.preparedByName,
     verifiedByName: deliveredRecord?.verifiedByName || prescription?.vetName,
@@ -141,6 +150,14 @@ export default function RxReviewModal({
                 <small>{t('rxImmutableFooterHint')}</small>
               </div>
             </div>
+          ) : isManualDraftSaved ? (
+            <div className="pmx-rx-sent-banner" role="status">
+              <CheckCircle2 size={17} aria-hidden="true" />
+              <div>
+                <strong>{t('rxManualDraftSavedTitle')}</strong>
+                <small>{manualDraftStamp}</small>
+              </div>
+            </div>
           ) : isInternPending ? (
             <div className="pmx-rx-sent-banner" role="status">
               <CheckCircle2 size={17} aria-hidden="true" />
@@ -149,6 +166,11 @@ export default function RxReviewModal({
                 <small>{t('rxInternPendingSubmittedDesc', { supervisor: supervisorDoctor?.name || prescription?.vetName })}</small>
               </div>
             </div>
+          ) : isInternVet && isManualSupervisorDraft ? (
+            <p className="pmx-rx-immutable-warning">
+              <Lock size={13} aria-hidden="true" />
+              <span>{manualDraftStamp}</span>
+            </p>
           ) : isInternVet ? (
             <p className="pmx-rx-immutable-warning">
               <Lock size={13} aria-hidden="true" />
@@ -162,11 +184,11 @@ export default function RxReviewModal({
           )}
 
           <div className="pmx-receipt-actions">
-            {isSent ? (
+            {isSent || isManualDraftSaved ? (
               <>
                 <button type="button" className="pmx-primary-submit-btn" onClick={onPrintPdf}>
                   <Printer size={15} aria-hidden="true" />
-                  {t('rxOneClickPdfBtn')}
+                  {isManualDraftSaved ? t('rxPrintWatermarkedDraftBtn') : t('rxOneClickPdfBtn')}
                 </button>
                 <button type="button" className="pmx-secondary-btn dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700" onClick={onClose}>
                   {t('close')}
@@ -189,7 +211,7 @@ export default function RxReviewModal({
                 >
                   <Send size={15} aria-hidden="true" />
                   {isInternVet
-                    ? t('rxSubmitToSupervisorBtn')
+                    ? (isManualSupervisorDraft ? t('rxSavePrintManualDraftBtn') : t('rxSubmitToSupervisorBtn'))
                     : isCoSignMode
                       ? t('rxApproveCoSignBtn')
                       : t('rxConfirmSignAndSendBtn')}

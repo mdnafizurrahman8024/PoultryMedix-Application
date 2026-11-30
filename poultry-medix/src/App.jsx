@@ -10,8 +10,8 @@ import {
   clearPendingOAuthRole,
   fetchAuthenticatedProfile,
   fetchVerifiedSupervisors,
-  parsePhoneOrEmailIdentity,
   readPendingOAuthRole,
+  resolveAuthCredentialsFromIdentity,
   savePendingOAuthRole,
   savePostLoginOnboardingProfile,
   syncProfileAfterSignup,
@@ -24,17 +24,24 @@ import GatewaySandboxView from './veterinary/GatewaySandboxView.jsx'
 const INITIAL_FORM_VALUES = {
   fullName: '',
   phone: '',
+  preferredLanguage: 'en',
   district: '',
   upazila: '',
   farmType: '',
   farmName: '',
   approxFlockSize: '',
+  shedType: '',
   universityName: '',
   studentId: '',
   academicYearSemester: '',
   clinicalInterestTags: [],
   internId: '',
   supervisorId: '',
+  manualSupervisor: false,
+  manualSupervisorName: '',
+  manualSupervisorDesignationOrg: '',
+  manualSupervisorBvcNo: '',
+  manualSupervisorContact: '',
   internPlacementLocation: '',
   bvcRegNo: '',
   academicDegrees: '',
@@ -65,15 +72,12 @@ function AuthApp() {
   const [welcomeGateOpen, setWelcomeGateOpen] = useState(true)
   const [identity, setIdentity] = useState('')
   const [password, setPassword] = useState('')
-  const [formValues, setFormValues] = useState(INITIAL_FORM_VALUES)
+  const [formValues, setFormValues] = useState(() => ({ ...INITIAL_FORM_VALUES, preferredLanguage: language || 'en' }))
   const [supervisorSearch, setSupervisorSearch] = useState('')
   const [supervisorsState, setSupervisorsState] = useState({ queryKey: '', supervisors: [] })
   const [remember, setRemember] = useState(true)
   const [shareData, setShareData] = useState(false)
-  const [authMode, setAuthMode] = useState('password')
   const [isSignUp, setIsSignUp] = useState(false)
-  const [otp, setOtp] = useState('')
-  const [otpSent, setOtpSent] = useState(false)
   const [status, setStatus] = useState({ type: '', key: '' })
   const [loading, setLoading] = useState(false)
   const [authInitializing, setAuthInitializing] = useState(true)
@@ -196,11 +200,19 @@ function AuthApp() {
     }
   }, [shouldLoadSupervisors, supervisorSearch, supervisorQueryKey])
 
-  const isPhone = authMode === 'phone'
-
   function mapAuthError(error) {
     const code = error?.code || ''
     const message = error?.message?.toLowerCase() || ''
+    if (
+      message.includes('failed to fetch') ||
+      message.includes('network') ||
+      message.includes('timeout') ||
+      message.includes('502') ||
+      message.includes('503') ||
+      message.includes('econnrefused')
+    ) {
+      return 'authSupabaseWakingRetry'
+    }
     if (code === 'invalid_credentials' || message.includes('invalid login credentials')) return 'authIncorrectPassword'
     if (code === 'user_already_exists' || message.includes('already registered') || message.includes('already been registered')) return 'authEmailExists'
     if (code === 'weak_password' || message.includes('password should be')) return 'authWeakPassword'
@@ -211,8 +223,14 @@ function AuthApp() {
   async function handleSubmit(event) {
     event.preventDefault()
     setStatus({ type: '', key: '' })
-    let validatedMeta = null
 
+    const creds = resolveAuthCredentialsFromIdentity(identity)
+    if (creds.mode === 'invalid') {
+      setStatus({ type: 'error', key: creds.errorKey || 'authInvalidEmailOrPhone' })
+      return
+    }
+
+    let validatedMeta = null
     if (isSignUp) {
       if (password.length < 8) {
         setStatus({ type: 'error', key: 'authWeakPassword' })
@@ -220,6 +238,7 @@ function AuthApp() {
       }
       const roleCheck = validateRoleSignupMetadata({
         ...formValues,
+        preferredLanguage: formValues.preferredLanguage || language,
         role: selectedRole,
         identity,
         researchConsent: shareData,
@@ -236,47 +255,15 @@ function AuthApp() {
     setLoading(true)
 
     try {
-      if (isPhone && otpSent) {
-        const parsedPhone = parsePhoneOrEmailIdentity(identity)
-        const { data, error } = await supabase.auth.verifyOtp({
-          phone: parsedPhone.mode === 'phone' ? parsedPhone.value : identity.trim(),
-          token: otp.trim(),
-          type: 'sms',
-        })
-        if (error) throw error
-        await hydrateAuthenticatedSession(data.session)
-        setStatus({ type: 'success', key: 'signedIn' })
-      } else if (isPhone) {
-        const parsedPhone = parsePhoneOrEmailIdentity(identity)
-        if (parsedPhone.mode !== 'phone') {
-          setStatus({ type: 'error', key: 'authInvalidEmailOrPhone' })
-          setLoading(false)
-          return
-        }
-        savePendingOAuthRole(selectedRole)
-        const { error } = await supabase.auth.signInWithOtp({
-          phone: parsedPhone.value,
+      if (isSignUp) {
+        const { data, error } = await supabase.auth.signUp({
+          email: creds.authEmail,
+          password,
           options: {
-            shouldCreateUser: true,
-            data: { role: toDbUserRole(selectedRole) },
+            emailRedirectTo: window.location.origin,
+            data: validatedMeta.metadata,
           },
         })
-        if (error) throw error
-        setOtpSent(true)
-        setStatus({ type: 'success', key: 'otpSent' })
-      } else if (isSignUp) {
-        const signUpPayload = validatedMeta.identityMode === 'phone'
-          ? { phone: validatedMeta.resolvedPhone, password, options: { data: validatedMeta.metadata } }
-          : {
-              email: validatedMeta.resolvedEmail,
-              password,
-              options: {
-                emailRedirectTo: window.location.origin,
-                data: validatedMeta.metadata,
-              },
-            }
-
-        const { data, error } = await supabase.auth.signUp(signUpPayload)
         if (error) throw error
         if (data.session?.user) {
           const hasMedia = Boolean(
@@ -288,6 +275,7 @@ function AuthApp() {
           if (hasMedia) {
             const mediaSave = await savePostLoginOnboardingProfile(supabase, data.session.user, {
               ...formValues,
+              preferredLanguage: formValues.preferredLanguage || language,
               role: selectedRole,
               researchConsent: shareData,
             })
@@ -306,12 +294,8 @@ function AuthApp() {
         clearPendingOAuthRole()
         setStatus({ type: 'success', key: 'accountCreated' })
       } else {
-        const parsedId = parsePhoneOrEmailIdentity(identity)
-        const credentials = parsedId.mode === 'phone'
-          ? { phone: parsedId.value }
-          : { email: parsedId.mode === 'email' ? parsedId.value : identity.trim() }
         const { data, error } = await supabase.auth.signInWithPassword({
-          ...credentials,
+          email: creds.authEmail,
           password,
         })
         if (error) throw error
@@ -366,14 +350,6 @@ function AuthApp() {
     } finally {
       setLoading(false)
     }
-  }
-
-  function switchMode(mode) {
-    setAuthMode(mode)
-    setIsSignUp(false)
-    setOtpSent(false)
-    setOtp('')
-    setStatus({ type: '', key: '' })
   }
 
   function continueAsGuest() {
@@ -431,7 +407,6 @@ function AuthApp() {
         }}
         onSignInRequested={() => {
           setIsSignUp(false)
-          setAuthMode('password')
           setStatus({ type: '', key: '' })
           setWelcomeGateOpen(false)
         }}
@@ -452,19 +427,12 @@ function AuthApp() {
       isSignUp={isSignUp}
       onToggleSignUp={(next) => {
         setIsSignUp(typeof next === 'boolean' ? next : !isSignUp)
-        setAuthMode('password')
-        setOtpSent(false)
         setStatus({ type: '', key: '' })
       }}
-      authMode={authMode}
-      onSwitchMode={switchMode}
       identity={identity}
       onIdentityChange={setIdentity}
       password={password}
       onPasswordChange={setPassword}
-      otp={otp}
-      onOtpChange={setOtp}
-      otpSent={otpSent}
       remember={remember}
       onRememberChange={setRemember}
       shareData={shareData}

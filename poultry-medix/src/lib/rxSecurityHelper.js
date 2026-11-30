@@ -102,10 +102,26 @@ export function assertInternPrescriptionSubmissionAuthority({
   role = '',
   supervisorId = '',
   internName = '',
+  manualSupervisor = false,
+  manualSupervisorName = '',
 } = {}) {
   const normalizedRole = String(role || '').trim().toUpperCase()
   if (normalizedRole !== 'INTERN_VET') {
     throw new Error('Unauthorized: only an Intern Veterinarian (intern_vet) may submit supervised Rx drafts.')
+  }
+  if (manualSupervisor) {
+    if (!String(manualSupervisorName || '').trim()) {
+      throw new Error('Supervisor name is required when preparing a manual-supervisor draft prescription.')
+    }
+    return Object.freeze({
+      authorized: true,
+      role: normalizedRole,
+      supervisorId: '',
+      manualSupervisor: true,
+      manualSupervisorName: String(manualSupervisorName).trim(),
+      internName: String(internName || 'Intern Veterinarian').trim(),
+      allowedStatus: 'draft_manual_supervisor',
+    })
   }
   if (!String(supervisorId || '').trim()) {
     throw new Error('Supervisor assignment required: select or assign your supervising Registered Veterinarian before submitting.')
@@ -114,9 +130,19 @@ export function assertInternPrescriptionSubmissionAuthority({
     authorized: true,
     role: normalizedRole,
     supervisorId: String(supervisorId).trim(),
+    manualSupervisor: false,
     internName: String(internName || 'Intern Veterinarian').trim(),
     allowedStatus: 'pending_approval',
   })
+}
+
+export function formatManualSupervisorDraftStamp({
+  internName = '',
+  manualSupervisorName = '',
+} = {}) {
+  const cleanIntern = String(internName || 'Intern Veterinarian').trim().replace(/^Dr\.?\s*/i, '').toUpperCase()
+  const cleanSup = String(manualSupervisorName || 'SUPERVISING VETERINARIAN').trim().toUpperCase()
+  return `DRAFT — PREPARED BY INTERN DR. ${cleanIntern} • REQUIRES PHYSICAL SIGNATURE OF SUPERVISOR: ${cleanSup}`
 }
 
 export function formatDualAttributionLines({

@@ -16,15 +16,10 @@ export default function AuthScreen({
   onBackToWelcomeGate,
   isSignUp,
   onToggleSignUp,
-  authMode,
-  onSwitchMode,
   identity,
   onIdentityChange,
   password,
   onPasswordChange,
-  otp,
-  onOtpChange,
-  otpSent,
   remember,
   onRememberChange,
   shareData,
@@ -48,7 +43,6 @@ export default function AuthScreen({
   onSignOutOnboarding,
   t,
 }) {
-  const isPhone = authMode === 'phone'
   const parsedSignupIdentity = isSignUp ? parsePhoneOrEmailIdentity(identity) : { mode: 'invalid' }
   const showBackupPhone = postLoginOnboarding || parsedSignupIdentity.mode !== 'phone'
 
@@ -176,6 +170,7 @@ export default function AuthScreen({
                   supervisorSearch={supervisorSearch}
                   onSupervisorSearchChange={onSupervisorSearchChange}
                   showBackupPhone={true}
+                  onPreferredLanguageChange={setLanguage}
                   t={t}
                 />
 
@@ -206,61 +201,38 @@ export default function AuthScreen({
               <>
                 <form className="login-form dark:text-gray-100" onSubmit={onSubmit}>
                   <label className="field-label field-label--spaced" htmlFor="identity">
-                    {isPhone ? t('phoneNumber') : t('phoneOrEmail')}
+                    {t('phoneOrEmail')}
                   </label>
                   <div className="input-wrap">
-                    <Icon name={isPhone ? 'phone' : 'mail'} size={19} />
+                    <Icon name="user" size={19} />
                     <input
                       className="dark:bg-gray-900 dark:text-white dark:border-gray-600 dark:placeholder-gray-400"
                       id="identity"
-                      type={isPhone ? 'tel' : 'text'}
-                      autoComplete={isPhone ? 'tel' : 'username'}
-                      placeholder={isPhone ? t('phonePlaceholder') : t('identityPlaceholder')}
+                      type="text"
+                      autoComplete="username"
+                      placeholder={t('identityPlaceholder')}
                       value={identity}
                       onChange={(event) => onIdentityChange(event.target.value)}
                       required
                     />
                   </div>
+                  <p className="pmx-field-hint">{t('authPhoneInstantLoginHint')}</p>
 
-                  {!isPhone && (
-                    <>
-                      <label className="field-label field-label--spaced" htmlFor="password">{t('password')}</label>
-                      <div className="input-wrap">
-                        <Icon name="lock" size={19} />
-                        <input
-                          className="dark:bg-gray-900 dark:text-white dark:border-gray-600 dark:placeholder-gray-400"
-                          id="password"
-                          type="password"
-                          autoComplete={isSignUp ? 'new-password' : 'current-password'}
-                          minLength={isSignUp ? 8 : undefined}
-                          placeholder={isSignUp ? t('passwordMinimumHint') : t('passwordPlaceholder')}
-                          value={password}
-                          onChange={(event) => onPasswordChange(event.target.value)}
-                          required
-                        />
-                      </div>
-                    </>
-                  )}
-
-                  {isPhone && otpSent && (
-                    <>
-                      <label className="field-label field-label--spaced" htmlFor="otp">{t('verificationCode')}</label>
-                      <div className="input-wrap">
-                        <Icon name="lock" size={19} />
-                        <input
-                          className="dark:bg-gray-900 dark:text-white dark:border-gray-600 dark:placeholder-gray-400"
-                          id="otp"
-                          type="text"
-                          inputMode="numeric"
-                          autoComplete="one-time-code"
-                          placeholder={t('codePlaceholder')}
-                          value={otp}
-                          onChange={(event) => onOtpChange(event.target.value)}
-                          required
-                        />
-                      </div>
-                    </>
-                  )}
+                  <label className="field-label field-label--spaced" htmlFor="password">{t('password')}</label>
+                  <div className="input-wrap">
+                    <Icon name="lock" size={19} />
+                    <input
+                      className="dark:bg-gray-900 dark:text-white dark:border-gray-600 dark:placeholder-gray-400"
+                      id="password"
+                      type="password"
+                      autoComplete={isSignUp ? 'new-password' : 'current-password'}
+                      minLength={isSignUp ? 8 : undefined}
+                      placeholder={isSignUp ? t('passwordMinimumHint') : t('passwordPlaceholder')}
+                      value={password}
+                      onChange={(event) => onPasswordChange(event.target.value)}
+                      required
+                    />
+                  </div>
 
                   {isSignUp && (
                     <AuthRoleFields
@@ -273,6 +245,7 @@ export default function AuthScreen({
                       supervisorSearch={supervisorSearch}
                       onSupervisorSearchChange={onSupervisorSearchChange}
                       showBackupPhone={showBackupPhone}
+                      onPreferredLanguageChange={setLanguage}
                       t={t}
                     />
                   )}
@@ -306,17 +279,13 @@ export default function AuthScreen({
                   <button className="primary-button" type="submit" disabled={loading}>
                     {loading
                       ? <><span className="auth-spinner" aria-hidden="true" />{t('pleaseWait')}</>
-                      : isPhone && otpSent
-                        ? t('verifyAndContinue')
-                        : isPhone
-                          ? t('sendCode')
-                          : isSignUp
-                            ? t('createAccount')
-                            : t('signIn')}
+                      : isSignUp
+                        ? t('createAccount')
+                        : t('signIn')}
                     {!loading && <Icon name="arrow" size={18} />}
                   </button>
 
-                  {isDevMode && !isSignUp && !isPhone && (
+                  {isDevMode && !isSignUp && (
                     <button className="outline-button guest-button" type="button" onClick={onContinueAsGuest}>
                       {t('continueAsGuest')}
                     </button>
@@ -329,12 +298,6 @@ export default function AuthScreen({
                   {loading ? <span className="auth-spinner auth-spinner--dark" aria-hidden="true" /> : <Icon name="google" size={19} />}
                   {t('continueWithGoogle')}
                 </button>
-                {!isSignUp && (
-                  <button className="outline-button" type="button" onClick={() => onSwitchMode(isPhone ? 'password' : 'phone')} disabled={loading}>
-                    <Icon name={isPhone ? 'mail' : 'phone'} size={18} />
-                    {isPhone ? t('loginWithEmail') : t('loginWithPhone')}
-                  </button>
-                )}
                 <button className="outline-button create-button" type="button" onClick={() => onToggleSignUp(!isSignUp)} disabled={loading}>
                   {isSignUp ? t('alreadyHaveAccount') : t('createAccount')} <Icon name="arrow" size={17} />
                 </button>

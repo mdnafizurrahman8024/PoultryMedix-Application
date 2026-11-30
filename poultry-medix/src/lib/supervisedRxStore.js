@@ -277,13 +277,23 @@ export async function saveInternPendingPrescription({
   internName = '',
   internUniversity = '',
   supervisorDoctor,
+  manualSupervisor = false,
+  manualSupervisorDetails = null,
   prescription,
   medications = [],
 } = {}) {
+  const isManual = Boolean(manualSupervisor)
+  const manualName = String(manualSupervisorDetails?.name || supervisorDoctor?.name || '').trim()
+  const manualDesig = String(manualSupervisorDetails?.designationOrg || supervisorDoctor?.clinic || '').trim()
+  const manualBvc = String(manualSupervisorDetails?.bvcNo || supervisorDoctor?.regNo || '').trim().toUpperCase()
+  const manualContact = String(manualSupervisorDetails?.contact || '').trim()
+
   assertInternPrescriptionSubmissionAuthority({
     role,
     supervisorId: supervisorDoctor?.id,
     internName: internName || prescription?.vetName,
+    manualSupervisor: isManual,
+    manualSupervisorName: manualName,
   })
 
   const hasMed = Array.isArray(medications) && medications.some((m) => String(m.name || m.tradeName || m.genericName || '').trim().length > 0)
@@ -294,8 +304,9 @@ export async function saveInternPendingPrescription({
   const nowIso = new Date().toISOString()
   const rxCode = buildRxVerificationId(prescription?.rxCode)
   const resolvedInternName = String(internName || prescription?.vetName || 'Intern Veterinarian').trim()
-  const resolvedSupName = supervisorDoctor?.name || 'Dr. Md Nafizur Rahman'
-  const resolvedSupReg = String(supervisorDoctor?.regNo || 'BVC-REG-11842').trim().toUpperCase()
+  const resolvedSupName = isManual ? manualName : (supervisorDoctor?.name || 'Dr. Md Nafizur Rahman')
+  const resolvedSupReg = isManual ? (manualBvc || 'PHYSICAL-SIGNATURE-REQUIRED') : String(supervisorDoctor?.regNo || 'BVC-REG-11842').trim().toUpperCase()
+  const resolvedClinic = isManual ? (manualDesig || 'Manual Supervisor Practice') : (supervisorDoctor?.clinic || 'PoultryMedix National Avian Telehealth Hub')
 
   const record = {
     id: rxCode,
@@ -304,12 +315,17 @@ export async function saveInternPendingPrescription({
     creatorRole: 'intern_vet',
     preparedByName: resolvedInternName,
     preparedByTitle: internUniversity ? `${resolvedInternName} (${internUniversity})` : resolvedInternName,
-    supervisorId: supervisorDoctor?.id || 'dr-nafizur',
+    supervisorId: isManual ? null : (supervisorDoctor?.id || 'dr-nafizur'),
+    manualSupervisor: isManual,
+    manualSupervisorName: isManual ? manualName : '',
+    manualSupervisorDesignationOrg: isManual ? manualDesig : '',
+    manualSupervisorBvcNo: isManual ? manualBvc : '',
+    manualSupervisorContact: isManual ? manualContact : '',
     supervisorName: resolvedSupName,
-    supervisorDegrees: supervisorDoctor?.degrees || 'DVM',
+    supervisorDegrees: isManual ? manualDesig : (supervisorDoctor?.degrees || 'DVM'),
     supervisorRegNo: resolvedSupReg,
-    supervisorClinic: supervisorDoctor?.clinic || 'PoultryMedix National Avian Telehealth Hub',
-    status: 'pending_approval',
+    supervisorClinic: resolvedClinic,
+    status: isManual ? 'draft_manual_supervisor' : 'pending_approval',
     isImmutable: false,
     createdAt: nowIso,
     timestamp: nowIso,
@@ -317,17 +333,21 @@ export async function saveInternPendingPrescription({
       ...prescription,
       rxCode,
       preparedByName: resolvedInternName,
+      manualSupervisor: isManual,
+      manualSupervisorName: isManual ? manualName : '',
+      manualSupervisorDesignationOrg: isManual ? manualDesig : '',
+      manualSupervisorBvcNo: isManual ? manualBvc : '',
       vetName: resolvedSupName,
-      vetDegrees: supervisorDoctor?.degrees || prescription?.vetDegrees || 'DVM',
+      vetDegrees: isManual ? manualDesig : (supervisorDoctor?.degrees || prescription?.vetDegrees || 'DVM'),
       registrationNumber: resolvedSupReg,
       bvcRegNo: resolvedSupReg,
-      clinicDetails: supervisorDoctor?.clinic || prescription?.clinicDetails || '',
+      clinicDetails: resolvedClinic,
     },
     medications: medications.map((m) => ({ ...m })),
   }
 
   const cleanUserUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(internId || ''))
-  const cleanSupUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(supervisorDoctor?.id || ''))
+  const cleanSupUuid = !isManual && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(supervisorDoctor?.id || ''))
 
   if (supabaseClient && cleanUserUuid && cleanSupUuid) {
     try {

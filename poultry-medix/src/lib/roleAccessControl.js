@@ -9,6 +9,7 @@ export const DB_USER_ROLES = ['farmer', 'vet_student', 'intern_vet', 'reg_vet']
 export const PENDING_OAUTH_ROLE_KEY = 'poultry-medix-pending-auth-role'
 
 export const FARMER_FARM_TYPES = ['Broiler', 'Layer', 'Sonali', 'Duck', 'Mixed']
+export const FARMER_SHED_TYPES = ['Open', 'Controlled']
 
 export const VET_STUDENT_YEARS = [
   '1st Year / Sem 1-2',
@@ -87,6 +88,7 @@ const PROFILE_SELECT_COLUMNS = [
   'email',
   'phone',
   'role',
+  'preferred_language',
   'district',
   'upazila',
   'avatar_url',
@@ -94,6 +96,7 @@ const PROFILE_SELECT_COLUMNS = [
   'farm_type',
   'farm_name',
   'approx_flock_size',
+  'shed_type',
   'farm_location',
   'university_name',
   'student_id',
@@ -102,6 +105,11 @@ const PROFILE_SELECT_COLUMNS = [
   'clinical_interest_tags',
   'intern_id',
   'supervisor_id',
+  'manual_supervisor',
+  'manual_supervisor_name',
+  'manual_supervisor_designation_org',
+  'manual_supervisor_bvc_no',
+  'manual_supervisor_contact',
   'intern_placement_location',
   'bvc_reg_no',
   'academic_degrees',
@@ -154,7 +162,19 @@ export function normalizeBangladeshPhone(raw = '') {
   const trimmed = String(raw || '').trim()
   const digits = trimmed.replace(/[^\d+]/g, '')
   if (/^01[3-9]\d{8}$/.test(digits)) return `+88${digits}`
+  if (/^8801[3-9]\d{8}$/.test(digits)) return `+${digits}`
   return digits
+}
+
+export function isPhoneAuthEmailAlias(value = '') {
+  return /^phone_\d+@poultrymedix\.app$/i.test(String(value || '').trim())
+}
+
+export function toPhoneAuthEmailAlias(phone = '') {
+  const normalized = normalizeBangladeshPhone(phone)
+  const digitsOnly = normalized.replace(/\D/g, '')
+  if (digitsOnly.length < 8) return ''
+  return `phone_${digitsOnly}@poultrymedix.app`
 }
 
 export function parsePhoneOrEmailIdentity(identity = '') {
@@ -168,6 +188,33 @@ export function parsePhoneOrEmailIdentity(identity = '') {
     return { mode: 'phone', value: normalized, errorKey: null }
   }
   return { mode: 'invalid', value: '', errorKey: 'authInvalidEmailOrPhone' }
+}
+
+export function resolveAuthCredentialsFromIdentity(identity = '') {
+  const parsed = parsePhoneOrEmailIdentity(identity)
+  if (parsed.mode === 'email') {
+    return {
+      mode: 'email',
+      authEmail: parsed.value,
+      realEmail: parsed.value,
+      realPhone: '',
+      errorKey: null,
+    }
+  }
+  if (parsed.mode === 'phone') {
+    const authEmail = toPhoneAuthEmailAlias(parsed.value)
+    if (!authEmail) {
+      return { mode: 'invalid', authEmail: '', realEmail: '', realPhone: '', errorKey: 'authInvalidEmailOrPhone' }
+    }
+    return {
+      mode: 'phone',
+      authEmail,
+      realEmail: '',
+      realPhone: parsed.value,
+      errorKey: null,
+    }
+  }
+  return { mode: 'invalid', authEmail: '', realEmail: '', realPhone: '', errorKey: parsed.errorKey }
 }
 
 export function savePendingOAuthRole(role = 'FARMER') {
@@ -200,6 +247,7 @@ export function validateRoleSignupMetadata({
   fullName = '',
   identity = '',
   phone = '',
+  preferredLanguage = 'en',
   district = '',
   upazila = '',
   farmLocation = '',
@@ -207,12 +255,18 @@ export function validateRoleSignupMetadata({
   farmType = '',
   farmName = '',
   approxFlockSize = '',
+  shedType = '',
   universityName = '',
   studentId = '',
   academicYearSemester = '',
   clinicalInterestTags = [],
   internId = '',
   supervisorId = '',
+  manualSupervisor = false,
+  manualSupervisorName = '',
+  manualSupervisorDesignationOrg = '',
+  manualSupervisorBvcNo = '',
+  manualSupervisorContact = '',
   internPlacementLocation = '',
   bvcRegNo = '',
   academicDegrees = '',
@@ -236,14 +290,15 @@ export function validateRoleSignupMetadata({
   let resolvedEmail = ''
   let resolvedPhone = cleanMetadataText(phone, 32)
   if (requireIdentity) {
-    const parsedId = parsePhoneOrEmailIdentity(identity)
-    if (parsedId.mode === 'invalid') {
-      return { ok: false, errorKey: parsedId.errorKey }
+    const parsedCreds = resolveAuthCredentialsFromIdentity(identity)
+    if (parsedCreds.mode === 'invalid') {
+      return { ok: false, errorKey: parsedCreds.errorKey }
     }
-    if (parsedId.mode === 'email') resolvedEmail = parsedId.value
-    if (parsedId.mode === 'phone' && !resolvedPhone) resolvedPhone = parsedId.value
+    if (parsedCreds.mode === 'email') resolvedEmail = parsedCreds.realEmail
+    if (parsedCreds.mode === 'phone' && !resolvedPhone) resolvedPhone = parsedCreds.realPhone
   }
 
+  const cleanLanguage = String(preferredLanguage || '').toLowerCase() === 'bn' ? 'bn' : 'en'
   const cleanDistrict = cleanMetadataText(district, 80)
   const cleanUpazila = cleanMetadataText(upazila, 80)
   const derivedLocation = cleanDistrict && cleanUpazila ? `${cleanUpazila}, ${cleanDistrict}` : cleanDistrict || cleanUpazila
@@ -257,6 +312,7 @@ export function validateRoleSignupMetadata({
   const cleanFarmName = cleanMetadataText(farmName, 120)
   const parsedFlockRaw = String(approxFlockSize ?? '').trim()
   const cleanFlockSize = /^\d+$/.test(parsedFlockRaw) ? Math.min(2000000, Math.max(0, Number(parsedFlockRaw))) : null
+  const cleanShedType = FARMER_SHED_TYPES.includes(shedType) ? shedType : ''
 
   const cleanUni = cleanMetadataText(universityName, 140)
   const cleanStudentId = cleanMetadataText(studentId, 60)
@@ -266,7 +322,12 @@ export function validateRoleSignupMetadata({
     : []
 
   const cleanInternId = cleanMetadataText(internId, 60)
-  const cleanSupId = cleanMetadataText(supervisorId, 64)
+  const isManualSup = Boolean(manualSupervisor)
+  const cleanSupId = isManualSup ? '' : cleanMetadataText(supervisorId, 64)
+  const cleanManualSupName = cleanMetadataText(manualSupervisorName, 120)
+  const cleanManualSupDesig = cleanMetadataText(manualSupervisorDesignationOrg, 180)
+  const cleanManualSupBvc = cleanMetadataText(manualSupervisorBvcNo, 60).toUpperCase()
+  const cleanManualSupContact = cleanMetadataText(manualSupervisorContact, 80)
   const cleanPlacement = cleanMetadataText(internPlacementLocation, 140)
 
   const cleanBvc = cleanMetadataText(bvcRegNo, 60).toUpperCase()
@@ -292,7 +353,12 @@ export function validateRoleSignupMetadata({
   if (dbRole === 'intern_vet') {
     if (!cleanUni) return { ok: false, errorKey: 'authUniversityRequired' }
     if (!cleanInternId) return { ok: false, errorKey: 'authInternIdRequired' }
-    if (!UUID_REGEX.test(cleanSupId)) return { ok: false, errorKey: 'authSupervisorRequired' }
+    if (isManualSup) {
+      if (!cleanManualSupName) return { ok: false, errorKey: 'authManualSupNameRequired' }
+      if (!cleanManualSupDesig) return { ok: false, errorKey: 'authManualSupDesigRequired' }
+    } else if (!UUID_REGEX.test(cleanSupId)) {
+      return { ok: false, errorKey: 'authSupervisorRequired' }
+    }
   }
 
   if (dbRole === 'reg_vet') {
@@ -313,6 +379,7 @@ export function validateRoleSignupMetadata({
       full_name: cleanName,
       role: dbRole,
       phone: resolvedPhone,
+      preferred_language: cleanLanguage,
       district: cleanDistrict,
       upazila: cleanUpazila,
       avatar_url: cleanMetadataText(avatarUrl, 300),
@@ -320,6 +387,7 @@ export function validateRoleSignupMetadata({
       farm_type: dbRole === 'farmer' ? cleanFarmType : '',
       farm_name: dbRole === 'farmer' ? cleanFarmName : '',
       approx_flock_size: dbRole === 'farmer' ? cleanFlockSize : null,
+      shed_type: dbRole === 'farmer' ? cleanShedType : '',
       farm_location: dbRole === 'farmer' ? cleanFarmLoc : '',
       university_name: dbRole === 'vet_student' || dbRole === 'intern_vet' ? cleanUni : '',
       student_id: dbRole === 'vet_student' ? cleanStudentId : '',
@@ -327,7 +395,12 @@ export function validateRoleSignupMetadata({
       student_id_card_url: dbRole === 'vet_student' ? cleanMetadataText(studentIdCardUrl, 300) : '',
       clinical_interest_tags: dbRole === 'vet_student' ? cleanTags : [],
       intern_id: dbRole === 'intern_vet' ? cleanInternId : '',
-      supervisor_id: dbRole === 'intern_vet' ? cleanSupId : null,
+      supervisor_id: dbRole === 'intern_vet' && !isManualSup ? cleanSupId : null,
+      manual_supervisor: dbRole === 'intern_vet' ? isManualSup : false,
+      manual_supervisor_name: dbRole === 'intern_vet' && isManualSup ? cleanManualSupName : '',
+      manual_supervisor_designation_org: dbRole === 'intern_vet' && isManualSup ? cleanManualSupDesig : '',
+      manual_supervisor_bvc_no: dbRole === 'intern_vet' && isManualSup ? cleanManualSupBvc : '',
+      manual_supervisor_contact: dbRole === 'intern_vet' && isManualSup ? cleanManualSupContact : '',
       intern_placement_location: dbRole === 'intern_vet' ? cleanPlacement : '',
       bvc_reg_no: dbRole === 'reg_vet' ? cleanBvc : '',
       academic_degrees: dbRole === 'reg_vet' ? cleanDegrees : '',
@@ -411,11 +484,12 @@ export async function syncProfileAfterSignup(supabaseClient, user, signupMetadat
     const existing = await fetchAuthenticatedProfile(supabaseClient, user)
     if (existing) return existing
 
+    const cleanEmail = isPhoneAuthEmailAlias(user.email) ? '' : (user.email || '')
     const { data, error } = await supabaseClient
       .from('profiles')
       .insert({
         id: user.id,
-        email: user.email || '',
+        email: cleanEmail,
         ...signupMetadata,
       })
       .select(PROFILE_SELECT_COLUMNS)
@@ -428,6 +502,24 @@ export async function syncProfileAfterSignup(supabaseClient, user, signupMetadat
     return data ? { ...data, appRole: toAppUserRole(data.role) } : null
   } catch {
     return null
+  }
+}
+
+export async function resolveProfileAvatarDisplayUrl(supabaseClient, avatarUrl = '') {
+  const clean = String(avatarUrl || '').trim()
+  if (!clean) return ''
+  if (clean.startsWith('data:') || clean.startsWith('http://') || clean.startsWith('https://')) {
+    return clean
+  }
+  if (!supabaseClient) return ''
+  try {
+    const { data, error } = await supabaseClient.storage
+      .from('profile-verification-media')
+      .createSignedUrl(clean, 3600)
+    if (!error && data?.signedUrl) return data.signedUrl
+    return ''
+  } catch {
+    return ''
   }
 }
 
@@ -479,11 +571,12 @@ export async function savePostLoginOnboardingProfile(supabaseClient, user, paylo
       return { ok: true, profile: { ...data, appRole: toAppUserRole(data.role) }, dbRole: validation.dbRole }
     }
 
+    const cleanEmail = isPhoneAuthEmailAlias(user.email) ? '' : (user.email || '')
     const { data, error } = await supabaseClient
       .from('profiles')
       .insert({
         id: user.id,
-        email: user.email || '',
+        email: cleanEmail,
         ...meta,
       })
       .select(PROFILE_SELECT_COLUMNS)
@@ -497,6 +590,77 @@ export async function savePostLoginOnboardingProfile(supabaseClient, user, paylo
     return { ok: true, profile: { ...data, appRole: toAppUserRole(data.role) }, dbRole: validation.dbRole }
   } catch (err) {
     console.warn('[auth-profile] Onboarding exception:', err?.message)
+    return { ok: false, errorKey: 'authError' }
+  }
+}
+
+export async function saveEditedProfile(supabaseClient, existingProfile, payload = {}) {
+  const userId = existingProfile?.id || ''
+  const role = existingProfile?.appRole || existingProfile?.role || payload.role || 'FARMER'
+  const validation = validateRoleSignupMetadata({
+    ...payload,
+    role,
+    enforceExtendedRequired: Boolean(payload.enforceExtendedRequired),
+    requireIdentity: false,
+  })
+  if (!validation.ok) return validation
+
+  const meta = { ...validation.metadata }
+  if (payload.avatarFile && userId && supabaseClient) {
+    const p = await uploadProfileMediaAsset(supabaseClient, userId, 'avatar', payload.avatarFile)
+    if (p) meta.avatar_url = p
+  } else if (existingProfile?.avatar_url && !meta.avatar_url) {
+    meta.avatar_url = existingProfile.avatar_url
+  }
+  if (payload.studentIdCardFile && validation.dbRole === 'vet_student' && userId && supabaseClient) {
+    const p = await uploadProfileMediaAsset(supabaseClient, userId, 'student-id', payload.studentIdCardFile)
+    if (p) meta.student_id_card_url = p
+  }
+  if (payload.bvcCertificateFile && validation.dbRole === 'reg_vet' && userId && supabaseClient) {
+    const p = await uploadProfileMediaAsset(supabaseClient, userId, 'bvc-cert', payload.bvcCertificateFile)
+    if (p) meta.bvc_certificate_url = p
+  }
+  if (payload.digitalSignatureFile && validation.dbRole === 'reg_vet' && userId && supabaseClient) {
+    const p = await uploadProfileMediaAsset(supabaseClient, userId, 'rx-signature', payload.digitalSignatureFile)
+    if (p) meta.digital_signature_url = p
+  }
+
+  const editableFields = { ...meta }
+  delete editableFields.role
+  delete editableFields.verification_status
+  delete editableFields.is_verified
+  delete editableFields.total_points
+  delete editableFields.onboarding_completed
+  if (existingProfile?.is_verified) {
+    delete editableFields.bvc_reg_no
+  }
+
+  if (!supabaseClient || !UUID_REGEX.test(String(userId))) {
+    return {
+      ok: true,
+      offline: true,
+      profile: {
+        ...(existingProfile || {}),
+        ...editableFields,
+        appRole: toAppUserRole(role),
+      },
+    }
+  }
+
+  try {
+    const { data, error } = await supabaseClient
+      .from('profiles')
+      .update(editableFields)
+      .eq('id', userId)
+      .select(PROFILE_SELECT_COLUMNS)
+      .single()
+    if (error) {
+      console.warn('[auth-profile] Save profile update note:', error.message)
+      return { ok: false, errorKey: 'authError' }
+    }
+    return { ok: true, profile: { ...data, appRole: toAppUserRole(data.role) } }
+  } catch (err) {
+    console.warn('[auth-profile] Save profile exception:', err?.message)
     return { ok: false, errorKey: 'authError' }
   }
 }

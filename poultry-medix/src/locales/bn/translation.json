@@ -1775,5 +1775,32 @@
   "authDegreesRequired": "আপনার ডিগ্রির নাম লিখুন (যেমন: DVM, MS)।",
   "authDesignationRequired": "আপনার বর্তমান পদবি লিখুন।",
   "authClinicDetailsRequired": "আপনার কর্মস্থল বা ক্লিনিকের তথ্য লিখুন।",
-  "authSelectedModePrefix": "নির্বাচিত মোড"
+  "authSelectedModePrefix": "নির্বাচিত মোড",
+  "authSupabaseWakingRetry": "অথেনটিকেশন সার্ভারটি চালু হচ্ছে বা সাময়িকভাবে সংযোগ বিচ্ছিন্ন রয়েছে। অনুগ্রহ করে কয়েক সেকেন্ড পর আবার চেষ্টা করুন।",
+  "authPhoneInstantLoginHint": "সরাসরি মোবাইল নম্বর (যেমন: 017XXXXXXXX) বা ইমেইল ও পাসওয়ার্ড ব্যবহার করুন — কোনো SMS কোড প্রয়োজন নেই।",
+  "authPreferredLanguageLabel": "পছন্দের ভাষা",
+  "authShedTypeLabel": "শেডের ধরন",
+  "authShedTypes": {
+    "Open": "ওপেন শেড",
+    "Controlled": "নিয়ন্ত্রিত শেড"
+  },
+  "authSupervisorModeTitle": "সুপারভাইজিং ভেট নির্বাচন মোড",
+  "authSupOptionAppVet": "নিবন্ধিত অ্যাপ ভেট",
+  "authSupOptionManualToggle": "সুপারভাইজার অ্যাপে নেই? নিজে লিখুন",
+  "authSwitchToManualSupBtn": "ম্যানুয়ালি সুপারভাইজার লিখুন",
+  "authManualSupHelpNote": "আপনার বিশ্ববিদ্যালয়ের শিক্ষক বা ফিল্ড সুপারভাইজারের তথ্য দিন। খসড়া Rx-এ সশরীরে স্বাক্ষরের জন্য তাঁর নাম থাকবে।",
+  "authManualSupNameLabel": "সুপারভাইজারের নাম",
+  "authManualSupNamePlaceholder": "যেমন: প্রফেসর ড. / ড. কামরুল হাসান",
+  "authManualSupDesigLabel": "পদবি ও প্রতিষ্ঠান",
+  "authManualSupDesigPlaceholder": "যেমন: অধ্যাপক, ভেটেরিনারি অ্যান্ড অ্যানিম্যাল সায়েন্সেস বিভাগ, রাবি",
+  "authManualSupBvcLabel": "সুপারভাইজারের BVC নম্বর",
+  "authManualSupContactLabel": "সুপারভাইজারের ফোন / ইমেইল",
+  "authManualSupContactPlaceholder": "যেমন: +88017... অথবা prof@univ.edu.bd",
+  "authManualSupNameRequired": "সুপারভাইজিং ভেটেরিনারিয়ানের পূর্ণ নাম লিখুন।",
+  "authManualSupDesigRequired": "সুপারভাইজারের পদবি এবং প্রতিষ্ঠানের নাম লিখুন।",
+  "rxManualSupModeHint": "ম্যানুয়াল সুপারভাইজার মোড — খসড়া Rx-এ সুপারভাইজারের সশরীরে স্বাক্ষরের জন্য ওয়াটারমার্ক থাকবে।",
+  "rxSavePrintManualDraftBtn": "খসড়া Rx সংরক্ষণ ও প্রিন্ট করুন",
+  "rxPrintWatermarkedDraftBtn": "ওয়াটারমার্কযুক্ত খসড়া Rx প্রিন্ট করুন",
+  "rxManualDraftSavedTitle": "ম্যানুয়াল সুপারভাইজার খসড়া Rx সংরক্ষিত হয়েছে",
+  "rxManualDraftSavedMsg": "{supervisor}-এর সশরীরে স্বাক্ষরের জন্য ওয়াটারমার্কযুক্ত খসড়া Rx সংরক্ষণ করা হয়েছে।"
 }
