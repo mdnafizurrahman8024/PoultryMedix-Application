@@ -1415,6 +1415,71 @@ html[data-theme="dark"] .pmx-manual-sup-card {
   background: #17231b;
 }
 
+.pmx-password-wrap {
+  position: relative;
+}
+
+.pmx-password-wrap input {
+  padding-right: 40px;
+}
+
+.pmx-password-eye-btn {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #5b7162;
+  cursor: pointer;
+}
+
+.pmx-password-eye-btn:hover {
+  color: #15803d;
+  background: rgba(21, 128, 61, 0.08);
+}
+
+html[data-theme="dark"] .pmx-password-eye-btn {
+  color: #9bb3a3;
+}
+
+.pmx-pwd-match-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 4px 0 2px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.pmx-pwd-match-note.is-match {
+  color: #15803d;
+}
+
+.pmx-pwd-match-note.is-mismatch {
+  color: #dc2626;
+}
+
+html[data-theme="dark"] .pmx-pwd-match-note.is-match {
+  color: #4ade80;
+}
+
+html[data-theme="dark"] .pmx-pwd-match-note.is-mismatch {
+  color: #f87171;
+}
+
+.pmx-otp-code-input {
+  letter-spacing: 0.34em;
+  font-weight: 800;
+  font-size: 16px;
+}
+
 @media (max-width: 540px) {
   .pmx-auth-row-2,
   .pmx-hybrid-sup-toggle,
