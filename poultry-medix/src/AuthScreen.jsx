@@ -1,8 +1,7 @@
-import { Globe, CheckCircle2 } from 'lucide-react'
 import Icon from './components/Icon.jsx'
 import ThemeToggle from './components/ThemeToggle.jsx'
 import AuthRoleFields from './components/AuthRoleFields.jsx'
-import { AUTH_MODE_CARDS, parsePhoneOrEmailIdentity } from './lib/roleAccessControl.js'
+import { parsePhoneOrEmailIdentity } from './lib/roleAccessControl.js'
 
 function BrandMark({ compact = false }) {
   return (
@@ -12,13 +11,9 @@ function BrandMark({ compact = false }) {
 
 export default function AuthScreen({
   language,
-  languages,
   setLanguage,
-  languageMenuOpen,
-  setLanguageMenuOpen,
-  languageMenuRef,
   selectedRole,
-  onSelectRole,
+  onBackToWelcomeGate,
   isSignUp,
   onToggleSignUp,
   authMode,
@@ -98,52 +93,7 @@ export default function AuthScreen({
       </section>
 
       <section className="login-panel bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-white" id="home">
-        <div className="pmx-auth-stack">
-          <div className="pmx-mode-showcase" aria-label={t('authModeGridTitle')}>
-            <div className="pmx-mode-showcase-head">
-              <div>
-                <span className="pmx-mode-kicker">{t('authModeGridKicker')}</span>
-                <h2 className="pmx-mode-heading">{t('authModeGridTitle')}</h2>
-              </div>
-              {!postLoginOnboarding && !isSignUp && (
-                <button
-                  type="button"
-                  className="pmx-mode-quick-cta"
-                  onClick={() => onToggleSignUp(true)}
-                >
-                  {t('authCreateSelectedAccountBtn')}
-                  <Icon name="arrow" size={14} />
-                </button>
-              )}
-            </div>
-
-            <div className="pmx-mode-grid" role="radiogroup" aria-label={t('roleLabel')}>
-              {AUTH_MODE_CARDS.map((card) => {
-                const isSelected = selectedRole === card.appRole
-                return (
-                  <button
-                    key={card.appRole}
-                    type="button"
-                    role="radio"
-                    aria-checked={isSelected}
-                    className={`pmx-mode-card${isSelected ? ' is-selected' : ''}`}
-                    onClick={() => onSelectRole(card.appRole)}
-                  >
-                    <div className="pmx-mode-card-top">
-                      <span className="pmx-mode-card-icon">
-                        <Icon name={card.icon} size={18} />
-                      </span>
-                      <span className="pmx-mode-card-badge">{t(card.badgeKey)}</span>
-                      {isSelected && <CheckCircle2 size={16} className="pmx-mode-card-check" aria-hidden="true" />}
-                    </div>
-                    <strong className="pmx-mode-card-title">{t(card.titleKey)}</strong>
-                    <span className="pmx-mode-card-summary">{t(card.summaryKey)}</span>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-
+        <div className="pmx-auth-stack pmx-auth-stack--focused">
           <div className="login-card bg-white dark:bg-gray-800 text-gray-900 dark:text-white dark:border-gray-700">
             <div className="login-card-header flex justify-between items-center w-full p-4">
               <a className="login-card-brand" href="#home" aria-label={t('brand')}>
@@ -152,36 +102,24 @@ export default function AuthScreen({
               </a>
               <div className="login-card-actions flex items-center gap-3">
                 <ThemeToggle />
-                <div className="language-dropdown relative" ref={languageMenuRef}>
+                <div className="pmx-bilingual-switch" role="group" aria-label={t('language')}>
                   <button
-                    className="language-dropdown-trigger dark:text-gray-100 dark:hover:bg-gray-700 dark:focus:bg-gray-700"
                     type="button"
-                    aria-expanded={languageMenuOpen}
-                    aria-haspopup="menu"
-                    aria-label={t('language')}
-                    onClick={() => setLanguageMenuOpen((current) => !current)}
+                    className={`pmx-lang-btn${language === 'en' ? ' is-active' : ''}`}
+                    aria-pressed={language === 'en'}
+                    onClick={() => setLanguage('en')}
                   >
-                    <Globe size={18} className="language-dropdown-globe" aria-hidden="true" />
-                    <span>{language.toUpperCase()}</span>
+                    EN
                   </button>
-                  {languageMenuOpen && (
-                    <div className="language-dropdown-menu absolute right-0 top-full mt-2 w-40 bg-white shadow-lg rounded-md z-50 dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700" role="menu" aria-label={t('language')}>
-                      {languages.map(([code, label, shortCode]) => (
-                        <button
-                          className={language === code ? 'active' : ''}
-                          type="button"
-                          role="menuitem"
-                          key={code}
-                          onClick={() => {
-                            setLanguage(code)
-                            setLanguageMenuOpen(false)
-                          }}
-                        >
-                          {label} ({shortCode})
-                        </button>
-                      ))}
-                    </div>
-                  )}
+                  <span className="pmx-lang-sep" aria-hidden="true">|</span>
+                  <button
+                    type="button"
+                    className={`pmx-lang-btn${language === 'bn' ? ' is-active' : ''}`}
+                    aria-pressed={language === 'bn'}
+                    onClick={() => setLanguage('bn')}
+                  >
+                    বাংলা
+                  </button>
                 </div>
               </div>
             </div>
@@ -212,13 +150,22 @@ export default function AuthScreen({
               </p>
             </div>
 
+            <div className="pmx-selected-role-pill">
+              <div className="pmx-selected-role-pill-meta">
+                <span className="pmx-selected-role-pill-label">{t('authSelectedModePrefix')}:</span>
+                <strong>{t(`roleOptions.${selectedRole}`)}</strong>
+              </div>
+              <button
+                type="button"
+                className="pmx-change-role-link"
+                onClick={onBackToWelcomeGate}
+              >
+                {t('authChangeRoleBtn')}
+              </button>
+            </div>
+
             {postLoginOnboarding ? (
               <form className="login-form dark:text-gray-100" onSubmit={onCompleteOnboarding}>
-                <div className="pmx-selected-role-banner">
-                  <span>{t('roleLabel')}:</span>
-                  <strong>{t(`roleOptions.${selectedRole}`)}</strong>
-                </div>
-
                 <AuthRoleFields
                   selectedRole={selectedRole}
                   values={formValues}
@@ -258,13 +205,6 @@ export default function AuthScreen({
             ) : (
               <>
                 <form className="login-form dark:text-gray-100" onSubmit={onSubmit}>
-                  {isSignUp && (
-                    <div className="pmx-selected-role-banner">
-                      <span>{t('roleLabel')}:</span>
-                      <strong>{t(`roleOptions.${selectedRole}`)}</strong>
-                    </div>
-                  )}
-
                   <label className="field-label field-label--spaced" htmlFor="identity">
                     {isPhone ? t('phoneNumber') : t('phoneOrEmail')}
                   </label>

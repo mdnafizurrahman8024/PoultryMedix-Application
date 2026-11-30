@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Dashboard from './Dashboard.jsx'
+import OnboardingScreen from './OnboardingScreen.jsx'
 import AuthScreen from './AuthScreen.jsx'
 import { useLanguage } from './context/useLanguage.js'
 import { supabase } from './lib/supabase.js'
@@ -19,11 +20,6 @@ import {
   validateRoleSignupMetadata,
 } from './lib/roleAccessControl.js'
 import GatewaySandboxView from './veterinary/GatewaySandboxView.jsx'
-
-const languages = [
-  ['en', 'English', 'EN'],
-  ['bn', 'বাংলা', 'BN'],
-]
 
 const INITIAL_FORM_VALUES = {
   fullName: '',
@@ -66,6 +62,7 @@ function AuthApp() {
   } = useUser()
 
   const [selectedRole, setSelectedRole] = useState(() => readPendingOAuthRole() || role || 'FARMER')
+  const [welcomeGateOpen, setWelcomeGateOpen] = useState(true)
   const [identity, setIdentity] = useState('')
   const [password, setPassword] = useState('')
   const [formValues, setFormValues] = useState(INITIAL_FORM_VALUES)
@@ -82,8 +79,6 @@ function AuthApp() {
   const [authInitializing, setAuthInitializing] = useState(true)
   const [pendingOnboardingUser, setPendingOnboardingUser] = useState(null)
   const [userName, setUserName] = useState('')
-  const [languageMenuOpen, setLanguageMenuOpen] = useState(false)
-  const languageMenuRef = useRef(null)
 
   const handleFieldChange = useCallback((field, value) => {
     setFormValues((prev) => ({ ...prev, [field]: value }))
@@ -91,12 +86,6 @@ function AuthApp() {
 
   const handleFileChange = useCallback((field, file) => {
     setFormValues((prev) => ({ ...prev, [field]: file }))
-  }, [])
-
-  const handleSelectRole = useCallback((nextRole) => {
-    setSelectedRole(nextRole)
-    savePendingOAuthRole(nextRole)
-    setStatus({ type: '', key: '' })
   }, [])
 
   const hydrateAuthenticatedSession = useCallback(async (session) => {
@@ -124,6 +113,7 @@ function AuthApp() {
       const preferredRole = readPendingOAuthRole() || (profileRow?.role ? toAppUserRole(profileRow.role) : toAppUserRole(meta.role || 'farmer'))
       setSelectedRole(preferredRole)
       setPendingOnboardingUser(session.user)
+      setWelcomeGateOpen(false)
       setFormValues((prev) => ({
         ...prev,
         fullName: prev.fullName || profileRow?.full_name || meta.full_name || '',
@@ -136,6 +126,7 @@ function AuthApp() {
 
     clearPendingOAuthRole()
     setPendingOnboardingUser(null)
+    setWelcomeGateOpen(false)
 
     if (profileRow) {
       applyAuthenticatedProfile(profileRow)
@@ -204,25 +195,6 @@ function AuthApp() {
       cancelled = true
     }
   }, [shouldLoadSupervisors, supervisorSearch, supervisorQueryKey])
-
-  useEffect(() => {
-    function closeLanguageMenu(event) {
-      if (languageMenuRef.current && !languageMenuRef.current.contains(event.target)) {
-        setLanguageMenuOpen(false)
-      }
-    }
-
-    function closeLanguageMenuOnEscape(event) {
-      if (event.key === 'Escape') setLanguageMenuOpen(false)
-    }
-
-    document.addEventListener('mousedown', closeLanguageMenu)
-    document.addEventListener('keydown', closeLanguageMenuOnEscape)
-    return () => {
-      document.removeEventListener('mousedown', closeLanguageMenu)
-      document.removeEventListener('keydown', closeLanguageMenuOnEscape)
-    }
-  }, [])
 
   const isPhone = authMode === 'phone'
 
@@ -408,12 +380,14 @@ function AuthApp() {
     if (!isDevMode) return
     setRole('FARMER')
     setUserName('Guest')
+    setWelcomeGateOpen(false)
     setLoggedIn(true)
   }
 
   async function handleSignOutOnboarding() {
     setPendingOnboardingUser(null)
     clearPendingOAuthRole()
+    setWelcomeGateOpen(true)
     await supabase.auth.signOut().catch(() => null)
     clearAuthSession()
   }
@@ -435,6 +409,7 @@ function AuthApp() {
       <Dashboard
         onLogout={() => {
           setPendingOnboardingUser(null)
+          setWelcomeGateOpen(true)
           clearAuthSession()
         }}
         initialName={userName || profile?.full_name || (identity.includes('@') ? identity.split('@')[0] : '')}
@@ -443,16 +418,37 @@ function AuthApp() {
     )
   }
 
+  if (welcomeGateOpen) {
+    return (
+      <OnboardingScreen
+        onRoleSelected={(pickedRole) => {
+          if (pickedRole) {
+            setSelectedRole(pickedRole)
+            savePendingOAuthRole(pickedRole)
+          }
+          setStatus({ type: '', key: '' })
+          setWelcomeGateOpen(false)
+        }}
+        onSignInRequested={() => {
+          setIsSignUp(false)
+          setAuthMode('password')
+          setStatus({ type: '', key: '' })
+          setWelcomeGateOpen(false)
+        }}
+        onContinueAsGuest={isDevMode ? continueAsGuest : undefined}
+      />
+    )
+  }
+
   return (
     <AuthScreen
       language={language}
-      languages={languages}
       setLanguage={setLanguage}
-      languageMenuOpen={languageMenuOpen}
-      setLanguageMenuOpen={setLanguageMenuOpen}
-      languageMenuRef={languageMenuRef}
       selectedRole={selectedRole}
-      onSelectRole={handleSelectRole}
+      onBackToWelcomeGate={() => {
+        setStatus({ type: '', key: '' })
+        setWelcomeGateOpen(true)
+      }}
       isSignUp={isSignUp}
       onToggleSignUp={(next) => {
         setIsSignUp(typeof next === 'boolean' ? next : !isSignUp)

@@ -1018,60 +1018,33 @@
   }
 }
 
-/* 4-Mode Landing Selector, Dynamic Role Fields & Verification Pickers */
+/* Selected Mode Pill, Bilingual EN|BN Toggle & Dynamic Registration Fields */
 .pmx-auth-stack {
-  width: min(100%, 580px);
+  width: min(100%, 490px);
   display: grid;
-  gap: 16px;
+  gap: 14px;
 }
 
 .pmx-auth-stack > .login-card {
   width: 100%;
 }
 
-.pmx-mode-showcase {
-  padding: 16px;
-  border: 1px solid #d5e2d5;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.9);
-  box-shadow: 0 12px 30px rgba(27, 57, 34, 0.07);
-}
-
-.pmx-mode-showcase-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.pmx-mode-kicker {
-  display: block;
-  color: #15803d;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.9px;
-  text-transform: uppercase;
-}
-
-.pmx-mode-heading {
-  margin: 2px 0 0;
-  color: #163020;
-  font-size: 15px;
-  font-weight: 800;
-  line-height: 1.25;
-}
-
-.pmx-mode-quick-cta {
+.pmx-bilingual-switch {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  flex: 0 0 auto;
-  padding: 7px 12px;
-  border: 1px solid #15803d;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid #d4e2d5;
   border-radius: 999px;
-  background: #ecfdf3;
-  color: #166534;
+  background: #f4f8f4;
+}
+
+.pmx-lang-btn {
+  padding: 5px 11px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #4b6754;
   font: inherit;
   font-size: 11px;
   font-weight: 700;
@@ -1079,113 +1052,64 @@
   transition: background 150ms ease, color 150ms ease;
 }
 
-.pmx-mode-quick-cta:hover {
+.pmx-lang-btn.is-active {
   background: #15803d;
   color: #ffffff;
 }
 
-.pmx-mode-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.pmx-mode-card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 12px 13px;
-  border: 1.5px solid #dbe6db;
-  border-radius: 14px;
-  background: #ffffff;
-  color: #1e3728;
-  text-align: left;
-  font: inherit;
-  cursor: pointer;
-  transition: border-color 150ms ease, background 150ms ease, box-shadow 150ms ease, transform 150ms ease;
-}
-
-.pmx-mode-card:hover {
-  border-color: #86efac;
-  background: #f7fcf8;
-}
-
-.pmx-mode-card.is-selected {
-  border-color: #15803d;
-  background: #ecfdf3;
-  box-shadow: 0 0 0 2px rgba(21, 128, 61, 0.16);
-}
-
-.pmx-mode-card-top {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  gap: 7px;
-}
-
-.pmx-mode-card-icon {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-  background: #eef5ee;
-  color: #166534;
-  flex: 0 0 auto;
-}
-
-.pmx-mode-card.is-selected .pmx-mode-card-icon {
-  background: #15803d;
-  color: #ffffff;
-}
-
-.pmx-mode-card-badge {
+.pmx-lang-sep {
   font-size: 10px;
-  font-weight: 700;
-  color: #53715c;
-  letter-spacing: 0.2px;
+  color: #9cb0a0;
+  user-select: none;
 }
 
-.pmx-mode-card.is-selected .pmx-mode-card-badge {
-  color: #166534;
-}
-
-.pmx-mode-card-check {
-  margin-left: auto;
-  color: #15803d;
-  flex: 0 0 auto;
-}
-
-.pmx-mode-card-title {
-  font-size: 12.5px;
-  font-weight: 800;
-  line-height: 1.25;
-  color: #152b1d;
-}
-
-.pmx-mode-card-summary {
-  font-size: 11px;
-  line-height: 1.4;
-  color: #4f6655;
-}
-
-.pmx-selected-role-banner {
+.pmx-selected-role-pill {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 8px 12px;
-  border-radius: 10px;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 9px 13px;
   border: 1px solid #bbf7d0;
+  border-radius: 12px;
   background: #f0fdf4;
   color: #14532d;
-  font-size: 11.5px;
+  font-size: 12px;
+}
+
+.pmx-selected-role-pill-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.pmx-selected-role-pill-label {
+  color: #3f6a4e;
   font-weight: 600;
 }
 
-.pmx-selected-role-banner strong {
+.pmx-selected-role-pill strong {
   font-weight: 800;
+}
+
+.pmx-change-role-link {
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border: 1px solid #86efac;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #15803d;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
+}
+
+.pmx-change-role-link:hover {
+  background: #15803d;
+  color: #ffffff;
 }
 
 .pmx-role-fields-stack {
@@ -1354,35 +1278,34 @@
   line-height: 1.4;
 }
 
-html[data-theme="dark"] .pmx-mode-showcase {
-  border-color: #2d4234;
-  background: #142018;
+html[data-theme="dark"] .pmx-bilingual-switch {
+  border-color: #304938;
+  background: #19281f;
 }
 
-html[data-theme="dark"] .pmx-mode-kicker {
-  color: #4ade80;
+html[data-theme="dark"] .pmx-lang-btn {
+  color: #b7ccb9;
 }
 
-html[data-theme="dark"] .pmx-mode-heading,
-html[data-theme="dark"] .pmx-mode-card-title {
-  color: #ecfdf5;
+html[data-theme="dark"] .pmx-lang-btn.is-active {
+  background: #16a34a;
+  color: #ffffff;
 }
 
-html[data-theme="dark"] .pmx-mode-card {
-  border-color: #2f4737;
-  background: #1a2920;
-  color: #e2eee5;
+html[data-theme="dark"] .pmx-selected-role-pill {
+  border-color: #22543d;
+  background: rgba(20, 83, 45, 0.42);
+  color: #dcfce7;
 }
 
-html[data-theme="dark"] .pmx-mode-card.is-selected {
-  border-color: #22c55e;
-  background: rgba(20, 83, 45, 0.5);
-  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.25);
+html[data-theme="dark"] .pmx-selected-role-pill-label {
+  color: #a7f3d0;
 }
 
-html[data-theme="dark"] .pmx-mode-card-badge,
-html[data-theme="dark"] .pmx-mode-card-summary {
-  color: #b8ccb9;
+html[data-theme="dark"] .pmx-change-role-link {
+  border-color: #2f855a;
+  background: #142219;
+  color: #86efac;
 }
 
 html[data-theme="dark"] .pmx-role-specific-box {
@@ -1408,19 +1331,12 @@ html[data-theme="dark"] .pmx-upload-drop {
   color: #d1fae5;
 }
 
-html[data-theme="dark"] .pmx-selected-role-banner {
-  border-color: #22543d;
-  background: rgba(20, 83, 45, 0.4);
-  color: #dcfce7;
-}
-
 @media (max-width: 540px) {
-  .pmx-mode-grid,
   .pmx-auth-row-2 {
     grid-template-columns: 1fr;
   }
 
-  .pmx-mode-showcase-head {
+  .pmx-selected-role-pill {
     flex-direction: column;
     align-items: flex-start;
   }
