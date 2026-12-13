@@ -162,7 +162,9 @@ function isLocalDevGuestRequest(request) {
     || /^10\./.test(ip) || /^192\.168\./.test(ip) || /^172\.(1[6-9]|2\d|3[01])\./.test(ip)
 }
 
-async function requireAiUser(request, response, next) {
+// Signed-in check for every gateway route. countQuota=false is for routes that make no AI call
+// (manual drug search, confirming OCR names): they keep the burst limit but not the daily AI quota.
+async function authenticateUser(request, response, next, countQuota) {
   const token = request.get('authorization')?.trim().replace(/^Bearer\s+/i, '').trim()
   if (!supabaseUrl || !supabaseAnonKey) {
     return response.status(503).json({ error: 'The AI service is not configured on this server.' })
@@ -172,7 +174,7 @@ async function requireAiUser(request, response, next) {
     if (!consumeBurstAllowance(guestId)) {
       return response.status(429).json({ error: 'Please wait a minute before making another AI request.', code: 'burst_limited' })
     }
-    const quota = consumeFallbackDailyQuota(guestId)
+    const quota = countQuota ? consumeFallbackDailyQuota(guestId) : { allowed: true }
     if (!quota.allowed) {
       return response.status(429).json({ error: `Daily AI limit reached (${quota.limit} requests).`, code: 'daily_quota', limit: quota.limit })
     }
@@ -189,19 +191,22 @@ async function requireAiUser(request, response, next) {
     if (!consumeBurstAllowance(user.id)) {
       return response.status(429).json({ error: 'Please wait a minute before making another AI request.', code: 'burst_limited' })
     }
-    const quota = await consumeDailyQuota(user.id, token, request.path.replace(/^\/api\//, ''))
-    if (!quota.allowed) {
+    const quota = countQuota ? await consumeDailyQuota(user.id, token, request.path.replace(/^\/api\//, '')) : null
+    if (quota && !quota.allowed) {
       return response.status(429).json({ error: `Daily AI limit reached (${quota.limit} requests). It resets at midnight Bangladesh time.`, code: 'daily_quota', limit: quota.limit })
     }
     request.userId = user.id
     request.authorizationHeader = `Bearer ${token}`
     request.aiRole = await resolveAiRole(user, token, request.body?.userRole)
-    response.setHeader('x-ai-quota-remaining', String(Math.max(0, quota.limit - quota.used)))
+    if (quota) response.setHeader('x-ai-quota-remaining', String(Math.max(0, quota.limit - quota.used)))
     return next()
   } catch {
     return response.status(503).json({ error: 'Authentication could not be checked. Please try again.' })
   }
 }
+
+const requireAiUser = (request, response, next) => authenticateUser(request, response, next, true)
+const requireSignedInUser = (request, response, next) => authenticateUser(request, response, next, false)
 
 // ---------------------------------------------------------------------------------------------
 // Gemini helpers (key always in the x-goog-api-key header)
@@ -433,6 +438,7 @@ const roleInstructionFor = (role) => (role === 'farmer'
 
 registerRxRoutes(app, {
   requireAiUser,
+  requireSignedInUser,
   getKnowledgeBase: createKnowledgeBaseLoader({
     supabaseUrl,
     supabaseAnonKey,

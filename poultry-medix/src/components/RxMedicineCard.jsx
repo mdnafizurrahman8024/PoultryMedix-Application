@@ -6,6 +6,7 @@ const MATCH_KEYS = {
   combination_components: 'rxMatch_generic',
   fuzzy: 'rxMatch_fuzzy',
   ai_resolved: 'rxMatch_ai',
+  online_resolved: 'rxMatch_online',
   none: 'rxMatch_none',
 }
 

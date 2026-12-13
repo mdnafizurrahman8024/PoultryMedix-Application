@@ -72,12 +72,17 @@ function levenshtein(a, b, limit) {
 export function buildIndex(kb) {
   const antimicrobialsBySlug = new Map((kb?.antimicrobials || []).map((item) => [item.slug, item]))
   const tradeIndex = new Map()
+  const tradeLabels = new Map() // normalized key → brand name as written in the database
   const genericIndex = new Map()
   for (const product of kb?.products || []) {
     if (product.record_status === 'retired') continue
     for (const trade of product.trade_names || []) {
-      const key = normalizeName(trade.replace(/\(.*?\)/g, ''))
-      if (key.length >= 3 && !tradeIndex.has(key)) tradeIndex.set(key, product)
+      const label = trade.replace(/\(.*?\)/g, '').trim()
+      const key = normalizeName(label)
+      if (key.length >= 3 && !tradeIndex.has(key)) {
+        tradeIndex.set(key, product)
+        tradeLabels.set(key, label)
+      }
     }
   }
   for (const item of kb?.antimicrobials || []) {
@@ -87,29 +92,36 @@ export function buildIndex(kb) {
       }
     }
   }
-  return { kb, antimicrobialsBySlug, tradeIndex, genericIndex }
+  return { kb, antimicrobialsBySlug, tradeIndex, tradeLabels, genericIndex }
 }
 
-function productResult(index, product, method, confidence) {
+function productResult(index, product, method, confidence, tradeKey) {
   const antimicrobial = product.antimicrobial_slug ? index.antimicrobialsBySlug.get(product.antimicrobial_slug) : null
-  return { method, confidence, product, antimicrobials: antimicrobial ? [antimicrobial] : [] }
+  const matchedName = index.tradeLabels?.get(tradeKey) || product.trade_names?.[0] || null
+  return { method, confidence, product, antimicrobials: antimicrobial ? [antimicrobial] : [], kind: 'brand', matchedName }
+}
+
+function genericResult(item, method, confidence) {
+  return { method, confidence, product: null, antimicrobials: [item], kind: 'generic', matchedName: item.generic_name }
 }
 
 /**
  * Matches a written medicine name (trade or generic) to the knowledge base.
- * Returns { method, confidence, product, antimicrobials[] }; method 'none' when nothing matches.
+ * Returns { method, confidence, product, antimicrobials[], kind: 'brand'|'generic', matchedName };
+ * method 'none' when nothing matches. A brand (trade) name is reported as a brand with its generic,
+ * never as a misspelling of the generic.
  */
 export function matchMedicine(index, rawName) {
-  const none = { method: 'none', confidence: 'none', product: null, antimicrobials: [] }
+  const none = { method: 'none', confidence: 'none', product: null, antimicrobials: [], kind: null, matchedName: null }
   const key = normalizeName(rawName)
   if (key.length < 3) return none
 
   const trade = index.tradeIndex.get(key)
-  if (trade) return productResult(index, trade, 'trade_exact', 'high')
+  if (trade) return productResult(index, trade, 'trade_exact', 'high', key)
 
   for (const candidate of [comboKey(key), comboKey(normalizeName(rawName, { stripSalts: true }))]) {
     const generic = index.genericIndex.get(candidate)
-    if (generic) return { method: 'generic_exact', confidence: 'high', product: null, antimicrobials: [generic] }
+    if (generic) return genericResult(generic, 'generic_exact', 'high')
   }
 
   // Combination written as separate generics ("Sulphadiazine + Trimethoprim" in any order) that
@@ -118,14 +130,15 @@ export function matchMedicine(index, rawName) {
     const parts = key.split('+').map((part) => part.trim()).filter(Boolean)
     const matched = parts.map((part) => index.genericIndex.get(normalizeName(part, { stripSalts: true }))).filter(Boolean)
     if (matched.length === parts.length && matched.length > 1) {
-      return { method: 'combination_components', confidence: 'medium', product: null, antimicrobials: [...new Map(matched.map((item) => [item.slug, item])).values()] }
+      const unique = [...new Map(matched.map((item) => [item.slug, item])).values()]
+      return { method: 'combination_components', confidence: 'medium', product: null, antimicrobials: unique, kind: 'generic', matchedName: unique.map((item) => item.generic_name).join(' + ') }
     }
   }
 
   // Trade name written with extra words ("Enrocin 10% oral solution vet"): a known trade name that
   // is a whole-word prefix of the input.
   for (const [tradeKey, product] of index.tradeIndex) {
-    if (tradeKey.length >= 4 && (key === tradeKey || key.startsWith(`${tradeKey} `))) return productResult(index, product, 'trade_exact', 'high')
+    if (tradeKey.length >= 4 && (key === tradeKey || key.startsWith(`${tradeKey} `))) return productResult(index, product, 'trade_exact', 'high', tradeKey)
   }
 
   // One unambiguous near-spelling (handwriting / OCR slips). Ties between different medicines → no match.
@@ -146,11 +159,61 @@ export function matchMedicine(index, rawName) {
       tie = true
     }
   }
-  for (const [tradeKey, product] of index.tradeIndex) consider(tradeKey, productResult(index, product, 'fuzzy', 'medium'))
-  for (const [genericKey, item] of index.genericIndex) consider(genericKey, { method: 'fuzzy', confidence: 'medium', product: null, antimicrobials: [item] })
+  for (const [tradeKey, product] of index.tradeIndex) consider(tradeKey, productResult(index, product, 'fuzzy', 'medium', tradeKey))
+  for (const [genericKey, item] of index.genericIndex) consider(genericKey, genericResult(item, 'fuzzy', 'medium'))
   if (!best || tie) return none
   delete best.id
   return best
+}
+
+/**
+ * Closest database names for an unclear or misspelled name (brand and generic), best first:
+ * [{ name, kind: 'brand'|'generic', genericNames[], distance }]. Looser than matchMedicine — these
+ * are suggestions the user accepts or edits, never an automatic match.
+ */
+export function suggestMedicines(index, rawName, { limit = 3 } = {}) {
+  const key = normalizeName(rawName)
+  if (key.length < 3) return []
+  const firstWord = key.split(' ')[0]
+  const maxDistance = Math.min(3, Math.max(1, Math.floor(firstWord.length * 0.34)))
+  const found = new Map()
+  const consider = (candidateKey, entry) => {
+    let distance = Math.min(levenshtein(key, candidateKey, maxDistance), levenshtein(firstWord, candidateKey, maxDistance))
+    if (distance > maxDistance && firstWord.length >= 4 && candidateKey.startsWith(firstWord)) distance = maxDistance
+    if (distance > maxDistance) return
+    // Beyond one slip the first letter must agree (OCR rarely misreads the first letter of a name).
+    if (distance >= 2 && candidateKey[0] !== firstWord[0]) return
+    const id = `${entry.kind}:${entry.name.toLowerCase()}`
+    if (!found.has(id) || found.get(id).distance > distance) found.set(id, { ...entry, distance })
+  }
+  for (const [tradeKey, product] of index.tradeIndex) {
+    const antimicrobial = product.antimicrobial_slug ? index.antimicrobialsBySlug.get(product.antimicrobial_slug) : null
+    consider(tradeKey, { name: index.tradeLabels?.get(tradeKey) || tradeKey, kind: 'brand', genericNames: antimicrobial ? [antimicrobial.generic_name] : (product.generic_label ? [product.generic_label] : []) })
+  }
+  for (const [genericKey, item] of index.genericIndex) consider(genericKey, { name: item.generic_name, kind: 'generic', genericNames: [item.generic_name] })
+  return [...found.values()].sort((a, b) => a.distance - b.distance || (a.kind === 'brand' ? -1 : 1) || a.name.localeCompare(b.name)).slice(0, limit)
+}
+
+/**
+ * What the confirmation screen shows for one name: the brand and/or generic it matched, or, for
+ * an unclear / misspelled name, the closest suggestions. Shared by the gateway and offline preview.
+ */
+export function previewMatch(index, rawName) {
+  const result = matchMedicine(index, rawName)
+  const genericNames = result.antimicrobials.map((item) => item.generic_name)
+  const preview = {
+    method: result.method,
+    kind: result.kind,
+    matchedName: result.matchedName,
+    genericNames: genericNames.length ? genericNames : (result.product?.generic_label ? [result.product.generic_label] : []),
+    suggestions: [],
+  }
+  if (result.method === 'fuzzy') {
+    preview.suggestions = [{ name: result.matchedName, kind: result.kind, genericNames: preview.genericNames, distance: 0 }]
+  } else if (result.method === 'none') {
+    preview.suggestions = suggestMedicines(index, rawName)
+  }
+  return preview
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -191,6 +254,11 @@ export const ALERT_MESSAGES = {
     severity: 'warning',
     en: 'No confirmed withdrawal period found. Check the product label or consult a veterinarian.',
     bn: 'নিশ্চিত উইথড্রয়াল সময় পাওয়া যায়নি। পণ্যের লেবেল দেখুন বা ভেটের পরামর্শ নিন।',
+  },
+  online_resolved_name: {
+    severity: 'warning',
+    en: 'This brand is not in the Bangladesh database. Its generic comes from the US online reference you chose (RxNorm / openFDA). Check the packet and confirm with a veterinarian.',
+    bn: 'এই ব্র্যান্ড বাংলাদেশের ডেটাবেসে নেই। এর জেনেরিক আপনার বেছে নেওয়া যুক্তরাষ্ট্রের অনলাইন রেফারেন্স (RxNorm / openFDA) থেকে নেওয়া। প্যাকেট দেখে ভেটের সাথে নিশ্চিত করুন।',
   },
   ai_resolved_name: {
     severity: 'warning',
@@ -268,4 +336,106 @@ export function summarizeAudit(audit, language = 'en') {
     parts.push(`${label}: ${formatWithdrawalRow(row, language)}`)
   }
   return parts.join(' · ')
+}
+
+// ------------------------------------------------------------------------------------------------
+// Withdrawal date calculator
+// ------------------------------------------------------------------------------------------------
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
+
+/** Adds whole days to a YYYY-MM-DD date (calendar arithmetic in UTC, so no time-zone drift). */
+export function addDaysIso(isoDate, days) {
+  if (!ISO_DATE.test(String(isoDate || ''))) return null
+  const [year, month, day] = isoDate.split('-').map(Number)
+  const date = new Date(Date.UTC(year, month - 1, day + Number(days || 0)))
+  return date.toISOString().slice(0, 10)
+}
+
+/**
+ * Safe-use date for one withdrawal row after the last dose. Uses the upper end of a range
+ * (conservative). kind: 'date' (safe from date), 'never' (do not use — prohibited / not
+ * recommended / banned), 'none' (no confirmed period: no date can be calculated).
+ */
+export function safeDateForRow(row, lastDoseIso) {
+  if (!row) return { kind: 'none', date: null }
+  switch (row.status) {
+    case 'days': {
+      const days = row.days_max ?? row.days_min
+      return days == null ? { kind: 'none', date: null } : { kind: 'date', date: addDaysIso(lastDoseIso, Math.ceil(Number(days))), days: Number(days) }
+    }
+    case 'zero': return { kind: 'date', date: addDaysIso(lastDoseIso, 0), days: 0 }
+    case 'prohibited':
+    case 'not_recommended':
+    case 'banned': return { kind: 'never', date: null, status: row.status }
+    default: return { kind: 'none', date: null }
+  }
+}
+
+function laterResult(a, b) {
+  const rank = { never: 3, none: 2, date: 1 }
+  if (!a) return b
+  if (rank[b.kind] !== rank[a.kind]) return rank[b.kind] > rank[a.kind] ? b : a
+  if (a.kind === 'date' && b.date > a.date) return b
+  return a
+}
+
+/**
+ * Safe dates for a whole audited prescription (gateway or offline results) after `lastDoseIso`.
+ * Returns { lastDose, tissues, perMedicine: [{ name, meat, egg, note }], overall: { meat, egg } }.
+ * overall.<tissue>.incomplete is true when some antimicrobial has no confirmed BD period, so the
+ * date shown covers only the medicines that do.
+ */
+export function computeWithdrawalDates(medicines, { lastDoseIso, productionType = '' } = {}) {
+  const tissues = relevantTissues(productionType)
+  const perMedicine = []
+  const overall = {}
+  for (const tissue of tissues) overall[tissue] = { kind: 'date', date: addDaysIso(lastDoseIso, 0), days: 0, incomplete: false }
+  let anyConstraint = false
+
+  for (const medicine of medicines || []) {
+    const entry = { name: medicine.inputName || medicine.tradeName || '', note: null }
+    const status = medicine.withdrawalStatus
+    if (status === 'not_antimicrobial') {
+      entry.note = 'not_antimicrobial'
+    } else if (status === 'banned_bd') {
+      for (const tissue of tissues) {
+        entry[tissue] = { kind: 'never', date: null, status: 'banned' }
+        overall[tissue] = laterResult(overall[tissue], entry[tissue])
+      }
+      anyConstraint = true
+    } else {
+      const audited = (medicine.antimicrobials || []).filter((item) => item.status === 'kb_bd')
+      const unconfirmed = (medicine.antimicrobials || []).length === 0 || audited.length < (medicine.antimicrobials || []).length
+      for (const tissue of tissues) {
+        let result = null
+        for (const item of audited) {
+          const row = item.withdrawal?.[tissue]
+          // A missing egg row for a meat-and-egg flock means no confirmed egg period.
+          result = laterResult(result, row ? safeDateForRow(row, lastDoseIso) : { kind: 'none', date: null })
+        }
+        if (unconfirmed) result = laterResult(result, { kind: 'none', date: null })
+        entry[tissue] = result || { kind: 'none', date: null }
+        if (entry[tissue].kind === 'none') {
+          overall[tissue].incomplete = true
+        } else {
+          const merged = laterResult(overall[tissue], entry[tissue])
+          overall[tissue] = { ...merged, incomplete: overall[tissue].incomplete }
+          anyConstraint = true
+        }
+      }
+    }
+    perMedicine.push(entry)
+  }
+  if (!anyConstraint) {
+    for (const tissue of tissues) if (overall[tissue].incomplete) overall[tissue] = { kind: 'none', date: null, incomplete: true }
+  }
+  return { lastDose: lastDoseIso, tissues, perMedicine, overall }
+}
+
+/** Long date in the app language, e.g. "24 December 2026" / "২৪ ডিসেম্বর ২০২৬". */
+export function formatSafeDate(isoDate, language = 'en') {
+  if (!ISO_DATE.test(String(isoDate || ''))) return ''
+  const [year, month, day] = isoDate.split('-').map(Number)
+  return new Intl.DateTimeFormat(language === 'bn' ? 'bn-BD' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+    .format(new Date(Date.UTC(year, month - 1, day)))
 }

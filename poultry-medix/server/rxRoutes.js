@@ -21,10 +21,12 @@ import {
   alert,
   auditAntimicrobial,
   matchMedicine,
+  previewMatch,
   normalizeName,
   summarizeAudit,
 } from '../src/lib/rxAudit.js'
 import { bannedInBangladesh, findOnlineWithdrawalReferences, ONLINE_REFERENCE_BADGE } from './withdrawalFallback.js'
+import { findOnlineNameSuggestions } from './onlineNameLookup.js'
 
 const STATUS_RANK = ['banned_bd', 'unknown_drug', 'not_found', 'online_reference', 'document_evidence', 'kb_bd', 'not_antimicrobial']
 
@@ -76,7 +78,7 @@ export function parseRxContext(raw, { required = true } = {}) {
 
 export function registerRxRoutes(app, deps) {
   const {
-    requireAiUser, getKnowledgeBase, geminiGenerate, parseJsonResponse, sendGeminiError,
+    requireAiUser, requireSignedInUser, getKnowledgeBase, geminiGenerate, parseJsonResponse, sendGeminiError,
     createGeminiEmbedding, matchVeterinaryDocs, supabaseUrl, supabaseAnonKey, maxFileBytes, geminiConfigured,
   } = deps
   const queuedToday = new Map()
@@ -170,7 +172,7 @@ export function registerRxRoutes(app, deps) {
   }
 
   /** Full result for one written medicine name. aiGenerics: AI-suggested generics, used only if the KB has no match. */
-  async function auditMedicineName(request, { name, strength = '', legibility = null }, context, requestSource, index, aiGenerics = []) {
+  async function auditMedicineName(request, { name, strength = '', legibility = null, onlineGenerics = [] }, context, requestSource, index, aiGenerics = []) {
     let match = matchMedicine(index, name)
     const extraAlerts = []
     if (match.method === 'none' && aiGenerics.length) {
@@ -179,6 +181,17 @@ export function registerRxRoutes(app, deps) {
         if (candidate.method !== 'none') {
           match = { ...candidate, method: 'ai_resolved', confidence: 'low' }
           extraAlerts.push(alert('ai_resolved_name'))
+          break
+        }
+      }
+    }
+    // A brand the user accepted from an online suggestion (confirmation screen): audit its generic.
+    if (match.method === 'none' && onlineGenerics.length) {
+      for (const generic of onlineGenerics) {
+        const candidate = matchMedicine(index, generic)
+        if (candidate.method !== 'none') {
+          match = { ...candidate, method: 'online_resolved', confidence: 'low' }
+          extraAlerts.push(alert('online_resolved_name'))
           break
         }
       }
@@ -298,6 +311,7 @@ export function registerRxRoutes(app, deps) {
       transcription: transcription.slice(0, 12_000),
       medicines: medicines.map((item) => ({
         name: item.inputName,
+        ...(item.ocrName && item.ocrName !== item.inputName ? { ocr_name: item.ocrName } : {}),
         match: item.match.method,
         generics: item.genericNames,
         status: item.withdrawalStatus,
@@ -392,9 +406,30 @@ export function registerRxRoutes(app, deps) {
       }
     }
 
+    // Confirmation step (web): return what was read, with a preview of each database match, and
+    // audit nothing yet. The user corrects the names, then POST /api/rx/confirm audits and logs.
+    if (request.body?.confirmFirst === true) {
+      return response.json({
+        stage: 'confirm',
+        fileName,
+        transcription,
+        knowledgeBase: kbSource,
+        lines: await Promise.all(lines.map(async (line) => {
+          const preview = previewMatch(index, line.name)
+          // Not in the BD database: add online spelling / brand → generic suggestions (US references).
+          if (preview.method === 'none') preview.onlineSuggestions = await findOnlineNameSuggestions(line.name)
+          return { ...line, aiGenerics: aiGenericsByName.get(line.name.toLowerCase()) || [], preview }
+        })),
+      })
+    }
+    return auditAndRespond(request, response, context, { lines, aiGenericsByName, fileName, transcription, index, kbSource })
+  }
+
+  async function auditAndRespond(request, response, context, { lines, aiGenericsByName, fileName, transcription, index, kbSource }) {
     const medicines = []
     for (const line of lines) {
-      medicines.push(await auditMedicineName(request, line, context, 'prescription_scan', index, aiGenericsByName.get(line.name.toLowerCase()) || []))
+      const result = await auditMedicineName(request, line, context, 'prescription_scan', index, aiGenericsByName.get(line.name.toLowerCase()) || [])
+      medicines.push(line.ocrName ? { ...result, ocrName: line.ocrName } : result)
     }
     const saved = await logAnalysis(request, context, { requestSource: 'image_scan', fileName, transcription, medicines })
     return response.json({
@@ -411,10 +446,69 @@ export function registerRxRoutes(app, deps) {
   app.post('/api/rx/extract', requireAiUser, (request, response, next) => extractHandler(request, response, { contextRequired: true }).catch(next))
   app.post('/api/prescription-scan', requireAiUser, (request, response, next) => extractHandler(request, response, { contextRequired: false }).catch(next))
 
+  // Suggestions while the user edits a name on the confirmation screen: local database first,
+  // then online references when the name is not in it. No AI call, so no AI quota.
+  app.post('/api/rx/suggest', requireSignedInUser, async (request, response, next) => {
+    try {
+      const name = text(request.body?.name, 80)
+      if (name.length < 3) return response.json({ name, preview: { method: 'none', suggestions: [], onlineSuggestions: [] } })
+      const { index } = await getKnowledgeBase()
+      const preview = previewMatch(index, name)
+      preview.onlineSuggestions = preview.method === 'none' ? await findOnlineNameSuggestions(name) : []
+      return response.json({ name, preview })
+    } catch (error) {
+      return next(error)
+    }
+  })
+
+  // Confirmed names from the confirmation screen → audit + log. No AI call, so no AI quota.
+  app.post('/api/rx/confirm', requireSignedInUser, async (request, response, next) => {
+    try {
+      const parsed = parseRxContext(request.body?.context, { required: true })
+      if (!parsed.ok) return response.status(400).json({ error: parsed.error, code: 'context_required' })
+      const submitted = Array.isArray(request.body?.medicines) ? request.body.medicines : []
+      const lines = submitted
+        .map((item) => {
+          const name = text(item?.name, 120)
+          const ocrName = text(item?.ocrName, 120)
+          const legibility = Number(item?.legibility)
+          const acceptedOnline = text(item?.suggestedName, 120) === name && name.length > 0
+          return {
+            name,
+            ocrName: ocrName || null,
+            strength: text(item?.strength, 80),
+            onlineGenerics: acceptedOnline && Array.isArray(item?.suggestedGenerics)
+              ? item.suggestedGenerics.filter((value) => typeof value === 'string' && value.trim()).map((value) => value.trim().slice(0, 120)).slice(0, 3)
+              : [],
+            legibility: ocrName && ocrName === name && Number.isFinite(legibility) ? Math.max(0, Math.min(1, legibility)) : null,
+            // AI suggestions apply only to a name the user left unchanged.
+            aiGenerics: ocrName && ocrName === name && Array.isArray(item?.aiGenerics)
+              ? item.aiGenerics.filter((value) => typeof value === 'string' && value.trim()).map((value) => value.trim().slice(0, 120)).slice(0, 3)
+              : [],
+          }
+        })
+        .filter((item) => item.name.length >= 2)
+        .slice(0, 12)
+      if (!lines.length) return response.status(400).json({ error: 'Add at least one medicine name to check.' })
+      const { index, source: kbSource } = await getKnowledgeBase()
+      const aiGenericsByName = new Map(lines.map((line) => [line.name.toLowerCase(), line.aiGenerics]))
+      return await auditAndRespond(request, response, parsed.context, {
+        lines,
+        aiGenericsByName,
+        fileName: text(request.body?.fileName, 255) || 'prescription',
+        transcription: text(request.body?.transcription, 12_000),
+        index,
+        kbSource,
+      })
+    } catch (error) {
+      return next(error)
+    }
+  })
+
   // -------------------------------------------------------------------------------------------
   // Manual drug search
   // -------------------------------------------------------------------------------------------
-  app.post('/api/rx/withdrawal', requireAiUser, async (request, response, next) => {
+  app.post('/api/rx/withdrawal', requireSignedInUser, async (request, response, next) => {
     try {
       const query = text(request.body?.query, 120)
       if (query.length < 2) return response.status(400).json({ error: 'Type a medicine (brand or generic) name.' })

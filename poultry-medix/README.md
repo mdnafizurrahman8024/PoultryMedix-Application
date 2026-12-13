@@ -57,6 +57,12 @@ The matcher and audit are one pure module, `src/lib/rxAudit.js`, used by the ser
 
 The in-app User manual (profile menu) is role-specific (Farmer, Vet student, Intern vet, Registered vet) in English and Bangla; update the `rm_*` keys after every phase.
 
+## Confirmation step & safe-to-sell dates (Phase 3, web)
+
+- `POST /api/rx/extract` with `confirmFirst: true` returns the lines the scan read with a preview of each match, without auditing or logging. The user corrects the names on the confirmation screen, then `POST /api/rx/confirm` audits and logs them (no AI call, so no daily AI quota; sign-in and burst limit still apply, as for `/api/rx/withdrawal`).
+- Each row shows the matched brand and its generic (`Matched Brand: Doxivet → Generic: Doxycycline`) or the generic. A brand is never shown as a misspelling of its generic. Unclear or misspelled names get one-tap suggestions from the local database (`suggestMedicines` / `previewMatch` in `src/lib/rxAudit.js`) and, when the name is not in it, from US NLM RxNorm and openFDA (`server/onlineNameLookup.js`, also `POST /api/rx/suggest`). Bangladesh DGDA has no public API. An accepted online brand is audited through its generic with the `online_resolved_name` warning.
+- The “When is it safe to sell?” card (`computeWithdrawalDates`) adds the upper end of each BD range to the last dose date and takes the latest date across the prescription; banned / prohibited rows give no date.
+
 ## Veterinary data features
 
 Apply `supabase/migrations/202610100001_veterinary_data.sql` to the configured Supabase project before using the Data Hub or AMR map. The migration creates the authenticated `clinical_submissions` table, a private `clinical-submissions` Storage bucket, owner/officer RLS policies, and aggregate RPCs. Configure DLS/veterinary officer roles in Supabase **app metadata** (`dls_officer` or `vet_officer`); client-editable user metadata is not used for authorization. New contributions remain pending until an authorized officer changes their status to `verified`. The map only returns rounded location cells with at least five distinct contributors per displayed antimicrobial grouping.
