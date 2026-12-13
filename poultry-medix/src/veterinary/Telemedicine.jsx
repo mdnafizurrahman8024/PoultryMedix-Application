@@ -124,6 +124,7 @@ import {
   resolvePlaceTextCoordinates,
 } from '../lib/geoLocation.js'
 import PaymentCheckoutModal from './PaymentCheckoutModal.jsx'
+import { requestSignIn } from '../lib/devAccess.js'
 import DigitalReceiptModal from './DigitalReceiptModal.jsx'
 import ConsultationCallRoom from './ConsultationCallRoom.jsx'
 import DoctorDetailsModal from './DoctorDetailsModal.jsx'
@@ -253,7 +254,7 @@ function getOrCreateFarmerClientId() {
 }
 
 export default function Telemedicine() {
-  const { role, profile } = useUser()
+  const { role, profile, isGuestPreview } = useUser()
   const { t, language } = useLanguage()
   const isRegisteredVet = role === 'REGISTERED_VET'
   const isInternVet = role === 'INTERN_VET'
@@ -1009,6 +1010,10 @@ export default function Telemedicine() {
 
   function openCheckoutModal(event) {
     event.preventDefault()
+    if (isGuestPreview) {
+      requestSignIn('telemedicine')
+      return
+    }
     if (!validateBookingFormReady()) return
     const resolved = resolveBookingPayloadWithTarget(booking)
     const cleanFarmer = sanitizePaymentInput(resolved.farmer, 120)

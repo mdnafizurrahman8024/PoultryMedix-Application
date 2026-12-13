@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { requestSignIn } from '../lib/devAccess.js'
 import { supabase } from '../lib/supabase.js'
 import { useLanguage } from '../context/useLanguage.js'
 import { useUser } from '../context/user-context.js'
@@ -246,7 +247,10 @@ export default function DataHub({ onContributionSubmitted }) {
       const { data: sessionResult, error: sessionError } = await supabase.auth.getSession()
       if (sessionError) throw sessionError
       const userId = sessionResult.session?.user?.id
-      if (!userId) throw new Error(t('dataHubSignInRequired'))
+      if (!userId) {
+        requestSignIn('data-hub')
+        throw new Error(t('dataHubSignInRequired'))
+      }
 
       const location = shareLocation ? await getApproximateLocation() : null
       for (const file of files) {

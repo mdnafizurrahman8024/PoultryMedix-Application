@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from './lib/supabase.js'
+import { isLocalDevGuestAllowed, requestSignIn } from './lib/devAccess.js'
 import { runMultimodalDiagnosis, classifyPoultryImage } from './lib/ai.js'
 import { sendChatMessage, getPoliteExhaustionMessage } from './lib/aiServiceAdapter.js'
-import { getVerifiedVeterinarySources } from './lib/veterinarySources.js'
 import { useLanguage } from './context/useLanguage.js'
 import Icon from './components/Icon.jsx'
 import AiSafetyBanner from './components/AiSafetyBanner.jsx'
@@ -64,7 +64,6 @@ export default function AIChat() {
   const [loadingStatusKey, setLoadingStatusKey] = useState('analyzing')
   const [dragError, setDragError] = useState('')
   const [modelWarning, setModelWarning] = useState('')
-  const [guestNotice, setGuestNotice] = useState('')
   const [historyWarning, setHistoryWarning] = useState('')
   const [attachmentMenuOpen, setAttachmentMenuOpen] = useState(false)
   const [expanded, setExpanded] = useState(false)
@@ -398,7 +397,6 @@ export default function AIChat() {
     setLoading(true)
     setLoadingStatusKey('analyzing')
     try {
-      const allowGuestAi = import.meta.env.VITE_ALLOW_GUEST_AI === 'true'
       let accessToken = ''
 
       try {
@@ -413,7 +411,8 @@ export default function AIChat() {
         console.info('Session check in chat completed', error)
       }
 
-      if (!accessToken && !allowGuestAi) {
+      if (!accessToken && !isLocalDevGuestAllowed()) {
+        requestSignIn('chat')
         const assistantMessage = {
           role: 'assistant',
           text: t('aiSignInRequired'),
@@ -426,8 +425,6 @@ export default function AIChat() {
         }])
         return
       }
-
-      setGuestNotice('')
 
       const transcript = messages
         .filter((item) => item.role !== 'error')
@@ -487,12 +484,12 @@ export default function AIChat() {
           language,
           contextPrompt: transcript,
           visualResult,
+          accessToken,
         })
       }
 
-      const verifiedSources = (Array.isArray(result.sources) && result.sources.length > 0)
-        ? result.sources
-        : getVerifiedVeterinarySources(visualResult?.label || question)
+      // Only citations the gateway actually retrieved are shown; no generic placeholder links.
+      const verifiedSources = Array.isArray(result.sources) ? result.sources : []
 
       const assistantMessage = {
         role: 'assistant',
@@ -723,7 +720,6 @@ export default function AIChat() {
             </>}
           </article>)}
           {loading && <div className="chat-typing"><span /><span /><span />{t(loadingStatusKey)}</div>}
-          {guestNotice && <p className="chat-warning" role="status">{guestNotice}</p>}
           {modelWarning && <p className="chat-warning" role="status">{modelWarning}</p>}
           {historyWarning && <p className="chat-warning" role="status">{historyWarning}</p>}
         </div>

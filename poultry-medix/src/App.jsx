@@ -73,9 +73,7 @@ function AuthApp() {
     isLoggedIn,
     role,
     profile,
-    isDevMode,
-    setRole,
-    setLoggedIn,
+    enterGuest,
     applyAuthenticatedProfile,
     clearAuthSession,
   } = useUser()
@@ -569,12 +567,11 @@ function AuthApp() {
     }
   }
 
+  // Dev Guest on a local dev server (full access for testing), read-only Guest Preview elsewhere.
   function continueAsGuest() {
-    if (!isDevMode) return
-    setRole('FARMER')
-    setUserName('Guest')
+    setUserName('')
     setWelcomeGateOpen(false)
-    setLoggedIn(true)
+    enterGuest()
   }
 
   async function handleSignOutOnboarding() {
@@ -609,6 +606,14 @@ function AuthApp() {
           setWelcomeGateOpen(true)
           clearAuthSession()
         }}
+        onRequestSignIn={() => {
+          // Leave Guest Preview and open the sign-in / sign-up screen directly.
+          setIsSignUp(false)
+          setAuthFlowView('credentials')
+          setStatus({ type: '', key: '' })
+          setWelcomeGateOpen(false)
+          clearAuthSession()
+        }}
         initialName={userName || profile?.full_name || (identity.includes('@') ? identity.split('@')[0] : '')}
         initialLocation={derivedLoc}
       />
@@ -633,7 +638,7 @@ function AuthApp() {
           setStatus({ type: '', key: '' })
           setWelcomeGateOpen(false)
         }}
-        onContinueAsGuest={isDevMode ? continueAsGuest : undefined}
+        onContinueAsGuest={continueAsGuest}
       />
     )
   }
@@ -696,7 +701,6 @@ function AuthApp() {
       onSupervisorSearchChange={setSupervisorSearch}
       status={status}
       loading={loading}
-      isDevMode={isDevMode}
       postLoginOnboarding={Boolean(pendingOnboardingUser)}
       onSubmit={handleSubmit}
       onVerifyEmailOtp={handleVerifyEmailOtp}
