@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertTriangle, MapPin, Stethoscope } from 'lucide-react'
 import { supabase } from './lib/supabase.js'
-import { classifyPoultryImage, findLocalClinicalMatches, scanPrescription, canonicalDiseaseName } from './lib/ai.js'
+import { classifyPoultryImage, findLocalClinicalMatches, scanPrescription, searchMedicineWithdrawal, canonicalDiseaseName } from './lib/ai.js'
+import { auditMedicineOffline } from './lib/knowledgeBase.js'
 import { saveDiagnosisLog, savePrescriptionLog } from './lib/clinicalLogsStore.js'
 import { isLocalDevGuestAllowed, requestSignIn } from './lib/devAccess.js'
 import { getSheds, POULTRYMEDIX_SHEDS_UPDATED_EVENT } from './lib/shedManager.js'
@@ -22,7 +23,11 @@ import { useLanguage } from './context/useLanguage.js'
 import { useUser } from './context/user-context.js'
 import Icon from './components/Icon.jsx'
 import VoiceRecorder from './components/VoiceRecorder.jsx'
+import { ENABLE_AUDIO_DIAGNOSIS } from './config/features.js'
 import AiSafetyBanner from './components/AiSafetyBanner.jsx'
+import RxContextForm from './components/RxContextForm.jsx'
+import { isRxContextComplete, loadRxContext, toRxContextPayload } from './lib/rxContext.js'
+import RxMedicineCard from './components/RxMedicineCard.jsx'
 import EthicalCareBar from './veterinary/EthicalCareBar.jsx'
 import { saveHistoryEntry, saveLocalPrescriptionAttachment, saveUnifiedLog } from './veterinary/historyStore.js'
 import useSpeechToText from './hooks/useSpeechToText.js'
@@ -101,6 +106,7 @@ export default function DiagnosisHub({
   const prescriptionCameraInput = useRef(null)
   const [image, setImage] = useState(null)
   const [audio, setAudio] = useState(null)
+  const [audioNoticeOpen, setAudioNoticeOpen] = useState(false)
   const [prescription, setPrescription] = useState(null)
   const [symptoms, setSymptoms] = useState('')
   const [answer, setAnswer] = useState(null)
@@ -130,6 +136,13 @@ export default function DiagnosisHub({
   const [prescriptionError, setPrescriptionError] = useState('')
   const [prescriptionResult, setPrescriptionResult] = useState(null)
   const [prescriptionPreview, setPrescriptionPreview] = useState(null)
+  const [rxContext, setRxContext] = useState(() => loadRxContext())
+  const [rxContextErrors, setRxContextErrors] = useState(false)
+  const [rxMode, setRxMode] = useState('scan')
+  const [drugQuery, setDrugQuery] = useState('')
+  const [drugSearchLoading, setDrugSearchLoading] = useState(false)
+  const [drugSearchError, setDrugSearchError] = useState('')
+  const [drugSearchResult, setDrugSearchResult] = useState(null)
   const [saveMessage, setSaveMessage] = useState('')
   const [shedsList, setShedsList] = useState(() => getSheds())
   const [selectedShedId, setSelectedShedId] = useState(() => getSheds()[0]?.id || '')
@@ -154,51 +167,36 @@ export default function DiagnosisHub({
     }
   }, [])
 
-  async function savePrescriptionAnalysis(file, result) {
-    const recordId = crypto.randomUUID()
-    const medicines = Array.isArray(result.medicines) ? result.medicines : []
-    const summary = medicines.map((medicine) => medicine.tradeName || medicine.genericNames?.join(', ')).filter(Boolean).join(', ') || 'Prescription scan: no medicine identified'
-    let imageUrl = ''
-
+  /** Uploads the prescription image to the user's private folder before the scan (signed-in users). */
+  async function uploadPrescriptionImage(file, recordId) {
     try {
-      imageUrl = await saveLocalPrescriptionAttachment(file, recordId)
-    } catch (attachmentError) {
-      console.error('Unable to save prescription attachment to device history.', attachmentError)
-    }
-
-    let databaseSaved = false
-
-    try {
-      const { data, error: sessionError } = await supabase.auth.getSession()
-      if (sessionError) throw sessionError
+      const { data } = await supabase.auth.getSession()
       const user = data.session?.user
-      if (user) {
-        const safeFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_')
-        const storagePath = `${user.id}/prescription-scans/${recordId}-${safeFileName}`
-        const { error: uploadError } = await supabase.storage.from('clinical-submissions').upload(storagePath, file, { contentType: file.type, upsert: false })
-        if (uploadError) throw uploadError
-        const { data: signedImage, error: signedUrlError } = await supabase.storage.from('clinical-submissions').createSignedUrl(storagePath, 60 * 60 * 24 * 365)
-        if (signedUrlError) console.error('Unable to create prescription attachment URL.', signedUrlError)
-        const { error: insertError } = await supabase.from('prescription_analysis_logs').insert({
-          id: recordId,
-          user_id: user.id,
-          file_name: file.name,
-          image_path: storagePath,
-          image_url: signedImage?.signedUrl || null,
-          transcription: result.transcription || '',
-          medicines,
-          sources: result.sources || [],
-        })
-        if (insertError) {
-          await supabase.storage.from('clinical-submissions').remove([storagePath])
-          throw insertError
-        }
-        imageUrl = storagePath
-        databaseSaved = true
-      }
-    } catch (databaseError) {
-      console.error('Unable to save prescription scan to Supabase Clinical Log.', databaseError)
+      if (!user) return null
+      const safeFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_')
+      const storagePath = `${user.id}/prescription-scans/${recordId}-${safeFileName}`
+      const { error: uploadError } = await supabase.storage.from('clinical-submissions').upload(storagePath, file, { contentType: file.type, upsert: false })
+      if (uploadError) throw uploadError
+      return storagePath
+    } catch (uploadError) {
+      console.error('Unable to upload the prescription image.', uploadError)
+      return null
     }
+  }
+
+  /** Device history. The gateway writes the database row (prescription_analysis_logs) itself. */
+  async function savePrescriptionAnalysis(file, result, recordId, storagePath) {
+    const medicines = Array.isArray(result.medicines) ? result.medicines : []
+    const summary = medicines.map((medicine) => medicine.inputName || medicine.tradeName || medicine.genericNames?.join(', ')).filter(Boolean).join(', ') || 'Prescription scan: no medicine identified'
+    let imageUrl = storagePath || ''
+    if (!imageUrl) {
+      try {
+        imageUrl = await saveLocalPrescriptionAttachment(file, recordId)
+      } catch (attachmentError) {
+        console.error('Unable to save prescription attachment to device history.', attachmentError)
+      }
+    }
+    const databaseSaved = Boolean(result.saved)
 
     saveUnifiedLog('PRESCRIPTION_SCAN', {
       summary,
@@ -206,11 +204,11 @@ export default function DiagnosisHub({
       imageUrl,
       transcription: result.transcription || '',
       drugs: medicines.map((medicine) => ({
-        name: medicine.tradeName,
+        name: medicine.inputName || medicine.tradeName,
         genericNames: medicine.genericNames || [],
         withdrawalPeriod: medicine.withdrawalStatus === 'banned_bd'
           ? 'BANNED (DGDA)'
-          : medicine.withdrawalPeriod || 'Data not found in current guidelines.',
+          : medicine.withdrawalSummary?.en || medicine.withdrawalPeriod || 'Data not found in current guidelines.',
         withdrawalStatus: medicine.withdrawalStatus || 'not_found',
         jurisdiction: medicine.jurisdiction || null,
         sources: (medicine.sources || []).map(({ label, url, provider, jurisdiction }) => ({ label, url, provider, jurisdiction })),
@@ -223,13 +221,49 @@ export default function DiagnosisHub({
       id: recordId,
       source: 'image_scan',
       fileName: file.name,
-      district: profile?.farm_location || '',
+      district: rxContext.location?.district || profile?.district || profile?.farm_location || '',
       transcription: result.transcription || '',
       medications: medicines,
       advice: result.transcription || 'Extracted via Prescription Image Analyzer',
     })
 
-    setSaveMessage(databaseSaved ? 'Prescription analysis saved to Clinical Log.' : 'Prescription analysis saved to this device’s Clinical Log.')
+    setSaveMessage(databaseSaved ? t('rxSavedCloud') : t('rxSavedDevice'))
+  }
+
+  function requireRxContext() {
+    if (isRxContextComplete(rxContext)) {
+      setRxContextErrors(false)
+      return true
+    }
+    setRxContextErrors(true)
+    document.querySelector('.rx-context-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    return false
+  }
+
+  async function runDrugSearch(event) {
+    event?.preventDefault()
+    const query = drugQuery.trim()
+    if (query.length < 2) return
+    if (!requireRxContext()) {
+      setDrugSearchError(t('rxContextRequired'))
+      return
+    }
+    setDrugSearchLoading(true)
+    setDrugSearchError('')
+    setDrugSearchResult(null)
+    try {
+      const response = await searchMedicineWithdrawal(query, { context: toRxContextPayload(rxContext, language) })
+      setDrugSearchResult(response.result)
+    } catch (searchError) {
+      // No connection to the gateway: answer from the offline Bangladesh baseline instead.
+      if (searchError instanceof TypeError) {
+        setDrugSearchResult(await auditMedicineOffline(query, { productionType: rxContext.productionType }))
+      } else {
+        setDrugSearchError(searchError?.message || t('rxSearchFailed'))
+      }
+    } finally {
+      setDrugSearchLoading(false)
+    }
   }
 
   function handlePrescriptionSelect(file) {
@@ -263,14 +297,26 @@ export default function DiagnosisHub({
 
   async function runPrescriptionAnalysis() {
     if (!prescription) return
+    if (!requireRxContext()) {
+      setPrescriptionError(t('rxContextRequired'))
+      return
+    }
     setPrescriptionLoading(true)
     setPrescriptionError('')
 
+    const recordId = crypto.randomUUID()
+    let storagePath = null
     try {
-      const result = await scanPrescription(prescription, language)
+      storagePath = await uploadPrescriptionImage(prescription, recordId)
+      const result = await scanPrescription(prescription, language, { context: toRxContextPayload(rxContext, language), recordId, imagePath: storagePath })
+      if (storagePath && !result.saved) {
+        await supabase.storage.from('clinical-submissions').remove([storagePath]).catch(() => {})
+        storagePath = null
+      }
       setPrescriptionResult(result)
-      await savePrescriptionAnalysis(prescription, result)
+      await savePrescriptionAnalysis(prescription, result, recordId, storagePath)
     } catch (scanError) {
+      if (storagePath) await supabase.storage.from('clinical-submissions').remove([storagePath]).catch(() => {})
       setPrescriptionError(scanError?.message || (language === 'bn' ? 'প্রেসক্রিপশন বিশ্লেষণ সম্পন্ন করা যায়নি।' : 'Prescription analysis could not be completed.'))
     } finally {
       setPrescriptionLoading(false)
@@ -851,12 +897,31 @@ export default function DiagnosisHub({
               {audio && <button className="remove-attachment" type="button" aria-label={t('removeAudio')} onClick={() => { setAudio(null); if (audioInput.current) audioInput.current.value = '' }}><Icon name="remove" size={16} /></button>}
             </div>
             <div className="upload-type-category-actions diagnosis-smart-audio-actions">
-              <input ref={audioInput} className="visually-hidden-input" type="file" accept="audio/*" aria-label={t('uploadAudioFile')} onChange={(event) => { setAudio(acceptFile(event.target.files?.[0], 'audio')); event.target.value = '' }} />
-              <button className="upload-type-action upload-type-action--upload" type="button" aria-label={t('uploadAudioFile')} onClick={() => audioInput.current?.click()}>
-                <Icon name="upload" size={15} /><span>{t('uploadShort')}</span>
-              </button>
-              <VoiceRecorder compact buttonLabel={t('liveShort')} buttonAriaLabel={t('recordLiveAudio')} onAudioReady={(blob) => setAudio(new File([blob], `flock-audio-${Date.now()}.webm`, { type: blob.type || 'audio/webm' }))} />
+              {ENABLE_AUDIO_DIAGNOSIS ? (
+                <>
+                  <input ref={audioInput} className="visually-hidden-input" type="file" accept="audio/*" aria-label={t('uploadAudioFile')} onChange={(event) => { setAudio(acceptFile(event.target.files?.[0], 'audio')); event.target.value = '' }} />
+                  <button className="upload-type-action upload-type-action--upload" type="button" aria-label={t('uploadAudioFile')} onClick={() => audioInput.current?.click()}>
+                    <Icon name="upload" size={15} /><span>{t('uploadShort')}</span>
+                  </button>
+                  <VoiceRecorder compact buttonLabel={t('liveShort')} buttonAriaLabel={t('recordLiveAudio')} onAudioReady={(blob) => setAudio(new File([blob], `flock-audio-${Date.now()}.webm`, { type: blob.type || 'audio/webm' }))} />
+                </>
+              ) : (
+                <>
+                  <button className="upload-type-action upload-type-action--upload" type="button" aria-label={t('uploadAudioFile')} aria-describedby="diagnosis-audio-notice" onClick={() => setAudioNoticeOpen(true)}>
+                    <Icon name="upload" size={15} /><span>{t('uploadShort')}</span>
+                  </button>
+                  <button className="upload-type-action" type="button" aria-label={t('recordLiveAudio')} aria-describedby="diagnosis-audio-notice" onClick={() => setAudioNoticeOpen(true)}>
+                    <Icon name="mic" size={15} /><span>{t('liveShort')}</span>
+                  </button>
+                </>
+              )}
             </div>
+            {!ENABLE_AUDIO_DIAGNOSIS && audioNoticeOpen && (
+              <p id="diagnosis-audio-notice" className="diagnosis-audio-notice" role="status">
+                <Icon name="mic" size={15} />
+                <span>{t('audioDiagnosisUnavailable')}</span>
+              </p>
+            )}
           </section>
           </div>
 
@@ -953,6 +1018,46 @@ export default function DiagnosisHub({
 
         {isRxOpen && (
           <div id="prescription-analyzer-panel" className="diagnosis-accordion-panel">
+
+        <RxContextForm value={rxContext} onChange={setRxContext} t={t} language={language} profile={profile} showErrors={rxContextErrors} />
+
+        <div className="rx-mode-tabs" role="tablist" aria-label={t('prescriptionWithdrawal')}>
+          <button type="button" role="tab" aria-selected={rxMode === 'scan'} className={rxMode === 'scan' ? 'is-active' : ''} onClick={() => setRxMode('scan')}>
+            <Icon name="camera" size={15} /> {t('rxModeScan')}
+          </button>
+          <button type="button" role="tab" aria-selected={rxMode === 'search'} className={rxMode === 'search' ? 'is-active' : ''} onClick={() => setRxMode('search')}>
+            <Icon name="search" size={15} /> {t('rxModeSearch')}
+          </button>
+        </div>
+
+        {rxMode === 'search' && (
+          <div className="rx-search-panel">
+            <form className="rx-search-form" onSubmit={runDrugSearch}>
+              <input
+                type="search"
+                value={drugQuery}
+                maxLength={120}
+                placeholder={t('rxSearchPlaceholder')}
+                aria-label={t('rxSearchPlaceholder')}
+                onChange={(event) => setDrugQuery(event.target.value)}
+              />
+              <button type="submit" className="diagnosis-submit" disabled={drugSearchLoading || drugQuery.trim().length < 2}>
+                {drugSearchLoading ? <span className="ai-spinner" /> : <Icon name="search" size={16} />}
+                <span>{t('rxSearchButton')}</span>
+              </button>
+            </form>
+            <p className="rx-context-hint">{t('rxSearchHint')}</p>
+            {drugSearchError && <p className="diagnosis-error" role="alert">{drugSearchError}</p>}
+            {drugSearchResult && (
+              <div className="prescription-medicines-list">
+                {drugSearchResult.offline && <p className="rx-alert is-info">{t('rxOfflineResult')}</p>}
+                <RxMedicineCard drug={drugSearchResult} t={t} language={language} />
+              </div>
+            )}
+          </div>
+        )}
+
+        {rxMode === 'scan' && (<>
 
         <input
           ref={prescriptionInput}
@@ -1112,84 +1217,9 @@ export default function DiagnosisHub({
                   {prescriptionResult.message || (language === 'bn' ? 'কোনো ওষুধের নাম নির্ভরযোগ্যভাবে পড়া যায়নি। আরও পরিষ্কার ছবি দিন।' : 'No medicine names could be reliably identified. Please try a clearer image.')}
                 </p>
               )}
-              {prescriptionResult.medicines?.map((drug, index) => {
-                const generics = Array.isArray(drug.genericNames) ? drug.genericNames : []
-                const lowLegibility = typeof drug.legibility === 'number' && drug.legibility < 0.7
-                return (
-                  <article
-                    className="prescription-medicine-item dark:bg-gray-800/90 dark:border-gray-700"
-                    key={`${drug.tradeName}-${index}`}
-                  >
-                    <div className="prescription-item-top">
-                      <div>
-                        <h5 className="prescription-item-tradename dark:text-white">
-                          {drug.tradeName}{drug.strength ? ` · ${drug.strength}` : ''}
-                        </h5>
-                        <p className="prescription-item-generic dark:text-gray-300">
-                          <strong>{language === 'bn' ? 'জেনেরিক:' : 'Generic:'}</strong>{' '}
-                          {generics.length
-                            ? generics.join(' + ')
-                            : (language === 'bn' ? 'নিশ্চিত নয় — ভেটের সাথে যাচাই করুন' : 'Not confirmed — verify with a veterinarian')}
-                        </p>
-                      </div>
-                      <span className={`prescription-status-pill ${drug.confidence === 'high' && !lowLegibility ? 'is-approved' : 'is-restricted'}`}>
-                        {language === 'bn' ? 'পড়ার নিশ্চয়তা' : 'Reading confidence'}: {drug.confidence || 'low'}
-                      </span>
-                    </div>
-
-                    {lowLegibility && (
-                      <p className="prescription-item-indications dark:text-amber-200">
-                        {language === 'bn' ? 'হাতের লেখা অস্পষ্ট — নামটি সঠিক কিনা নিশ্চিত হোন।' : 'Handwriting is unclear — confirm this name is correct.'}
-                      </p>
-                    )}
-
-                    {drug.withdrawalStatus === 'banned_bd' ? (
-                      <div className="prescription-banned-alert" role="alert">
-                        <strong>{language === 'bn' ? 'নিষিদ্ধ (DGDA)' : 'BANNED (DGDA)'}</strong>
-                        <span>
-                          {language === 'bn'
-                            ? 'বাংলাদেশে পোল্ট্রিতে এই ওষুধ DGDA কর্তৃক নিষিদ্ধ। ব্যবহার করবেন না; একজন রেজিস্টার্ড ভেটেরিনারিয়ান বা উপজেলা প্রাণিসম্পদ অফিসকে জানান।'
-                            : drug.bannedNote}
-                        </span>
-                      </div>
-                    ) : (
-                      <div className="prescription-withdrawal-strip">
-                        <div className="prescription-withdrawal-badge meat">
-                          <span className="badge-title">{language === 'bn' ? 'উইথড্রয়াল (রেফারেন্স থেকে)' : 'Withdrawal (from references)'}</span>
-                          {drug.withdrawalStatus === 'online_reference' && (
-                            <span className="prescription-online-badge">
-                              {language === 'bn' ? 'অনলাইন রেফারেন্স — ভেট যাচাই বাকি' : drug.badge || 'Online Reference — Pending Vet Verification'}
-                            </span>
-                          )}
-                          <strong className="badge-val" style={{ whiteSpace: 'pre-line' }}>
-                            {drug.withdrawalPeriod
-                              || (language === 'bn'
-                                ? 'আমাদের রেফারেন্সে নিশ্চিত উইথড্রয়াল সময় পাওয়া যায়নি। পণ্যের লেবেল দেখুন বা ভেটের পরামর্শ নিন।'
-                                : 'No confirmed withdrawal period found in our references. Check the product label or consult a veterinarian.')}
-                          </strong>
-                          {drug.withdrawalPeriod && drug.jurisdiction && (
-                            <span className="prescription-jurisdiction">{language === 'bn' ? 'এখতিয়ার' : 'Jurisdiction'}: {drug.jurisdiction}</span>
-                          )}
-                        </div>
-                      </div>
-                    )}
-
-                    {drug.sources?.length > 0 && (
-                      <footer className="prescription-item-footer dark:text-gray-400">
-                        {drug.sources.map((source, sourceIndex) => (
-                          <span key={`${source.label}-${sourceIndex}`}>
-                            {sourceIndex > 0 && ' • '}
-                            {source.url
-                              ? <a href={source.url} target="_blank" rel="noopener noreferrer">{source.label}</a>
-                              : source.label}
-                            {source.page ? `, p. ${source.page}` : ''}
-                          </span>
-                        ))}
-                      </footer>
-                    )}
-                  </article>
-                )
-              })}
+              {prescriptionResult.medicines?.map((drug, index) => (
+                <RxMedicineCard key={`${drug.inputName || drug.tradeName}-${index}`} drug={drug} t={t} language={language} />
+              ))}
             </div>
 
             <div className="prescription-inline-safety-notice dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-200">
@@ -1203,10 +1233,11 @@ export default function DiagnosisHub({
 
             <EthicalCareBar
               compact
-              prefillConcern={prescriptionResult.medicines?.map((m) => m.tradeName || m.genericName).filter(Boolean).join(', ')}
+              prefillConcern={prescriptionResult.medicines?.map((m) => m.inputName || m.tradeName).filter(Boolean).join(', ')}
             />
           </div>
         )}
+        </>)}
           </div>
         )}
       </section>

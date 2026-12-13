@@ -6,6 +6,7 @@ import { SIGN_IN_REQUIRED_EVENT } from './lib/devAccess.js'
 import DiagnosisHub from './DiagnosisHub.jsx'
 import { supabase } from './lib/supabase.js'
 import { useLanguage } from './context/useLanguage.js'
+import RoleManual from './components/RoleManual.jsx'
 import Icon from './components/Icon.jsx'
 import DataHub from './veterinary/DataHub.jsx'
 import TeamPage from './veterinary/TeamPage.jsx'
@@ -1831,12 +1832,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
             </div>
             <div className="settings-body">
               {profileAction === 'manual' ? (
-                <section className="settings-block manual-block">
-                  <div className="settings-block-heading"><span className="settings-icon"><Icon name="book" size={17} /></span><div><h3>{t('userManual')}</h3><p>{t('manualDescription')}</p></div></div>
-                  {['scannerManual', 'prescriptionManual', 'outbreakManual', 'dataHubManual', 'guidelinesManual'].map((key) => (
-                    <details className="manual-item" key={key}><summary>{t(`${key}Title`)}<Icon name="chevron" size={16} /></summary><p>{t(key)}</p></details>
-                  ))}
-                </section>
+                <RoleManual t={t} role={role} />
               ) : profileAction === 'contributions' ? (
                 <section className="settings-block dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700">
                   <div className="settings-block-heading"><span className="settings-icon"><Icon name="book" size={17} /></span><div><h3>{t('handbookMyContributionsHeading')}</h3><p>{t('handbookMyContributionsSub')}</p></div></div>

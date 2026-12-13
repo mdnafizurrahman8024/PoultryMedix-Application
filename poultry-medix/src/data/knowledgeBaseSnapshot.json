@@ -1,0 +1,2009 @@
+{
+ "schema": "poultrymedix-kb-snapshot/1",
+ "generated_on": "2026-12-14",
+ "jurisdiction_priority": [
+  "BD-DGDA/DLS",
+  "Codex",
+  "EU-EMA",
+  "US-FDA",
+  "WOAH",
+  "International literature (PubMed)"
+ ],
+ "note": "Offline copy of the Supabase knowledge base. BANNED (DGDA) overrides every withdrawal value. Seeded values await veterinary sign-off (verified=false).",
+ "sources": [
+  {
+   "code": "BD-MEDLIST-2026",
+   "title": "Bangladesh Valid Poultry Medicine Master Database (PoultryMedix)",
+   "publisher": "PoultryMedix curation of DGDA-registered products",
+   "jurisdiction": "BD-DGDA/DLS",
+   "source_type": "product_catalogue",
+   "source_file": "Bangladesh_Valid_Poultry_Medicine_List.docx"
+  },
+  {
+   "code": "BD-ABX-STANDARD",
+   "title": "Poultry Antibiotics Reference (Bangladesh Standard: DIMS Vet / MedEx)",
+   "publisher": "DIMS Vet / MedEx (compiled)",
+   "jurisdiction": "BD-DGDA/DLS",
+   "source_type": "field_reference",
+   "source_file": "Poultry_Antibiotics_BD_Standard_Corrected.xlsx"
+  },
+  {
+   "code": "DGDA-BAN-NOTICE",
+   "title": "Regulatory & Safety Compliance Notice (DGDA / BDNVF)",
+   "publisher": "Directorate General of Drug Administration, Bangladesh (as cited in the BD medicine list)",
+   "jurisdiction": "BD-DGDA/DLS",
+   "source_type": "regulatory_notice",
+   "source_file": "Bangladesh_Valid_Poultry_Medicine_List.docx"
+  }
+ ],
+ "antimicrobials": [
+  {
+   "id": "9e12f08f-8514-5c0d-9166-837f8f3046c0",
+   "slug": "amoxicillin",
+   "generic_name": "Amoxicillin",
+   "drug_class": "Beta-lactam (Penicillin)",
+   "synonyms": [
+    "amoxycillin",
+    "amoxicillin trihydrate"
+   ],
+   "is_class_group": false,
+   "indications": "Infectious Coryza, Colibacillosis (E. coli), Necrotic Enteritis, Fowl Cholera",
+   "standard_dose": "1 gm / 3–5 L drinking water for 3–5 days",
+   "bd_status": "prescription_only",
+   "withdrawal": [
+    {
+     "tissue": "meat",
+     "production_type": "all",
+     "status": "days",
+     "days_min": 7,
+     "days_max": 10,
+     "raw_text": "7–10 Days",
+     "notes": null,
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    },
+    {
+     "tissue": "egg",
+     "production_type": "layer_laying",
+     "status": "not_recommended",
+     "days_min": 7,
+     "days_max": null,
+     "raw_text": "7 Days (Do not use in commercial layers)",
+     "notes": "Do not use in commercial layers",
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    }
+   ]
+  },
+  {
+   "id": "c9c4b98e-de25-5d80-a5f6-627dc65e3410",
+   "slug": "amoxicillin_clavulanate",
+   "generic_name": "Amoxicillin + Clavulanic acid",
+   "drug_class": "Beta-lactam + beta-lactamase inhibitor",
+   "synonyms": [
+    "co-amoxiclav",
+    "amoxicillin clavulanic acid"
+   ],
+   "is_class_group": false,
+   "indications": null,
+   "standard_dose": "1 gm / 1–2 L D.W",
+   "bd_status": "prescription_only",
+   "withdrawal": []
+  },
+  {
+   "id": "e301f121-3d26-5790-86ac-624b154e7103",
+   "slug": "ampicillin",
+   "generic_name": "Ampicillin",
+   "drug_class": "Beta-lactam (Penicillin)",
+   "synonyms": [
+    "ampicillin trihydrate"
+   ],
+   "is_class_group": false,
+   "indications": "Bacterial Enteritis, Colibacillosis, Salmonellosis",
+   "standard_dose": "1 gm / 2–4 L drinking water for 3–5 days",
+   "bd_status": "unknown",
+   "withdrawal": [
+    {
+     "tissue": "meat",
+     "production_type": "all",
+     "status": "days",
+     "days_min": 6,
+     "days_max": null,
+     "raw_text": "6 Days",
+     "notes": null,
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    },
+    {
+     "tissue": "egg",
+     "production_type": "layer_laying",
+     "status": "days",
+     "days_min": 0,
+     "days_max": 3,
+     "raw_text": "0–3 Days",
+     "notes": null,
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    }
+   ]
+  },
+  {
+   "id": "6190a4a7-d0f6-5de2-924a-dedfe5268131",
+   "slug": "oxytetracycline",
+   "generic_name": "Oxytetracycline",
+   "drug_class": "Tetracycline",
+   "synonyms": [
+    "oxytetracycline hcl",
+    "otc"
+   ],
+   "is_class_group": false,
+   "indications": "CRD, Fowl Cholera, Air Sacculitis, Fowl Typhoid",
+   "standard_dose": "1 gm / 1–2 L drinking water for 3–5 days",
+   "bd_status": "prescription_only",
+   "withdrawal": [
+    {
+     "tissue": "meat",
+     "production_type": "all",
+     "status": "days",
+     "days_min": 2,
+     "days_max": null,
+     "raw_text": "2 Days",
+     "notes": null,
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    },
+    {
+     "tissue": "egg",
+     "production_type": "layer_laying",
+     "status": "days",
+     "days_min": 4,
+     "days_max": null,
+     "raw_text": "4 Days",
+     "notes": null,
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    }
+   ]
+  },
+  {
+   "id": "1c5a21e6-4728-538b-81fd-5c6dc7f62c96",
+   "slug": "doxycycline",
+   "generic_name": "Doxycycline",
+   "drug_class": "Tetracycline",
+   "synonyms": [
+    "doxycycline hyclate",
+    "doxycycline hcl"
+   ],
+   "is_class_group": false,
+   "indications": "Mycoplasmosis (CRD), Colibacillosis, Infectious Coryza",
+   "standard_dose": "1 gm / 3–5 L drinking water for 3–5 days",
+   "bd_status": "prescription_only",
+   "withdrawal": [
+    {
+     "tissue": "meat",
+     "production_type": "all",
+     "status": "days",
+     "days_min": 4,
+     "days_max": null,
+     "raw_text": "4 Days",
+     "notes": null,
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    },
+    {
+     "tissue": "egg",
+     "production_type": "layer_laying",
+     "status": "days",
+     "days_min": 4,
+     "days_max": null,
+     "raw_text": "4 Days",
+     "notes": null,
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    }
+   ]
+  },
+  {
+   "id": "e6caae29-f3b9-5e7d-8207-7ba949af6040",
+   "slug": "chlortetracycline",
+   "generic_name": "Chlortetracycline",
+   "drug_class": "Tetracycline",
+   "synonyms": [
+    "ctc",
+    "chlortetracycline hcl"
+   ],
+   "is_class_group": false,
+   "indications": "CRD, Infectious Synovitis, Hexamitiasis",
+   "standard_dose": "2–5 gm / L drinking water",
+   "bd_status": "prescription_only",
+   "withdrawal": [
+    {
+     "tissue": "meat",
+     "production_type": "all",
+     "status": "days",
+     "days_min": 3,
+     "days_max": null,
+     "raw_text": "3 Days",
+     "notes": null,
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    },
+    {
+     "tissue": "egg",
+     "production_type": "layer_laying",
+     "status": "days",
+     "days_min": 3,
+     "days_max": null,
+     "raw_text": "3 Days",
+     "notes": null,
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    }
+   ]
+  },
+  {
+   "id": "3b6f878a-8d15-594b-8f2f-1df708c0846a",
+   "slug": "tylosin",
+   "generic_name": "Tylosin",
+   "drug_class": "Macrolide",
+   "synonyms": [
+    "tylosin tartrate"
+   ],
+   "is_class_group": false,
+   "indications": "Mycoplasmosis (CRD), Necrotic Enteritis",
+   "standard_dose": "2.5 gm / L drinking water",
+   "bd_status": "prescription_only",
+   "withdrawal": [
+    {
+     "tissue": "meat",
+     "production_type": "all",
+     "status": "days",
+     "days_min": 1,
+     "days_max": 3,
+     "raw_text": "1–3 Days",
+     "notes": null,
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    },
+    {
+     "tissue": "egg",
+     "production_type": "layer_laying",
+     "status": "zero",
+     "days_min": 0,
+     "days_max": 0,
+     "raw_text": "0 Days",
+     "notes": null,
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    }
+   ]
+  },
+  {
+   "id": "85ff796d-90ce-591b-8e61-9ae14759ccf7",
+   "slug": "erythromycin",
+   "generic_name": "Erythromycin",
+   "drug_class": "Macrolide",
+   "synonyms": [
+    "erythromycin thiocyanate"
+   ],
+   "is_class_group": false,
+   "indications": "Chronic Respiratory Disease (CRD), Infectious Coryza",
+   "standard_dose": "1 gm / 1–2 L drinking water for 3–5 days",
+   "bd_status": "unknown",
+   "withdrawal": [
+    {
+     "tissue": "meat",
+     "production_type": "all",
+     "status": "days",
+     "days_min": 3,
+     "days_max": null,
+     "raw_text": "3 Days",
+     "notes": null,
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    },
+    {
+     "tissue": "egg",
+     "production_type": "layer_laying",
+     "status": "days",
+     "days_min": 6,
+     "days_max": null,
+     "raw_text": "6 Days",
+     "notes": null,
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    }
+   ]
+  },
+  {
+   "id": "d974b61d-ea6d-5c74-8235-ee2648371493",
+   "slug": "tylvalosin",
+   "generic_name": "Tylvalosin",
+   "drug_class": "Macrolide",
+   "synonyms": [
+    "tylvalosin tartrate"
+   ],
+   "is_class_group": false,
+   "indications": "Mycoplasma gallisepticum, M. synoviae, ORT",
+   "standard_dose": "1 gm / 2–4 L drinking water for 3 days",
+   "bd_status": "prescription_only",
+   "withdrawal": [
+    {
+     "tissue": "meat",
+     "production_type": "all",
+     "status": "days",
+     "days_min": 2,
+     "days_max": null,
+     "raw_text": "2 Days",
+     "notes": null,
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    },
+    {
+     "tissue": "egg",
+     "production_type": "layer_laying",
+     "status": "zero",
+     "days_min": 0,
+     "days_max": 0,
+     "raw_text": "0 Days",
+     "notes": null,
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    }
+   ]
+  },
+  {
+   "id": "61c97924-8524-55cd-beab-ebf7b0a96568",
+   "slug": "tilmicosin",
+   "generic_name": "Tilmicosin",
+   "drug_class": "Macrolide",
+   "synonyms": [
+    "tilmicosin phosphate"
+   ],
+   "is_class_group": false,
+   "indications": null,
+   "standard_dose": "1 ml / 2 L D.W",
+   "bd_status": "prescription_only",
+   "withdrawal": []
+  },
+  {
+   "id": "85700fe0-ab69-5a38-8d1a-23b852acde70",
+   "slug": "ciprofloxacin",
+   "generic_name": "Ciprofloxacin",
+   "drug_class": "Fluoroquinolone",
+   "synonyms": [
+    "ciprofloxacin hcl"
+   ],
+   "is_class_group": false,
+   "indications": "Colibacillosis, Salmonellosis, Fowl Cholera, Mycoplasmosis",
+   "standard_dose": "1 ml / 1–2 L drinking water",
+   "bd_status": "prescription_only",
+   "withdrawal": [
+    {
+     "tissue": "meat",
+     "production_type": "all",
+     "status": "days",
+     "days_min": 7,
+     "days_max": 12,
+     "raw_text": "7–12 Days",
+     "notes": null,
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    },
+    {
+     "tissue": "egg",
+     "production_type": "layer_laying",
+     "status": "days",
+     "days_min": 7,
+     "days_max": null,
+     "raw_text": "7 Days",
+     "notes": null,
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    }
+   ]
+  },
+  {
+   "id": "54a9b108-ec2b-59de-94ea-270b5930d419",
+   "slug": "enrofloxacin",
+   "generic_name": "Enrofloxacin",
+   "drug_class": "Fluoroquinolone",
+   "synonyms": [],
+   "is_class_group": false,
+   "indications": "Colibacillosis, Salmonellosis, Infectious Coryza, Pasteurellosis",
+   "standard_dose": "1 ml / 2–4 L drinking water (10 mg/kg BW) for 3–5 days",
+   "bd_status": "prescription_only",
+   "withdrawal": [
+    {
+     "tissue": "meat",
+     "production_type": "all",
+     "status": "days",
+     "days_min": 7,
+     "days_max": 10,
+     "raw_text": "7–10 Days",
+     "notes": null,
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    },
+    {
+     "tissue": "egg",
+     "production_type": "layer_laying",
+     "status": "prohibited",
+     "days_min": null,
+     "days_max": null,
+     "raw_text": "Prohibited in Layers",
+     "notes": null,
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    }
+   ]
+  },
+  {
+   "id": "36c1d18d-7142-565f-83c3-294c3bb5d3de",
+   "slug": "danofloxacin",
+   "generic_name": "Danofloxacin",
+   "drug_class": "Fluoroquinolone",
+   "synonyms": [
+    "danofloxacin mesylate"
+   ],
+   "is_class_group": false,
+   "indications": null,
+   "standard_dose": "1 ml / 2 L D.W",
+   "bd_status": "prescription_only",
+   "withdrawal": []
+  },
+  {
+   "id": "bb8b95ad-7cdb-5d6e-ac11-f2a3348c986b",
+   "slug": "neomycin",
+   "generic_name": "Neomycin",
+   "drug_class": "Aminoglycoside",
+   "synonyms": [
+    "neomycin sulfate",
+    "neomycin sulphate"
+   ],
+   "is_class_group": false,
+   "indications": "Bacterial Enteritis (E. coli, Salmonella spp.)",
+   "standard_dose": "1 gm / 1 L drinking water",
+   "bd_status": "prescription_only",
+   "withdrawal": [
+    {
+     "tissue": "meat",
+     "production_type": "all",
+     "status": "days",
+     "days_min": 1,
+     "days_max": 3,
+     "raw_text": "1–3 Days",
+     "notes": null,
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    },
+    {
+     "tissue": "egg",
+     "production_type": "layer_laying",
+     "status": "days",
+     "days_min": 5,
+     "days_max": null,
+     "raw_text": "5 Days",
+     "notes": null,
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    }
+   ]
+  },
+  {
+   "id": "8f40facd-4c47-5b8d-811f-f42f265c2791",
+   "slug": "gentamicin",
+   "generic_name": "Gentamicin",
+   "drug_class": "Aminoglycoside",
+   "synonyms": [
+    "gentamicin sulfate",
+    "gentamicin sulphate"
+   ],
+   "is_class_group": false,
+   "indications": "Severe E. coli infection, Pseudomonas, Early Chick Mortality",
+   "standard_dose": "0.05–0.1 ml / kg Body Weight",
+   "bd_status": "prescription_only",
+   "withdrawal": [
+    {
+     "tissue": "meat",
+     "production_type": "all",
+     "status": "days",
+     "days_min": 35,
+     "days_max": 40,
+     "raw_text": "35–40 Days",
+     "notes": "Source dose is per kg body weight (parenteral); confirm before applying to oral WSP products.",
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    },
+    {
+     "tissue": "egg",
+     "production_type": "layer_laying",
+     "status": "not_recommended",
+     "days_min": null,
+     "days_max": null,
+     "raw_text": "Not Recommended",
+     "notes": "Source dose is per kg body weight (parenteral); confirm before applying to oral WSP products.",
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    }
+   ]
+  },
+  {
+   "id": "ac8d883e-a635-5beb-abbb-cc27a5b6712d",
+   "slug": "sulfadimidine",
+   "generic_name": "Sulfadimidine",
+   "drug_class": "Sulfonamide",
+   "synonyms": [
+    "sulfamethazine",
+    "sulphadimidine"
+   ],
+   "is_class_group": false,
+   "indications": "Coccidiosis, Infectious Coryza, Fowl Cholera",
+   "standard_dose": "1 gm / 1–2 L drinking water for 3–5 days",
+   "bd_status": "unknown",
+   "withdrawal": [
+    {
+     "tissue": "meat",
+     "production_type": "all",
+     "status": "days",
+     "days_min": 10,
+     "days_max": 15,
+     "raw_text": "10–15 Days",
+     "notes": null,
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    },
+    {
+     "tissue": "egg",
+     "production_type": "layer_laying",
+     "status": "not_recommended",
+     "days_min": null,
+     "days_max": null,
+     "raw_text": "Not Recommended",
+     "notes": null,
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    }
+   ]
+  },
+  {
+   "id": "3f625cbe-cd60-50fa-a111-3c8bfbe14f8e",
+   "slug": "sulfamethoxazole_trimethoprim",
+   "generic_name": "Sulfamethoxazole + Trimethoprim",
+   "drug_class": "Potentiated Sulfonamide",
+   "synonyms": [
+    "co-trimoxazole",
+    "sulphamethoxazole trimethoprim"
+   ],
+   "is_class_group": false,
+   "indications": "Colibacillosis, Fowl Typhoid, Infectious Coryza",
+   "standard_dose": "300–400 mg / L drinking water",
+   "bd_status": "unknown",
+   "withdrawal": [
+    {
+     "tissue": "meat",
+     "production_type": "all",
+     "status": "days",
+     "days_min": 5,
+     "days_max": 7,
+     "raw_text": "5–7 Days",
+     "notes": null,
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    },
+    {
+     "tissue": "egg",
+     "production_type": "layer_laying",
+     "status": "days",
+     "days_min": 7,
+     "days_max": 14,
+     "raw_text": "7–14 Days",
+     "notes": null,
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    }
+   ]
+  },
+  {
+   "id": "ff1b6cca-2e28-521c-810e-ca401384e97e",
+   "slug": "sulfadiazine_trimethoprim",
+   "generic_name": "Sulfadiazine + Trimethoprim",
+   "drug_class": "Potentiated sulfonamide",
+   "synonyms": [
+    "sulphadiazine trimethoprim"
+   ],
+   "is_class_group": false,
+   "indications": null,
+   "standard_dose": "1 ml / 1–2 L D.W",
+   "bd_status": "prescription_only",
+   "withdrawal": []
+  },
+  {
+   "id": "ddff9c1b-7b51-5081-a1de-7d4583396981",
+   "slug": "colistin",
+   "generic_name": "Colistin",
+   "drug_class": "Polymyxin",
+   "synonyms": [
+    "colistin sulfate",
+    "colistin sulphate",
+    "polymyxin e"
+   ],
+   "is_class_group": false,
+   "indications": "Severe Gram-negative Enteritis (E. coli, Salmonella)",
+   "standard_dose": "1 gm / 4–8 L drinking water for 3–5 days",
+   "bd_status": "banned",
+   "withdrawal": [
+    {
+     "tissue": "meat",
+     "production_type": "all",
+     "status": "banned",
+     "days_min": null,
+     "days_max": null,
+     "raw_text": "1–7 Days",
+     "notes": "BANNED (DGDA). The source sheet lists a legacy value; it must not be used.",
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    },
+    {
+     "tissue": "egg",
+     "production_type": "layer_laying",
+     "status": "banned",
+     "days_min": null,
+     "days_max": null,
+     "raw_text": "0 Days",
+     "notes": "BANNED (DGDA). The source sheet lists a legacy value; it must not be used.",
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    }
+   ]
+  },
+  {
+   "id": "3187299e-2bc6-559f-89ee-adc2ee1839c4",
+   "slug": "tiamulin",
+   "generic_name": "Tiamulin",
+   "drug_class": "Pleuromutilin",
+   "synonyms": [
+    "tiamulin hydrogen fumarate"
+   ],
+   "is_class_group": false,
+   "indications": "Mycoplasma (CRD), Swine Dysentery",
+   "standard_dose": "1 gm / 2–4 L drinking water for 3–5 days",
+   "bd_status": "unknown",
+   "withdrawal": [
+    {
+     "tissue": "meat",
+     "production_type": "all",
+     "status": "days",
+     "days_min": 3,
+     "days_max": 5,
+     "raw_text": "3–5 Days",
+     "notes": null,
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    },
+    {
+     "tissue": "egg",
+     "production_type": "layer_laying",
+     "status": "days",
+     "days_min": 0,
+     "days_max": 7,
+     "raw_text": "0–7 Days",
+     "notes": null,
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    }
+   ]
+  },
+  {
+   "id": "1b732246-3e3a-5db0-9eb0-4cc03202a552",
+   "slug": "bacitracin",
+   "generic_name": "Bacitracin",
+   "drug_class": "Polypeptide",
+   "synonyms": [
+    "bacitracin methylene disalicylate",
+    "bmd"
+   ],
+   "is_class_group": false,
+   "indications": "Necrotic Enteritis (Clostridium perfringens)",
+   "standard_dose": "Feed: 100–200 gm / ton feed",
+   "bd_status": "unknown",
+   "withdrawal": [
+    {
+     "tissue": "meat",
+     "production_type": "all",
+     "status": "zero",
+     "days_min": 0,
+     "days_max": 0,
+     "raw_text": "0 Days",
+     "notes": null,
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    },
+    {
+     "tissue": "egg",
+     "production_type": "layer_laying",
+     "status": "zero",
+     "days_min": 0,
+     "days_max": 0,
+     "raw_text": "0 Days",
+     "notes": null,
+     "jurisdiction": "BD-DGDA/DLS",
+     "source_code": "BD-ABX-STANDARD",
+     "verified": false,
+     "review_due": "2027-06-30"
+    }
+   ]
+  },
+  {
+   "id": "31714773-01b6-5639-9b2c-fd84bee9e23c",
+   "slug": "florfenicol",
+   "generic_name": "Florfenicol",
+   "drug_class": "Amphenicol",
+   "synonyms": [],
+   "is_class_group": false,
+   "indications": null,
+   "standard_dose": "1 ml / 2 L D.W",
+   "bd_status": "prescription_only",
+   "withdrawal": []
+  },
+  {
+   "id": "3866e407-61a0-50d9-a380-a50597a13db6",
+   "slug": "chloramphenicol",
+   "generic_name": "Chloramphenicol",
+   "drug_class": "Amphenicol",
+   "synonyms": [],
+   "is_class_group": false,
+   "indications": null,
+   "standard_dose": null,
+   "bd_status": "banned",
+   "withdrawal": []
+  },
+  {
+   "id": "a28a0418-712d-528f-b1b0-6d9cbde71726",
+   "slug": "nitrofurans",
+   "generic_name": "Nitrofurans",
+   "drug_class": "Nitrofuran",
+   "synonyms": [
+    "furazolidone",
+    "nitrofurazone",
+    "nitrofurantoin",
+    "furaltadone",
+    "nifursol"
+   ],
+   "is_class_group": true,
+   "indications": null,
+   "standard_dose": null,
+   "bd_status": "banned",
+   "withdrawal": []
+  },
+  {
+   "id": "c10d8437-7b68-5078-9053-a78273ab3715",
+   "slug": "toltrazuril",
+   "generic_name": "Toltrazuril",
+   "drug_class": "Anticoccidial (triazinone)",
+   "synonyms": [],
+   "is_class_group": false,
+   "indications": null,
+   "standard_dose": "1 ml / 1 L D.W (2 Days)",
+   "bd_status": "prescription_only",
+   "withdrawal": []
+  },
+  {
+   "id": "f2b24cbc-e42c-5b38-a9a8-b97d0f89baed",
+   "slug": "amprolium",
+   "generic_name": "Amprolium",
+   "drug_class": "Anticoccidial (thiamine analogue)",
+   "synonyms": [
+    "amprolium hcl"
+   ],
+   "is_class_group": false,
+   "indications": null,
+   "standard_dose": "1 gm / 1–2 L D.W",
+   "bd_status": "prescription_only",
+   "withdrawal": []
+  },
+  {
+   "id": "79c00734-49ee-56c3-98d3-577ea9b85bd9",
+   "slug": "diclazuril",
+   "generic_name": "Diclazuril",
+   "drug_class": "Anticoccidial (benzeneacetonitrile)",
+   "synonyms": [],
+   "is_class_group": false,
+   "indications": null,
+   "standard_dose": null,
+   "bd_status": "unknown",
+   "withdrawal": []
+  },
+  {
+   "id": "f60ae8e0-1923-5f51-a05d-2eb0dc1f5280",
+   "slug": "narasin_nicarbazin",
+   "generic_name": "Narasin + Nicarbazin",
+   "drug_class": "Anticoccidial (ionophore + carbanilide)",
+   "synonyms": [
+    "narasin nicarbazine"
+   ],
+   "is_class_group": false,
+   "indications": null,
+   "standard_dose": null,
+   "bd_status": "unknown",
+   "withdrawal": []
+  },
+  {
+   "id": "f13765ac-bd22-5423-b84d-6e5d80975ee0",
+   "slug": "maduramicin_nicarbazin",
+   "generic_name": "Maduramicin + Nicarbazin",
+   "drug_class": "Anticoccidial (ionophore + carbanilide)",
+   "synonyms": [
+    "maduramicin nicarbazine"
+   ],
+   "is_class_group": false,
+   "indications": null,
+   "standard_dose": null,
+   "bd_status": "unknown",
+   "withdrawal": []
+  }
+ ],
+ "products": [
+  {
+   "slug": "antibiotic-florfenicol-oral-solution-novoflor-vet",
+   "antimicrobial_slug": "florfenicol",
+   "generic_label": "Florfenicol (Oral Solution)",
+   "category": "antibiotic",
+   "trade_names": [
+    "Novoflor Vet",
+    "Amflor vet",
+    "coliflor vet",
+    "Aciflor"
+   ],
+   "companies": [
+    "Eskayef (SK+F)"
+   ],
+   "pack_size": "100 ml / 500 ml",
+   "approx_mrp_bdt": "~৳ 750 / ৳ 3,150",
+   "standard_dose": "1 ml / 2 L D.W",
+   "is_antimicrobial": true,
+   "record_status": "active"
+  },
+  {
+   "slug": "antibiotic-florfenicol-oral-solution-florin-vet",
+   "antimicrobial_slug": "florfenicol",
+   "generic_label": "Florfenicol (Oral Solution)",
+   "category": "antibiotic",
+   "trade_names": [
+    "Florin-Vet",
+    "Flor-Ren"
+   ],
+   "companies": [
+    "Square",
+    "Renata"
+   ],
+   "pack_size": "100 ml Vial",
+   "approx_mrp_bdt": "~৳ 680 – 720",
+   "standard_dose": "1 ml / 2 L D.W",
+   "is_antimicrobial": true,
+   "record_status": "active"
+  },
+  {
+   "slug": "antibiotic-tilmicosin-25-250-mg-ml-qtill-s-vet",
+   "antimicrobial_slug": "tilmicosin",
+   "generic_label": "Tilmicosin 25% (250 mg/ml)",
+   "category": "antibiotic",
+   "trade_names": [
+    "Qtill S Vet",
+    "komitil"
+   ],
+   "companies": [
+    "Eskayef (SK+F)"
+   ],
+   "pack_size": "20 ml / 100 ml / 500 ml",
+   "approx_mrp_bdt": "~৳ 175 / ৳ 825 / ৳ 3,600",
+   "standard_dose": "1 ml / 2 L D.W",
+   "is_antimicrobial": true,
+   "record_status": "active"
+  },
+  {
+   "slug": "antibiotic-tilmicosin-25-oral-sol-tilmi-vet",
+   "antimicrobial_slug": "tilmicosin",
+   "generic_label": "Tilmicosin 25% (Oral Sol.)",
+   "category": "antibiotic",
+   "trade_names": [
+    "Tilmi-Vet",
+    "Tilmoren"
+   ],
+   "companies": [
+    "Square",
+    "Renata"
+   ],
+   "pack_size": "100 ml Bottle",
+   "approx_mrp_bdt": "~৳ 780 – 820",
+   "standard_dose": "1 ml / 2 L D.W",
+   "is_antimicrobial": true,
+   "record_status": "active"
+  },
+  {
+   "slug": "antibiotic-amoxicillin-clavulanic-acid-augment-vet",
+   "antimicrobial_slug": "amoxicillin_clavulanate",
+   "generic_label": "Amoxicillin + Clavulanic Acid",
+   "category": "antibiotic",
+   "trade_names": [
+    "Augment Vet"
+   ],
+   "companies": [
+    "Eskayef (SK+F)"
+   ],
+   "pack_size": "100 gm Jar",
+   "approx_mrp_bdt": "~৳ 450 – 500",
+   "standard_dose": "1 gm / 1–2 L D.W",
+   "is_antimicrobial": true,
+   "record_status": "active"
+  },
+  {
+   "slug": "antibiotic-amoxicillin-trihydrate-wsp-moxacil-vet",
+   "antimicrobial_slug": "amoxicillin",
+   "generic_label": "Amoxicillin Trihydrate (WSP)",
+   "category": "antibiotic",
+   "trade_names": [
+    "Moxacil Vet",
+    "Renamox",
+    "Hicomox"
+   ],
+   "companies": [
+    "Square",
+    "Renata",
+    "Opsonin"
+   ],
+   "pack_size": "100 gm / 500 gm",
+   "approx_mrp_bdt": "~৳ 210 – 240 / ৳ 1,020",
+   "standard_dose": "1 gm / 1–2 L D.W",
+   "is_antimicrobial": true,
+   "record_status": "active"
+  },
+  {
+   "slug": "antibiotic-enrofloxacin-10-oral-sol-enrocin",
+   "antimicrobial_slug": "enrofloxacin",
+   "generic_label": "Enrofloxacin 10% (Oral Sol.)",
+   "category": "antibiotic",
+   "trade_names": [
+    "Enrocin",
+    "Enroflox Vet",
+    "Pexacin"
+   ],
+   "companies": [
+    "Renata",
+    "SK+F",
+    "Opsonin"
+   ],
+   "pack_size": "20 ml / 100 ml / 500 ml",
+   "approx_mrp_bdt": "~৳ 50 / ৳ 190 / ৳ 850",
+   "standard_dose": "1 ml / 2 L D.W",
+   "is_antimicrobial": true,
+   "record_status": "active"
+  },
+  {
+   "slug": "antibiotic-doxycycline-hyclate-plain-doxivet",
+   "antimicrobial_slug": "doxycycline",
+   "generic_label": "Doxycycline Hyclate (Plain)",
+   "category": "antibiotic",
+   "trade_names": [
+    "Doxivet",
+    "Doxy-A Vet",
+    "Doxy-Ren"
+   ],
+   "companies": [
+    "Square",
+    "ACME",
+    "Renata"
+   ],
+   "pack_size": "100 gm Sachet / 500 gm",
+   "approx_mrp_bdt": "~৳ 230 – 260 / ৳ 1,100",
+   "standard_dose": "1 gm / 2 L D.W",
+   "is_antimicrobial": true,
+   "record_status": "active"
+  },
+  {
+   "slug": "antibiotic-tylvalosin-tartrate-wsp-valotil-vet",
+   "antimicrobial_slug": "tylvalosin",
+   "generic_label": "Tylvalosin Tartrate (WSP)",
+   "category": "antibiotic",
+   "trade_names": [
+    "Valotil Vet"
+   ],
+   "companies": [
+    "Eskayef (SK+F)",
+    "sq"
+   ],
+   "pack_size": "100 gm Sachet",
+   "approx_mrp_bdt": "~৳ 950 – 1,100",
+   "standard_dose": "1 gm / 5 L D.W",
+   "is_antimicrobial": true,
+   "record_status": "active"
+  },
+  {
+   "slug": "antibiotic-tylosin-tartrate-wsp-sol-tylovet",
+   "antimicrobial_slug": "tylosin",
+   "generic_label": "Tylosin Tartrate (WSP / Sol.)",
+   "category": "antibiotic",
+   "trade_names": [
+    "Tylovet",
+    "Tylosin-Vet",
+    "Pharmatyl"
+   ],
+   "companies": [
+    "ACME",
+    "Square",
+    "Popular"
+   ],
+   "pack_size": "100 gm Sachet / 100 ml",
+   "approx_mrp_bdt": "~৳ 350 – 420",
+   "standard_dose": "1 gm / 2 L D.W",
+   "is_antimicrobial": true,
+   "record_status": "active"
+  },
+  {
+   "slug": "antibiotic-ciprofloxacin-sol-wsp-ciprocin-vet",
+   "antimicrobial_slug": "ciprofloxacin",
+   "generic_label": "Ciprofloxacin (Sol. / WSP)",
+   "category": "antibiotic",
+   "trade_names": [
+    "Ciprocin-Vet",
+    "Renaflox",
+    "Cidaflox"
+   ],
+   "companies": [
+    "Square",
+    "Renata",
+    "Opsonin"
+   ],
+   "pack_size": "100 ml / 100 gm",
+   "approx_mrp_bdt": "~৳ 175 – 210",
+   "standard_dose": "1 ml / 1–2 L D.W",
+   "is_antimicrobial": true,
+   "record_status": "active"
+  },
+  {
+   "slug": "antibiotic-danofloxacin-dfn-vet",
+   "antimicrobial_slug": "danofloxacin",
+   "generic_label": "Danofloxacin",
+   "category": "antibiotic",
+   "trade_names": [
+    "DFN Vet"
+   ],
+   "companies": [
+    "Eskayef (SK+F)"
+   ],
+   "pack_size": "100 ml Vial",
+   "approx_mrp_bdt": "~৳ 380 – 420",
+   "standard_dose": "1 ml / 2 L D.W",
+   "is_antimicrobial": true,
+   "record_status": "active"
+  },
+  {
+   "slug": "antibiotic-neomycin-sulphate-70-neoxel-70-vet",
+   "antimicrobial_slug": "neomycin",
+   "generic_label": "Neomycin Sulphate 70%",
+   "category": "antibiotic",
+   "trade_names": [
+    "Neoxel 70 Vet",
+    "neohealth"
+   ],
+   "companies": [
+    "Eskayef (SK+F)"
+   ],
+   "pack_size": "100 gm Sachet",
+   "approx_mrp_bdt": "~৳ 320 – 360",
+   "standard_dose": "1 gm / 2–3 L D.W",
+   "is_antimicrobial": true,
+   "record_status": "active"
+  },
+  {
+   "slug": "antibiotic-chlortetracycline-20-45-eska-ctc-20",
+   "antimicrobial_slug": "chlortetracycline",
+   "generic_label": "Chlortetracycline 20% / 45%",
+   "category": "antibiotic",
+   "trade_names": [
+    "Eska CTC 20%",
+    "Maxtor 45%",
+    "ativet"
+   ],
+   "companies": [
+    "Eskayef (SK+F)"
+   ],
+   "pack_size": "100 gm Sachet",
+   "approx_mrp_bdt": "~৳ 200 / ৳ 380",
+   "standard_dose": "1 gm / 1–2 L D.W",
+   "is_antimicrobial": true,
+   "record_status": "active"
+  },
+  {
+   "slug": "antibiotic-sulphadiazine-trimethoprim-renatrim-vet",
+   "antimicrobial_slug": "sulfadiazine_trimethoprim",
+   "generic_label": "Sulphadiazine + Trimethoprim",
+   "category": "antibiotic",
+   "trade_names": [
+    "Renatrim Vet",
+    "Cotrim-Vet",
+    "Atrizin"
+   ],
+   "companies": [
+    "Renata",
+    "Square",
+    "ACME"
+   ],
+   "pack_size": "100 ml / 100 gm",
+   "approx_mrp_bdt": "~৳ 155 – 190",
+   "standard_dose": "1 ml / 1–2 L D.W",
+   "is_antimicrobial": true,
+   "record_status": "active"
+  },
+  {
+   "slug": "antibiotic-oxytetracycline-wsp-sol-renamycin",
+   "antimicrobial_slug": "oxytetracycline",
+   "generic_label": "Oxytetracycline (WSP / Sol.)",
+   "category": "antibiotic",
+   "trade_names": [
+    "Renamycin",
+    "Oxytetra-Vet"
+   ],
+   "companies": [
+    "Renata",
+    "Square"
+   ],
+   "pack_size": "100 gm / 100 ml",
+   "approx_mrp_bdt": "~৳ 135 – 165",
+   "standard_dose": "1 gm / 1–2 L D.W",
+   "is_antimicrobial": true,
+   "record_status": "active"
+  },
+  {
+   "slug": "antibiotic-gentamicin-2-wsp-gentest-vet",
+   "antimicrobial_slug": "gentamicin",
+   "generic_label": "Gentamicin (2% WSP)",
+   "category": "antibiotic",
+   "trade_names": [
+    "Gentest Vet",
+    "Gentabac vet"
+   ],
+   "companies": [
+    "Eskayef (SK+F)"
+   ],
+   "pack_size": "5 gm Sachet",
+   "approx_mrp_bdt": "~৳ 490",
+   "standard_dose": "1 gm / 2 L D.W",
+   "is_antimicrobial": true,
+   "record_status": "active"
+  },
+  {
+   "slug": "antipyretic-anti-inflammatory-paracetamol-wsp-liquid-pyralgin-vet",
+   "antimicrobial_slug": null,
+   "generic_label": "Paracetamol (WSP / Liquid)",
+   "category": "antipyretic_anti_inflammatory",
+   "trade_names": [
+    "Pyralgin-Vet",
+    "Napa Vet",
+    "Fast-Vet"
+   ],
+   "companies": [
+    "Renata",
+    "Beximco",
+    "ACME"
+   ],
+   "pack_size": "100 gm / 100 ml",
+   "approx_mrp_bdt": "~৳ 105 – 130",
+   "standard_dose": "1 gm or ml / 1–2 L D.W",
+   "is_antimicrobial": false,
+   "record_status": "active"
+  },
+  {
+   "slug": "antipyretic-anti-inflammatory-not-stated-in-source-pk5-100-pk5-100",
+   "antimicrobial_slug": null,
+   "generic_label": "Not stated in source (PK5 100)",
+   "category": "antipyretic_anti_inflammatory",
+   "trade_names": [
+    "PK5 100",
+    "500"
+   ],
+   "companies": [
+    "SK+F"
+   ],
+   "pack_size": null,
+   "approx_mrp_bdt": null,
+   "standard_dose": null,
+   "is_antimicrobial": false,
+   "record_status": "pending_review"
+  },
+  {
+   "slug": "antipyretic-anti-inflammatory-carbasalate-calcium-vit-c-renaspirin",
+   "antimicrobial_slug": null,
+   "generic_label": "Carbasalate Calcium + Vit C",
+   "category": "antipyretic_anti_inflammatory",
+   "trade_names": [
+    "Renaspirin"
+   ],
+   "companies": [
+    "Renata"
+   ],
+   "pack_size": "100 gm Sachet",
+   "approx_mrp_bdt": "~৳ 185 – 210",
+   "standard_dose": "1 gm / 2 L D.W",
+   "is_antimicrobial": false,
+   "record_status": "active"
+  },
+  {
+   "slug": "respiratory-support-menthol-eucalyptus-bromhexine-broncholer-vet",
+   "antimicrobial_slug": null,
+   "generic_label": "Menthol + Eucalyptus + Bromhexine",
+   "category": "respiratory_support",
+   "trade_names": [
+    "Broncholer Vet"
+   ],
+   "companies": [
+    "Eskayef (SK+F)"
+   ],
+   "pack_size": "250 ml Bottle",
+   "approx_mrp_bdt": "~৳ 450 – 520",
+   "standard_dose": "1 ml / 2–3 L D.W",
+   "is_antimicrobial": false,
+   "record_status": "active"
+  },
+  {
+   "slug": "respiratory-support-pulmonary-guard-expectorant-pulmo-gold",
+   "antimicrobial_slug": null,
+   "generic_label": "Pulmonary Guard / Expectorant",
+   "category": "respiratory_support",
+   "trade_names": [
+    "Pulmo GOLD"
+   ],
+   "companies": [
+    "Eskayef (SK+F)"
+   ],
+   "pack_size": "100 ml / 100 gm",
+   "approx_mrp_bdt": "~৳ 350 – 420",
+   "standard_dose": "1 gm / 5 L D.W",
+   "is_antimicrobial": false,
+   "record_status": "active"
+  },
+  {
+   "slug": "respiratory-support-bromhexine-hcl-oral-liquid-a-cold-vet",
+   "antimicrobial_slug": null,
+   "generic_label": "Bromhexine HCl (Oral Liquid)",
+   "category": "respiratory_support",
+   "trade_names": [
+    "A-Cold Vet",
+    "Mucovet"
+   ],
+   "companies": [
+    "ACME",
+    "Square"
+   ],
+   "pack_size": "100 ml / 1 Liter",
+   "approx_mrp_bdt": "~৳ 160 / ৳ 1,280",
+   "standard_dose": "1 ml / 2 L D.W",
+   "is_antimicrobial": false,
+   "record_status": "active"
+  },
+  {
+   "slug": "respiratory-support-chlorpheniramine-maleate-diphenhydramine-maleate-histavet",
+   "antimicrobial_slug": null,
+   "generic_label": "Chlorpheniramine Maleate+ diphenhydramine maleate",
+   "category": "respiratory_support",
+   "trade_names": [
+    "Histavet",
+    "Antihista-Vet"
+   ],
+   "companies": [
+    "ACI",
+    "Square"
+   ],
+   "pack_size": "100 ml Vial",
+   "approx_mrp_bdt": "~৳ 85 – 105",
+   "standard_dose": "1 ml / 2 L D.W",
+   "is_antimicrobial": false,
+   "record_status": "active"
+  },
+  {
+   "slug": "anticoccidial-toltrazuril-2-5-oral-sol-renazuril",
+   "antimicrobial_slug": "toltrazuril",
+   "generic_label": "Toltrazuril 2.5% (Oral Sol.)",
+   "category": "anticoccidial",
+   "trade_names": [
+    "Renazuril",
+    "Coxikill",
+    "Zuril 2.5%"
+   ],
+   "companies": [
+    "Renata",
+    "Square",
+    "Opsonin"
+   ],
+   "pack_size": "100 ml / 500 ml",
+   "approx_mrp_bdt": "~৳ 340 – 380 / ৳ 1,600",
+   "standard_dose": "1 ml / 1 L D.W (2 Days)",
+   "is_antimicrobial": true,
+   "record_status": "active"
+  },
+  {
+   "slug": "anticoccidial-amprolium-hcl-wsp-amprol-vet",
+   "antimicrobial_slug": "amprolium",
+   "generic_label": "Amprolium HCl (WSP)",
+   "category": "anticoccidial",
+   "trade_names": [
+    "Amprol-Vet",
+    "Coccivet"
+   ],
+   "companies": [
+    "ACME",
+    "Square"
+   ],
+   "pack_size": "100 gm Sachet",
+   "approx_mrp_bdt": "~৳ 220 – 250",
+   "standard_dose": "1 gm / 1–2 L D.W",
+   "is_antimicrobial": true,
+   "record_status": "active"
+  },
+  {
+   "slug": "antiviral-immune-support-avian-antiviral-immune-booster-aib-vet",
+   "antimicrobial_slug": null,
+   "generic_label": "Avian Antiviral Immune Booster",
+   "category": "antiviral_immune_support",
+   "trade_names": [
+    "AiB Vet"
+   ],
+   "companies": [
+    "Eskayef (SK+F)"
+   ],
+   "pack_size": "100 gm Sachet",
+   "approx_mrp_bdt": "~৳ 650",
+   "standard_dose": "1 gm / 1–2 L D.W",
+   "is_antimicrobial": false,
+   "record_status": "active"
+  },
+  {
+   "slug": "antiviral-immune-support-dual-antiviral-immune-stimulator-duavis-vet",
+   "antimicrobial_slug": null,
+   "generic_label": "Dual Antiviral Immune Stimulator",
+   "category": "antiviral_immune_support",
+   "trade_names": [
+    "Duavis Vet"
+   ],
+   "companies": [
+    "Eskayef (SK+F)"
+   ],
+   "pack_size": "250 ml Bottle",
+   "approx_mrp_bdt": "~৳ 480 – 550",
+   "standard_dose": "1 ml / 2–3 L D.W",
+   "is_antimicrobial": false,
+   "record_status": "active"
+  },
+  {
+   "slug": "antiviral-immune-support-essential-oil-symptomatic-drop-lumix",
+   "antimicrobial_slug": null,
+   "generic_label": "Essential Oil / Symptomatic Drop",
+   "category": "antiviral_immune_support",
+   "trade_names": [
+    "Lumix"
+   ],
+   "companies": [
+    "Eskayef (SK+F)"
+   ],
+   "pack_size": "20 ml Drop",
+   "approx_mrp_bdt": "~৳ 65",
+   "standard_dose": "1 ml / 1–2 L D.W",
+   "is_antimicrobial": false,
+   "record_status": "active"
+  },
+  {
+   "slug": "vitamin-mineral-gut-health-organic-trace-minerals-omb-vet",
+   "antimicrobial_slug": null,
+   "generic_label": "Organic Trace Minerals",
+   "category": "vitamin_mineral_gut_health",
+   "trade_names": [
+    "OMB Vet"
+   ],
+   "companies": [
+    "Eskayef (SK+F)"
+   ],
+   "pack_size": "100 ml Bottle",
+   "approx_mrp_bdt": "~৳ 240",
+   "standard_dose": "1 ml / 1–2 L D.W",
+   "is_antimicrobial": false,
+   "record_status": "active"
+  },
+  {
+   "slug": "vitamin-mineral-gut-health-liver-tonic-choline-vitamins-hepatonic-plus",
+   "antimicrobial_slug": null,
+   "generic_label": "Liver Tonic + Choline + Vitamins",
+   "category": "vitamin_mineral_gut_health",
+   "trade_names": [
+    "Hepatonic Plus",
+    "PB Liv Tone",
+    "Hepavet"
+   ],
+   "companies": [
+    "SK+F",
+    "ACI",
+    "Square"
+   ],
+   "pack_size": "100 ml / 500 ml / 1 L",
+   "approx_mrp_bdt": "~৳ 150 / ৳ 580 / ৳ 950",
+   "standard_dose": "1 ml / 1–2 L D.W",
+   "is_antimicrobial": false,
+   "record_status": "active"
+  },
+  {
+   "slug": "vitamin-mineral-gut-health-ionic-calcium-phosphorus-d3-ionocal-d",
+   "antimicrobial_slug": null,
+   "generic_label": "Ionic Calcium + Phosphorus + D3",
+   "category": "vitamin_mineral_gut_health",
+   "trade_names": [
+    "IonoCal D",
+    "Calplex",
+    "Phoscal DB"
+   ],
+   "companies": [
+    "SK+F",
+    "Square",
+    "Opsonin"
+   ],
+   "pack_size": "500 ml / 1 Liter",
+   "approx_mrp_bdt": "~৳ 280 – 520",
+   "standard_dose": "1 ml / 1–2 L D.W",
+   "is_antimicrobial": false,
+   "record_status": "active"
+  },
+  {
+   "slug": "vitamin-mineral-gut-health-water-acidifier-organic-acids-turbo-ph",
+   "antimicrobial_slug": null,
+   "generic_label": "Water Acidifier (Organic Acids)",
+   "category": "vitamin_mineral_gut_health",
+   "trade_names": [
+    "Turbo pH"
+   ],
+   "companies": [
+    "Eskayef (SK+F)"
+   ],
+   "pack_size": "100 ml / 1 Liter",
+   "approx_mrp_bdt": "~৳ 160 / ৳ 1,100",
+   "standard_dose": "1 ml / 1–2 L D.W",
+   "is_antimicrobial": false,
+   "record_status": "active"
+  },
+  {
+   "slug": "vitamin-mineral-gut-health-toxin-binder-six-plus",
+   "antimicrobial_slug": null,
+   "generic_label": "Toxin binder",
+   "category": "vitamin_mineral_gut_health",
+   "trade_names": [
+    "Six Plus",
+    "two plus",
+    "tox-FR",
+    "Ren A Tox",
+    "Tox-5"
+   ],
+   "companies": [
+    "Eskayef (SK+F)",
+    "Square"
+   ],
+   "pack_size": "100 ml / 500 ml",
+   "approx_mrp_bdt": "~৳ 220 – 850",
+   "standard_dose": "1 ml / 2 L D.W",
+   "is_antimicrobial": false,
+   "record_status": "active"
+  },
+  {
+   "slug": "vitamin-mineral-gut-health-probiotics-synbiotics-wsp-poultrystar-sol",
+   "antimicrobial_slug": null,
+   "generic_label": "Probiotics / Synbiotics (WSP)",
+   "category": "vitamin_mineral_gut_health",
+   "trade_names": [
+    "PoultryStar Sol",
+    "Pro-Plus"
+   ],
+   "companies": [
+    "Renata"
+   ],
+   "pack_size": "10 gm / 100 gm Sachet",
+   "approx_mrp_bdt": "~৳ 90 / ৳ 320",
+   "standard_dose": "1 gm / 2–4 L D.W",
+   "is_antimicrobial": false,
+   "record_status": "active"
+  },
+  {
+   "slug": "vitamin-mineral-gut-health-vitamin-ad3e-oral-liquid-renasol-ad3e",
+   "antimicrobial_slug": null,
+   "generic_label": "Vitamin AD3E (Oral Liquid)",
+   "category": "vitamin_mineral_gut_health",
+   "trade_names": [
+    "Renasol AD3E",
+    "PB-ADE",
+    "A-Sol Vet",
+    "Eva-Ad3E"
+   ],
+   "companies": [
+    "Renata",
+    "ACI",
+    "ACME",
+    "everest"
+   ],
+   "pack_size": "100 ml / 1 Liter",
+   "approx_mrp_bdt": "~৳ 200 / ৳ 1,500",
+   "standard_dose": "1 ml / 2–4 L D.W",
+   "is_antimicrobial": false,
+   "record_status": "active"
+  },
+  {
+   "slug": "vitamin-mineral-gut-health-multivitamin-amino-acid-rena-ws",
+   "antimicrobial_slug": null,
+   "generic_label": "Multivitamin + Amino Acid",
+   "category": "vitamin_mineral_gut_health",
+   "trade_names": [
+    "Rena-WS",
+    "Aminovit Plus",
+    "Panavit"
+   ],
+   "companies": [
+    "Renata",
+    "Popular",
+    "Square"
+   ],
+   "pack_size": "100 gm / 100 ml",
+   "approx_mrp_bdt": "~৳ 150 – 190",
+   "standard_dose": "1 gm or ml / 2 L D.W",
+   "is_antimicrobial": false,
+   "record_status": "active"
+  },
+  {
+   "slug": "vitamin-mineral-gut-health-electrolytes-vitamin-c-renalyte",
+   "antimicrobial_slug": null,
+   "generic_label": "Electrolytes + Vitamin C",
+   "category": "vitamin_mineral_gut_health",
+   "trade_names": [
+    "Renalyte",
+    "PA-Lyte",
+    "Electromin"
+   ],
+   "companies": [
+    "Renata",
+    "ACI",
+    "Square"
+   ],
+   "pack_size": "100 gm / 1 Kg",
+   "approx_mrp_bdt": "~৳ 85 / ৳ 700",
+   "standard_dose": "1 gm / 1–2 L D.W",
+   "is_antimicrobial": false,
+   "record_status": "active"
+  },
+  {
+   "slug": "vitamin-mineral-gut-health-toxin-binder-liver-support-ren-a-tox",
+   "antimicrobial_slug": null,
+   "generic_label": "Toxin Binder & Liver Support",
+   "category": "vitamin_mineral_gut_health",
+   "trade_names": [
+    "Ren A Tox",
+    "Tox-5"
+   ],
+   "companies": [
+    "Renata"
+   ],
+   "pack_size": "100 ml / 1 Liter",
+   "approx_mrp_bdt": "~৳ 170 – 550",
+   "standard_dose": "1 ml / 1–2 L D.W",
+   "is_antimicrobial": false,
+   "record_status": "active"
+  },
+  {
+   "slug": "anticoccidial-hinacoc-premix",
+   "antimicrobial_slug": null,
+   "generic_label": "Hinacomycin (as written in source; active ingredient to be confirmed)",
+   "category": "anticoccidial",
+   "trade_names": [
+    "Hinacoc 1% premix"
+   ],
+   "companies": [
+    "Everest Agrogenics"
+   ],
+   "pack_size": null,
+   "approx_mrp_bdt": null,
+   "standard_dose": "500–750 gm / ton feed",
+   "is_antimicrobial": false,
+   "record_status": "pending_review"
+  },
+  {
+   "slug": "anticoccidial-narasin-nicarbazin-coociban",
+   "antimicrobial_slug": "narasin_nicarbazin",
+   "generic_label": "Narasin + Nicarbazin (premix)",
+   "category": "anticoccidial",
+   "trade_names": [
+    "Coociban (as written in source)"
+   ],
+   "companies": [
+    "Everest Agrogenics"
+   ],
+   "pack_size": null,
+   "approx_mrp_bdt": null,
+   "standard_dose": "54–90 gm / ton feed",
+   "is_antimicrobial": true,
+   "record_status": "pending_review"
+  },
+  {
+   "slug": "anticoccidial-maduramicin-nicarbazin-md-nicar",
+   "antimicrobial_slug": "maduramicin_nicarbazin",
+   "generic_label": "Maduramicin + Nicarbazin (premix)",
+   "category": "anticoccidial",
+   "trade_names": [
+    "MD Nicar"
+   ],
+   "companies": [
+    "Everest Agrogenics"
+   ],
+   "pack_size": null,
+   "approx_mrp_bdt": null,
+   "standard_dose": "250 gm / ton feed",
+   "is_antimicrobial": true,
+   "record_status": "pending_review"
+  },
+  {
+   "slug": "antiviral-kalovir-andrographis",
+   "antimicrobial_slug": null,
+   "generic_label": "Andrographis paniculata (herbal)",
+   "category": "antiviral_immune_support",
+   "trade_names": [
+    "Kalovir"
+   ],
+   "companies": [],
+   "pack_size": null,
+   "approx_mrp_bdt": null,
+   "standard_dose": null,
+   "is_antimicrobial": false,
+   "record_status": "pending_review"
+  }
+ ],
+ "diseases": [
+  {
+   "slug": "coccidiosis",
+   "name_en": "Coccidiosis",
+   "name_bn": "কক্সিডিওসিস (রক্ত আমাশয়)",
+   "aliases": [
+    "poultry coccidiosis",
+    "blood dysentery"
+   ],
+   "pathogen_type": "protozoal",
+   "causative_agent": "Eimeria spp.",
+   "ml_label": "Poultry coccidiosis"
+  },
+  {
+   "slug": "infectious_bursal_disease",
+   "name_en": "Infectious Bursal Disease (Gumboro)",
+   "name_bn": "গামবোরো (আইবিডি)",
+   "aliases": [
+    "gumboro",
+    "ibd"
+   ],
+   "pathogen_type": "viral",
+   "causative_agent": "Infectious bursal disease virus",
+   "ml_label": "Gumboro disease Or Infectious Bursal Disease"
+  },
+  {
+   "slug": "bumblefoot",
+   "name_en": "Bumblefoot",
+   "name_bn": "বাম্বলফুট",
+   "aliases": [
+    "pododermatitis"
+   ],
+   "pathogen_type": "bacterial",
+   "causative_agent": "Staphylococcus spp. (commonly)",
+   "ml_label": "Bumblefoot"
+  },
+  {
+   "slug": "infectious_coryza",
+   "name_en": "Infectious Coryza",
+   "name_bn": "ইনফেকশাস করাইজা",
+   "aliases": [
+    "coryza"
+   ],
+   "pathogen_type": "bacterial",
+   "causative_agent": "Avibacterium paragallinarum",
+   "ml_label": "Infectious coryza"
+  },
+  {
+   "slug": "chronic_respiratory_disease",
+   "name_en": "Chronic Respiratory Disease (CRD)",
+   "name_bn": "সিআরডি (ক্রনিক রেসপিরেটরি ডিজিজ)",
+   "aliases": [
+    "crd",
+    "mycoplasma gallisepticum infection"
+   ],
+   "pathogen_type": "mycoplasmal",
+   "causative_agent": "Mycoplasma gallisepticum",
+   "ml_label": "Chronic Respiratory Disease (CRD)"
+  },
+  {
+   "slug": "fowlpox",
+   "name_en": "Fowlpox",
+   "name_bn": "ফাউল পক্স (বসন্ত)",
+   "aliases": [
+    "pox"
+   ],
+   "pathogen_type": "viral",
+   "causative_agent": "Fowlpox virus (Avipoxvirus)",
+   "ml_label": "Fowlpox"
+  },
+  {
+   "slug": "salmonellosis",
+   "name_en": "Salmonellosis",
+   "name_bn": "সালমোনেলোসিস",
+   "aliases": [
+    "paratyphoid"
+   ],
+   "pathogen_type": "bacterial",
+   "causative_agent": "Salmonella spp.",
+   "ml_label": "Salmonellosis"
+  },
+  {
+   "slug": "avian_influenza",
+   "name_en": "Avian Influenza",
+   "name_bn": "বার্ড ফ্লু (এভিয়ান ইনফ্লুয়েঞ্জা)",
+   "aliases": [
+    "bird flu",
+    "hpai"
+   ],
+   "pathogen_type": "viral",
+   "causative_agent": "Influenza A virus",
+   "ml_label": "Avian Influenza"
+  },
+  {
+   "slug": "infectious_bronchitis",
+   "name_en": "Infectious Bronchitis",
+   "name_bn": "ইনফেকশাস ব্রঙ্কাইটিস",
+   "aliases": [
+    "ib",
+    "avian coronavirus"
+   ],
+   "pathogen_type": "viral",
+   "causative_agent": "Infectious bronchitis virus",
+   "ml_label": "Infectious bronchitis or avian coronavirus"
+  },
+  {
+   "slug": "newcastle_disease",
+   "name_en": "Newcastle Disease (Ranikhet)",
+   "name_bn": "রানীক্ষেত (নিউক্যাসল ডিজিজ)",
+   "aliases": [
+    "ranikhet",
+    "nd"
+   ],
+   "pathogen_type": "viral",
+   "causative_agent": "Avian orthoavulavirus 1",
+   "ml_label": "Newcastle Disease or Ranikhet disease"
+  },
+  {
+   "slug": "duck_viral_hepatitis",
+   "name_en": "Duck Viral Hepatitis",
+   "name_bn": "ডাক ভাইরাল হেপাটাইটিস",
+   "aliases": [
+    "dvh"
+   ],
+   "pathogen_type": "viral",
+   "causative_agent": "Duck hepatitis A virus",
+   "ml_label": "Duck Viral Hepatitis"
+  },
+  {
+   "slug": "healthy",
+   "name_en": "Healthy (no disease detected)",
+   "name_bn": "সুস্থ",
+   "aliases": [],
+   "pathogen_type": "none",
+   "causative_agent": null,
+   "ml_label": "Healthy"
+  },
+  {
+   "slug": "colibacillosis",
+   "name_en": "Colibacillosis",
+   "name_bn": "কলিব্যাসিলোসিস (ই. কোলাই)",
+   "aliases": [
+    "e. coli infection"
+   ],
+   "pathogen_type": "bacterial",
+   "causative_agent": "Escherichia coli (APEC)",
+   "ml_label": "Colibacillosis"
+  },
+  {
+   "slug": "fowl_typhoid",
+   "name_en": "Fowl Typhoid",
+   "name_bn": "ফাউল টাইফয়েড",
+   "aliases": [],
+   "pathogen_type": "bacterial",
+   "causative_agent": "Salmonella Gallinarum",
+   "ml_label": "Fowl typhoid"
+  },
+  {
+   "slug": "mycoplasmosis",
+   "name_en": "Mycoplasmosis",
+   "name_bn": "মাইকোপ্লাজমোসিস",
+   "aliases": [
+    "mycoplasma"
+   ],
+   "pathogen_type": "mycoplasmal",
+   "causative_agent": "Mycoplasma gallisepticum / M. synoviae",
+   "ml_label": "Mycoplasmosis"
+  },
+  {
+   "slug": "pullorum_disease",
+   "name_en": "Pullorum Disease",
+   "name_bn": "পুলোরাম রোগ",
+   "aliases": [
+    "bacillary white diarrhoea"
+   ],
+   "pathogen_type": "bacterial",
+   "causative_agent": "Salmonella Pullorum",
+   "ml_label": "Pullorum Disease"
+  },
+  {
+   "slug": "fowl_cholera",
+   "name_en": "Fowl Cholera",
+   "name_bn": "ফাউল কলেরা",
+   "aliases": [
+    "pasteurellosis"
+   ],
+   "pathogen_type": "bacterial",
+   "causative_agent": "Pasteurella multocida",
+   "ml_label": "Fowl Cholera"
+  },
+  {
+   "slug": "helminthiasis",
+   "name_en": "Helminthiasis (worms)",
+   "name_bn": "কৃমি রোগ",
+   "aliases": [
+    "worm infestation"
+   ],
+   "pathogen_type": "parasitic",
+   "causative_agent": "Ascaridia, Heterakis, tapeworms and others",
+   "ml_label": "Helminthiasis"
+  },
+  {
+   "slug": "necrotic_enteritis",
+   "name_en": "Necrotic Enteritis",
+   "name_bn": "নেক্রোটিক এন্টারাইটিস",
+   "aliases": [],
+   "pathogen_type": "bacterial",
+   "causative_agent": "Clostridium perfringens",
+   "ml_label": null
+  },
+  {
+   "slug": "infectious_synovitis",
+   "name_en": "Infectious Synovitis",
+   "name_bn": null,
+   "aliases": [
+    "mycoplasma synoviae infection"
+   ],
+   "pathogen_type": "mycoplasmal",
+   "causative_agent": "Mycoplasma synoviae",
+   "ml_label": null
+  },
+  {
+   "slug": "air_sacculitis",
+   "name_en": "Air Sacculitis",
+   "name_bn": null,
+   "aliases": [],
+   "pathogen_type": null,
+   "causative_agent": "Multifactorial (mycoplasma, E. coli and others)",
+   "ml_label": null
+  },
+  {
+   "slug": "bacterial_enteritis",
+   "name_en": "Bacterial Enteritis",
+   "name_bn": null,
+   "aliases": [],
+   "pathogen_type": "bacterial",
+   "causative_agent": "E. coli, Salmonella spp. and others",
+   "ml_label": null
+  },
+  {
+   "slug": "hexamitiasis",
+   "name_en": "Hexamitiasis",
+   "name_bn": null,
+   "aliases": [
+    "spironucleosis"
+   ],
+   "pathogen_type": "protozoal",
+   "causative_agent": "Spironucleus meleagridis",
+   "ml_label": null
+  },
+  {
+   "slug": "ornithobacteriosis",
+   "name_en": "Ornithobacterium rhinotracheale infection (ORT)",
+   "name_bn": null,
+   "aliases": [
+    "ort"
+   ],
+   "pathogen_type": "bacterial",
+   "causative_agent": "Ornithobacterium rhinotracheale",
+   "ml_label": null
+  },
+  {
+   "slug": "pseudomonas_infection",
+   "name_en": "Pseudomonas infection",
+   "name_bn": null,
+   "aliases": [],
+   "pathogen_type": "bacterial",
+   "causative_agent": "Pseudomonas aeruginosa",
+   "ml_label": null
+  },
+  {
+   "slug": "early_chick_mortality",
+   "name_en": "Early Chick Mortality",
+   "name_bn": null,
+   "aliases": [
+    "omphalitis",
+    "yolk sac infection"
+   ],
+   "pathogen_type": null,
+   "causative_agent": "Multifactorial",
+   "ml_label": null
+  }
+ ]
+}

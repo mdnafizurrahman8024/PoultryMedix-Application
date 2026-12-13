@@ -28,6 +28,35 @@ AI output is informational and not a veterinary diagnosis.
 
 The dashboard includes editable guideline notes/image placeholders, local notice search, a local profile/settings dialog, and an emergency information dialog. Profile preferences, notification toggles, feedback, and the uploaded profile image are stored only in the current browser; notification delivery and feedback submission need a backend integration.
 
+## Knowledge base (Phase 1)
+
+Migrations `202612140001_phase1_knowledge_base.sql` (schema) and `202612140002_phase1_seed_bd_medicines.sql` (seed) create the single source of truth: `evidence_sources`, `antimicrobials`, `drug_products`, `withdrawal_periods`, `regulatory_status`, `diseases`, `antimicrobial_indications`, `withdrawal_lookup_queue`, `ml_model_registry`, the `antimicrobial_withdrawal_summary` view and structured epidemiological columns on `prescription_analysis_logs` (de-identified CSV export through the `prescription_analysis_export` view). Reference tables are public-read and editable only by `admin` / `dls_officer` accounts.
+
+The seed and the offline snapshots (`src/data/knowledgeBaseSnapshot.json`, Flutter `assets/data/kb_snapshot.json`) are generated together from `Bangladesh_Valid_Poultry_Medicine_List.docx` and `Poultry_Antibiotics_BD_Standard_Corrected.xlsx`:
+
+```
+python scripts/build_phase1_seed.py --docx <medicine list .docx> --xlsx <antibiotic standard .xlsx> --flutter <flutter repo>
+npx supabase@latest db push --remote
+```
+
+Colistin, nitrofurans and chloramphenicol are stored as BANNED (DGDA). Seeded rows have `jurisdiction = 'BD-DGDA/DLS'`, empty `verified_by` and a `review_due` date for veterinary sign-off.
+
+## Prescription OCR, manual drug search & withdrawal audit (Phase 2)
+
+Gateway routes (sign-in required; `server/rxRoutes.js`):
+
+- `POST /api/rx/extract`: prescription image/PDF → Gemini OCR → **deterministic** match of each name against the knowledge base (exact trade name → exact generic/synonym/salt → combination → one unambiguous near-spelling; AI generic suggestions only for unmatched names, flagged) → withdrawal audit.
+- `POST /api/rx/withdrawal`: one typed brand or generic name → the same match and audit (no AI call).
+- `POST /api/prescription-scan`: legacy alias of `/api/rx/extract` with the flock context optional (older app builds).
+
+Both require the flock context `{ prescribedBy, productionType, targetDisease, location? }`: prescriber type (`registered_vet`, `quack_village_practitioner`, `self_medicated`, `pharmacy_feed_dealer`), disease / signs, bird type (`broiler`, `layer_laying`, `layer_non_laying`, `breeder`, `sonali`, `duck`, `quail`) and an optional location (GPS, map pin, profile, or Upazila Livestock Office / union pick; stored to about 110 m and exported rounded to about 1 km). No veterinarian name or registration number is collected.
+
+Audit tiers: BANNED (DGDA) from `regulatory_status` (plus a name-pattern safety net for colistin, nitrofurans, chloramphenicol) → Bangladesh baseline rows in `withdrawal_periods`, with layer egg rules by production type → Supabase document evidence → free official references (DailyMed / US-FDA labels, PubMed; allowlisted hosts) marked “Online Reference — Pending Vet Verification” → “no confirmed withdrawal period”. Gaps and unknown names are queued in `withdrawal_lookup_queue` in the background. The gateway is the single writer of `prescription_analysis_logs` (with the context and alerts), using the caller's own token under RLS.
+
+The matcher and audit are one pure module, `src/lib/rxAudit.js`, used by the server (live Supabase data, refreshed every 10 minutes, falling back to the bundled snapshot) and by the web app offline (`src/lib/knowledgeBase.js`). The Flutter app has a Dart port (`lib/features/rxscan/rx_audit.dart`); both run the same golden cases (`npm test`, `flutter test`). Replacing the seed data or ML weights needs no code change: regenerate the seed and snapshots with `scripts/build_phase1_seed.py` and push the migration.
+
+The in-app User manual (profile menu) is role-specific (Farmer, Vet student, Intern vet, Registered vet) in English and Bangla; update the `rm_*` keys after every phase.
+
 ## Veterinary data features
 
 Apply `supabase/migrations/202610100001_veterinary_data.sql` to the configured Supabase project before using the Data Hub or AMR map. The migration creates the authenticated `clinical_submissions` table, a private `clinical-submissions` Storage bucket, owner/officer RLS policies, and aggregate RPCs. Configure DLS/veterinary officer roles in Supabase **app metadata** (`dls_officer` or `vet_officer`); client-editable user metadata is not used for authorization. New contributions remain pending until an authorized officer changes their status to `verified`. The map only returns rounded location cells with at least five distinct contributors per displayed antimicrobial grouping.
@@ -35,8 +64,6 @@ Apply `supabase/migrations/202610100001_veterinary_data.sql` to the configured S
 Apply `supabase/migrations/202610100002_clinical_flock_logs.sql` after the veterinary-data migration to enable the separate Clinical Log. It creates private flock records with row-level security limited to the owning authenticated user; these personal treatment records are not research submissions and do not feed the AMR map. The Clinical Log's **Export PDF report** button opens a print-ready report in a new tab; select **Save as PDF** in the browser's print dialog. Pop-ups must be allowed for this action.
 
 The Data Hub accepts the fixed seven clinical topics and stores uploaded media privately. Location is not included unless the contributor explicitly opts in; opted-in coordinates are rounded to two decimal places. The map uses OpenStreetMap tiles, whose service receives map-tile requests. Review and accept the applicable OpenStreetMap tile usage policy before production deployment.
-
-Prescription scanning sends the image or PDF to the authenticated gateway, which reads medicine names with Gemini and returns withdrawal-period text only when it is found in the Supabase reference corpus, with its source. Unknown periods are reported as not found and are never guessed. A structured, vet-reviewed Bangladesh drug database replaces this in Phase 1.
 
 ## Language
 
@@ -46,3 +73,4 @@ The app provides a shared `LanguageProvider` with English (`en`) and Bengali (`b
 
 - `npm run lint`
 - `npm run build`
+- `npm test` (golden cases: banned drugs, layer restrictions, unknown drugs)

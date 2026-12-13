@@ -1,0 +1,109 @@
+import { formatWithdrawalRow } from '../lib/rxAudit.js'
+
+const MATCH_KEYS = {
+  trade_exact: 'rxMatch_trade',
+  generic_exact: 'rxMatch_generic',
+  combination_components: 'rxMatch_generic',
+  fuzzy: 'rxMatch_fuzzy',
+  ai_resolved: 'rxMatch_ai',
+  none: 'rxMatch_none',
+}
+
+function WithdrawalCell({ row, tissue, t, language }) {
+  if (!row) return null
+  const restrictive = row.status === 'prohibited' || row.status === 'not_recommended' || row.status === 'banned'
+  return (
+    <div className={`rx-withdrawal-cell${restrictive ? ' is-restricted' : ''}`}>
+      <span className="rx-withdrawal-tissue">{t(tissue === 'meat' ? 'rxTissueMeat' : 'rxTissueEgg')}</span>
+      <strong>{formatWithdrawalRow(row, language)}</strong>
+      {row.notes && <small>{row.notes}</small>}
+    </div>
+  )
+}
+
+/**
+ * One audited medicine from /api/rx/extract or /api/rx/withdrawal (or the offline snapshot audit).
+ */
+export default function RxMedicineCard({ drug, t, language }) {
+  const bn = language === 'bn'
+  const generics = Array.isArray(drug.genericNames) ? drug.genericNames : []
+  const lowLegibility = typeof drug.legibility === 'number' && drug.legibility < 0.7
+  const method = drug.match?.method || 'none'
+  const banned = drug.withdrawalStatus === 'banned_bd'
+  const summary = drug.withdrawalSummary?.[bn ? 'bn' : 'en'] || drug.withdrawalPeriod
+  const tableRows = (drug.antimicrobials || []).filter((item) => item.status === 'kb_bd')
+
+  return (
+    <article className={`prescription-medicine-item rx-medicine-card${banned ? ' is-banned' : ''} dark:bg-gray-800/90 dark:border-gray-700`}>
+      <div className="prescription-item-top">
+        <div>
+          <h5 className="prescription-item-tradename dark:text-white">
+            {drug.inputName || drug.tradeName}{drug.strength ? ` · ${drug.strength}` : ''}
+          </h5>
+          <p className="prescription-item-generic dark:text-gray-300">
+            <strong>{t('rxGenericLabel')}:</strong>{' '}
+            {generics.length ? generics.join(' + ') : t('rxGenericUnknown')}
+            {drug.match?.category && <span className="rx-category"> · {drug.match.category}</span>}
+          </p>
+          {drug.match?.companies?.length > 0 && (
+            <p className="rx-companies dark:text-gray-400">{drug.match.companies.slice(0, 3).join(', ')}</p>
+          )}
+        </div>
+        <span className={`prescription-status-pill rx-match-pill is-${method}`}>{t(MATCH_KEYS[method] || 'rxMatch_none')}</span>
+      </div>
+
+      {lowLegibility && <p className="rx-alert is-warning">{t('rxLowLegibility')}</p>}
+
+      {banned ? (
+        <div className="prescription-banned-alert" role="alert">
+          <strong>{bn ? 'নিষিদ্ধ (DGDA)' : 'BANNED (DGDA)'}</strong>
+          <span>{(drug.alerts || []).find((item) => item.code === 'banned_dgda')?.[bn ? 'message_bn' : 'message_en'] || drug.bannedNote}</span>
+        </div>
+      ) : drug.withdrawalStatus === 'not_antimicrobial' ? (
+        <p className="rx-alert is-info">{summary}</p>
+      ) : (
+        <div className="prescription-withdrawal-strip">
+          {tableRows.length > 0 ? (
+            tableRows.map((item) => (
+              <div className="rx-withdrawal-block" key={item.slug}>
+                {tableRows.length > 1 && <span className="badge-title">{item.genericName}</span>}
+                <div className="rx-withdrawal-grid">
+                  {item.relevantTissues.includes('meat') && <WithdrawalCell row={item.withdrawal?.meat} tissue="meat" t={t} language={language} />}
+                  {item.relevantTissues.includes('egg') && <WithdrawalCell row={item.withdrawal?.egg} tissue="egg" t={t} language={language} />}
+                  {!item.relevantTissues.includes('egg') && item.withdrawal?.egg && item.withdrawal.egg.status !== 'days' && item.withdrawal.egg.status !== 'zero' && (
+                    <WithdrawalCell row={item.withdrawal.egg} tissue="egg" t={t} language={language} />
+                  )}
+                </div>
+              </div>
+            ))
+          ) : (
+            <div className="prescription-withdrawal-badge meat">
+              <span className="badge-title">{t('rxWithdrawalLabel')}</span>
+              {drug.badge && <span className="prescription-online-badge">{bn ? 'অনলাইন রেফারেন্স — ভেট যাচাই বাকি' : drug.badge}</span>}
+              <strong className="badge-val" style={{ whiteSpace: 'pre-line' }}>{summary || t('rxNoWithdrawal')}</strong>
+            </div>
+          )}
+          {drug.jurisdiction && <span className="prescription-jurisdiction">{t('rxJurisdiction')}: {drug.jurisdiction}</span>}
+        </div>
+      )}
+
+      {(drug.alerts || []).filter((item) => item.code !== 'banned_dgda').map((item) => (
+        <p key={item.code} className={`rx-alert is-${item.severity}`} role={item.severity === 'critical' ? 'alert' : undefined}>
+          {bn ? item.message_bn : item.message_en}
+        </p>
+      ))}
+
+      {drug.sources?.length > 0 && (
+        <footer className="prescription-item-footer dark:text-gray-400">
+          {drug.sources.map((source, sourceIndex) => (
+            <span key={`${source.label}-${sourceIndex}`}>
+              {sourceIndex > 0 && ' • '}
+              {source.url ? <a href={source.url} target="_blank" rel="noopener noreferrer">{source.label}</a> : source.label}
+              {source.page ? `, p. ${source.page}` : ''}
+            </span>
+          ))}
+        </footer>
+      )}
+    </article>
+  )
+}

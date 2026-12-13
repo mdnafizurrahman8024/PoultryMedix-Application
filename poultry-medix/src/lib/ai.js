@@ -210,12 +210,18 @@ export async function runMultimodalDiagnosis({ text, files, visualFile, accessTo
 }
 
 /**
- * Sends a prescription image/PDF to the authenticated gateway (Gemini OCR + reference evidence).
- * The result contains only what was read and what the reference corpus states; there is no
- * client-side formulary fallback.
+ * Prescription OCR (Phase 2): the gateway reads the image, matches each medicine against the
+ * Supabase drug knowledge base deterministically, audits withdrawal periods for the flock context
+ * and logs the scan (signed-in users). context: see RxContextForm (prescribedBy, productionType,
+ * targetDisease, optional location).
  */
-export async function scanPrescription(file, language = 'en', { accessToken } = {}) {
+export async function scanPrescription(file, language = 'en', { accessToken, context, recordId, imagePath } = {}) {
   if (!(file instanceof Blob)) throw new Error(language === 'bn' ? 'প্রেসক্রিপশন ফাইল পাওয়া যায়নি।' : 'No prescription file was provided.')
   const data = await readFileAsBase64(file)
-  return postToAiGateway('/api/prescription-scan', { name: file.name, mimeType: file.type, data }, { accessToken })
+  return postToAiGateway('/api/rx/extract', { name: file.name, mimeType: file.type, data, context, recordId, imagePath }, { accessToken })
+}
+
+/** Manual drug search: one brand or generic name → deterministic match + withdrawal audit. */
+export async function searchMedicineWithdrawal(query, { accessToken, context } = {}) {
+  return postToAiGateway('/api/rx/withdrawal', { query, context }, { accessToken })
 }

@@ -11,7 +11,8 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "start": "node server/index.js"
+    "start": "node server/index.js",
+    "test": "node --test tests/"
   },
   "dependencies": {
     "@teachablemachine/image": "^0.8.5",
