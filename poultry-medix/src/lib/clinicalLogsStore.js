@@ -6,151 +6,38 @@
  */
 
 import { getZoonoticInfo, normalizeReporterSource } from './oneHealthSurveillance.js'
-import { BASELINE_DOCTORS } from './doctorsStore.js'
-import { getLocalSlotDateAndTime } from './telehealthNotifier.js'
 
 export const CLINICAL_LOGS_STORAGE_KEY = 'poultrymedix_clinical_logs'
 export const CLINICAL_LOGS_UPDATED_EVENT = 'poultrymedix-clinical-logs-updated'
-const CLEAN_DEMO_BOOKINGS_MARKER_KEY = 'poultrymedix_clean_demo_bookings_v2'
+const DEMO_BOOKINGS_PURGED_MARKER_KEY = 'poultrymedix_demo_bookings_purged_v3'
 
-export function buildCleanDemoConsultationBookings(now = new Date()) {
-  const drNafizur = BASELINE_DOCTORS[0]
-  const drSarah = BASELINE_DOCTORS[1]
-  const slot1 = getLocalSlotDateAndTime(0, now)
-  const slot2 = getLocalSlotDateAndTime(5, now)
-
-  return [
-    {
-      id: 'demo-consult-nafizur',
-      trxId: 'PMX-TRX-DEMO101',
-      roomId: 'PMX-ROOM-DEMO101',
-      roomCode: 'PMX-ROOM-DEMO101',
-      type: 'consultation',
-      isDemoSeed: true,
-      doctorId: drNafizur.id,
-      doctorName: drNafizur.name,
-      vetName: drNafizur.name,
-      vetDegrees: drNafizur.degrees,
-      bvcRegNo: drNafizur.regNo,
-      clinicDetails: drNafizur.clinic,
-      farmerName: 'Md. Rafiqul Islam',
-      farmName: 'Green Valley Poultry Shed',
-      district: 'Rajshahi',
-      birdType: 'Broiler',
-      age: '24 days',
-      flockSize: '1500',
-      averageWeight: '1.35',
-      bookingDate: slot1.date,
-      bookingTime: slot1.time,
-      date: slot1.date,
-      time: slot1.time,
-      concern: 'Mild gasping, wet litter in East bay & reduced feed intake for 24h',
-      historyNotes: 'Flock vaccinated with BCRDV on Day 5 and IBD on Day 14. Humid afternoon temperatures inside shed yesterday; 4 birds isolated.',
-      clinicalSigns: 'Nasal discharge, mild rales on auscultation, huddled near drinker line',
-      shedSummary: '1 Shed · 1,500 birds (Broiler, Day 24)',
-      aiDiagnosisSummary: 'Chronic Respiratory Disease (CRD) (84%)',
-      paymentMethod: 'bkash',
-      paymentMethodLabel: 'bKash',
-      amount: 500,
-      currency: 'BDT',
-      paymentStatus: 'Completed',
-      timestamp: new Date(now.getTime() - 10 * 60 * 1000).toISOString(),
-      syncedToCloud: false,
-    },
-    {
-      id: 'demo-consult-sarah',
-      trxId: 'PMX-TRX-DEMO202',
-      roomId: 'PMX-ROOM-DEMO202',
-      roomCode: 'PMX-ROOM-DEMO202',
-      type: 'consultation',
-      isDemoSeed: true,
-      doctorId: drSarah.id,
-      doctorName: drSarah.name,
-      vetName: drSarah.name,
-      vetDegrees: drSarah.degrees,
-      bvcRegNo: drSarah.regNo,
-      clinicDetails: drSarah.clinic,
-      farmerName: 'Mst. Nasrin Akter',
-      farmName: 'Padma Layer Eco Farm',
-      district: 'Mymensingh',
-      birdType: 'Layer',
-      age: '18 weeks',
-      flockSize: '1200',
-      averageWeight: '1.45',
-      bookingDate: slot2.date,
-      bookingTime: slot2.time,
-      date: slot2.date,
-      time: slot2.time,
-      concern: 'Bloody droppings in 8 cages & sudden 6% feed drop',
-      historyNotes: 'No anticoccidial given in grower mash last week; birds housed on slatted floor transitioning to laying cages.',
-      clinicalSigns: 'Ruffled feathers, brownish-red mucoid feces, pale comb on 5% of birds',
-      shedSummary: '1 Shed · 1,200 birds (Layer, Week 18)',
-      aiDiagnosisSummary: 'Avian Coccidiosis (88%)',
-      paymentMethod: 'nagad',
-      paymentMethodLabel: 'Nagad',
-      amount: 500,
-      currency: 'BDT',
-      paymentStatus: 'Completed',
-      timestamp: new Date(now.getTime() - 25 * 60 * 1000).toISOString(),
-      syncedToCloud: false,
-    },
-  ]
+function isSeededDemoConsultation(item) {
+  return typeof item?.id === 'string' && item.id.startsWith('demo-consult-')
 }
 
-let memoryDemoConsultations = null
-
+/**
+ * Returns the user's real consultation bookings. Earlier builds seeded two hardcoded demo
+ * bookings into localStorage; they are removed once here and never re-created.
+ */
 export function ensureCleanConsultationBookings() {
-  if (typeof window === 'undefined') {
-    if (!memoryDemoConsultations) {
-      memoryDemoConsultations = buildCleanDemoConsultationBookings()
-    }
-    return memoryDemoConsultations
-  }
+  if (typeof window === 'undefined') return []
   try {
-    const marker = localStorage.getItem(CLEAN_DEMO_BOOKINGS_MARKER_KEY)
     const rawLogs = localStorage.getItem(CLINICAL_LOGS_STORAGE_KEY)
     const parsed = rawLogs ? JSON.parse(rawLogs) : []
     const existingList = Array.isArray(parsed) ? parsed : []
-
-    if (marker === 'done') {
-      const consultations = existingList.filter((item) => item?.type === 'consultation')
-      if (consultations.length > 0) return consultations
+    if (localStorage.getItem(DEMO_BOOKINGS_PURGED_MARKER_KEY) !== 'done') {
+      const withoutDemo = existingList.filter((item) => !isSeededDemoConsultation(item))
+      if (withoutDemo.length !== existingList.length) {
+        localStorage.setItem(CLINICAL_LOGS_STORAGE_KEY, JSON.stringify(withoutDemo))
+      }
+      localStorage.removeItem('poultrymedix_clean_demo_bookings_v2')
+      localStorage.setItem(DEMO_BOOKINGS_PURGED_MARKER_KEY, 'done')
+      return withoutDemo.filter((item) => item?.type === 'consultation')
     }
-
-    // One-time cleanup: purge cluttered/expired consultation clutter & seed exactly 2 active bookings
-    const nonConsultationLogs = existingList.filter(
-      (item) => item?.type !== 'consultation' && item?.type !== 'appointment'
-    )
-    const cleanSeeds = buildCleanDemoConsultationBookings()
-    const merged = [...cleanSeeds, ...nonConsultationLogs].slice(0, 300)
-    localStorage.setItem(CLINICAL_LOGS_STORAGE_KEY, JSON.stringify(merged))
-    // Also clear legacy appointment clutter so loadConsultationBookings never resurrects duplicates
-    localStorage.setItem('poultry-telemedicine-appointments', JSON.stringify([]))
-    localStorage.setItem(CLEAN_DEMO_BOOKINGS_MARKER_KEY, 'done')
-    return cleanSeeds
+    return existingList.filter((item) => item?.type === 'consultation')
   } catch {
-    return buildCleanDemoConsultationBookings()
+    return []
   }
-}
-
-export function resetToCleanDemoBookings() {
-  const cleanSeeds = buildCleanDemoConsultationBookings()
-  if (typeof window === 'undefined') {
-    memoryDemoConsultations = cleanSeeds
-    return cleanSeeds
-  }
-  try {
-    const existing = getClinicalLogs('all').filter(
-      (item) => item?.type !== 'consultation' && item?.type !== 'appointment'
-    )
-    localStorage.setItem(CLINICAL_LOGS_STORAGE_KEY, JSON.stringify([...cleanSeeds, ...existing].slice(0, 300)))
-    localStorage.setItem('poultry-telemedicine-appointments', JSON.stringify([]))
-    localStorage.setItem(CLEAN_DEMO_BOOKINGS_MARKER_KEY, 'done')
-    window.dispatchEvent(new CustomEvent(CLINICAL_LOGS_UPDATED_EVENT, { detail: cleanSeeds[0] }))
-  } catch {
-    // ignore storage errors
-  }
-  return cleanSeeds
 }
 
 export function cancelConsultationBookingRecord(bookingIdOrTrx) {
@@ -196,7 +83,7 @@ function getInitialLogs() {
           type: 'diagnosis',
           timestamp: item.createdAt ? new Date(item.createdAt).toISOString() : new Date().toISOString(),
           formattedDate: item.createdAt ? new Date(item.createdAt).toLocaleString() : new Date().toLocaleString(),
-          district: item.district || 'Rajshahi',
+          district: item.district || '',
           primaryDisease: item.summary || item.visualResult?.label || 'Clinical Screening',
           confidencePercent: item.confidence || item.visualResult?.confidence || '—',
           inputModalities: item.files?.length ? ['image'] : ['text'],
@@ -221,7 +108,7 @@ function getInitialLogs() {
           bvcRegNo: item.bvcRegNo || item.registrationNumber || 'BVC-REG-10492',
           clinicDetails: item.clinicDetails || 'Veterinary Clinical Center',
           farmerName: item.farmerName || 'Poultry Farmer',
-          district: item.district || 'Rajshahi',
+          district: item.district || '',
           flockType: item.flockType || item.birdType || 'Broiler',
           diagnosis: item.diagnosis || 'Flock Consultation',
           medications: Array.isArray(item.medications) ? item.medications.map((m) => ({
@@ -255,7 +142,7 @@ function getInitialLogs() {
           clinicDetails: item.clinicDetails || 'PoultryMedix Veterinary Consultation',
           farmerName: item.farmerName || 'Registered Farmer',
           farmName: item.farmName || '',
-          district: item.district || 'Rajshahi',
+          district: item.district || '',
           bookingDate: item.date || '',
           bookingTime: item.time || '',
           concern: item.concern || 'General Poultry Consultation',
@@ -286,7 +173,7 @@ function getInitialLogs() {
 export function getClinicalLogs(filterType = 'all') {
   if (typeof window !== 'undefined') {
     try {
-      if (localStorage.getItem(CLEAN_DEMO_BOOKINGS_MARKER_KEY) !== 'done') {
+      if (localStorage.getItem(DEMO_BOOKINGS_PURGED_MARKER_KEY) !== 'done') {
         ensureCleanConsultationBookings()
       }
     } catch {
@@ -312,7 +199,7 @@ export function saveClinicalLog(entry) {
     id,
     timestamp,
     formattedDate,
-    district: entry.district || 'Rajshahi',
+    district: entry.district || '',
     ...entry,
   }
 
@@ -371,7 +258,7 @@ export function saveDiagnosisLog({
   inputModalities = ['text'],
   guidanceSummary = '',
   breakdown = [],
-  district = 'Rajshahi',
+  district = '',
   source = 'farmer_ai',
 }) {
   const zoonotic = getZoonoticInfo(primaryDisease)
@@ -382,7 +269,7 @@ export function saveDiagnosisLog({
     shedName: String(shedName || ''),
     source: normalizeReporterSource(source),
     reporterRole: normalizeReporterSource(source),
-    district: district || 'Rajshahi',
+    district: district || '',
     primaryDisease,
     confidencePercent,
     inputModalities,
@@ -399,7 +286,7 @@ export function saveDiagnosisLog({
  */
 export function saveSurveillanceLog({
   id,
-  district = 'Rajshahi',
+  district = '',
   upazila = '',
   reporterRole = 'ulo_hospital',
   reporterName = '',
@@ -428,7 +315,7 @@ export function saveSurveillanceLog({
     source: normalizedRole,
     reporterRole: normalizedRole,
     reporterName: String(reporterName || '').trim() || defaultReporters[normalizedRole],
-    district: district || 'Rajshahi',
+    district: district || '',
     upazila: String(upazila || '').trim(),
     species: species || 'Broiler',
     disease: disease || 'Avian Influenza',
@@ -460,7 +347,7 @@ export function savePrescriptionLog({
   clinicDetails = '',
   farmerName = '',
   farmName = '',
-  district = 'Rajshahi',
+  district = '',
   upazila = '',
   flockType = 'Broiler',
   age = '',
@@ -495,7 +382,7 @@ export function savePrescriptionLog({
     clinicDetails: clinicDetails || 'PoultryMedix National Avian Telehealth Hub',
     farmerName: farmerName || 'Flock Owner',
     farmName,
-    district: district || 'Rajshahi',
+    district: district || '',
     upazila: String(upazila || ''),
     flockType: flockType || 'Broiler',
     age,
@@ -539,7 +426,7 @@ export function saveConsultationLog({
   shedName = '',
   farmerName = 'Registered Farmer',
   farmName = '',
-  district = 'Rajshahi',
+  district = '',
   upazila = '',
   birdType = 'Broiler',
   age = '',
@@ -581,7 +468,7 @@ export function saveConsultationLog({
     shedName: String(shedName || ''),
     farmerName: farmerName || 'Registered Farmer',
     farmName,
-    district: district || 'Rajshahi',
+    district: district || '',
     upazila: String(upazila || ''),
     birdType,
     age,
@@ -626,7 +513,7 @@ export function savePaymentLog({
   clinicDetails = 'PoultryMedix National Avian Telehealth Hub',
   farmerName = 'Registered Farmer',
   farmName = '',
-  district = 'Rajshahi',
+  district = '',
   bookingDate = '',
   bookingTime = '',
   concern = '',
@@ -652,7 +539,7 @@ export function savePaymentLog({
     clinicDetails,
     farmerName: farmerName || 'Registered Farmer',
     farmName,
-    district: district || 'Rajshahi',
+    district: district || '',
     bookingDate,
     bookingTime,
     concern,
@@ -680,7 +567,7 @@ export function saveCallSessionLog({
   timestamp,
   farmerName = 'Registered Farmer',
   farmName = '',
-  district = 'Rajshahi',
+  district = '',
   concern = '',
 }) {
   const normalizedType = callType === 'Video' ? 'Video' : 'Audio'
@@ -702,7 +589,7 @@ export function saveCallSessionLog({
     timestamp: timestamp || new Date().toISOString(),
     farmerName: farmerName || 'Registered Farmer',
     farmName,
-    district: district || 'Rajshahi',
+    district: district || '',
     concern: concern || `${normalizedType} Telemedicine Consultation`,
     status: 'Completed',
     paymentStatus: 'Completed',
@@ -761,7 +648,7 @@ export function exportLogsAsCsv() {
       `"${log.formattedDate || log.timestamp || ''}"`,
       `"${log.type || ''}"`,
       `"${log.reporterRole || log.source || ''}"`,
-      `"${log.district || 'Rajshahi'}"`,
+      `"${log.district || 'Unspecified'}"`,
       `"${(log.upazila || '').replace(/"/g, '""')}"`,
       `"${(log.species || log.flockType || '').replace(/"/g, '""')}"`,
       `"${disease.replace(/"/g, '""')}"`,

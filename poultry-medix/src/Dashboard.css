@@ -7220,3 +7220,126 @@ html[data-theme="dark"] .pmx-care-tabs button.is-active {
   background: #fef3c7;
   color: #92400e;
 }
+
+/* Guest Preview / Dev Guest banner and the sign-in prompt shown to guests */
+.guest-mode-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 0 4px;
+  padding: 10px 14px;
+  border: 1px solid #cfe3d1;
+  border-radius: 10px;
+  background: #f1f8f2;
+  color: #1f3d24;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.guest-mode-banner--dev {
+  border-color: #f0d79a;
+  background: #fff8e6;
+  color: #5a4210;
+}
+
+.guest-mode-banner__action,
+.guest-signin-primary {
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 14px;
+  background: #1f7a3a;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.guest-signin-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(10, 20, 12, 0.55);
+}
+
+.guest-signin-dialog {
+  width: min(420px, 100%);
+  padding: 22px;
+  border-radius: 14px;
+  background: #fff;
+  color: #17251a;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.25);
+}
+
+.guest-signin-dialog h2 {
+  margin: 0 0 8px;
+  font-size: 1.15rem;
+}
+
+.guest-signin-dialog p {
+  margin: 0 0 18px;
+  line-height: 1.5;
+}
+
+.guest-signin-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.guest-signin-secondary {
+  border: 1px solid #c9d6cb;
+  border-radius: 8px;
+  padding: 8px 14px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.dark .guest-mode-banner { background: #16261a; border-color: #2c4a33; color: #d6ead9; }
+.dark .guest-mode-banner--dev { background: #2a2210; border-color: #5c4a1e; color: #f3e2b4; }
+.dark .guest-signin-dialog { background: #1b2420; color: #e6efe8; }
+
+/* Prescription scan: DGDA ban, online-reference badge and jurisdiction tag */
+.prescription-banned-alert {
+  display: grid;
+  gap: 4px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid #f1b5b5;
+  border-radius: 10px;
+  background: #fdecec;
+  color: #8a1c1c;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.prescription-online-badge {
+  display: inline-block;
+  align-self: flex-start;
+  margin: 4px 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fff3d6;
+  color: #7a5400;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.prescription-jurisdiction {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.75rem;
+  opacity: 0.8;
+}
+
+.prescription-item-footer a {
+  color: inherit;
+  text-decoration: underline;
+}
+
+.dark .prescription-banned-alert { background: #3a1616; border-color: #7a2c2c; color: #f6c9c9; }
+.dark .prescription-online-badge { background: #3b2e0c; color: #f3d98f; }

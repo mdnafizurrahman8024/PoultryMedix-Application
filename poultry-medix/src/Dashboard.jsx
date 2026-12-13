@@ -1,6 +1,8 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronsDownUp, ChevronsUpDown, ExternalLink, Flame, Globe, Megaphone, Menu, Share2, ShieldAlert, Users, X } from 'lucide-react'
 import AIChat from './AIChat.jsx'
+import { ENABLE_AI_DIAGNOSTIC } from './config/features.js'
+import { SIGN_IN_REQUIRED_EVENT } from './lib/devAccess.js'
 import DiagnosisHub from './DiagnosisHub.jsx'
 import { supabase } from './lib/supabase.js'
 import { useLanguage } from './context/useLanguage.js'
@@ -99,9 +101,17 @@ function resolveWeatherTheme(weather) {
 
 const openWeatherApiKey = import.meta.env.VITE_OPENWEATHER_API_KEY
 
-function Dashboard({ onLogout, initialName, initialLocation }) {
+function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) {
   const { t, language, setLanguage } = useLanguage()
-  const { role, setRole, profile, updateAuthenticatedProfile } = useUser()
+  const { role, setRole, profile, updateAuthenticatedProfile, canSwitchDevRole, isDevGuest, isGuestPreview } = useUser()
+  const [signInPromptOpen, setSignInPromptOpen] = useState(false)
+
+  // Guest Preview: any clinical / AI / prescription action dispatches SIGN_IN_REQUIRED_EVENT.
+  useEffect(() => {
+    const openPrompt = () => setSignInPromptOpen(true)
+    window.addEventListener(SIGN_IN_REQUIRED_EVENT, openPrompt)
+    return () => window.removeEventListener(SIGN_IN_REQUIRED_EVENT, openPrompt)
+  }, [])
   const showVetCircle = canAccessVetCircle(role)
   const [handbookTargetChapterId, setHandbookTargetChapterId] = useState('')
   const [vetCircleTargetTab, setVetCircleTargetTab] = useState('feed')
@@ -983,7 +993,7 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
     </div>
   )
 
-  const renderRoleControl = () => import.meta.env.DEV && (
+  const renderRoleControl = () => canSwitchDevRole && (
     <label className="role-switcher">
       <span>{t('devRole')}</span>
       <select value={role} onChange={(event) => setRole(event.target.value)} aria-label={t('switchDevelopmentRole')}>
@@ -1025,7 +1035,7 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
   }
 
   const renderProfileActions = () => <>
-    {(isSupabaseAdmin || import.meta.env.DEV) && (
+    {(isSupabaseAdmin || canSwitchDevRole) && (
       <button className="header-menu-item" type="button" role="menuitem" onClick={() => { closeProfileMenus(); setPostGovtNoticeOpen(true) }}>
         <Megaphone size={18} />
         <span>{t('postGovtNoticeBtn')}</span>
@@ -1342,7 +1352,7 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
               </div>
             )}
           </div>
-          {import.meta.env.DEV && (
+          {canSwitchDevRole && (
             <label className="role-switcher">
               <span>{t('devRole')}</span>
               <select value={role} onChange={(event) => setRole(event.target.value)} aria-label={t('switchDevelopmentRole')}>
@@ -1381,7 +1391,29 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
       </header>
 
       <div className="dashboard-content w-full min-w-0 max-w-full md:max-w-7xl mx-auto px-4 md:px-8 bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-white" style={isWideDesktop ? { width: 'min(calc(100% - 96px), 1280px)', maxWidth: '1280px', marginInline: 'auto', paddingInline: '32px' } : undefined}>
-        <AIChat />
+        {ENABLE_AI_DIAGNOSTIC && <AIChat />}
+        {(isDevGuest || isGuestPreview) && (
+          <div className={`guest-mode-banner${isDevGuest ? ' guest-mode-banner--dev' : ''}`} role="status">
+            <span>{isDevGuest ? t('devGuestBanner') : t('guestPreviewBanner')}</span>
+            {isGuestPreview && (
+              <button type="button" className="guest-mode-banner__action" onClick={() => onRequestSignIn?.()}>
+                {t('guestSignInAction')}
+              </button>
+            )}
+          </div>
+        )}
+        {signInPromptOpen && (
+          <div className="guest-signin-backdrop" role="presentation" onClick={() => setSignInPromptOpen(false)}>
+            <div className="guest-signin-dialog" role="dialog" aria-modal="true" aria-labelledby="guest-signin-title" onClick={(event) => event.stopPropagation()}>
+              <h2 id="guest-signin-title">{t('guestSignInTitle')}</h2>
+              <p>{t('guestSignInBody')}</p>
+              <div className="guest-signin-actions">
+                <button type="button" className="guest-signin-secondary" onClick={() => setSignInPromptOpen(false)}>{t('guestKeepBrowsing')}</button>
+                <button type="button" className="guest-signin-primary" onClick={() => { setSignInPromptOpen(false); onRequestSignIn?.() }}>{t('guestSignInAction')}</button>
+              </div>
+            </div>
+          </div>
+        )}
         {activeView === 'home' ? <>
         <section className="dashboard-greeting">
           <div>
@@ -1844,7 +1876,7 @@ function Dashboard({ onLogout, initialName, initialLocation }) {
 
       <PostGovtNoticeModal
         isOpen={postGovtNoticeOpen}
-        isDevMode={import.meta.env.DEV}
+        isDevMode={canSwitchDevRole}
         onPublished={() => {
           setShareMessage(t('govtNoticePublishedToast'))
           fetchActiveGovtNoticesWithFallback(supabase).then(setGovtNotices)

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ArrowLeft, CheckCircle2, Eye, EyeOff, KeyRound, MailCheck } from 'lucide-react'
 import Icon from './components/Icon.jsx'
+import { isLocalDevGuestAllowed } from './lib/devAccess.js'
 import ThemeToggle from './components/ThemeToggle.jsx'
 import AuthRoleFields from './components/AuthRoleFields.jsx'
 import {
@@ -97,7 +98,6 @@ export default function AuthScreen({
   onSupervisorSearchChange,
   status,
   loading,
-  isDevMode,
   postLoginOnboarding = false,
   onSubmit,
   onVerifyEmailOtp,
@@ -618,9 +618,9 @@ export default function AuthScreen({
                     {!loading && <Icon name="arrow" size={18} />}
                   </button>
 
-                  {isDevMode && !isSignUp && (
+                  {onContinueAsGuest && !isSignUp && !postLoginOnboarding && (
                     <button className="outline-button guest-button" type="button" onClick={onContinueAsGuest}>
-                      {t('continueAsGuest')}
+                      {isLocalDevGuestAllowed() ? t('continueAsGuestDev') : t('continueAsGuest')}
                     </button>
                   )}
                 </form>

@@ -3,10 +3,10 @@ import { createPortal } from 'react-dom'
 import { AlertTriangle, MapPin, Stethoscope } from 'lucide-react'
 import { supabase } from './lib/supabase.js'
 import { classifyPoultryImage, findLocalClinicalMatches, scanPrescription, canonicalDiseaseName } from './lib/ai.js'
-import { BANGLADESH_POULTRY_DRUG_DATABASE } from './lib/prescriptionRAG.js'
 import { saveDiagnosisLog, savePrescriptionLog } from './lib/clinicalLogsStore.js'
+import { isLocalDevGuestAllowed, requestSignIn } from './lib/devAccess.js'
 import { getSheds, POULTRYMEDIX_SHEDS_UPDATED_EVENT } from './lib/shedManager.js'
-import { generateDiagnosticExplanation, getReportAiFallbackNote } from './lib/aiServiceAdapter.js'
+import { generateDiagnosticExplanation, getReportAiFallbackNote, toAiAccessRole } from './lib/aiServiceAdapter.js'
 import { getVerifiedVeterinarySources } from './lib/veterinarySources.js'
 import { readAttachmentAsDataUrl } from './lib/bookingContextHelper.js'
 import { awardWeeklyClinicalLogPoints } from './lib/pointsStore.js'
@@ -130,7 +130,6 @@ export default function DiagnosisHub({
   const [prescriptionError, setPrescriptionError] = useState('')
   const [prescriptionResult, setPrescriptionResult] = useState(null)
   const [prescriptionPreview, setPrescriptionPreview] = useState(null)
-  const [showDrugFormulary, setShowDrugFormulary] = useState(false)
   const [saveMessage, setSaveMessage] = useState('')
   const [shedsList, setShedsList] = useState(() => getSheds())
   const [selectedShedId, setSelectedShedId] = useState(() => getSheds()[0]?.id || '')
@@ -209,8 +208,12 @@ export default function DiagnosisHub({
       drugs: medicines.map((medicine) => ({
         name: medicine.tradeName,
         genericNames: medicine.genericNames || [],
-        withdrawalPeriod: medicine.withdrawalPeriod || 'Data not found in current guidelines.',
-        sources: (medicine.sources || []).map(({ label, url, provider }) => ({ label, url, provider })),
+        withdrawalPeriod: medicine.withdrawalStatus === 'banned_bd'
+          ? 'BANNED (DGDA)'
+          : medicine.withdrawalPeriod || 'Data not found in current guidelines.',
+        withdrawalStatus: medicine.withdrawalStatus || 'not_found',
+        jurisdiction: medicine.jurisdiction || null,
+        sources: (medicine.sources || []).map(({ label, url, provider, jurisdiction }) => ({ label, url, provider, jurisdiction })),
       })),
       sources: (result.sources || []).map(({ label, url, provider }) => ({ label, url, provider })),
       databaseSaved,
@@ -220,7 +223,7 @@ export default function DiagnosisHub({
       id: recordId,
       source: 'image_scan',
       fileName: file.name,
-      district: 'Rajshahi',
+      district: profile?.farm_location || '',
       transcription: result.transcription || '',
       medications: medicines,
       advice: result.transcription || 'Extracted via Prescription Image Analyzer',
@@ -325,8 +328,10 @@ export default function DiagnosisHub({
       const { data, error: sessionError } = await supabase.auth.getSession()
       if (sessionError) throw sessionError
       const accessToken = data.session?.access_token
-      const allowGuestAi = import.meta.env.VITE_ALLOW_GUEST_AI === 'true'
-      if (!accessToken && !import.meta.env.DEV && !allowGuestAi) throw new Error(t('aiSignInRequired'))
+      if (!accessToken && !isLocalDevGuestAllowed()) {
+        requestSignIn('diagnosis')
+        throw new Error(t('aiSignInRequired'))
+      }
 
       // 1. Client-side evaluation: Teachable Machine on image & local clinical signs on symptoms
       let visualResult = null
@@ -366,14 +371,9 @@ export default function DiagnosisHub({
         topDisease = rankedPredictions[0].disease
         topConfidence = rankedPredictions[0].percentage
       } else if (audio) {
-        rankedPredictions = [{
-          disease: 'Respiratory Sound Observation',
-          confidence: 0.85,
-          percentage: 'Acoustic Screened',
-          score: 0.85,
-        }]
+        // No audio classifier is trained yet: record the observation without inventing a score.
         topDisease = 'Flock Respiratory Audio Observation'
-        topConfidence = 'Audio Recorded'
+        topConfidence = 'Audio recorded (not classified)'
       } else if (symptomText) {
         topDisease = 'Clinical Symptom Evaluation'
         topConfidence = 'Observational'
@@ -441,7 +441,7 @@ export default function DiagnosisHub({
         inputModalities: [image && 'image', audio && 'audio', symptomText && 'text'].filter(Boolean),
         guidanceSummary: `Screened condition: ${topDisease} (${topConfidence})`,
         breakdown: rankedPredictions,
-        district: 'Rajshahi',
+        district: taggedShed?.district || profile?.farm_location || '',
       })
       awardWeeklyClinicalLogPoints({
         supabaseClient: supabase,
@@ -476,6 +476,8 @@ export default function DiagnosisHub({
         predictions: rankedPredictions,
         symptoms: symptomText,
         language,
+        accessToken,
+        userRole: toAiAccessRole(role),
       }).then((aiResult) => {
         try {
           const explanationText = aiResult?.explanation || getReportAiFallbackNote(language)
@@ -526,7 +528,7 @@ export default function DiagnosisHub({
             inputModalities: [image && 'image', audio && 'audio', symptomText && 'text'].filter(Boolean),
             guidanceSummary: explanationText,
             breakdown: rankedPredictions,
-            district: 'Rajshahi',
+            district: taggedShed?.district || profile?.farm_location || '',
           })
 
           saveUnifiedLog('SMART_DIAGNOSIS', {
@@ -601,7 +603,7 @@ export default function DiagnosisHub({
   }
 
   function resolveCurrentEscalationContext() {
-    if (!currentReport) return { isUrgent: false, locationLabel: 'Rajshahi', mapsUrl: '', advisory: '' }
+    if (!currentReport) return { isUrgent: false, locationLabel: '', mapsUrl: '', advisory: '' }
     const escalation = assessDiagnosisEscalation({
       topDisease: currentReport.topDisease,
       diagnosisSummary: currentReport.explanation,
@@ -1082,9 +1084,7 @@ export default function DiagnosisHub({
             <div className="prescription-inline-header">
               <div>
                 <span className="prescription-kicker">
-                  {prescriptionResult.isFallback
-                    ? (language === 'bn' ? 'ভেটেরিনারি ফর্মুলারি ব্যাকআপ' : 'Veterinary Formulary Fallback')
-                    : (language === 'bn' ? 'AI ভিশন বিশ্লেষণ' : 'AI Vision Extracted')}
+                  {language === 'bn' ? 'AI ভিশন বিশ্লেষণ (যাচাই প্রয়োজন)' : 'AI Vision Extracted (verify before use)'}
                 </span>
                 <h4 className="prescription-inline-title dark:text-white">
                   {language === 'bn' ? 'ওষুধের উইথড্রয়াল ও প্রত্যাহার তথ্য' : 'Drug Withdrawal & Residue Safety'}
@@ -1107,123 +1107,89 @@ export default function DiagnosisHub({
             )}
 
             <div className="prescription-medicines-list">
+              {prescriptionResult.medicines?.length === 0 && (
+                <p className="prescription-item-indications dark:text-gray-300">
+                  {prescriptionResult.message || (language === 'bn' ? 'কোনো ওষুধের নাম নির্ভরযোগ্যভাবে পড়া যায়নি। আরও পরিষ্কার ছবি দিন।' : 'No medicine names could be reliably identified. Please try a clearer image.')}
+                </p>
+              )}
               {prescriptionResult.medicines?.map((drug, index) => {
-                const isBanned = drug.regulatoryStatus === 'BANNED'
-                const isRestricted = drug.regulatoryStatus === 'RESTRICTED'
+                const generics = Array.isArray(drug.genericNames) ? drug.genericNames : []
+                const lowLegibility = typeof drug.legibility === 'number' && drug.legibility < 0.7
                 return (
                   <article
                     className="prescription-medicine-item dark:bg-gray-800/90 dark:border-gray-700"
-                    key={`${drug.tradeName}-${drug.genericName}-${index}`}
+                    key={`${drug.tradeName}-${index}`}
                   >
                     <div className="prescription-item-top">
                       <div>
                         <h5 className="prescription-item-tradename dark:text-white">
-                          {drug.tradeName || drug.genericName}
+                          {drug.tradeName}{drug.strength ? ` · ${drug.strength}` : ''}
                         </h5>
                         <p className="prescription-item-generic dark:text-gray-300">
                           <strong>{language === 'bn' ? 'জেনেরিক:' : 'Generic:'}</strong>{' '}
-                          {language === 'bn' && drug.genericNameBn ? drug.genericNameBn : drug.genericName}
+                          {generics.length
+                            ? generics.join(' + ')
+                            : (language === 'bn' ? 'নিশ্চিত নয় — ভেটের সাথে যাচাই করুন' : 'Not confirmed — verify with a veterinarian')}
                         </p>
                       </div>
-                      <span className={`prescription-status-pill ${isBanned ? 'is-banned' : isRestricted ? 'is-restricted' : 'is-approved'}`}>
-                        {language === 'bn' && drug.regulatoryStatusBn ? drug.regulatoryStatusBn : drug.regulatoryStatus}
+                      <span className={`prescription-status-pill ${drug.confidence === 'high' && !lowLegibility ? 'is-approved' : 'is-restricted'}`}>
+                        {language === 'bn' ? 'পড়ার নিশ্চয়তা' : 'Reading confidence'}: {drug.confidence || 'low'}
                       </span>
                     </div>
 
-                    <div className="prescription-detail-grid">
-                      <div className="prescription-detail-cell">
-                        <span className="prescription-cell-label">{language === 'bn' ? 'অ্যান্টিবায়োটিক শ্রেণী' : 'Antibiotic Class'}</span>
-                        <strong className="prescription-cell-value dark:text-gray-200">
-                          {language === 'bn' && drug.antibioticClassBn ? drug.antibioticClassBn : drug.antibioticClass}
-                        </strong>
-                      </div>
-                      <div className="prescription-detail-cell">
-                        <span className="prescription-cell-label">{language === 'bn' ? 'চিকিৎসা নির্দেশনা' : 'Dispensing / Vet Oversight'}</span>
-                        <strong className="prescription-cell-value dark:text-gray-200">
-                          {prescriptionResult.isFallback
-                            ? (language === 'bn' ? 'শুধুমাত্র নিবন্ধিত ভেটের সরাসরি প্রেসক্রিপশন অনুযায়ী প্রয়োগযোগ্য' : 'Dispense only per registered veterinarian’s written Rx')
-                            : (language === 'bn' ? 'নিবন্ধিত ভেটেরিনারি প্রেসক্রিপশন অনুযায়ী (অ্যান্টিবায়োটিক নিজে প্রয়োগ করবেন না)' : 'Follow written BVC vet Rx only — do not self-dose')}
-                        </strong>
-                      </div>
-                    </div>
-
-                    <div className="prescription-withdrawal-strip">
-                      <div className="prescription-withdrawal-badge meat">
-                        <span className="badge-title">{language === 'bn' ? 'মাংসের উইথড্রয়াল' : 'Meat Withdrawal'}</span>
-                        <strong className="badge-val">
-                          {language === 'bn' && drug.meatWithdrawalDaysBn ? drug.meatWithdrawalDaysBn : (drug.meatWithdrawalDays || drug.withdrawalPeriod || '—')}
-                        </strong>
-                      </div>
-                      <div className="prescription-withdrawal-badge eggs">
-                        <span className="badge-title">{language === 'bn' ? 'ডিমের উইথড্রয়াল' : 'Egg Withdrawal'}</span>
-                        <strong className="badge-val">
-                          {language === 'bn' && drug.eggWithdrawalDaysBn ? drug.eggWithdrawalDaysBn : (drug.eggWithdrawalDays || 'Not for layers')}
-                        </strong>
-                      </div>
-                    </div>
-
-                    {drug.indications && (
-                      <p className="prescription-item-indications dark:text-gray-300">
-                        <strong>{language === 'bn' ? 'কার্যকারিতা:' : 'Indications:'}</strong>{' '}
-                        {language === 'bn' && drug.indicationsBn ? drug.indicationsBn : drug.indications}
+                    {lowLegibility && (
+                      <p className="prescription-item-indications dark:text-amber-200">
+                        {language === 'bn' ? 'হাতের লেখা অস্পষ্ট — নামটি সঠিক কিনা নিশ্চিত হোন।' : 'Handwriting is unclear — confirm this name is correct.'}
                       </p>
                     )}
 
-                    <footer className="prescription-item-footer dark:text-gray-400">
-                      <span>{drug.authorities || 'DGDA & DLS Bangladesh'}</span>
-                    </footer>
+                    {drug.withdrawalStatus === 'banned_bd' ? (
+                      <div className="prescription-banned-alert" role="alert">
+                        <strong>{language === 'bn' ? 'নিষিদ্ধ (DGDA)' : 'BANNED (DGDA)'}</strong>
+                        <span>
+                          {language === 'bn'
+                            ? 'বাংলাদেশে পোল্ট্রিতে এই ওষুধ DGDA কর্তৃক নিষিদ্ধ। ব্যবহার করবেন না; একজন রেজিস্টার্ড ভেটেরিনারিয়ান বা উপজেলা প্রাণিসম্পদ অফিসকে জানান।'
+                            : drug.bannedNote}
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="prescription-withdrawal-strip">
+                        <div className="prescription-withdrawal-badge meat">
+                          <span className="badge-title">{language === 'bn' ? 'উইথড্রয়াল (রেফারেন্স থেকে)' : 'Withdrawal (from references)'}</span>
+                          {drug.withdrawalStatus === 'online_reference' && (
+                            <span className="prescription-online-badge">
+                              {language === 'bn' ? 'অনলাইন রেফারেন্স — ভেট যাচাই বাকি' : drug.badge || 'Online Reference — Pending Vet Verification'}
+                            </span>
+                          )}
+                          <strong className="badge-val" style={{ whiteSpace: 'pre-line' }}>
+                            {drug.withdrawalPeriod
+                              || (language === 'bn'
+                                ? 'আমাদের রেফারেন্সে নিশ্চিত উইথড্রয়াল সময় পাওয়া যায়নি। পণ্যের লেবেল দেখুন বা ভেটের পরামর্শ নিন।'
+                                : 'No confirmed withdrawal period found in our references. Check the product label or consult a veterinarian.')}
+                          </strong>
+                          {drug.withdrawalPeriod && drug.jurisdiction && (
+                            <span className="prescription-jurisdiction">{language === 'bn' ? 'এখতিয়ার' : 'Jurisdiction'}: {drug.jurisdiction}</span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {drug.sources?.length > 0 && (
+                      <footer className="prescription-item-footer dark:text-gray-400">
+                        {drug.sources.map((source, sourceIndex) => (
+                          <span key={`${source.label}-${sourceIndex}`}>
+                            {sourceIndex > 0 && ' • '}
+                            {source.url
+                              ? <a href={source.url} target="_blank" rel="noopener noreferrer">{source.label}</a>
+                              : source.label}
+                            {source.page ? `, p. ${source.page}` : ''}
+                          </span>
+                        ))}
+                      </footer>
+                    )}
                   </article>
                 )
               })}
-            </div>
-
-            <div className="prescription-formulary-drawer dark:border-gray-700">
-              <button
-                type="button"
-                className="prescription-formulary-toggle dark:text-gray-200 dark:hover:bg-gray-800"
-                onClick={() => setShowDrugFormulary((v) => !v)}
-              >
-                <span>
-                  {language === 'bn'
-                    ? 'বাংলাদেশে প্রচলিত সাধারণ পোল্ট্রি অ্যান্টিবায়োটিকের উইথড্রয়াল তালিকা'
-                    : 'Browse Common Bangladesh Poultry Antibiotics Reference (Doxycycline, Enrofloxacin, Ciprofloxacin...)'}
-                </span>
-                <Icon name={showDrugFormulary ? 'chevron-up' : 'chevron-down'} size={15} />
-              </button>
-
-              {showDrugFormulary && (
-                <div className="prescription-formulary-table-wrap">
-                  <table className="prescription-formulary-table dark:text-gray-200">
-                    <thead>
-                      <tr>
-                        <th>{language === 'bn' ? 'ওষুধ ও ব্র্যান্ড' : 'Medicine (Generic & Brands)'}</th>
-                        <th>{language === 'bn' ? 'মাংসের উইথড্রয়াল' : 'Meat'}</th>
-                        <th>{language === 'bn' ? 'ডিমের উইথড্রয়াল' : 'Eggs'}</th>
-                        <th>{language === 'bn' ? 'নিয়ম ও স্ট্যাটাস' : 'Status'}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {BANGLADESH_POULTRY_DRUG_DATABASE.map((item) => (
-                        <tr key={item.id} className={item.regulatoryStatus === 'BANNED' ? 'row-banned' : ''}>
-                          <td>
-                            <strong>{language === 'bn' ? item.genericNameBn : item.genericName}</strong>
-                            <small className="block text-gray-500 dark:text-gray-400">
-                              {item.tradeNames.slice(0, 3).join(', ')}
-                            </small>
-                          </td>
-                          <td><span className="badge-pill meat">{language === 'bn' ? item.meatWithdrawalDaysBn : item.meatWithdrawalDays}</span></td>
-                          <td><span className="badge-pill egg">{language === 'bn' ? item.eggWithdrawalDaysBn : item.eggWithdrawalDays}</span></td>
-                          <td>
-                            <small className={item.regulatoryStatus === 'BANNED' ? 'text-red-600 font-bold' : ''}>
-                              {language === 'bn' ? item.regulatoryStatusBn : item.regulatoryStatus}
-                            </small>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
             </div>
 
             <div className="prescription-inline-safety-notice dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-200">

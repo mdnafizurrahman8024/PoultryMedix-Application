@@ -3,6 +3,7 @@ import ThemeToggle from './components/ThemeToggle.jsx'
 import { USER_ROLES, useUser } from './context/user-context.js'
 import { useLanguage } from './context/useLanguage.js'
 import { savePendingOAuthRole } from './lib/roleAccessControl.js'
+import { isLocalDevGuestAllowed } from './lib/devAccess.js'
 import './OnboardingScreen.css'
 
 const WELCOME_ROLE_CARDS = [
@@ -41,12 +42,12 @@ export default function OnboardingScreen({
   onSignInRequested,
   onContinueAsGuest,
 }) {
-  const { setRole, isDevMode } = useUser()
+  const { setRole, canSwitchDevRole } = useUser()
   const { language, setLanguage, t } = useLanguage()
 
   function chooseRole(selectedRole) {
     if (!USER_ROLES.includes(selectedRole)) return
-    if (isDevMode) {
+    if (canSwitchDevRole) {
       setRole(selectedRole)
     }
     savePendingOAuthRole(selectedRole)
@@ -127,13 +128,13 @@ export default function OnboardingScreen({
               <Icon name="arrow" size={15} />
             </button>
           )}
-          {isDevMode && onContinueAsGuest && (
+          {onContinueAsGuest && (
             <button
               type="button"
               className="onboarding-guest-link"
               onClick={onContinueAsGuest}
             >
-              {t('continueAsGuest')}
+              {isLocalDevGuestAllowed() ? t('continueAsGuestDev') : t('continueAsGuest')}
             </button>
           )}
         </div>

@@ -10,7 +10,21 @@ A mobile-first poultry health app built with React and Vite.
 
 The Supabase publishable/anon key, OpenWeather key, and Teachable Machine model URL are used in the browser. The Gemini key is read only by the Node API server and must never use a `VITE_` prefix. Never put a Supabase service-role key in a `VITE_` variable, and restrict the OpenWeather key to the app's allowed origins. Supabase Authentication powers password sign-in, phone OTP, and account registration. The dashboard requests browser geolocation permission to fetch current weather, UV index, and the nearest location.
 
-`npm run dev` starts Vite and the authenticated AI API server. In production, build the frontend and run `npm start` to serve the frontend and API from the same Node process. The diagnosis endpoint requires a valid Supabase session, accepts up to four supported files (8 MB per file, 15 MB total), and limits users to eight AI requests per minute. It sends image/audio/PDF and symptom text to Gemini; image attachments are additionally classified with the configured Teachable Machine model in the browser. AI output is informational and not a veterinary diagnosis.
+`npm run dev` starts Vite and the AI gateway (`server/index.js`). In production, build the frontend and run `npm start` with `NODE_ENV=production` to serve the frontend and API from the same Node process.
+
+### AI gateway security
+
+- `GEMINI_API_KEY` lives only on the server and is sent to Google in the `x-goog-api-key` header. It must never use a `VITE_` prefix or be passed to Flutter with `--dart-define` (APK values are extractable). In Google Cloud, restrict the key to the Generative Language API and to the server's IP, and set a budget alert.
+- Every AI route (`/api/diagnose`, `/api/chat`, `/api/prescription-scan`) requires `Authorization: Bearer <Supabase access token>` in production (`npm start`). There is no proxy path.
+- The AI access level (farmer / vet student / registered vet) is read from the caller's `profiles.role`, not from the request body.
+- Each user gets 60 AI requests per Bangladesh day (`public.consume_ai_quota`, migration `202612130001_ai_requests_quota.sql`) plus a 10-per-minute burst limit, to stop bots. Until that migration is applied the server falls back to an in-memory counter and logs a warning.
+- **Local Dev Guest (login-free testing):** with `npm run dev` (which sets `NODE_ENV=development`), *Continue as Guest (Dev Mode)* opens the app without signing in and shows the role switcher (Farmer / Vet Student / Intern / Registered Vet). AI calls then send `x-pm-dev-guest: 1`; the gateway accepts it only in development and only from loopback or a private LAN address. Vite strips this code from production builds, and the Flutter equivalent needs a debug build pointed at a local `API_BASE_URL`. Never serve the public site with `npm run dev`.
+- **Guest Preview (production):** *Continue as Guest* lets anyone browse the app; diagnosis, prescription scanning, telemedicine booking and Data Hub uploads ask the visitor to sign in or create an account.
+- The development role switcher also appears for the admin account on the Vite dev server (`src/lib/devAccess.js`).
+- Feature flags live in `src/config/features.js` (Flutter: `lib/core/features.dart`). `ENABLE_AI_DIAGNOSTIC = false` hides the floating AI Diagnostic chat; its code is kept.
+- Prescription withdrawal lookup: DGDA-banned drugs (colistin, nitrofurans, chloramphenicol) are always shown as **BANNED (DGDA)**; otherwise the Supabase knowledge base is searched, then free official references (FDA-approved animal drug labels via NLM DailyMed, and PubMed E-utilities) from a fixed host allowlist, shown with an *Online Reference — Pending Vet Verification* badge and a jurisdiction tag; otherwise “No confirmed withdrawal period found”. Set `NCBI_API_KEY` (optional, free) to raise PubMed rate limits.
+
+AI output is informational and not a veterinary diagnosis.
 
 The dashboard includes editable guideline notes/image placeholders, local notice search, a local profile/settings dialog, and an emergency information dialog. Profile preferences, notification toggles, feedback, and the uploaded profile image are stored only in the current browser; notification delivery and feedback submission need a backend integration.
 
@@ -22,7 +36,7 @@ Apply `supabase/migrations/202610100002_clinical_flock_logs.sql` after the veter
 
 The Data Hub accepts the fixed seven clinical topics and stores uploaded media privately. Location is not included unless the contributor explicitly opts in; opted-in coordinates are rounded to two decimal places. The map uses OpenStreetMap tiles, whose service receives map-tile requests. Review and accept the applicable OpenStreetMap tile usage policy before production deployment.
 
-The prescription lookup currently uses a small local demonstration catalogue, not a connected medicines database or a PDF OCR service. It does not read or verify prescription contents. Withdrawal guidance is product- and jurisdiction-specific; unknown periods are intentionally not guessed. The dose helper only multiplies a veterinarian-prescribed mg/kg value by the entered bird weight; it does not recommend a medicine, dose, route, or duration. Expand the catalogue only with current, locally verified official references and product-label data. Diagnosis results link to external DLS-related video search results, which are not individually vetted by the app.
+Prescription scanning sends the image or PDF to the authenticated gateway, which reads medicine names with Gemini and returns withdrawal-period text only when it is found in the Supabase reference corpus, with its source. Unknown periods are reported as not found and are never guessed. A structured, vet-reviewed Bangladesh drug database replaces this in Phase 1.
 
 ## Language
 

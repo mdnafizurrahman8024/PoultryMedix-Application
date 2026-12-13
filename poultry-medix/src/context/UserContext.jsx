@@ -1,39 +1,68 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { USER_ROLES, UserContext } from './user-context.js'
 import { toAppUserRole, toDbUserRole } from '../lib/roleAccessControl.js'
+import { isDevRoleSwitcherAllowed, isLocalDevGuestAllowed } from '../lib/devAccess.js'
+import { supabase } from '../lib/supabase.js'
 
 const roleStorageKey = 'poultry-medix-user-role'
-const isDevEnvironment = import.meta.env.DEV === true
 
-function getStoredDevRole() {
-  if (!isDevEnvironment) return null
+function readStoredDevRole() {
   try {
     const storedRole = localStorage.getItem(roleStorageKey)
     return USER_ROLES.includes(storedRole) ? storedRole : null
-  } catch (error) {
-    console.error('Unable to restore the saved user role.', error)
+  } catch {
     return null
   }
 }
 
+/**
+ * guestMode:
+ *   null      – signed in, or not in the app yet
+ *   'dev'     – "Continue as Guest (Dev Mode)": Vite dev server on this PC / LAN only. Every role and
+ *               AI feature works without signing in (see lib/devAccess.js and the gateway's dev-guest rule).
+ *   'preview' – production Guest Preview: browse screens and public information; clinical, AI and
+ *               prescription actions ask the visitor to sign in or create an account.
+ */
 export function UserProvider({ children }) {
   const [userContext, setUserContext] = useState({
     isLoggedIn: false,
-    role: getStoredDevRole(),
+    role: null,
     profile: null,
+    guestMode: null,
   })
+  const [authEmail, setAuthEmail] = useState('')
+  const canSwitchDevRole = isDevRoleSwitcherAllowed(authEmail) || (userContext.guestMode === 'dev' && isLocalDevGuestAllowed())
+
+  // Track the signed-in Supabase email so the development role switcher can be locked to the admin account.
+  useEffect(() => {
+    let mounted = true
+    supabase.auth.getSession().then(({ data }) => {
+      if (mounted) setAuthEmail(data.session?.user?.email || '')
+    }).catch(() => null)
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      setAuthEmail(session?.user?.email || '')
+    })
+    return () => {
+      mounted = false
+      data?.subscription?.unsubscribe()
+    }
+  }, [])
+
+  // The chosen development role (persisted across reloads). It is applied only while
+  // canSwitchDevRole is true, so it has no effect for any other account or in production.
+  const [devRoleOverride, setDevRoleOverride] = useState(readStoredDevRole)
 
   const setRole = useCallback((nextRole) => {
-    if (!isDevEnvironment) return
+    if (!canSwitchDevRole) return
     const normalized = toAppUserRole(nextRole)
     if (!USER_ROLES.includes(normalized)) return
-    setUserContext((current) => ({ ...current, role: normalized }))
+    setDevRoleOverride(normalized)
     try {
       localStorage.setItem(roleStorageKey, normalized)
     } catch (error) {
       console.error('Unable to save the selected development role.', error)
     }
-  }, [])
+  }, [canSwitchDevRole])
 
   const applyAuthenticatedProfile = useCallback((profileRow, fallbackDbRole = 'farmer') => {
     const resolvedDbRole = toDbUserRole(profileRow?.role || fallbackDbRole)
@@ -41,9 +70,20 @@ export function UserProvider({ children }) {
     setUserContext((current) => ({
       ...current,
       isLoggedIn: true,
+      guestMode: null,
       role: resolvedAppRole,
       profile: profileRow ? { ...profileRow, role: resolvedDbRole, appRole: resolvedAppRole } : current.profile,
     }))
+  }, [])
+
+  /** Enters Dev Guest on a local dev server, otherwise the read-only Guest Preview. */
+  const enterGuest = useCallback(() => {
+    setUserContext({
+      isLoggedIn: true,
+      guestMode: isLocalDevGuestAllowed() ? 'dev' : 'preview',
+      role: 'FARMER',
+      profile: null,
+    })
   }, [])
 
   const setLoggedIn = useCallback((isLoggedIn) => {
@@ -64,23 +104,33 @@ export function UserProvider({ children }) {
   }, [])
 
   const clearAuthSession = useCallback(() => {
-    setUserContext((current) => ({
+    setUserContext({
       isLoggedIn: false,
-      role: isDevEnvironment ? current.role : null,
+      role: null,
       profile: null,
-    }))
+      guestMode: null,
+    })
   }, [])
+
+  const effectiveRole = canSwitchDevRole && userContext.isLoggedIn && devRoleOverride ? devRoleOverride : userContext.role
 
   const value = useMemo(() => ({
     ...userContext,
-    dbRole: userContext.role ? toDbUserRole(userContext.role) : null,
-    isDevMode: isDevEnvironment,
+    role: effectiveRole,
+    dbRole: effectiveRole ? toDbUserRole(effectiveRole) : null,
+    isGuest: Boolean(userContext.guestMode),
+    isDevGuest: userContext.guestMode === 'dev',
+    isGuestPreview: userContext.guestMode === 'preview',
+    // True only on the Vite dev server for the admin account or a local Dev Guest (see lib/devAccess.js).
+    isDevMode: canSwitchDevRole,
+    canSwitchDevRole,
     setRole,
     setLoggedIn,
+    enterGuest,
     applyAuthenticatedProfile,
     updateAuthenticatedProfile,
     clearAuthSession,
-  }), [applyAuthenticatedProfile, clearAuthSession, setLoggedIn, setRole, updateAuthenticatedProfile, userContext])
+  }), [applyAuthenticatedProfile, canSwitchDevRole, clearAuthSession, effectiveRole, enterGuest, setLoggedIn, setRole, updateAuthenticatedProfile, userContext])
 
   return <UserContext.Provider value={value}>{children}</UserContext.Provider>
 }

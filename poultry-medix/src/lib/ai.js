@@ -1,5 +1,6 @@
 import * as tmImage from '@teachablemachine/image'
 import diseaseSigns from '../data/poultry-disease-signs.json'
+import { postToAiGateway } from './aiServiceAdapter.js'
 
 let teachableModelPromise
 const teachableModelBase = new URL('https://teachablemachine.withgoogle.com/models/i4VE4hlCa/')
@@ -126,15 +127,7 @@ export async function analyzeSmartDiagnosis({ text, imageFile, audioFile, access
   let sources = localMatches.length ? ['Built-in poultry clinical-sign index (local match; triage only)'] : []
 
   if (text && !localMatches.length) {
-    const headers = { 'content-type': 'application/json' }
-    if (accessToken) headers.authorization = `Bearer ${accessToken}`
-    const response = await fetch('/api/diagnose', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({ text, attachments: [], structuredMode: true, userRole: 'farmer', appLanguage }),
-    })
-    const result = await response.json().catch(() => ({}))
-    if (!response.ok) throw new Error(result.error || 'Text symptom analysis could not be completed.')
+    const result = await postToAiGateway('/api/diagnose', { text, attachments: [], structuredMode: true, appLanguage }, { accessToken })
     clinicalMatches = Array.isArray(result.predictions) ? result.predictions.map((item) => ({
       disease: item.disease,
       score: Number(item.clinical_sign_match) / 100,
@@ -197,16 +190,9 @@ export async function requestDiagnosis({ text, files, accessToken, visualFile, v
     mimeType: file.type,
     data: await readFileAsBase64(file),
   })))
-  const headers = { 'content-type': 'application/json' }
-  if (accessToken) headers.authorization = `Bearer ${accessToken}`
-  const response = await fetch('/api/diagnose', {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({ text, attachments, visualResult, userRole, appLanguage }),
-  })
-  const result = await response.json().catch(() => ({}))
-  if (!response.ok) throw new Error(result.error || 'AI diagnosis could not be completed.')
-  return result
+  // userRole is honoured by the gateway only for the development admin account; everyone else gets
+  // the access level stored in their own profile.
+  return postToAiGateway('/api/diagnose', { text, attachments, visualResult, userRole, appLanguage }, { accessToken })
 }
 
 export async function runMultimodalDiagnosis({ text, files, visualFile, accessToken, userRole, appLanguage, onModelWarning }) {
@@ -223,8 +209,13 @@ export async function runMultimodalDiagnosis({ text, files, visualFile, accessTo
   return { ...result, visualResult }
 }
 
-import { analyzePrescriptionImage } from './prescriptionRAG.js'
-
-export async function scanPrescription(file, language = 'en') {
-  return await analyzePrescriptionImage(file, language)
+/**
+ * Sends a prescription image/PDF to the authenticated gateway (Gemini OCR + reference evidence).
+ * The result contains only what was read and what the reference corpus states; there is no
+ * client-side formulary fallback.
+ */
+export async function scanPrescription(file, language = 'en', { accessToken } = {}) {
+  if (!(file instanceof Blob)) throw new Error(language === 'bn' ? 'প্রেসক্রিপশন ফাইল পাওয়া যায়নি।' : 'No prescription file was provided.')
+  const data = await readFileAsBase64(file)
+  return postToAiGateway('/api/prescription-scan', { name: file.name, mimeType: file.type, data }, { accessToken })
 }
