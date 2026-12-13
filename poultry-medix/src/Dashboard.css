@@ -7343,3 +7343,158 @@ html[data-theme="dark"] .pmx-care-tabs button.is-active {
 
 .dark .prescription-banned-alert { background: #3a1616; border-color: #7a2c2c; color: #f6c9c9; }
 .dark .prescription-online-badge { background: #3b2e0c; color: #f3d98f; }
+
+/* Smart Diagnosis: audio input temporarily unavailable */
+.diagnosis-audio-notice {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border: 1px solid #f0d79a;
+  border-radius: 10px;
+  background: #fff8e6;
+  color: #5a4210;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.dark .diagnosis-audio-notice { background: #2a2210; border-color: #5c4a1e; color: #f3e2b4; }
+
+/* ---------- Phase 2: prescription context form, scan / search tabs, audited medicine cards ---------- */
+.rx-context-form {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 14px;
+  padding: 14px;
+  border: 1px solid #d9e6dc;
+  border-radius: 12px;
+  background: #f7fbf8;
+  min-width: 0;
+}
+.rx-context-form legend { padding: 0 6px; font-weight: 700; font-size: 0.95rem; color: #1f3d2b; }
+.rx-context-hint { margin: 0; font-size: 0.8rem; line-height: 1.5; color: #5b6b61; }
+.rx-context-field { display: grid; gap: 6px; min-width: 0; }
+.rx-context-label { font-size: 0.82rem; font-weight: 600; color: #2c3e33; }
+.rx-context-field input,
+.rx-context-field select {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid #cfdcd3;
+  border-radius: 9px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-size: 0.88rem;
+}
+.rx-context-field.has-error input,
+.rx-context-field.has-error select,
+.rx-context-field.has-error .rx-context-chips { outline: 2px solid #e07a7a; outline-offset: 2px; border-radius: 9px; }
+.rx-context-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.rx-context-row--three { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); margin-top: 8px; }
+.rx-context-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.rx-context-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid #cfdcd3;
+  border-radius: 999px;
+  background: #fff;
+  color: #2c3e33;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.rx-context-chip:hover { border-color: #2f7d4f; }
+.rx-context-chip.is-selected { border-color: #2f7d4f; background: #2f7d4f; color: #fff; }
+.rx-context-chip.is-quiet { border-style: dashed; color: #6b7a70; }
+.rx-context-chip:disabled { opacity: 0.6; cursor: progress; }
+.rx-context-location { border-top: 1px dashed #d4e0d7; padding-top: 10px; }
+.rx-context-location summary { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 0.85rem; font-weight: 600; color: #2c3e33; }
+.rx-context-location summary em { font-style: normal; font-weight: 400; color: #7a8a80; font-size: 0.78rem; }
+.rx-context-location > .rx-context-hint,
+.rx-context-location > .rx-context-chips { margin-top: 8px; }
+.rx-context-warning { margin: 8px 0 0; font-size: 0.8rem; color: #8a5a00; }
+
+.rx-mode-tabs { display: flex; gap: 6px; margin: 0 0 12px; padding: 4px; border-radius: 12px; background: #eef3ef; }
+.rx-mode-tabs button {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #4a5a50;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.rx-mode-tabs button.is-active { background: #fff; color: #1f5c38; box-shadow: 0 1px 3px rgb(0 0 0 / 0.1); }
+
+.rx-search-panel { display: grid; gap: 10px; }
+.rx-search-form { display: flex; gap: 8px; flex-wrap: wrap; }
+.rx-search-form input {
+  flex: 1 1 220px;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid #cfdcd3;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 0.9rem;
+  background: #fff;
+  color: inherit;
+}
+.rx-search-form .diagnosis-submit { width: auto; flex: 0 0 auto; }
+
+.rx-medicine-card.is-banned { border-color: #f1b5b5; }
+.rx-match-pill.is-trade_exact,
+.rx-match-pill.is-generic_exact,
+.rx-match-pill.is-combination_components { background: #e5f4ea; color: #1f6b3d; }
+.rx-match-pill.is-fuzzy,
+.rx-match-pill.is-ai_resolved { background: #fff3d6; color: #7a5300; }
+.rx-match-pill.is-none { background: #eef0f2; color: #4f5a63; }
+.rx-category { color: #6b7a70; font-weight: 400; }
+.rx-companies { margin: 2px 0 0; font-size: 0.76rem; color: #6b7a70; }
+.rx-withdrawal-block { display: grid; gap: 6px; width: 100%; }
+.rx-withdrawal-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+.rx-withdrawal-cell { display: grid; gap: 2px; padding: 9px 11px; border: 1px solid #d5e7da; border-radius: 10px; background: #f3faf5; }
+.rx-withdrawal-cell.is-restricted { border-color: #f1c7a5; background: #fff4ea; }
+.rx-withdrawal-cell strong { font-size: 0.95rem; }
+.rx-withdrawal-cell small { font-size: 0.74rem; color: #6b5a40; line-height: 1.4; }
+.rx-withdrawal-tissue { font-size: 0.72rem; font-weight: 700; letter-spacing: 0.02em; color: #4f6356; }
+.rx-alert { margin: 8px 0 0; padding: 8px 10px; border-radius: 9px; font-size: 0.82rem; line-height: 1.5; }
+.rx-alert.is-critical { background: #fdecec; color: #8a1c1c; border: 1px solid #f1b5b5; }
+.rx-alert.is-warning { background: #fff8e6; color: #5a4210; border: 1px solid #f0d79a; }
+.rx-alert.is-info { background: #eef5fb; color: #23415c; border: 1px solid #cfe0ef; }
+
+.manual-role-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 10px; font-size: 0.82rem; }
+.manual-item.is-disabled-feature summary { color: #8a6a1a; }
+
+.dark .rx-context-form { background: #14201a; border-color: #2c3d33; }
+.dark .rx-context-form legend,
+.dark .rx-context-label,
+.dark .rx-context-location summary { color: #d7e6dc; }
+.dark .rx-context-hint { color: #9fb1a5; }
+.dark .rx-context-field input,
+.dark .rx-context-field select,
+.dark .rx-search-form input { background: #1b2620; border-color: #34463b; color: #e4eee7; }
+.dark .rx-context-chip { background: #1b2620; border-color: #34463b; color: #d7e6dc; }
+.dark .rx-context-chip.is-selected { background: #2f7d4f; border-color: #2f7d4f; color: #fff; }
+.dark .rx-mode-tabs { background: #1b2620; }
+.dark .rx-mode-tabs button { color: #a9bcb0; }
+.dark .rx-mode-tabs button.is-active { background: #2a3a31; color: #e4eee7; }
+.dark .rx-withdrawal-cell { background: #17271d; border-color: #2c4636; }
+.dark .rx-withdrawal-cell.is-restricted { background: #2d2116; border-color: #5c4027; }
+.dark .rx-withdrawal-cell small,
+.dark .rx-withdrawal-tissue,
+.dark .rx-companies,
+.dark .rx-category { color: #a9bcb0; }
+.dark .rx-alert.is-critical { background: #3a1616; border-color: #7a2c2c; color: #f6c9c9; }
+.dark .rx-alert.is-warning { background: #2a2210; border-color: #5c4a1e; color: #f3e2b4; }
+.dark .rx-alert.is-info { background: #14222f; border-color: #2a4157; color: #cfe0ef; }

@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import process from 'node:process'
 import { registerPaymentRoutes } from './paymentGateway.js'
-import { bannedInBangladesh, findOnlineWithdrawalReferences, ONLINE_REFERENCE_BADGE } from './withdrawalFallback.js'
+import { createKnowledgeBaseLoader } from './rxKnowledgeBase.js'
+import { registerRxRoutes } from './rxRoutes.js'
 
 const serverDirectory = path.dirname(fileURLToPath(import.meta.url))
 const projectRoot = path.resolve(serverDirectory, '..')
@@ -427,146 +428,25 @@ const roleInstructionFor = (role) => (role === 'farmer'
   : `Access level: ${role}. The user is a ${role === 'registered_vet' ? 'registered veterinarian' : 'veterinary student'}. Clinical detail may be provided only when the supplied references support it; identify contraindications, withdrawal periods stated in the references, resistance risks, and the need for local professional judgment. Do not claim certainty when evidence is incomplete.`)
 
 // ---------------------------------------------------------------------------------------------
-// POST /api/prescription-scan  (Gemini OCR -> generic names -> Supabase documents evidence)
+// Phase 2 — Module A: POST /api/rx/extract, POST /api/rx/withdrawal (+ legacy /api/prescription-scan)
 // ---------------------------------------------------------------------------------------------
 
-app.post('/api/prescription-scan', requireAiUser, async (request, response) => {
-  const { name, mimeType } = request.body || {}
-  const submittedData = request.body?.data
-  const data = typeof submittedData === 'string' ? submittedData.replace(/^data:[^;,]+;base64,/i, '') : submittedData
-  if (!['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].includes(mimeType) || typeof data !== 'string' || !data || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) {
-    return response.status(400).json({ error: 'Upload a readable PDF, JPG, PNG, or WEBP prescription.' })
-  }
-  if (Math.floor(data.length * 3 / 4) > maxFileBytes) return response.status(413).json({ error: 'The prescription must be 8 MB or smaller.' })
-  if (!geminiKey) return response.status(503).json({ error: 'Prescription scanning is not configured on this server.' })
-  const fileName = typeof name === 'string' ? name.slice(0, 255) : 'prescription'
-
-  let extracted
-  try {
-    const visionText = await geminiGenerate([
-      { text: 'Read this poultry veterinary prescription, medicine packet, or handwritten drug note. Transcribe the medicine lines and identify only trade/brand or generic names that are clearly visible. Return JSON only: {"transcription":"...","medicines":[{"tradeName":"...","strength":"...","legibility":0.0}]}. legibility is 0-1 for how clearly the name is written. Do not guess unreadable text; omit it instead.' },
-      { inlineData: { mimeType, data } },
-    ], { responseMimeType: 'application/json' })
-    extracted = parseJsonResponse(visionText)
-  } catch (error) {
-    if (error instanceof SyntaxError) return response.status(502).json({ error: 'The prescription could not be read reliably. Please try a clearer image or PDF.' })
-    return sendGeminiError(response, error, 'Prescription analysis could not be completed.')
-  }
-
-  const extractedMedicines = (Array.isArray(extracted.medicines) ? extracted.medicines : [])
-    .map((item) => ({
-      tradeName: typeof item?.tradeName === 'string' ? item.tradeName.trim().slice(0, 120) : '',
-      strength: typeof item?.strength === 'string' ? item.strength.trim().slice(0, 80) : '',
-      legibility: Number.isFinite(Number(item?.legibility)) ? Math.max(0, Math.min(1, Number(item.legibility))) : null,
-    }))
-    .filter((item) => item.tradeName)
-    .slice(0, 12)
-  const transcription = typeof extracted.transcription === 'string' ? extracted.transcription.slice(0, 12_000) : ''
-  console.info('[prescription-scan] OCR completed', { medicineCount: extractedMedicines.length })
-  if (!extractedMedicines.length) {
-    return response.json({ fileName, transcription, medicines: [], message: 'No medicine names could be reliably identified.', sources: [] })
-  }
-
-  let resolvedByTradeName = new Map()
-  try {
-    const resolutionText = await geminiGenerate([{ text: [
-      'Resolve these poultry medicine trade names to their active generic/INN names.',
-      'Do not guess ambiguous brands. Return JSON only: {"medicines":[{"tradeName":"...","genericNames":["..."],"confidence":"high|medium|low"}]}.',
-      'If uncertain, return an empty genericNames array for that trade name.',
-      JSON.stringify(extractedMedicines.map(({ tradeName, strength }) => ({ tradeName, strength }))),
-    ].join('\n') }], { responseMimeType: 'application/json' })
-    const resolved = parseJsonResponse(resolutionText).medicines
-    resolvedByTradeName = new Map((Array.isArray(resolved) ? resolved : []).map((item) => [
-      typeof item?.tradeName === 'string' ? item.tradeName.trim().toLocaleLowerCase() : '',
-      item,
-    ]))
-  } catch (error) {
-    console.warn('[prescription-scan] Generic-name resolution unavailable; returning names without generics.', error.message)
-  }
-
-  const medicines = []
-  for (const item of extractedMedicines) {
-    const match = resolvedByTradeName.get(item.tradeName.toLocaleLowerCase())
-    const generics = [...new Set((Array.isArray(match?.genericNames) ? match.genericNames : [])
-      .filter((value) => typeof value === 'string' && value.trim()).map((value) => value.trim().slice(0, 120)))].slice(0, 3)
-    const confidence = ['high', 'medium', 'low'].includes(match?.confidence) ? match.confidence : 'low'
-    const sources = []
-    for (const genericName of generics) {
-      let found = []
-      try {
-        found = await matchVeterinaryDocs(await createGeminiEmbedding(`${genericName} poultry chicken drug withdrawal period meat eggs`), request.authorizationHeader, 0.5, 8)
-      } catch (searchError) {
-        console.warn('[prescription-scan] Document search failed for one medicine.', searchError.message)
-      }
-      for (const row of found) {
-        const metadata = row.metadata && typeof row.metadata === 'object' ? row.metadata : {}
-        if (typeof row.content !== 'string' || !row.content.trim()) continue
-        const evidence = row.content.split(/\r?\n|(?<=[.!?])\s+/u)
-          .map((part) => part.trim())
-          .filter((part) => /(withdrawal|withholding|withdraw|withhold|meat|egg)/i.test(part)
-            && new RegExp(genericName.split(/\s+/)[0].replace(/[^\p{L}\p{N}]/gu, ''), 'iu').test(row.content)
-            && /(\d+(?:\.\d+)?\s*(?:hours?|days?|weeks?)|zero\s+days?|not\s+permitted|prohibited|not\s+for\s+layers)/i.test(part))
-          .slice(0, 5)
-        if (!evidence.length) continue
-        const label = metadata.source || metadata.title || metadata.source_file || metadata.file_name || metadata.filename || metadata.book_name || metadata.document || `Supabase documents${row.id ? ` (${row.id})` : ''}`
-        if (!sources.some((source) => source.label === label)) {
-          sources.push({ label, page: metadata.page ?? metadata.page_number ?? null, withdrawalPeriod: evidence.join('\n'), provider: 'Supabase documents' })
-        }
-      }
-    }
-    // Tier 0: DGDA bans override every source (the BD standard sheet still lists legacy colistin days).
-    const banned = generics.map(bannedInBangladesh).find(Boolean)
-    if (banned) {
-      medicines.push({
-        tradeName: item.tradeName,
-        strength: item.strength,
-        legibility: item.legibility,
-        genericNames: generics,
-        confidence,
-        withdrawalPeriod: null,
-        withdrawalStatus: 'banned_bd',
-        bannedBy: 'DGDA',
-        bannedNote: `${banned} is BANNED (DGDA) for use in poultry in Bangladesh. Do not use it, and report the prescription to a registered veterinarian or the Upazila Livestock Office.`,
-        jurisdiction: 'BD-DGDA/DLS',
-        sources: [],
-      })
-      continue
-    }
-    for (const source of sources) source.jurisdiction = source.jurisdiction || 'Local knowledge base'
-    let status = sources.length ? 'document_evidence' : 'not_found'
-    // Tier 2: free official online references (DailyMed / US-FDA labels, PubMed), shown at once
-    // with the "Online Reference — Pending Vet Verification" badge.
-    if (!sources.length) {
-      for (const genericName of generics) {
-        const online = await findOnlineWithdrawalReferences(genericName)
-        if (online.length) {
-          sources.push(...online)
-          status = 'online_reference'
-          break
-        }
-      }
-    }
-    const withdrawalEvidence = sources[0]?.withdrawalPeriod
-    medicines.push({
-      tradeName: item.tradeName,
-      strength: item.strength,
-      legibility: item.legibility,
-      genericNames: generics,
-      confidence,
-      withdrawalPeriod: withdrawalEvidence || null,
-      withdrawalStatus: status,
-      badge: status === 'online_reference' ? ONLINE_REFERENCE_BADGE : null,
-      jurisdiction: sources[0]?.jurisdiction || null,
-      sources,
-    })
-  }
-
-  return response.json({
-    fileName,
-    transcription,
-    medicines,
-    sources: [...new Map(medicines.flatMap((medicine) => medicine.sources).map((source) => [source.label, source])).values()],
-  })
+registerRxRoutes(app, {
+  requireAiUser,
+  getKnowledgeBase: createKnowledgeBaseLoader({
+    supabaseUrl,
+    supabaseAnonKey,
+    snapshotPath: path.join(projectRoot, 'src', 'data', 'knowledgeBaseSnapshot.json'),
+  }),
+  geminiGenerate,
+  parseJsonResponse,
+  sendGeminiError,
+  createGeminiEmbedding,
+  matchVeterinaryDocs,
+  supabaseUrl,
+  supabaseAnonKey,
+  maxFileBytes,
+  geminiConfigured: () => Boolean(geminiKey),
 })
 
 // ---------------------------------------------------------------------------------------------
