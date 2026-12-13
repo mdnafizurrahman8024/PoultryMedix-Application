@@ -215,10 +215,20 @@ export async function runMultimodalDiagnosis({ text, files, visualFile, accessTo
  * and logs the scan (signed-in users). context: see RxContextForm (prescribedBy, productionType,
  * targetDisease, optional location).
  */
-export async function scanPrescription(file, language = 'en', { accessToken, context, recordId, imagePath } = {}) {
+export async function scanPrescription(file, language = 'en', { accessToken, context, recordId, imagePath, confirmFirst = false } = {}) {
   if (!(file instanceof Blob)) throw new Error(language === 'bn' ? 'প্রেসক্রিপশন ফাইল পাওয়া যায়নি।' : 'No prescription file was provided.')
   const data = await readFileAsBase64(file)
-  return postToAiGateway('/api/rx/extract', { name: file.name, mimeType: file.type, data, context, recordId, imagePath }, { accessToken })
+  return postToAiGateway('/api/rx/extract', { name: file.name, mimeType: file.type, data, context, recordId, imagePath, confirmFirst }, { accessToken })
+}
+
+/** Confirmation step: local + online (RxNorm / openFDA) suggestions for an edited name (no AI call). */
+export async function suggestMedicineName(name, { accessToken } = {}) {
+  return postToAiGateway('/api/rx/suggest', { name }, { accessToken })
+}
+
+/** Confirmation step: the corrected medicine names → withdrawal audit + log (no AI call). */
+export async function confirmPrescriptionMedicines({ medicines, context, transcription, fileName, recordId, imagePath }, { accessToken } = {}) {
+  return postToAiGateway('/api/rx/confirm', { medicines, context, transcription, fileName, recordId, imagePath }, { accessToken })
 }
 
 /** Manual drug search: one brand or generic name → deterministic match + withdrawal audit. */

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertTriangle, MapPin, Stethoscope } from 'lucide-react'
 import { supabase } from './lib/supabase.js'
-import { classifyPoultryImage, findLocalClinicalMatches, scanPrescription, searchMedicineWithdrawal, canonicalDiseaseName } from './lib/ai.js'
+import { classifyPoultryImage, findLocalClinicalMatches, scanPrescription, confirmPrescriptionMedicines, searchMedicineWithdrawal, canonicalDiseaseName } from './lib/ai.js'
 import { auditMedicineOffline } from './lib/knowledgeBase.js'
 import { saveDiagnosisLog, savePrescriptionLog } from './lib/clinicalLogsStore.js'
 import { isLocalDevGuestAllowed, requestSignIn } from './lib/devAccess.js'
@@ -28,6 +28,8 @@ import AiSafetyBanner from './components/AiSafetyBanner.jsx'
 import RxContextForm from './components/RxContextForm.jsx'
 import { isRxContextComplete, loadRxContext, toRxContextPayload } from './lib/rxContext.js'
 import RxMedicineCard from './components/RxMedicineCard.jsx'
+import RxConfirmStep from './components/RxConfirmStep.jsx'
+import RxSafeDates from './components/RxSafeDates.jsx'
 import EthicalCareBar from './veterinary/EthicalCareBar.jsx'
 import { saveHistoryEntry, saveLocalPrescriptionAttachment, saveUnifiedLog } from './veterinary/historyStore.js'
 import useSpeechToText from './hooks/useSpeechToText.js'
@@ -139,6 +141,8 @@ export default function DiagnosisHub({
   const [rxContext, setRxContext] = useState(() => loadRxContext())
   const [rxContextErrors, setRxContextErrors] = useState(false)
   const [rxMode, setRxMode] = useState('scan')
+  const [rxDraft, setRxDraft] = useState(null)
+  const [rxConfirming, setRxConfirming] = useState(false)
   const [drugQuery, setDrugQuery] = useState('')
   const [drugSearchLoading, setDrugSearchLoading] = useState(false)
   const [drugSearchError, setDrugSearchError] = useState('')
@@ -291,6 +295,7 @@ export default function DiagnosisHub({
     setPrescriptionPreview(null)
     setPrescriptionResult(null)
     setPrescriptionError('')
+    if (rxDraft) cancelPrescriptionDraft()
     if (prescriptionInput.current) prescriptionInput.current.value = ''
     if (prescriptionCameraInput.current) prescriptionCameraInput.current.value = ''
   }
@@ -308,19 +313,56 @@ export default function DiagnosisHub({
     let storagePath = null
     try {
       storagePath = await uploadPrescriptionImage(prescription, recordId)
-      const result = await scanPrescription(prescription, language, { context: toRxContextPayload(rxContext, language), recordId, imagePath: storagePath })
-      if (storagePath && !result.saved) {
-        await supabase.storage.from('clinical-submissions').remove([storagePath]).catch(() => {})
-        storagePath = null
+      // Step 1: read the prescription; the user confirms the names before anything is audited.
+      const result = await scanPrescription(prescription, language, { context: toRxContextPayload(rxContext, language), confirmFirst: true })
+      if (result.stage === 'confirm') {
+        setRxDraft({ ...result, recordId, storagePath, file: prescription })
+      } else {
+        // No medicine could be read: nothing to confirm.
+        if (storagePath) await supabase.storage.from('clinical-submissions').remove([storagePath]).catch(() => {})
+        setPrescriptionResult(result)
       }
-      setPrescriptionResult(result)
-      await savePrescriptionAnalysis(prescription, result, recordId, storagePath)
     } catch (scanError) {
       if (storagePath) await supabase.storage.from('clinical-submissions').remove([storagePath]).catch(() => {})
       setPrescriptionError(scanError?.message || (language === 'bn' ? 'প্রেসক্রিপশন বিশ্লেষণ সম্পন্ন করা যায়নি।' : 'Prescription analysis could not be completed.'))
     } finally {
       setPrescriptionLoading(false)
     }
+  }
+
+  /** Step 2: confirmed names → audit + log, then device history. */
+  async function confirmPrescriptionDraft(lines) {
+    if (!rxDraft) return
+    setRxConfirming(true)
+    setPrescriptionError('')
+    const { recordId, file } = rxDraft
+    let { storagePath } = rxDraft
+    try {
+      const result = await confirmPrescriptionMedicines({
+        medicines: lines.map(({ name, strength, ocrName, legibility, aiGenerics, suggestedName, suggestedGenerics }) => ({ name: name.trim(), strength, ocrName, legibility, aiGenerics, suggestedName, suggestedGenerics })),
+        context: toRxContextPayload(rxContext, language),
+        transcription: rxDraft.transcription,
+        fileName: rxDraft.fileName,
+        recordId,
+        imagePath: storagePath,
+      })
+      if (storagePath && !result.saved) {
+        await supabase.storage.from('clinical-submissions').remove([storagePath]).catch(() => {})
+        storagePath = null
+      }
+      setRxDraft(null)
+      setPrescriptionResult(result)
+      await savePrescriptionAnalysis(file, result, recordId, storagePath)
+    } catch (confirmError) {
+      setPrescriptionError(confirmError?.message || t('rxSearchFailed'))
+    } finally {
+      setRxConfirming(false)
+    }
+  }
+
+  async function cancelPrescriptionDraft() {
+    if (rxDraft?.storagePath) await supabase.storage.from('clinical-submissions').remove([rxDraft.storagePath]).catch(() => {})
+    setRxDraft(null)
   }
 
   function handleDiagnosisImageSelect(file) {
@@ -1047,17 +1089,23 @@ export default function DiagnosisHub({
               </button>
             </form>
             <p className="rx-context-hint">{t('rxSearchHint')}</p>
+            <p className="rx-dates-prompt"><Icon name="calculator" size={15} /> <span>{t('rxDatesPrompt')}</span></p>
             {drugSearchError && <p className="diagnosis-error" role="alert">{drugSearchError}</p>}
             {drugSearchResult && (
               <div className="prescription-medicines-list">
                 {drugSearchResult.offline && <p className="rx-alert is-info">{t('rxOfflineResult')}</p>}
                 <RxMedicineCard drug={drugSearchResult} t={t} language={language} />
+                <RxSafeDates medicines={[drugSearchResult]} productionType={rxContext.productionType} t={t} language={language} />
               </div>
             )}
           </div>
         )}
 
         {rxMode === 'scan' && (<>
+
+        {!rxDraft && !prescriptionResult && (
+          <p className="rx-dates-prompt"><Icon name="calculator" size={15} /> <span>{t('rxDatesPrompt')}</span></p>
+        )}
 
         <input
           ref={prescriptionInput}
@@ -1140,7 +1188,7 @@ export default function DiagnosisHub({
                 type="button"
                 className="diagnosis-submit prescription-analyze-btn"
                 onClick={runPrescriptionAnalysis}
-                disabled={prescriptionLoading}
+                disabled={prescriptionLoading || Boolean(rxDraft)}
               >
                 {prescriptionLoading ? (
                   <>
@@ -1158,7 +1206,7 @@ export default function DiagnosisHub({
                 type="button"
                 className="diagnosis-reset"
                 onClick={() => prescriptionInput.current?.click()}
-                disabled={prescriptionLoading}
+                disabled={prescriptionLoading || Boolean(rxDraft)}
                 style={{ fontSize: '13px', padding: '8px 14px' }}
               >
                 {language === 'bn' ? 'অন্য ছবি দিন' : 'Change Image'}
@@ -1178,6 +1226,17 @@ export default function DiagnosisHub({
           </div>
         )}
 
+        {rxDraft && (
+          <RxConfirmStep
+            key={rxDraft.recordId}
+            draft={rxDraft}
+            loading={rxConfirming}
+            onConfirm={confirmPrescriptionDraft}
+            onCancel={cancelPrescriptionDraft}
+            t={t}
+          />
+        )}
+
         {prescriptionError && (
           <p className="diagnosis-error" role="alert" style={{ marginTop: '12px' }}>
             {prescriptionError}
@@ -1189,7 +1248,7 @@ export default function DiagnosisHub({
             <div className="prescription-inline-header">
               <div>
                 <span className="prescription-kicker">
-                  {language === 'bn' ? 'AI ভিশন বিশ্লেষণ (যাচাই প্রয়োজন)' : 'AI Vision Extracted (verify before use)'}
+                  {t('rxResultKicker')}
                 </span>
                 <h4 className="prescription-inline-title dark:text-white">
                   {language === 'bn' ? 'ওষুধের উইথড্রয়াল ও প্রত্যাহার তথ্য' : 'Drug Withdrawal & Residue Safety'}
@@ -1220,6 +1279,9 @@ export default function DiagnosisHub({
               {prescriptionResult.medicines?.map((drug, index) => (
                 <RxMedicineCard key={`${drug.inputName || drug.tradeName}-${index}`} drug={drug} t={t} language={language} />
               ))}
+              {prescriptionResult.medicines?.length > 0 && (
+                <RxSafeDates medicines={prescriptionResult.medicines} productionType={rxContext.productionType} t={t} language={language} />
+              )}
             </div>
 
             <div className="prescription-inline-safety-notice dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-200">

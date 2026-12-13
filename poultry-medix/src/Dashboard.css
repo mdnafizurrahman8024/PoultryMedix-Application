@@ -7498,3 +7498,80 @@ html[data-theme="dark"] .pmx-care-tabs button.is-active {
 .dark .rx-alert.is-critical { background: #3a1616; border-color: #7a2c2c; color: #f6c9c9; }
 .dark .rx-alert.is-warning { background: #2a2210; border-color: #5c4a1e; color: #f3e2b4; }
 .dark .rx-alert.is-info { background: #14222f; border-color: #2a4157; color: #cfe0ef; }
+
+/* ---------- Phase 3: OCR confirmation step and withdrawal date calculator ---------- */
+.rx-confirm-step { display: grid; gap: 10px; margin-top: 12px; padding: 14px; border: 1px solid #cfe0ef; border-radius: 12px; background: #f6faff; }
+.rx-confirm-header h4 { margin: 0; font-size: 0.98rem; color: #1d3a55; }
+.rx-confirm-header p { margin: 4px 0 0; font-size: 0.82rem; line-height: 1.5; color: #4a6075; }
+.rx-confirm-transcription summary { cursor: pointer; font-size: 0.8rem; color: #2f5d86; }
+.rx-confirm-transcription p { margin: 6px 0 0; padding: 8px 10px; border-radius: 8px; background: #fff; font-size: 0.8rem; white-space: pre-wrap; }
+.rx-confirm-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.rx-confirm-row { display: grid; grid-template-columns: 26px 1fr 34px; gap: 8px; align-items: start; padding: 10px; border: 1px solid #d6e3ee; border-radius: 10px; background: #fff; }
+.rx-confirm-row.is-unclear { border-color: #f0d79a; background: #fffcf2; }
+.rx-confirm-index { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #e3eef8; color: #2f5d86; font-size: 0.78rem; font-weight: 700; }
+.rx-confirm-fields { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 6px; min-width: 0; }
+.rx-confirm-fields input { min-height: 38px; padding: 7px 10px; border: 1px solid #cfdcd3; border-radius: 8px; font: inherit; font-size: 0.88rem; background: #fff; color: inherit; min-width: 0; }
+.rx-confirm-preview,
+.rx-confirm-unclear,
+.rx-confirm-original { grid-column: 1 / -1; font-size: 0.76rem; line-height: 1.4; color: #6b6f75; }
+.rx-confirm-preview.is-matched { color: #1f6b3d; font-weight: 600; }
+.rx-confirm-preview.is-fuzzy,
+.rx-confirm-unclear { color: #8a5a00; }
+.rx-confirm-original { font-style: italic; }
+.rx-confirm-remove { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid #e5d3d3; border-radius: 8px; background: #fff; color: #8a1c1c; cursor: pointer; }
+.rx-confirm-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rx-confirm-spacer { flex: 1; }
+.rx-confirm-actions .diagnosis-submit { width: auto; }
+@media (max-width: 520px) { .rx-confirm-fields { grid-template-columns: 1fr; } }
+
+.rx-dates { display: grid; gap: 10px; margin-top: 12px; padding: 14px; border: 1px solid #d5e7da; border-radius: 12px; background: #f6fbf7; }
+.rx-dates-head { display: flex; gap: 8px; align-items: center; color: #1f5c38; }
+.rx-dates-head h5 { margin: 0; font-size: 0.95rem; }
+.rx-dates-input { display: grid; gap: 4px; max-width: 260px; font-size: 0.82rem; font-weight: 600; color: #2c3e33; }
+.rx-dates-input input { min-height: 40px; padding: 7px 10px; border: 1px solid #cfdcd3; border-radius: 9px; font: inherit; background: #fff; color: inherit; }
+.rx-dates-lines { display: grid; gap: 8px; }
+.rx-dates-line { display: grid; gap: 2px; padding: 10px 12px; border-radius: 10px; border: 1px solid #cfe5d6; background: #fff; }
+.rx-dates-line.is-stop { border-color: #f1b5b5; background: #fdf2f2; color: #8a1c1c; }
+.rx-dates-line.is-unknown { border-color: #f0d79a; background: #fffaf0; color: #5a4210; }
+.rx-dates-line small { font-size: 0.76rem; color: #8a5a00; }
+.rx-dates-tissue { font-size: 0.74rem; font-weight: 700; color: #4f6356; }
+.rx-dates-detail summary { cursor: pointer; font-size: 0.8rem; color: #2f7d4f; }
+.rx-dates-detail ul { margin: 6px 0 0; padding-left: 18px; font-size: 0.8rem; line-height: 1.6; }
+
+.dark .rx-confirm-step { background: #13202c; border-color: #2a4157; }
+.dark .rx-confirm-header h4 { color: #cfe0ef; }
+.dark .rx-confirm-header p,
+.dark .rx-confirm-preview,
+.dark .rx-confirm-original { color: #9fb3c6; }
+.dark .rx-confirm-row,
+.dark .rx-confirm-transcription p { background: #182836; border-color: #2a4157; }
+.dark .rx-confirm-row.is-unclear { background: #2a2210; border-color: #5c4a1e; }
+.dark .rx-confirm-fields input,
+.dark .rx-dates-input input { background: #1b2620; border-color: #34463b; color: #e4eee7; }
+.dark .rx-confirm-remove { background: #2a1a1a; border-color: #5c2c2c; color: #f6c9c9; }
+.dark .rx-confirm-preview.is-matched { color: #8fd3a8; }
+.dark .rx-dates { background: #14201a; border-color: #2c3d33; }
+.dark .rx-dates-head,
+.dark .rx-dates-input { color: #cfe3d6; }
+.dark .rx-dates-line { background: #1b2620; border-color: #2c4636; }
+.dark .rx-dates-line.is-stop { background: #3a1616; border-color: #7a2c2c; color: #f6c9c9; }
+.dark .rx-dates-line.is-unknown { background: #2a2210; border-color: #5c4a1e; color: #f3e2b4; }
+.dark .rx-dates-tissue { color: #a9bcb0; }
+
+/* Phase 3 refinements: brand / generic suggestions and the last-dose prompt */
+.rx-suggest { grid-column: 1 / -1; display: grid; gap: 6px; }
+.rx-suggest-label { font-size: 0.74rem; font-weight: 700; color: #8a5a00; }
+.rx-suggest-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.rx-suggest-chip { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding: 5px 10px; border: 1px solid #e3c66f; border-radius: 999px; background: #fff8e1; color: #5a4210; font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer; }
+.rx-suggest-chip:hover { background: #fdeebd; }
+.rx-suggest-chip small { font-size: 0.68rem; font-weight: 500; color: #7a6a45; }
+.rx-suggest-chip.is-online { border-style: dashed; border-color: #9cb6d0; background: #f1f6fb; color: #23415e; }
+.rx-suggest-note { font-size: 0.72rem; line-height: 1.4; color: #6b6f75; }
+.rx-dates-prompt { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 0; padding: 9px 12px; border-left: 3px solid #2f7d4f; border-radius: 8px; background: #eef7f1; color: #1f5c38; font-size: 0.84rem; line-height: 1.5; }
+.rx-dates-prompt svg { flex: none; margin-top: 2px; }
+.rx-dates-prompt.is-highlight { margin: 0; border-left-width: 4px; background: #e2f2e8; font-weight: 600; }
+.dark .rx-suggest-chip { background: #2a2210; border-color: #5c4a1e; color: #f3e2b4; }
+.dark .rx-suggest-chip small { color: #cdbb8a; }
+.dark .rx-suggest-chip.is-online { background: #16222e; border-color: #35506b; color: #cfe0ef; }
+.dark .rx-dates-prompt { background: #16261c; color: #bfe3cb; border-left-color: #4caf74; }
+.dark .rx-dates-prompt.is-highlight { background: #1b3022; }

@@ -5,7 +5,7 @@
  * matches the database seed. Loaded lazily so it does not grow the main bundle.
  * BANNED (DGDA) overrides every withdrawal value.
  */
-import { alert, auditAntimicrobial, buildIndex, matchMedicine, summarizeAudit } from './rxAudit.js'
+import { alert, auditAntimicrobial, buildIndex, matchMedicine, previewMatch, summarizeAudit } from './rxAudit.js'
 
 let snapshotPromise = null
 let indexPromise = null
@@ -76,4 +76,9 @@ export async function auditMedicineOffline(query, { productionType = '' } = {}) 
     jurisdiction: worst.jurisdiction,
     sources: worst.status === 'kb_bd' ? [{ label: 'Bangladesh Standard: DIMS Vet / MedEx (BD baseline, offline copy)' }] : [],
   }
+}
+
+/** Live preview while the user corrects an OCR name: what the database would match (offline). */
+export async function previewMedicineOffline(name) {
+  return previewMatch(await loadIndex(), name)
 }
