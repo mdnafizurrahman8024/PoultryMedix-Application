@@ -2349,5 +2349,6 @@
   "dataReqStatus_rejected": "Not approved",
   "dataReqStatus_fulfilled": "Data sent",
   "dataReqStatus_withdrawn": "Withdrawn",
-  "dataReqLocalTest": "Local test mode (not signed in): this request is saved as test data, kept out of real research data, and can be cleared by the team. Sign-in will be required again before the app is released."
+  "dataReqLocalTest": "Local test mode (not signed in): this request is saved as test data, kept out of real research data, and can be cleared by the team. Sign-in will be required again before the app is released.",
+  "dataReqSentLocalTest": "Test request saved (local test mode). It is stored as test data only: no account email is linked and the team will not reply to it."
 }
