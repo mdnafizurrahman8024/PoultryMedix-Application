@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertTriangle, MapPin, Stethoscope } from 'lucide-react'
 import { supabase } from './lib/supabase.js'
-import { classifyPoultryImage, findLocalClinicalMatches, scanPrescription, confirmPrescriptionMedicines, searchMedicineWithdrawal, canonicalDiseaseName } from './lib/ai.js'
+import { runSmartDiagnosisPipeline, findLocalClinicalMatches, scanPrescription, confirmPrescriptionMedicines, searchMedicineWithdrawal, canonicalDiseaseName } from './lib/ai.js'
 import { auditMedicineOffline } from './lib/knowledgeBase.js'
 import { saveDiagnosisLog, savePrescriptionLog } from './lib/clinicalLogsStore.js'
 import { isLocalDevGuestAllowed, requestSignIn } from './lib/devAccess.js'
@@ -30,6 +30,7 @@ import { isRxContextComplete, loadRxContext, toRxContextPayload } from './lib/rx
 import RxMedicineCard from './components/RxMedicineCard.jsx'
 import RxConfirmStep from './components/RxConfirmStep.jsx'
 import RxSafeDates from './components/RxSafeDates.jsx'
+import DxResultPanel, { DxImageRejection } from './components/DxResultPanel.jsx'
 import EthicalCareBar from './veterinary/EthicalCareBar.jsx'
 import { saveHistoryEntry, saveLocalPrescriptionAttachment, saveUnifiedLog } from './veterinary/historyStore.js'
 import useSpeechToText from './hooks/useSpeechToText.js'
@@ -118,6 +119,8 @@ export default function DiagnosisHub({
   const [modelWarning, setModelWarning] = useState('')
   const [, setClinicalLogs] = useState([])
   const [reportModalOpen, setReportModalOpen] = useState(false)
+  const [dxResult, setDxResult] = useState(null)
+  const [dxRejection, setDxRejection] = useState('')
   const [currentReport, setCurrentReport] = useState(null)
 
   useEffect(() => {
@@ -368,6 +371,7 @@ export default function DiagnosisHub({
   function handleDiagnosisImageSelect(file) {
     const valid = acceptFile(file, 'image')
     setImage(valid)
+    setDxRejection('')
     setImagePhotoDataUrl('')
     if (valid) {
       readAttachmentAsDataUrl(valid)
@@ -421,33 +425,69 @@ export default function DiagnosisHub({
         throw new Error(t('aiSignInRequired'))
       }
 
-      // 1. Client-side evaluation: Teachable Machine on image & local clinical signs on symptoms
+      const resolvedBirdType = taggedShed?.species || quickBirdType || 'Broiler'
+      const resolvedFlockCount = taggedShed?.birdCount || quickFlockCount || ''
+      const resolvedAgeDays = taggedShed?.currentAgeDays ?? (quickAgeDays || '')
+
+      // 1. Phase 5 pipeline: pixel gate → on-device model guardrail → gateway relevance check →
+      //    differentials from the diseases table + biosecurity alerts. A rejected photo stops here
+      //    with a polite EN/BN message and NO disease scores.
+      setDxResult(null)
+      setDxRejection('')
+      let dx = null
       let visualResult = null
-      if (image) {
+      if (image || symptomText) {
         try {
-          visualResult = await classifyPoultryImage(image)
-        } catch (modelError) {
-          console.warn('[smart-diagnosis] Teachable Machine vision error:', modelError)
-          setModelWarning(`${t('visualModelUnavailable')} ${modelError.message}`)
+          dx = await runSmartDiagnosisPipeline({
+            text: symptomText,
+            imageFile: image,
+            context: {
+              species: String(resolvedBirdType).toLowerCase(),
+              ageDays: resolvedAgeDays === '' ? null : Number(resolvedAgeDays),
+              flockSize: resolvedFlockCount === '' ? null : Number(resolvedFlockCount),
+              district: taggedShed?.district || '',
+            },
+            appLanguage: language,
+            accessToken,
+            onModelWarning: (modelError) => setModelWarning(`${t('visualModelUnavailable')} ${modelError.message}`),
+          })
+        } catch (pipelineError) {
+          if (image) throw pipelineError
+          console.warn('[smart-diagnosis] Gateway unavailable, using the built-in sign index.', pipelineError)
+          setModelWarning(pipelineError.message)
         }
       }
+      if (dx?.status === 'rejected') {
+        setDxRejection(dx.reason)
+        setLoading(false)
+        return
+      }
+      if (dx?.status === 'ok') {
+        setDxResult(dx)
+        if (dx.imageModel?.top) visualResult = { label: dx.imageModel.top.disease, confidence: dx.imageModel.top.confidence, predictions: [dx.imageModel.top] }
+      }
 
-      const localMatches = symptomText ? findLocalClinicalMatches(symptomText) : []
+      const localMatches = !dx && symptomText ? findLocalClinicalMatches(symptomText) : []
 
-      // Derive disease ranking & percentage breakdown
+      // Derive the disease ranking (match levels, never raw classifier scores)
       let rankedPredictions = []
       let topDisease = 'Avian Health Screening'
       let topConfidence = 'Screened'
 
-      if (visualResult?.predictions?.length) {
-        rankedPredictions = deduplicatePredictions(visualResult.predictions.map((p) => ({
-          disease: p.disease,
-          confidence: p.confidence,
-          percentage: `${(p.confidence * 100).toFixed(1)}%`,
-          score: p.confidence,
-        })))
-        topDisease = visualResult.label || rankedPredictions[0].disease
-        topConfidence = `${(rankedPredictions[0]?.confidence ? (rankedPredictions[0].confidence * 100).toFixed(1) : (visualResult.confidence * 100).toFixed(1))}%`
+      if (dx?.differentials?.length) {
+        rankedPredictions = dx.differentials.map((item) => ({
+          disease: item.name_en,
+          confidence: item.score,
+          percentage: `${Math.round(item.score * 100)}%`,
+          matchedSigns: item.matchedSigns,
+          score: item.score,
+          level: item.level,
+        }))
+        topDisease = dx.differentials[0].name_en
+        topConfidence = t(`dxLevel_${dx.differentials[0].level}`)
+      } else if (dx?.status === 'ok') {
+        topDisease = dx.imageModel?.status === 'healthy' ? 'No disease signs detected' : 'Clinical Symptom Evaluation'
+        topConfidence = 'Observational'
       } else if (localMatches.length) {
         rankedPredictions = deduplicatePredictions(localMatches.map((m) => ({
           disease: m.disease,
@@ -477,16 +517,14 @@ export default function DiagnosisHub({
             dataUrl: imagePhotoDataUrl,
           }]
         : []
-      const resolvedBirdType = taggedShed?.species || quickBirdType || 'Broiler'
-      const resolvedFlockCount = taggedShed?.birdCount || quickFlockCount || ''
-      const resolvedAgeDays = taggedShed?.currentAgeDays ?? (quickAgeDays || '')
-
       const initialReport = {
         id: reportId,
         createdAt: new Date().toISOString(),
         topDisease,
         topConfidence,
         predictions: rankedPredictions,
+        isDxMatch: Boolean(dx?.differentials?.length),
+        dx: dx?.status === 'ok' ? dx : null,
         visualResult,
         symptoms: symptomText,
         hasImage: Boolean(image),
@@ -667,6 +705,8 @@ export default function DiagnosisHub({
   }
 
   function resetForm() {
+    setDxResult(null)
+    setDxRejection('')
     setSymptoms('')
     setImage(null)
     setImagePhotoDataUrl('')
@@ -979,6 +1019,9 @@ export default function DiagnosisHub({
             </button>
             {(image || audio || prescription || symptoms || answer || currentReport) && <button className="diagnosis-reset" type="button" onClick={resetForm}>{t('clearForm')}</button>}
           </div>
+
+          {dxRejection && <DxImageRejection reason={dxRejection} t={t} onRemovePhoto={() => { setImage(null); setImagePhotoDataUrl(''); setDxRejection('') }} />}
+          {dxResult && <DxResultPanel result={dxResult} t={t} language={language} onEscalate={handleEscalateToTelemedicine} />}
 
           {currentReport && (
             <>
@@ -1388,11 +1431,15 @@ export default function DiagnosisHub({
 
               {renderUrgentClinicalCard()}
 
+              {currentReport.dx?.alerts?.filter((item) => item.severity === 'critical').map((item) => (
+                <p key={item.code} className="rx-alert is-critical">{language === 'bn' ? item.message_bn : item.message_en}</p>
+              ))}
+
               {/* 2. Confidence Breakdown (micro-scrollable list) */}
               {currentReport.predictions?.length > 0 && (
                 <div className="diagnosis-report-breakdown">
                   <h5 style={{ margin: '0 0 8px', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#64748b' }}>
-                    {language === 'bn' ? 'সম্ভাব্য রোগের শতকরা হার (% স্কোর)' : 'Confidence Breakdown (% Score)'}
+                    {currentReport.isDxMatch ? t('dxMatchHeading') : (language === 'bn' ? 'সম্ভাব্য রোগের শতকরা হার (% স্কোর)' : 'Confidence Breakdown (% Score)')}
                   </h5>
                   <div className="diagnosis-report-breakdown-list">
                     {deduplicatePredictions(currentReport.predictions).map((pred) => {

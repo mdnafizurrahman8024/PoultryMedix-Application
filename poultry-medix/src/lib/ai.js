@@ -1,6 +1,7 @@
 import * as tmImage from '@teachablemachine/image'
 import diseaseSigns from '../data/poultry-disease-signs.json'
 import { postToAiGateway } from './aiServiceAdapter.js'
+import { evaluateImagePredictions, inspectImagePixels } from './dxPipeline.js'
 
 let teachableModelPromise
 const teachableModelBase = new URL('https://teachablemachine.withgoogle.com/models/i4VE4hlCa/')
@@ -182,6 +183,67 @@ export async function analyzeSmartDiagnosis({ text, imageFile, audioFile, access
     visualResult,
     audioAnalysisAvailable: false,
   }
+}
+
+/**
+ * Phase 5 pixel gate in the browser: centre-crops the photo to 224 px and checks it for blank,
+ * paper-document or grayscale frames before any model runs. Returns { reason } (null = accepted).
+ */
+export async function inspectImageFile(file) {
+  const url = URL.createObjectURL(file)
+  try {
+    const image = new Image()
+    image.src = url
+    try {
+      await image.decode()
+    } catch {
+      return { reason: 'undecodable' }
+    }
+    if (image.naturalWidth < 64 || image.naturalHeight < 64) return { reason: 'tooSmall' }
+    const size = 224
+    const side = Math.min(image.naturalWidth, image.naturalHeight)
+    const canvas = document.createElement('canvas')
+    canvas.width = size
+    canvas.height = size
+    const context = canvas.getContext('2d', { willReadFrequently: true })
+    context.drawImage(image, (image.naturalWidth - side) / 2, (image.naturalHeight - side) / 2, side, side, 0, 0, size, size)
+    return inspectImagePixels(context.getImageData(0, 0, size, size).data, size, size)
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}
+
+/**
+ * Phase 5 Smart Diagnosis: pixel gate → on-device classifier + guardrail → gateway
+ * /api/dx/analyze (Gemini relevance check, differentials from the `diseases` table, biosecurity
+ * alerts, research log). Returns the gateway result plus { onDevice }, or
+ * { status: 'rejected', reason, stage } — a rejected photo never produces disease scores.
+ */
+export async function runSmartDiagnosisPipeline({ text = '', imageFile = null, context = {}, appLanguage = 'en', accessToken, onModelWarning }) {
+  let onDevice = null
+  let image = null
+  if (imageFile) {
+    const gate = await inspectImageFile(imageFile)
+    if (gate.reason) return { status: 'rejected', reason: gate.reason, stage: 'device' }
+    try {
+      const visual = await classifyPoultryImage(imageFile)
+      const verdict = evaluateImagePredictions(visual.predictions)
+      onDevice = { status: verdict.status, predictions: visual.predictions.slice(0, 20), top: verdict.top }
+    } catch (error) {
+      onModelWarning?.(error)
+      onDevice = { status: 'inconclusive', predictions: [], top: null }
+    }
+    image = { mimeType: imageFile.type || 'image/jpeg', data: await readFileAsBase64(imageFile) }
+  }
+  const result = await postToAiGateway('/api/dx/analyze', {
+    text,
+    image,
+    context,
+    onDevice: onDevice && { status: onDevice.status, predictions: onDevice.predictions },
+    appLanguage,
+    platform: 'web',
+  }, { accessToken })
+  return { ...result, onDevice }
 }
 
 export async function requestDiagnosis({ text, files, accessToken, visualFile, visualResult, userRole, appLanguage }) {
