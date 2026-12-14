@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { FilterButton, FilterGroup, FilterSheet } from '../components/FilterSheet.jsx'
 import { createPortal } from 'react-dom'
 import { AlertTriangle, ExternalLink, Flame, Leaf, Megaphone, Share2, ShieldAlert, X } from 'lucide-react'
 import { supabase } from '../lib/supabase.js'
@@ -19,11 +20,19 @@ export function NoticesTipsArchiveModal({
   const { t, language } = useLanguage()
   const isBn = language === 'bn'
   const [tab, setTab] = useState('all')
+  const [severity, setSeverity] = useState('all')
+  const [topic, setTopic] = useState('all')
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const closeSheet = () => setSheetOpen(false)
 
   if (!isOpen) return null
 
   const showNotices = tab === 'all' || tab === 'notices'
   const showTips = tab === 'all' || tab === 'tips'
+  const shownNotices = notices.filter((notice) => severity === 'all' || (notice.severity || 'regulatory') === severity)
+  const shownTips = tips.filter((tip) => topic === 'all' || (tip.tag || 'general') === topic)
+  const shownCount = (showNotices ? shownNotices.length : 0) + (showTips ? shownTips.length : 0)
+  const activeFilterCount = (tab !== 'all' ? 1 : 0) + (severity !== 'all' ? 1 : 0) + (topic !== 'all' ? 1 : 0)
 
   return createPortal(
     <div
@@ -54,31 +63,63 @@ export function NoticesTipsArchiveModal({
           </button>
         </header>
 
-        <div className="pmx-archive-tabs" role="tablist">
-          {[
-            ['all', t('notifFilterAll')],
-            ['notices', t('govtNoticesTabLabel')],
-            ['tips', t('dailyTipsTabLabel')],
-          ].map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={tab === id}
-              className={`pmx-archive-tab${tab === id ? ' is-active' : ''}`}
-              onClick={() => setTab(id)}
-            >
-              {label}
-            </button>
-          ))}
+        {/* Show / severity / topic in one Filter sheet (UI/UX redesign step 5). */}
+        <div className="pm-filter-bar pmx-archive-filter-bar">
+          <FilterButton count={activeFilterCount} onClick={() => setSheetOpen(true)} label={t('filterButton')} language={language} expanded={sheetOpen} />
+          <span className="pm-filter-summary">{t('filterShowingCount', { count: isBn ? String(shownCount).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]) : shownCount })}</span>
         </div>
+        <FilterSheet
+          open={sheetOpen}
+          onClose={closeSheet}
+          title={t('filterNoticesTitle')}
+          onReset={() => { setTab('all'); setSeverity('all'); setTopic('all') }}
+          resetLabel={t('filterReset')}
+          doneLabel={t('filterDone')}
+          closeLabel={t('close')}
+        >
+          <FilterGroup
+            label={t('filterShowLabel')}
+            language={language}
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: 'all', label: t('notifFilterAll'), count: notices.length + tips.length },
+              { value: 'notices', label: t('govtNoticesTabLabel'), count: notices.length },
+              { value: 'tips', label: t('dailyTipsTabLabel'), count: tips.length },
+            ]}
+          />
+          <FilterGroup
+            label={t('noticeSeverityLabel')}
+            language={language}
+            value={severity}
+            onChange={setSeverity}
+            disabled={tab === 'tips'}
+            options={['all', 'critical', 'regulatory', 'advisory'].map((value) => ({
+              value,
+              label: value === 'all' ? t('notifFilterAll') : t(`noticeSeverity.${value}`),
+              count: value === 'all' ? notices.length : notices.filter((notice) => (notice.severity || 'regulatory') === value).length,
+            }))}
+          />
+          <FilterGroup
+            label={t('filterTipTopicLabel')}
+            language={language}
+            value={topic}
+            onChange={setTopic}
+            disabled={tab === 'notices'}
+            options={['all', 'general', 'heat_stress', 'brooding', 'biosecurity'].map((value) => ({
+              value,
+              label: value === 'all' ? t('notifFilterAll') : t(`tipTagLabels.${value}`),
+              count: value === 'all' ? tips.length : tips.filter((tip) => (tip.tag || 'general') === value).length,
+            }))}
+          />
+        </FilterSheet>
 
         <div className="pmx-archive-scroll">
           {showNotices && (
             <section className="pmx-archive-group">
-              <h3>{t('govtNoticesTabLabel')} ({notices.length})</h3>
+              <h3>{t('govtNoticesTabLabel')} ({shownNotices.length})</h3>
               <ul className="pmx-archive-list">
-                {notices.map((notice) => (
+                {shownNotices.map((notice) => (
                   <li key={notice.id} className={`pmx-archive-card is-notice is-${notice.severity || 'regulatory'} dark:bg-gray-800 dark:border-gray-700`}>
                     <div className="pmx-archive-card-head">
                       <span className={`pmx-govt-sev-pill is-${notice.severity || 'regulatory'}`}>
@@ -115,7 +156,7 @@ export function NoticesTipsArchiveModal({
           {showTips && (
             <section className="pmx-archive-group">
               <h3>
-                {t('dailyTipsTabLabel')} ({tips.length})
+                {t('dailyTipsTabLabel')} ({shownTips.length})
                 {isHeatPriority && (
                   <span className="pmx-heat-priority-pill" style={{ marginLeft: '8px' }}>
                     <Flame size={11} aria-hidden="true" />
@@ -124,7 +165,7 @@ export function NoticesTipsArchiveModal({
                 )}
               </h3>
               <ul className="pmx-archive-list">
-                {tips.map((tip) => (
+                {shownTips.map((tip) => (
                   <li key={tip.id} className="pmx-archive-card dark:bg-gray-800 dark:border-gray-700">
                     <div className="pmx-archive-card-head">
                       <span className={`pmx-tip-tag-pill is-${tip.tag || 'general'}`}>

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { FilterButton, FilterGroup, FilterSheet } from '../components/FilterSheet.jsx'
+import { withinDays } from '../components/filterDates.js'
 import { createPortal } from 'react-dom'
 import {
   AlertTriangle,
@@ -481,6 +483,9 @@ export default function ClinicalLog() {
   const { t, language } = useLanguage()
   const locale = language === 'bn' ? 'bn-BD' : 'en-BD'
   const [activeTab, setActiveTab] = useState('unified')
+  const [dateRange, setDateRange] = useState('all')
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false)
+  const closeFilterSheet = () => setFilterSheetOpen(false)
   const [selectedRecord, setSelectedRecord] = useState(null)
   const [actionStatus, setActionStatus] = useState('')
   const [structuredLogs, setStructuredLogs] = useState(() => getClinicalLogs('all'))
@@ -609,6 +614,19 @@ export default function ClinicalLog() {
       .sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0))
   }, [structuredLogs, consultationBookings, legacyChats])
 
+  const byDate = (records) => (dateRange === 'all' ? records : records.filter((record) => withinDays(record.timestamp || record.updatedAt || record.createdAt || record.created_at || record.date, dateRange)))
+  const tabRecords = {
+    unified: unifiedLogs,
+    surveillance: surveillanceLogs,
+    diagnosis: diagnosisLogs,
+    prescriptions: prescriptionLogs,
+    consultations: consultationTabLogs,
+    chat: legacyChats,
+    payments: paymentLogs,
+  }
+  const tabCount = (id) => byDate(tabRecords[id] || []).length
+  const activeFilterCount = (activeTab !== 'unified' ? 1 : 0) + (dateRange !== 'all' ? 1 : 0)
+
   return (
     <div className="veterinary-page clinical-history-page bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-white">
       <section className="veterinary-page-heading">
@@ -646,69 +664,48 @@ export default function ClinicalLog() {
         </p>
       )}
 
-      {/* Horizontally scrollable, single-line nowrap tab bar */}
-      <div className="history-tabs" role="tablist" aria-label={t('historyDashboardTabs')}>
-        {historyTabs.map(({ id, labelKey }) => {
-          const TabIcon = historyTabIcons[id]
-          const count =
-            id === 'unified'
-              ? unifiedLogs.length
-              : id === 'surveillance'
-              ? surveillanceLogs.length
-              : id === 'diagnosis'
-              ? diagnosisLogs.length
-              : id === 'prescriptions'
-              ? prescriptionLogs.length
-              : id === 'consultations'
-              ? consultationTabLogs.length
-              : id === 'chat'
-              ? legacyChats.length
-              : paymentLogs.length
-
-          return (
-            <button
-              className={`history-tab${activeTab === id ? ' is-active' : ''}`}
-              type="button"
-              role="tab"
-              id={`history-tab-${id}`}
-              aria-selected={activeTab === id}
-              aria-controls={`history-panel-${id}`}
-              key={id}
-              onClick={() => {
-                setActiveTab(id)
-                setActionStatus('')
-              }}
-            >
-              <TabIcon size={16} aria-hidden="true" />
-              <span>{t(labelKey)}</span>
-              {count > 0 && (
-                <span
-                  style={{
-                    fontSize: '10px',
-                    fontWeight: 800,
-                    padding: '1px 6px',
-                    borderRadius: '9999px',
-                    background: activeTab === id ? '#dcfce7' : '#e2e8f0',
-                    color: activeTab === id ? '#15803d' : '#64748b',
-                  }}
-                >
-                  {count}
-                </span>
-              )}
-            </button>
-          )
-        })}
+      {/* Record type and date in one Filter sheet (UI/UX redesign step 5) instead of 7 tabs. */}
+      <div className="pm-filter-bar">
+        <FilterButton count={activeFilterCount} onClick={() => setFilterSheetOpen(true)} label={t('filterButton')} language={language} expanded={filterSheetOpen} />
+        <span className="pm-filter-summary">
+          {t(historyTabs.find((tab) => tab.id === activeTab)?.labelKey)}
+          {dateRange !== 'all' && ` · ${t(`filterDate_${dateRange}`)}`}
+          {` · ${t('filterShowingCount', { count: language === 'bn' ? String(tabCount(activeTab)).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]) : tabCount(activeTab) })}`}
+        </span>
       </div>
+      <FilterSheet
+        open={filterSheetOpen}
+        onClose={closeFilterSheet}
+        title={t('filterClinicalLogTitle')}
+        onReset={() => { setActiveTab('unified'); setDateRange('all'); setActionStatus('') }}
+        resetLabel={t('filterReset')}
+        doneLabel={t('filterDone')}
+        closeLabel={t('close')}
+      >
+        <FilterGroup
+          label={t('filterRecordTypeLabel')}
+          language={language}
+          value={activeTab}
+          onChange={(id) => { setActiveTab(id); setActionStatus('') }}
+          options={historyTabs.map(({ id, labelKey }) => ({ value: id, label: t(labelKey), count: tabCount(id), icon: historyTabIcons[id] }))}
+        />
+        <FilterGroup
+          label={t('filterDateLabel')}
+          language={language}
+          value={dateRange}
+          onChange={setDateRange}
+          options={['all', '7', '30', '90'].map((value) => ({ value, label: t(`filterDate_${value}`) }))}
+        />
+      </FilterSheet>
 
       <section
         className="history-panel dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700"
-        role="tabpanel"
         id={`history-panel-${activeTab}`}
-        aria-labelledby={`history-tab-${activeTab}`}
+        aria-label={t(historyTabs.find((tab) => tab.id === activeTab)?.labelKey)}
       >
         {activeTab === 'unified' && (
           <HistoryList
-            records={unifiedLogs}
+            records={byDate(unifiedLogs)}
             emptyText={t('historyNoClinicalLogs')}
             render={(record) => (
               <SummaryCard
@@ -727,7 +724,7 @@ export default function ClinicalLog() {
 
         {activeTab === 'surveillance' && (
           <HistoryList
-            records={surveillanceLogs}
+            records={byDate(surveillanceLogs)}
             emptyText={t('historyNoSurveillanceLogs')}
             emptyIcon={ShieldAlert}
             render={(record) => (
@@ -747,7 +744,7 @@ export default function ClinicalLog() {
 
         {activeTab === 'diagnosis' && (
           <HistoryList
-            records={diagnosisLogs}
+            records={byDate(diagnosisLogs)}
             emptyText={t('historyNoDiagnoses')}
             emptyIcon={Brain}
             render={(record) => (
@@ -767,7 +764,7 @@ export default function ClinicalLog() {
 
         {activeTab === 'prescriptions' && (
           <HistoryList
-            records={prescriptionLogs}
+            records={byDate(prescriptionLogs)}
             emptyText={t('historyNoPrescriptions')}
             emptyIcon={FileText}
             render={(record) => (
@@ -787,7 +784,7 @@ export default function ClinicalLog() {
 
         {activeTab === 'consultations' && (
           <HistoryList
-            records={consultationTabLogs}
+            records={byDate(consultationTabLogs)}
             emptyText={t('historyNoVetConsultations')}
             emptyIcon={Stethoscope}
             render={(record) => (
@@ -807,7 +804,7 @@ export default function ClinicalLog() {
 
         {activeTab === 'chat' && (
           <HistoryList
-            records={legacyChats.map((c) => ({ ...c, type: 'chat' }))}
+            records={byDate(legacyChats.map((c) => ({ ...c, type: 'chat' })))}
             emptyText={t('historyNoChats')}
             emptyIcon={MessageCircle}
             render={(record) => (
@@ -827,7 +824,7 @@ export default function ClinicalLog() {
 
         {activeTab === 'payments' && (
           <HistoryList
-            records={paymentLogs}
+            records={byDate(paymentLogs)}
             emptyText={t('historyNoPaymentHistory')}
             emptyIcon={CreditCard}
             render={(record) => (

@@ -50,6 +50,7 @@ import {
   submitFacility,
 } from '../lib/vetFacilityFinder.js'
 import AddFacilityModal from './AddFacilityModal.jsx'
+import { FilterButton, FilterGroup, FilterSheet } from '../components/FilterSheet.jsx'
 import './VetHospitalFinder.css'
 
 const FILTERS = ['all', 'govt', 'vth', 'partner', 'community', 'emergency', 'lab']
@@ -80,6 +81,9 @@ export default function VetHospitalFinder() {
 
   const [radiusKm, setRadiusKm] = useState(25)
   const [filter, setFilter] = useState('all')
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false)
+  const closeFilterSheet = () => setFilterSheetOpen(false)
+  const activeFilterCount = (filter !== 'all' ? 1 : 0) + (radiusKm !== 25 ? 1 : 0)
   const [view, setView] = useState('list')
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const [selectedId, setSelectedId] = useState('')
@@ -432,40 +436,38 @@ export default function VetHospitalFinder() {
         </button>
       </section>
 
+      <FilterSheet
+        open={filterSheetOpen}
+        onClose={closeFilterSheet}
+        title={t('finderFiltersLabel')}
+        onReset={() => { setFilter('all'); setRadiusKm(25); setVisibleCount(PAGE_SIZE) }}
+        resetLabel={t('filterReset')}
+        doneLabel={t('filterDone')}
+        closeLabel={t('close')}
+      >
+        <FilterGroup
+          label={t('filterTypeLabel')}
+          language={language}
+          value={filter}
+          onChange={(key) => { setFilter(key); setVisibleCount(PAGE_SIZE) }}
+          options={FILTERS.map((key) => ({ value: key, label: t(`finderFilter_${key}`), count: filterCounts[key] ?? 0 }))}
+        />
+        <FilterGroup
+          label={t('finderRadiusLabel')}
+          language={language}
+          value={radiusKm}
+          disabled={!origin}
+          hint={!origin ? t('filterRadiusNeedsLocation') : ''}
+          onChange={(km) => { setRadiusKm(km); setVisibleCount(PAGE_SIZE) }}
+          options={FINDER_RADIUS_OPTIONS.map((km) => ({ value: km, label: km ? `${language === 'bn' ? String(km).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]) : km} km` : t('finderRadiusAll') }))}
+        />
+      </FilterSheet>
+
       <section className="pmx-finder-controls" aria-label={t('finderFiltersLabel')}>
-        <div className="pmx-finder-chips" role="group" aria-label={t('finderFiltersLabel')}>
-          {FILTERS.map((key) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={filter === key}
-              className={`pmx-finder-chip${filter === key ? ' is-active' : ''}`}
-              onClick={() => {
-                setFilter(key)
-                setVisibleCount(PAGE_SIZE)
-              }}
-            >
-              {t(`finderFilter_${key}`)}
-              <span className="pmx-finder-chip-count">{filterCounts[key] ?? 0}</span>
-            </button>
-          ))}
-        </div>
+        {/* Type and distance live in one Filter sheet (UI/UX redesign step 5); list/map stays out. */}
         <div className="pmx-finder-control-row">
-          <label className="pmx-finder-radius">
-            <span>{t('finderRadiusLabel')}</span>
-            <select
-              value={radiusKm}
-              onChange={(e) => {
-                setRadiusKm(Number(e.target.value))
-                setVisibleCount(PAGE_SIZE)
-              }}
-              disabled={!origin}
-            >
-              {FINDER_RADIUS_OPTIONS.map((km) => (
-                <option key={km} value={km}>{km ? `${km} km` : t('finderRadiusAll')}</option>
-              ))}
-            </select>
-          </label>
+          <FilterButton count={activeFilterCount} onClick={() => setFilterSheetOpen(true)} label={t('filterButton')} language={language} expanded={filterSheetOpen} />
+          <span className="pm-filter-summary">{t(`finderFilter_${filter}`)} · {origin && radiusKm ? `${language === 'bn' ? String(radiusKm).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]) : radiusKm} km` : t('finderRadiusAll')}</span>
           <div className="pmx-finder-view-toggle" role="tablist" aria-label={t('finderViewLabel')}>
             <button type="button" role="tab" aria-selected={view === 'list'} className={view === 'list' ? 'is-active' : ''} onClick={() => setView('list')}>
               <List size={14} aria-hidden="true" /> {t('finderListView')}
