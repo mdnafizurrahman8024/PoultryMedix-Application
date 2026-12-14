@@ -1734,7 +1734,8 @@
    ],
    "pathogen_type": "protozoal",
    "causative_agent": "Eimeria spp.",
-   "ml_label": "Poultry coccidiosis"
+   "ml_label": "Poultry coccidiosis",
+   "woah_listed": null
   },
   {
    "slug": "infectious_bursal_disease",
@@ -1746,7 +1747,8 @@
    ],
    "pathogen_type": "viral",
    "causative_agent": "Infectious bursal disease virus",
-   "ml_label": "Gumboro disease Or Infectious Bursal Disease"
+   "ml_label": "Gumboro disease Or Infectious Bursal Disease",
+   "woah_listed": true
   },
   {
    "slug": "bumblefoot",
@@ -1757,7 +1759,8 @@
    ],
    "pathogen_type": "bacterial",
    "causative_agent": "Staphylococcus spp. (commonly)",
-   "ml_label": "Bumblefoot"
+   "ml_label": "Bumblefoot",
+   "woah_listed": null
   },
   {
    "slug": "infectious_coryza",
@@ -1768,7 +1771,8 @@
    ],
    "pathogen_type": "bacterial",
    "causative_agent": "Avibacterium paragallinarum",
-   "ml_label": "Infectious coryza"
+   "ml_label": "Infectious coryza",
+   "woah_listed": null
   },
   {
    "slug": "chronic_respiratory_disease",
@@ -1780,7 +1784,8 @@
    ],
    "pathogen_type": "mycoplasmal",
    "causative_agent": "Mycoplasma gallisepticum",
-   "ml_label": "Chronic Respiratory Disease (CRD)"
+   "ml_label": "Chronic Respiratory Disease (CRD)",
+   "woah_listed": true
   },
   {
    "slug": "fowlpox",
@@ -1791,7 +1796,8 @@
    ],
    "pathogen_type": "viral",
    "causative_agent": "Fowlpox virus (Avipoxvirus)",
-   "ml_label": "Fowlpox"
+   "ml_label": "Fowlpox",
+   "woah_listed": null
   },
   {
    "slug": "salmonellosis",
@@ -1802,7 +1808,8 @@
    ],
    "pathogen_type": "bacterial",
    "causative_agent": "Salmonella spp.",
-   "ml_label": "Salmonellosis"
+   "ml_label": "Salmonellosis",
+   "woah_listed": null
   },
   {
    "slug": "avian_influenza",
@@ -1814,7 +1821,8 @@
    ],
    "pathogen_type": "viral",
    "causative_agent": "Influenza A virus",
-   "ml_label": "Avian Influenza"
+   "ml_label": "Avian Influenza",
+   "woah_listed": true
   },
   {
    "slug": "infectious_bronchitis",
@@ -1826,7 +1834,8 @@
    ],
    "pathogen_type": "viral",
    "causative_agent": "Infectious bronchitis virus",
-   "ml_label": "Infectious bronchitis or avian coronavirus"
+   "ml_label": "Infectious bronchitis or avian coronavirus",
+   "woah_listed": true
   },
   {
    "slug": "newcastle_disease",
@@ -1838,7 +1847,8 @@
    ],
    "pathogen_type": "viral",
    "causative_agent": "Avian orthoavulavirus 1",
-   "ml_label": "Newcastle Disease or Ranikhet disease"
+   "ml_label": "Newcastle Disease or Ranikhet disease",
+   "woah_listed": true
   },
   {
    "slug": "duck_viral_hepatitis",
@@ -1849,7 +1859,8 @@
    ],
    "pathogen_type": "viral",
    "causative_agent": "Duck hepatitis A virus",
-   "ml_label": "Duck Viral Hepatitis"
+   "ml_label": "Duck Viral Hepatitis",
+   "woah_listed": true
   },
   {
    "slug": "healthy",
@@ -1858,7 +1869,8 @@
    "aliases": [],
    "pathogen_type": "none",
    "causative_agent": null,
-   "ml_label": "Healthy"
+   "ml_label": "Healthy",
+   "woah_listed": null
   },
   {
    "slug": "colibacillosis",
@@ -1869,7 +1881,8 @@
    ],
    "pathogen_type": "bacterial",
    "causative_agent": "Escherichia coli (APEC)",
-   "ml_label": "Colibacillosis"
+   "ml_label": "Colibacillosis",
+   "woah_listed": null
   },
   {
    "slug": "fowl_typhoid",
@@ -1878,7 +1891,8 @@
    "aliases": [],
    "pathogen_type": "bacterial",
    "causative_agent": "Salmonella Gallinarum",
-   "ml_label": "Fowl typhoid"
+   "ml_label": "Fowl typhoid",
+   "woah_listed": true
   },
   {
    "slug": "mycoplasmosis",
@@ -1889,7 +1903,8 @@
    ],
    "pathogen_type": "mycoplasmal",
    "causative_agent": "Mycoplasma gallisepticum / M. synoviae",
-   "ml_label": "Mycoplasmosis"
+   "ml_label": "Mycoplasmosis",
+   "woah_listed": true
   },
   {
    "slug": "pullorum_disease",
@@ -1900,7 +1915,8 @@
    ],
    "pathogen_type": "bacterial",
    "causative_agent": "Salmonella Pullorum",
-   "ml_label": "Pullorum Disease"
+   "ml_label": "Pullorum Disease",
+   "woah_listed": true
   },
   {
    "slug": "fowl_cholera",
@@ -1911,7 +1927,8 @@
    ],
    "pathogen_type": "bacterial",
    "causative_agent": "Pasteurella multocida",
-   "ml_label": "Fowl Cholera"
+   "ml_label": "Fowl Cholera",
+   "woah_listed": null
   },
   {
    "slug": "helminthiasis",
@@ -1922,7 +1939,8 @@
    ],
    "pathogen_type": "parasitic",
    "causative_agent": "Ascaridia, Heterakis, tapeworms and others",
-   "ml_label": "Helminthiasis"
+   "ml_label": "Helminthiasis",
+   "woah_listed": null
   },
   {
    "slug": "necrotic_enteritis",
@@ -1931,79 +1949,87 @@
    "aliases": [],
    "pathogen_type": "bacterial",
    "causative_agent": "Clostridium perfringens",
-   "ml_label": null
+   "ml_label": null,
+   "woah_listed": null
   },
   {
    "slug": "infectious_synovitis",
    "name_en": "Infectious Synovitis",
-   "name_bn": null,
+   "name_bn": "ইনফেকশাস সাইনোভাইটিস",
    "aliases": [
     "mycoplasma synoviae infection"
    ],
    "pathogen_type": "mycoplasmal",
    "causative_agent": "Mycoplasma synoviae",
-   "ml_label": null
+   "ml_label": null,
+   "woah_listed": true
   },
   {
    "slug": "air_sacculitis",
    "name_en": "Air Sacculitis",
-   "name_bn": null,
+   "name_bn": "এয়ার স্যাকুলাইটিস",
    "aliases": [],
    "pathogen_type": null,
    "causative_agent": "Multifactorial (mycoplasma, E. coli and others)",
-   "ml_label": null
+   "ml_label": null,
+   "woah_listed": null
   },
   {
    "slug": "bacterial_enteritis",
    "name_en": "Bacterial Enteritis",
-   "name_bn": null,
+   "name_bn": "ব্যাকটেরিয়াল এন্টারাইটিস",
    "aliases": [],
    "pathogen_type": "bacterial",
    "causative_agent": "E. coli, Salmonella spp. and others",
-   "ml_label": null
+   "ml_label": null,
+   "woah_listed": null
   },
   {
    "slug": "hexamitiasis",
    "name_en": "Hexamitiasis",
-   "name_bn": null,
+   "name_bn": "হেক্সামাইটিয়াসিস",
    "aliases": [
     "spironucleosis"
    ],
    "pathogen_type": "protozoal",
    "causative_agent": "Spironucleus meleagridis",
-   "ml_label": null
+   "ml_label": null,
+   "woah_listed": null
   },
   {
    "slug": "ornithobacteriosis",
    "name_en": "Ornithobacterium rhinotracheale infection (ORT)",
-   "name_bn": null,
+   "name_bn": "ওআরটি (অর্নিথোব্যাকটেরিয়াম সংক্রমণ)",
    "aliases": [
     "ort"
    ],
    "pathogen_type": "bacterial",
    "causative_agent": "Ornithobacterium rhinotracheale",
-   "ml_label": null
+   "ml_label": null,
+   "woah_listed": null
   },
   {
    "slug": "pseudomonas_infection",
    "name_en": "Pseudomonas infection",
-   "name_bn": null,
+   "name_bn": "সিউডোমোনাস সংক্রমণ",
    "aliases": [],
    "pathogen_type": "bacterial",
    "causative_agent": "Pseudomonas aeruginosa",
-   "ml_label": null
+   "ml_label": null,
+   "woah_listed": null
   },
   {
    "slug": "early_chick_mortality",
    "name_en": "Early Chick Mortality",
-   "name_bn": null,
+   "name_bn": "বাচ্চার প্রাথমিক মৃত্যু (নাভি পাকা)",
    "aliases": [
     "omphalitis",
     "yolk sac infection"
    ],
    "pathogen_type": null,
    "causative_agent": "Multifactorial",
-   "ml_label": null
+   "ml_label": null,
+   "woah_listed": null
   }
  ]
 }

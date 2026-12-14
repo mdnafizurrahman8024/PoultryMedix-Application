@@ -441,7 +441,7 @@ def render_snapshot(m: dict) -> dict:
                        trade_names=p['trade_names'], companies=p['companies'], pack_size=p['pack_size'], approx_mrp_bdt=p['approx_mrp_bdt'],
                        standard_dose=p['standard_dose'], is_antimicrobial=p['is_antimicrobial'], record_status=p['record_status'])
                   for p in m['products']],
-        diseases=[{k: d[k] for k in ('slug', 'name_en', 'name_bn', 'aliases', 'pathogen_type', 'causative_agent', 'ml_label')} for d in m['diseases']],
+        diseases=[{k: d[k] for k in ('slug', 'name_en', 'name_bn', 'aliases', 'pathogen_type', 'causative_agent', 'woah_listed', 'ml_label')} for d in m['diseases']],
     )
 
 

@@ -7,6 +7,7 @@ import { registerPaymentRoutes } from './paymentGateway.js'
 import { createKnowledgeBaseLoader } from './rxKnowledgeBase.js'
 import { registerRxRoutes } from './rxRoutes.js'
 import { createDiseaseLoader, registerDxRoutes } from './dxRoutes.js'
+import { createDocumentSearch, createPubMedLookup, createReferenceLoader, registerDxEvidenceRoutes } from './dxEvidence.js'
 import fs from 'node:fs'
 
 const serverDirectory = path.dirname(fileURLToPath(import.meta.url))
@@ -473,6 +474,24 @@ registerDxRoutes(app, {
   supabaseUrl,
   supabaseAnonKey,
   maxImageBytes: maxFileBytes,
+  geminiConfigured: () => Boolean(geminiKey),
+})
+
+// Phase 6 — grounded disease reference (no AI) and citation-checked AI explanation.
+registerDxEvidenceRoutes(app, {
+  requireSignedInUser,
+  requireAiUser,
+  geminiGenerate,
+  parseJsonResponse,
+  sendGeminiError,
+  isGeminiError: (error) => error instanceof GeminiError,
+  getReference: createReferenceLoader({
+    supabaseUrl,
+    supabaseAnonKey,
+    bundlePath: path.join(projectRoot, 'src', 'data', 'diseaseReferenceSnapshot.json'),
+  }),
+  pubmedFor: createPubMedLookup(),
+  documentsFor: createDocumentSearch({ supabaseUrl, supabaseAnonKey }),
   geminiConfigured: () => Boolean(geminiKey),
 })
 
