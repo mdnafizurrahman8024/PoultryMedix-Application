@@ -1,4 +1,8 @@
+import { useState } from 'react'
 import Icon from './Icon.jsx'
+import { markDiagnosisEscalated } from '../lib/outbreakApi.js'
+import { buildEscalationReport, DLS_HELPLINE, helplineHref, smsHref } from '../lib/outbreakReport.js'
+import { requestUloDirectoryModal } from '../lib/uloDirectory.js'
 import DiseaseReferenceCard from './DiseaseReferenceCard.jsx'
 
 const pct = (value) => `${Math.round(Math.max(0, Math.min(1, value)) * 100)}%`
@@ -32,7 +36,14 @@ export function DxImageRejection({ reason, t, onRemovePhoto }) {
  * support it), biosecurity alerts, AI notes, the vet disclaimer and one-tap escalation. Phase 6 adds a
  * grounded reference with numbered sources under each differential.
  */
-export default function DxResultPanel({ result, t, language, onEscalate, symptoms = '' }) {
+export default function DxResultPanel({ result, t, language, onEscalate, symptoms = '', userRole = 'farmer' }) {
+  const [reported, setReported] = useState('')
+  // One-tap escalation is recorded against the owner's de-identified log (feeds the outbreak map).
+  // The note only shows once the server has really recorded it (signed-in users with a saved log).
+  function record(channel) {
+    if (reported || !result.logId) return
+    markDiagnosisEscalated(result.logId, channel).then((ok) => ok && setReported(channel))
+  }
   const bn = language === 'bn'
   const num = (value) => (bn ? toBn(value) : value)
   const differentials = result.differentials || []
@@ -69,7 +80,7 @@ export default function DxResultPanel({ result, t, language, onEscalate, symptom
             </div>
             {item.matchedSigns?.length > 0 && <small>{t('dxMatchedSigns', { signs: item.matchedSigns.join(', ') })}</small>}
             {item.reasoning && <small className="dx-reasoning">{item.reasoning}</small>}
-            <DiseaseReferenceCard slug={item.slug} t={t} language={language} symptoms={symptoms} />
+            <DiseaseReferenceCard slug={item.slug} t={t} language={language} symptoms={symptoms} userRole={userRole} />
           </li>
         ))}
       </ol>
@@ -99,12 +110,64 @@ export default function DxResultPanel({ result, t, language, onEscalate, symptom
       <p className="dx-disclaimer"><Icon name="stethoscope" size={15} /> <span>{t('dxDisclaimer')}</span></p>
       <div className={`dx-escalate${result.escalate ? ' is-urgent' : ''}`}>
         <span>{t(result.escalate ? 'dxEscalateUrgent' : 'dxEscalateHint')}</span>
-        <button type="button" className="diagnosis-submit" onClick={onEscalate}>
+        <button type="button" className="diagnosis-submit" onClick={() => { record('telemedicine'); onEscalate?.() }}>
           <Icon name="video" size={16} />
           <span>{t('dxEscalateBtn')}</span>
         </button>
       </div>
+      <DxReportBar result={result} t={t} language={language} record={record} reported={reported} />
       {result.sources?.length > 0 && <p className="dx-sources">{result.sources.join(' • ')}</p>}
     </section>
+  )
+}
+
+/** Phase 7: one-tap report to the DLS helpline 16358 or the Upazila Livestock Office, with an anonymized summary. */
+function DxReportBar({ result, t, language, record, reported }) {
+  const [copied, setCopied] = useState(false)
+  const bn = language === 'bn'
+  const report = buildEscalationReport({ result, context: result.context, language })
+  const urgent = (result.alerts || []).some((item) => item.severity === 'critical')
+
+  async function share() {
+    try {
+      if (navigator.share) await navigator.share({ title: 'PoultryMedix', text: report })
+      else {
+        await navigator.clipboard.writeText(report)
+        setCopied(true)
+      }
+    } catch {
+      // Share sheet closed: nothing to do.
+    }
+  }
+
+  return (
+    <div className={`dx-report${urgent ? ' is-urgent' : ''}`}>
+      <h5>{t('dxReportTitle')}</h5>
+      <p className="dx-report-hint">{t(urgent ? 'dxReportUrgent' : 'dxReportHint')}</p>
+      <div className="dx-report-actions">
+        <a className="dx-report-call" href={helplineHref()} onClick={() => record('dls_16358')}>
+          <Icon name="phone" size={16} />
+          <span>{t('dxReportCall', { number: bn ? '১৬৩৫৮' : DLS_HELPLINE })}</span>
+        </a>
+        <button type="button" className="diagnosis-reset" onClick={() => { record('ulo'); requestUloDirectoryModal({ district: result.context?.district || '' }) }}>
+          <Icon name="map" size={16} />
+          <span>{t('dxReportUlo')}</span>
+        </button>
+        <a className="diagnosis-reset" href={smsHref(report)}>
+          <Icon name="message" size={16} />
+          <span>{t('dxReportSms')}</span>
+        </a>
+        <button type="button" className="diagnosis-reset" onClick={share}>
+          <Icon name="share" size={16} />
+          <span>{t(copied ? 'dxReportCopied' : 'dxReportShare')}</span>
+        </button>
+      </div>
+      <details className="dx-report-preview">
+        <summary>{t('dxReportPreview')}</summary>
+        <pre>{report}</pre>
+      </details>
+      {reported && <p className="rx-alert is-info" role="status">{t('dxReportRecorded')}</p>}
+      <small className="dx-report-privacy">{t('dxReportPrivacy')}</small>
+    </div>
   )
 }

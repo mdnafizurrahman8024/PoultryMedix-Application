@@ -32,6 +32,7 @@ import { useLanguage } from '../context/useLanguage.js'
 import { useUser } from '../context/user-context.js'
 import { getProfileCoordinates, haversineKm } from '../lib/geoLocation.js'
 import SurveillanceReportModal from './SurveillanceReportModal.jsx'
+import CommunityOutbreakPanel from './CommunityOutbreakPanel.jsx'
 
 const bangladeshCenter = [23.685, 90.3563]
 const NEARBY_OUTBREAK_RADIUS_KM = 50
@@ -639,6 +640,9 @@ export default function EpidemiologyMap() {
           <span className="legend-zoonotic"><i className="legend-ring" /> {t('zoonoticRiskShort')}</span>
         </div>
       </section>
+
+      {/* Phase 7: anonymized community reports from Smart Diagnosis + research CSV */}
+      <CommunityOutbreakPanel mapRef={mapRef} t={t} language={language} role={role} />
 
       {/* One-Health Human Biosecurity Precautions Layer */}
       {showBiosecurityPanel && (

@@ -7629,6 +7629,12 @@ html[data-theme="dark"] .pmx-care-tabs button.is-active {
 .dx-ref-id { font-weight: 700; color: #1d5f8a; }
 .dx-ref-meta { color: #6b7883; }
 .dx-ref-kind { margin-left: 6px; padding: 0 6px; border-radius: 6px; background: #e8f0fb; color: #1d4f8a; font-size: 0.68rem; font-weight: 700; }
+.dx-ref-badge.is-mode { background: #e6eefa; color: #1d4f8a; }
+.dx-reference-sources li.is-tier1 { padding: 4px 6px; border-radius: 8px; background: #eef7f0; }
+.dx-ref-kind.is-pmedix_ref_book { background: #dff1e4; color: #1f6b3a; }
+.dx-ref-kind.is-research_paper { background: #f3e8fb; color: #5b2a86; }
+.dx-ref-kind.is-textbook { background: #fdf0dc; color: #7a4a00; }
+.dark .dx-reference-sources li.is-tier1 { background: #1f3326; }
 .dx-ref-snippet { display: block; margin-top: 2px; color: #56636e; font-style: italic; }
 .dx-reference-note { margin: 6px 0 0; font-size: 0.74rem; color: #6b7883; }
 .dx-reference-explain { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
@@ -7653,3 +7659,41 @@ html[data-theme="dark"] .pmx-care-tabs button.is-active {
 .dark .dx-disclaimer { background: #14222f; color: #cfe0ef; }
 .dark .dx-escalate.is-urgent { background: #3a1616; color: #f6c9c9; }
 .dark .dx-image-check { color: #8fd5a6; }
+
+/* Phase 7: one-tap outbreak report */
+.dx-report { margin-top: 12px; padding: 12px 14px; border: 1px solid #d6e4dc; border-radius: 12px; background: #f7fbf8; }
+.dx-report.is-urgent { border-color: #f3b4b4; background: #fff5f5; }
+.dx-report h5 { margin: 0 0 4px; font-size: 15px; }
+.dx-report-hint { margin: 0 0 10px; font-size: 13.5px; color: #334155; }
+.dx-report-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.dx-report-actions > a, .dx-report-actions > button { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.dx-report-call { padding: 9px 14px; border-radius: 10px; background: #b91c1c; color: #fff; font-weight: 800; }
+.dx-report-call:hover { background: #991b1b; }
+.dx-report-preview { margin-top: 8px; font-size: 12.5px; }
+.dx-report-preview pre { white-space: pre-wrap; font-family: inherit; margin: 6px 0 0; padding: 8px; border-radius: 8px; background: #fff; border: 1px dashed #cbd5e1; }
+.dx-report-privacy { display: block; margin-top: 6px; color: #64748b; }
+.dark .dx-report { background: #15241b; border-color: #2c4a37; }
+.dark .dx-report.is-urgent { background: #2a1414; border-color: #7f1d1d; }
+.dark .dx-report-hint { color: #cbd5e1; }
+.dark .dx-report-preview pre { background: #0f172a; border-color: #334155; }
+
+/* Phase 7: community outbreak layer + research export */
+.community-outbreak-card { margin-top: 18px; padding: 18px; border: 1px solid #e5e7eb; border-radius: 16px; background: #fff; }
+.community-outbreak-card h2 { display: flex; align-items: center; gap: 7px; }
+.community-days { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.community-days select { padding: 5px 8px; border-radius: 8px; border: 1px solid #cbd5e1; background: inherit; color: inherit; }
+.community-list { list-style: none; margin: 12px 0 6px; padding: 0; display: grid; gap: 8px; }
+.community-row { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border-radius: 12px; border-left: 4px solid #7c3aed; background: #faf7ff; }
+.community-row.is-high { border-left-color: #c2410c; background: #fff7ed; }
+.community-row.is-critical { border-left-color: #b91c1c; background: #fef2f2; }
+.community-row p { margin: 3px 0; font-size: 13.5px; }
+.community-row small { color: #64748b; }
+.community-row .dx-ref-badge { margin-left: 6px; }
+.community-row-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.research-export { margin-top: 12px; padding-top: 12px; border-top: 1px dashed #cbd5e1; display: grid; gap: 8px; }
+.research-export p { margin: 2px 0 0; font-size: 13px; color: #475569; }
+.research-export .diagnosis-submit { justify-self: start; display: inline-flex; align-items: center; gap: 6px; }
+.dark .community-row { background: #221a33; }
+.dark .community-row.is-high { background: #2b1d10; }
+.dark .community-row.is-critical { background: #2a1414; }
+.dark .research-export p { color: #cbd5e1; }

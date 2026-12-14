@@ -34,7 +34,9 @@ export function verifyCitations(text, allowedIds) {
   const allowed = new Set(allowedIds)
   const cited = []
   const dropped = []
-  const cleaned = String(text || '').replace(CITATION, (_match, group) => {
+  // Models sometimes write Bangla digits inside markers ([১, ৩]); normalise them so every marker is checked.
+  const normalised = String(text || '').replace(/\[[০-৯\d,\s–-]+\]/g, (marker) => marker.replace(/[০-৯]/g, (d) => String('০১২৩৪৫৬৭৮৯'.indexOf(d))))
+  const cleaned = normalised.replace(CITATION, (_match, group) => {
     const keep = []
     for (const id of expandIds(group)) {
       if (allowed.has(id)) {
@@ -49,6 +51,21 @@ export function verifyCitations(text, allowedIds) {
   const sentences = cleaned.split(/(?<=[.!?।])\s+/).filter((s) => s.trim().length > 12)
   const uncitedSentences = sentences.filter((s) => !/\[\d/.test(s)).length
   return { text: cleaned, cited, dropped, uncitedSentences }
+}
+
+/** Two-tier knowledge model: tier 1 = PoultryMedix Reference Book; tier 2 = supporting sources. */
+export const BOOK_TYPE = 'pmedix_ref_book'
+export const SOURCE_TYPE_LABELS = {
+  pmedix_ref_book: 'PoultryMedix Reference Book',
+  textbook: 'Textbook',
+  research_paper: 'Research paper',
+  verified_online: 'Verified online authority',
+}
+export const kbTierOf = (sourceType) => (sourceType === BOOK_TYPE ? 1 : 2)
+
+/** Answer depth for a gateway role: plain farm guidance or full clinical detail. */
+export function explainModeFor(role) {
+  return role === 'vet_student' || role === 'registered_vet' || role === 'intern' ? 'clinical' : 'farmer'
 }
 
 /** PMIDs are 1–8 digit numbers; anything else is never shown as a PubMed reference. */
@@ -70,22 +87,28 @@ export function pubmedQueryFor(disease) {
  * library: { code: { title, publisher, url, tier } }; documents: [{ source_code, book_name, page,
  * content }]; pubmed: [{ pmid, title, journal, year }] (already confirmed by NCBI).
  */
-export function buildEvidence({ reference = null, library = {}, documents = [], pubmed = [] } = {}) {
+export function buildEvidence({ reference = null, library = {}, documents = [], pubmed = [], maxDocuments = 4 } = {}) {
   const evidence = []
   const push = (item) => evidence.push({ id: evidence.length + 1, ...item })
-  for (const link of reference?.sources || []) {
+  const typeOf = (source) => source?.source_type || null
+  // Tier 1 (PoultryMedix Reference Book) is always numbered first, then the supporting sources.
+  const links = [...(reference?.sources || [])].sort((a, b) => kbTierOf(typeOf(library[a.code])) - kbTierOf(typeOf(library[b.code])))
+  for (const link of links) {
     const source = library[link.code]
     if (!source || (source.tier ?? 3) > 2) continue
+    const book = typeOf(source) === BOOK_TYPE
     push({
       kind: 'reference',
       code: link.code,
+      sourceType: typeOf(source),
+      kbTier: kbTierOf(typeOf(source)),
       title: source.title,
       publisher: source.publisher || '',
-      locator: link.pages?.length ? `p. ${link.pages.join(', ')}` : '',
+      locator: book ? `§ ${reference?.name_en || ''}`.trim() : link.pages?.length ? `p. ${link.pages.join(', ')}` : '',
       url: source.url || null,
     })
   }
-  for (const doc of documents.slice(0, 4)) {
+  for (const doc of documents.slice(0, maxDocuments)) {
     const content = String(doc.content || '').replace(/\s+/g, ' ').trim()
     if (!content) continue
     const source = library[doc.source_code]
@@ -93,6 +116,8 @@ export function buildEvidence({ reference = null, library = {}, documents = [], 
     push({
       kind: 'document',
       code: doc.source_code,
+      sourceType: typeOf(source),
+      kbTier: kbTierOf(typeOf(source)),
       title: source.title,
       publisher: source.publisher || '',
       locator: doc.page ? `p. ${doc.page}` : '',
@@ -105,6 +130,8 @@ export function buildEvidence({ reference = null, library = {}, documents = [], 
     push({
       kind: 'pubmed',
       code: `PMID:${record.pmid}`,
+      sourceType: 'verified_online',
+      kbTier: 2,
       title: String(record.title).slice(0, 300),
       publisher: [record.journal, record.year].filter(Boolean).join(', '),
       locator: `PMID ${record.pmid}`,
@@ -117,7 +144,7 @@ export function buildEvidence({ reference = null, library = {}, documents = [], 
 /** Compact evidence block for the AI prompt (ids, titles, locators and passages only). */
 export function evidencePrompt(evidence) {
   return evidence.map((item) => [
-    `[${item.id}] ${item.title}${item.publisher ? ` — ${item.publisher}` : ''}${item.locator ? ` (${item.locator})` : ''}`,
+    `[${item.id}] ${item.kbTier === 1 ? '(Tier 1: PoultryMedix Reference Book) ' : item.sourceType ? `(Tier 2: ${SOURCE_TYPE_LABELS[item.sourceType] || item.sourceType}) ` : ''}${item.title}${item.publisher ? ` — ${item.publisher}` : ''}${item.locator ? ` (${item.locator})` : ''}`,
     item.snippet ? `    Passage: ${item.snippet}` : '',
   ].filter(Boolean).join('\n')).join('\n')
 }

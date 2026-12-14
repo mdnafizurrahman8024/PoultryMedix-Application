@@ -134,20 +134,23 @@ function buildPrompt({ symptoms, context, language, diseaseNames, withImage }) {
 export function registerDxRoutes(app, deps) {
   const { requireAiUser, geminiGenerate, parseJsonResponse, sendGeminiError, isGeminiError, getDiseases, signIndex, supabaseUrl, supabaseAnonKey, geminiConfigured, maxImageBytes } = deps
 
+  // Saves the de-identified row with the user's own token (RLS: owner insert / select) and returns
+  // its id, so the owner can later mark it as escalated to the ULO / DLS 16358 (Phase 7).
   async function logResearch(request, row) {
-    if (!request.authorizationHeader || !supabaseUrl) return false
+    if (!request.authorizationHeader || !supabaseUrl) return null
     try {
-      const response = await fetch(`${supabaseUrl}/rest/v1/smart_diagnosis_logs`, {
+      const response = await fetch(`${supabaseUrl}/rest/v1/smart_diagnosis_logs?select=id`, {
         method: 'POST',
-        headers: { apikey: supabaseAnonKey, authorization: request.authorizationHeader, 'content-type': 'application/json', prefer: 'return=minimal' },
+        headers: { apikey: supabaseAnonKey, authorization: request.authorizationHeader, 'content-type': 'application/json', prefer: 'return=representation' },
         body: JSON.stringify(row),
         signal: AbortSignal.timeout(8000),
       })
       if (!response.ok) throw new Error(`smart_diagnosis_logs insert returned ${response.status}: ${(await response.text()).slice(0, 200)}`)
-      return true
+      const rows = await response.json().catch(() => [])
+      return { id: typeof rows?.[0]?.id === 'string' ? rows[0].id : null }
     } catch (error) {
       console.warn('[dx] Research log not saved.', error.message)
-      return false
+      return null
     }
   }
 
@@ -238,7 +241,7 @@ export function registerDxRoutes(app, deps) {
     const acceptedImage = imageAccepted && imageResult && (imageResult.status === 'disease' || imageResult.status === 'healthy') ? imageResult : null
     const differentials = combineDifferentials({ diseaseIndex, clinicalMatches, imageResult: acceptedImage, aiDifferentials })
     const alerts = biosecurityAlerts({ differentials, text: symptoms })
-    const saved = await logResearch(request, researchRow(input, {
+    const logged = await logResearch(request, researchRow(input, {
       guardrail: image ? 'accepted' : 'no_image',
       imageCheck,
       differentials,
@@ -253,7 +256,8 @@ export function registerDxRoutes(app, deps) {
     ]
     return response.json({
       status: 'ok',
-      saved,
+      saved: Boolean(logged),
+      logId: logged?.id || null,
       imageCheck,
       imageModel: acceptedImage ? { status: acceptedImage.status, top: acceptedImage.top } : imageResult ? { status: imageResult.status } : null,
       differentials,

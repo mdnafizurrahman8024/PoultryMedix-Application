@@ -14,6 +14,35 @@ import { PDFParse } from 'pdf-parse'
 const here = path.dirname(fileURLToPath(import.meta.url))
 export const projectRoot = path.resolve(here, '..')
 
+/** Tier 1 = the PoultryMedix Reference Book; tier 2 = supporting textbooks, papers and online authorities. */
+export const SOURCE_TYPES = ['pmedix_ref_book', 'textbook', 'research_paper', 'verified_online']
+export const kbTierOf = (sourceType) => (sourceType === 'pmedix_ref_book' ? 1 : 2)
+
+/** Passages of the PoultryMedix Reference Book built from the structured reference (one per disease and language). */
+export async function referenceBookPassages(builtinPath) {
+  const ref = JSON.parse(await fs.readFile(path.join(projectRoot, builtinPath), 'utf8'))
+  const kb = JSON.parse(await fs.readFile(path.join(projectRoot, 'src/data/knowledgeBaseSnapshot.json'), 'utf8'))
+  const names = Object.fromEntries(kb.diseases.map((d) => [d.slug, d.name_en]))
+  const passages = []
+  for (const [slug, d] of Object.entries(ref.diseases)) {
+    for (const language of ['en', 'bn']) {
+      const r = d[language]
+      const title = language === 'bn' ? d.name_bn : names[slug] || slug
+      const labels = language === 'bn'
+        ? ['কারণ', 'বিস্তার', 'লক্ষণ', 'ময়নাতদন্ত', 'খামারে করণীয়', 'প্রতিরোধ', 'কখন ভেট ডাকবেন']
+        : ['Cause', 'Spread', 'Signs', 'Post-mortem findings', 'Farm actions', 'Prevention', 'When to call a vet']
+      const body = [r.cause, r.spread, r.signs.join('; '), r.lesions.join('; '), r.actions.join('; '), r.prevention, r.call_vet]
+      passages.push({
+        slug,
+        language,
+        section: title,
+        content: `${title}. ${labels.map((label, i) => `${label}: ${body[i]}`).join(' ')}`,
+      })
+    }
+  }
+  return passages
+}
+
 export async function loadManifest() {
   return JSON.parse(await fs.readFile(path.join(here, 'reference_manifest.json'), 'utf8'))
 }
@@ -79,6 +108,7 @@ async function buildCoverage() {
   const coverage = {}
   for (const source of manifest.sources) {
     if (source.tier > 2) continue // retrieval only, never a primary citation
+    if (!source.file) continue // the PoultryMedix Reference Book is linked to every disease by the build script
     const pages = await extractPages(path.join(manifest.directory, source.file))
     for (const m of matchers) {
       const perPage = pages.map((p) => ({ page: p.page, hits: countHits(m, p.text) })).filter((p) => p.hits > 0)
