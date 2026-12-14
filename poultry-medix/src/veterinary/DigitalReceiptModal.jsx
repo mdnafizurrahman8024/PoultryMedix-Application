@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react'
 import { buildDigitalReceiptMarkup } from '../lib/paymentAdapter.js'
+import DocWatermark from '../components/DocWatermark.jsx'
 import { useLanguage } from '../context/useLanguage.js'
 
 export default function DigitalReceiptModal({
@@ -95,7 +96,8 @@ export default function DigitalReceiptModal({
         </header>
 
         <div className="pmx-modal-body">
-          <div className="pmx-receipt-sheet dark:bg-gray-800 dark:border-gray-700">
+          <div className="pmx-receipt-sheet pmx-receipt-sheet--watermarked dark:bg-gray-800 dark:border-gray-700">
+            <DocWatermark caption={isBn ? 'পোল্ট্রিমেডিক্স • যাচাইকৃত রিসিট' : 'PoultryMedix • Verified Receipt'} />
             <div className="pmx-receipt-top">
               <div>
                 <small>{t('receiptTransactionId')}</small>

@@ -75,6 +75,7 @@ import {
   openDoctorCallRoom,
 } from '../lib/telehealthNotifier.js'
 import { getSheds, POULTRYMEDIX_SHEDS_UPDATED_EVENT } from '../lib/shedManager.js'
+import DocWatermark from '../components/DocWatermark.jsx'
 import {
   BOOKING_TARGET_MODES,
   MANUAL_BIRD_TYPES,
@@ -2991,11 +2992,8 @@ export default function Telemedicine() {
           <aside className="telemedicine-preview-column dark:text-gray-100" aria-label={t('rxLivePreview')}>
             <div className="telemedicine-preview-topline"><span><Icon name="file" size={16} />{t('rxLivePreview')}</span><span>{t('rxPreviewBadge')}</span></div>
             <article className="prescription-preview dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700">
-              {/* Centered Diagonal Official Watermark (~7% opacity, @media print preserved) */}
-              <div className="pmx-rx-watermark-bg" aria-hidden="true">
-                <img src="/images/logo.png" alt="" />
-                <span>PoultryMedix • Verified Digital Veterinary Rx</span>
-              </div>
+              {/* Centred PoultryMedix emblem watermark (8% opacity, kept in print) */}
+              <DocWatermark className="pmx-rx-watermark-bg" caption="PoultryMedix • Verified Digital Veterinary Rx" />
               {/* Diagonal Banner for Unverified Intern Drafts */}
               {((isInternVet && rxDeliveredRecord?.status !== 'approved') || (editingPendingInternRx && !rxDeliveredRecord?.isImmutable)) && (
                 <div className="pmx-rx-draft-diagonal-overlay" aria-label={t('rxDraftPendingDiagBanner')}>
