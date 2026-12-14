@@ -43,3 +43,16 @@ export function requestSignIn(reason = 'ai') {
   if (typeof window === 'undefined') return
   window.dispatchEvent(new CustomEvent(SIGN_IN_REQUIRED_EVENT, { detail: { reason } }))
 }
+
+/**
+ * TEMPORARY LOCAL-TEST BYPASS (pre-release only; see docs/LOCAL_TEST_BYPASS.md).
+ * While true, a Dev Guest on the local dev server can mark a case as reported and file / withdraw data
+ * access requests without signing in; the gateway stores those rows flagged as test data.
+ * Set to false (and PM_LOCAL_TEST_BYPASS=off on the server) to require sign-in again before release.
+ * Production builds never use it: isLocalDevGuestAllowed() is false outside the Vite dev server.
+ */
+export const LOCAL_TEST_BYPASS = true
+
+export function isLocalTestBypassActive() {
+  return LOCAL_TEST_BYPASS && isLocalDevGuestAllowed()
+}

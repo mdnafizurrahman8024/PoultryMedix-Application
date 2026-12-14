@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { FileLock2, Send } from 'lucide-react'
 import citationConfig from '../data/dataCitation.json'
 import { citationIsFinal, DATA_PERIODS, DATA_PURPOSES, ELIGIBLE_APP_ROLES } from '../lib/dataAccess.js'
-import { hasSignedInSession, listMyDataRequests, submitDataRequest, withdrawDataRequest } from '../lib/dataAccessApi.js'
+import { getDataAccessMode, listMyDataRequests, submitDataRequest, withdrawDataRequest } from '../lib/dataAccessApi.js'
 
 const toBn = (text) => String(text).replace(/\d/g, (digit) => '০১২৩৪৫৬৭৮৯'[digit])
 const EMPTY = { organization: '', purpose: 'research', purposeDetails: '', periodDays: 90, districts: '', citationAcknowledged: false }
@@ -16,7 +16,9 @@ export default function DataAccessRequest({ t, language, role }) {
   const bn = language === 'bn'
   const num = (value) => (bn ? toBn(value) : String(value))
   const eligible = ELIGIBLE_APP_ROLES.has(String(role || '').toUpperCase())
-  const [signedIn, setSignedIn] = useState(null)
+  const [mode, setMode] = useState(null) // 'signed_in' | 'local_test' (temporary bypass) | 'signed_out'
+  const signedIn = mode === null ? null : mode !== 'signed_out'
+  const appRole = String(role || '').toUpperCase()
   const [requests, setRequests] = useState([])
   const [open, setOpen] = useState(false)
   const [form, setForm] = useState(EMPTY)
@@ -25,9 +27,9 @@ export default function DataAccessRequest({ t, language, role }) {
   const finalCitation = citationIsFinal(citationConfig)
   const citation = finalCitation ? (bn && citationConfig.citation_bn) || citationConfig.citation_en : null
 
-  async function refresh() {
+  async function refresh(currentMode = mode) {
     try {
-      setRequests(await listMyDataRequests())
+      setRequests(await listMyDataRequests(currentMode, appRole))
     } catch {
       setRequests([])
     }
@@ -36,15 +38,15 @@ export default function DataAccessRequest({ t, language, role }) {
   useEffect(() => {
     if (!eligible) return
     let active = true
-    hasSignedInSession().then((value) => {
+    getDataAccessMode().then((value) => {
       if (!active) return
-      setSignedIn(value)
-      if (value) refresh()
+      setMode(value)
+      if (value !== 'signed_out') refresh(value)
     })
     return () => {
       active = false
     }
-  }, [eligible])
+  }, [eligible, appRole]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!eligible) return null
 
@@ -58,7 +60,7 @@ export default function DataAccessRequest({ t, language, role }) {
     event.preventDefault()
     setState({ status: 'sending', message: '' })
     try {
-      await submitDataRequest(form)
+      await submitDataRequest(form, mode, appRole)
       setForm(EMPTY)
       setOpen(false)
       setState({ status: 'sent', message: t('dataReqSent') })
@@ -75,7 +77,7 @@ export default function DataAccessRequest({ t, language, role }) {
 
   async function withdraw(id) {
     try {
-      await withdrawDataRequest(id)
+      await withdrawDataRequest(id, mode, appRole)
     } finally {
       refresh()
     }
@@ -96,6 +98,7 @@ export default function DataAccessRequest({ t, language, role }) {
       </div>
 
       {signedIn === false && <p className="rx-alert is-info">{t('dataReqSignIn')}</p>}
+      {mode === 'local_test' && <p className="rx-alert is-warning data-req-local-test">{t('dataReqLocalTest')}</p>}
 
       {signedIn && !open && (
         <button type="button" className="diagnosis-submit" onClick={() => setOpen(true)}>

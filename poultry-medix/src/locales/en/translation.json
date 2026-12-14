@@ -2348,5 +2348,6 @@
   "dataReqStatus_approved": "Approved, preparing data",
   "dataReqStatus_rejected": "Not approved",
   "dataReqStatus_fulfilled": "Data sent",
-  "dataReqStatus_withdrawn": "Withdrawn"
+  "dataReqStatus_withdrawn": "Withdrawn",
+  "dataReqLocalTest": "Local test mode (not signed in): this request is saved as test data, kept out of real research data, and can be cleared by the team. Sign-in will be required again before the app is released."
 }

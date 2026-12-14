@@ -5,6 +5,11 @@
 //   node scripts/data_access_requests.mjs approve <request-id> [--note "text"]
 //   node scripts/data_access_requests.mjs reject  <request-id> --note "reason shown to the requester"
 //   node scripts/data_access_requests.mjs export  <request-id> [--note "text"]
+//   node scripts/data_access_requests.mjs purge-tests [--yes]
+//
+// TEMPORARY LOCAL-TEST BYPASS (docs/LOCAL_TEST_BYPASS.md): requests filed by a local Dev Guest without
+// signing in are listed with a [LOCAL TEST] tag and have no account email. `purge-tests` deletes every
+// flagged test request and test diagnosis log (dry run without --yes).
 //
 // `export` needs an approved request. It calls the team-only dx_research_export (k >= 3, aggregated),
 // writes data-exports/<id>/ (CSV with formula neutralization + UTF-8 BOM, CITATION.txt, REQUEST.json)
@@ -33,7 +38,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 function usage(message) {
   if (message) console.error(message)
-  console.error('Usage: node scripts/data_access_requests.mjs list [--status pending|approved|all] | approve <id> [--note ..] | reject <id> --note .. | export <id>')
+  console.error('Usage: node scripts/data_access_requests.mjs list [--status pending|approved|all] | approve <id> [--note ..] | reject <id> --note .. | export <id> | purge-tests [--yes]')
   process.exit(1)
 }
 
@@ -50,6 +55,7 @@ async function fetchRequest(requestId) {
 }
 
 async function emailOf(userId) {
+  if (!userId) return '[LOCAL TEST] no account: local Dev Guest test request'
   try {
     const { data } = await supabase.auth.admin.getUserById(userId)
     return data?.user?.email || '(no email on the account)'
@@ -71,13 +77,13 @@ async function setStatus(requestId, status, note, from) {
 async function main() {
   if (command === 'list') {
     const status = flag('status') || 'pending'
-    let query = supabase.from('data_access_requests').select('id,created_at,requester_role,organization,purpose,period_days,districts,status,user_id').order('created_at')
+    let query = supabase.from('data_access_requests').select('id,created_at,requester_role,organization,purpose,period_days,districts,status,user_id,is_local_test').order('created_at')
     if (status !== 'all') query = query.eq('status', status)
     const { data, error } = await query
     if (error) throw new Error(error.message)
     if (!data.length) return console.log(`No ${status} requests.`)
     for (const r of data) {
-      console.log(`${r.id}  ${r.created_at.slice(0, 10)}  ${r.status.padEnd(9)} ${r.requester_role.padEnd(11)} ${r.purpose.padEnd(12)} ${r.period_days}d  ${r.organization}${r.districts.length ? `  [${r.districts.join(', ')}]` : ''}  <${await emailOf(r.user_id)}>`)
+      console.log(`${r.is_local_test ? '[LOCAL TEST] ' : ''}${r.id}  ${r.created_at.slice(0, 10)}  ${r.status.padEnd(9)} ${r.requester_role.padEnd(11)} ${r.purpose.padEnd(12)} ${r.period_days}d  ${r.organization}${r.districts.length ? `  [${r.districts.join(', ')}]` : ''}  <${await emailOf(r.user_id)}>`)
     }
     return
   }
@@ -98,12 +104,27 @@ async function main() {
     const csvName = `poultrymedix-research-${request.period_days}d-${day}.csv`
     fs.writeFileSync(path.join(folder, csvName), `﻿${toCsv(rows || [], RESEARCH_COLUMNS)}`)
     fs.writeFileSync(path.join(folder, 'CITATION.txt'), buildCitationFile({ config: citation, request, rowCount: rows?.length || 0 }))
-    const { user_id: _omit, ...publicRequest } = request
+    const { user_id: _omit, local_test_key: _key, ...publicRequest } = request
     fs.writeFileSync(path.join(folder, 'REQUEST.json'), `${JSON.stringify(publicRequest, null, 2)}\n`)
     await setStatus(request.id, 'fulfilled', flag('note'), ['approved'])
     console.log(`Wrote ${rows?.length || 0} rows to ${folder}`)
     console.log(`Send to: ${await emailOf(request.user_id)}`)
     if (!citationIsFinal(citation)) console.warn('Note: the citation is still a placeholder (src/data/dataCitation.json status "pending").')
+    return
+  }
+  if (command === 'purge-tests') {
+    const apply = [id, ...rest].includes('--yes')
+    const counts = {}
+    for (const table of ['data_access_requests', 'smart_diagnosis_logs']) {
+      const { count, error } = await supabase.from(table).select('id', { count: 'exact', head: true }).eq('is_local_test', true)
+      if (error) throw new Error(`${table}: ${error.message}`)
+      counts[table] = count || 0
+      if (apply && count) {
+        const { error: deleteError } = await supabase.from(table).delete().eq('is_local_test', true).is('user_id', null)
+        if (deleteError) throw new Error(`${table}: ${deleteError.message}`)
+      }
+    }
+    console.log(`${apply ? 'Deleted' : 'Would delete (add --yes)'}: ${counts.data_access_requests} test request(s), ${counts.smart_diagnosis_logs} test diagnosis log(s). Real user rows are never touched.`)
     return
   }
   usage()
