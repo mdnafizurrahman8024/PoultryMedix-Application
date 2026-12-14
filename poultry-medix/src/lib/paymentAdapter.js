@@ -7,6 +7,7 @@
  */
 
 import { BASELINE_DOCTORS, formatVetHeaderDisplay } from './doctorsStore.js'
+import { DOC_WATERMARK_CSS, docWatermarkHtml } from './docWatermark.js'
 
 export const CONSULTATION_FEE_BDT = 500
 export const PAYMENT_SYNC_CHANNEL = 'poultrymedix_payment_sync'
@@ -825,9 +826,11 @@ export function buildDigitalReceiptMarkup(receipt, language = 'en') {
     .amount-val { font-size: 22px; font-weight: 800; color: #065f46; }
     .note { font-size: 11px; color: #475569; border-top: 1px solid #e2e8f0; padding-top: 12px; }
     @media print { body { margin: 0; } }
+${DOC_WATERMARK_CSS}
   </style>
 </head>
 <body>
+  ${docWatermarkHtml({ caption: isBn ? 'পোল্ট্রিমেডিক্স • যাচাইকৃত ডিজিটাল রিসিট' : 'PoultryMedix • Verified Digital Receipt' })}
   <div class="hdr">
     <div>
       <h1 class="brand">POULTRYMEDIX AI</h1>

@@ -41,6 +41,7 @@ import {
 import { buildDigitalReceiptMarkup } from '../lib/paymentAdapter.js'
 import { formatVetHeaderDisplay } from '../lib/doctorsStore.js'
 import { formatManualSupervisorDraftStamp } from '../lib/rxSecurityHelper.js'
+import { DOC_WATERMARK_CSS, docWatermarkHtml } from '../lib/docWatermark.js'
 
 const historyTabs = [
   { id: 'unified', labelKey: 'historyAllClinicalLogsTab' },
@@ -114,23 +115,7 @@ function wrapPrintDocument(title, bodyHtml) {
     .doc-sig-line { border-bottom: 1px solid #0f172a; height: 35px; margin-bottom: 5px; }
     .doc-notice { font-size: 10px; color: #64748b; max-width: 390px; line-height: 1.4; }
     .doc-sheet { position: relative; overflow: hidden; padding: 6px 2px; }
-    .doc-watermark-diagonal {
-      position: fixed;
-      inset: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      transform: rotate(-28deg);
-      opacity: 0.07;
-      pointer-events: none;
-      z-index: 0;
-      -webkit-print-color-adjust: exact;
-      print-color-adjust: exact;
-    }
-    .doc-watermark-diagonal img { width: 88px; height: 88px; object-fit: contain; }
-    .doc-watermark-diagonal span { font-size: 16px; font-weight: 900; letter-spacing: 0.08em; color: #14532d; text-transform: uppercase; }
+${DOC_WATERMARK_CSS}
     .doc-draft-diagonal-banner {
       position: fixed;
       top: 44%;
@@ -168,7 +153,6 @@ function prescriptionMarkup(prescription) {
   const medications = Array.isArray(prescription.medications) ? prescription.medications : []
   const dateStr = prescription.formattedDate
     || (prescription.timestamp ? new Date(prescription.timestamp).toLocaleString('en-BD', { dateStyle: 'medium', timeStyle: 'short' }) : new Date().toLocaleString())
-  const logoSrc = typeof window !== 'undefined' ? `${window.location.origin}/images/logo.png` : '/images/logo.png'
   const rxVerifId = prescription.rxCode || prescription.id || 'PMX-RX-VERIFIED'
   const isManualDraft = Boolean(prescription.manualSupervisor && prescription.manualSupervisorName)
   const isDraftPending = isManualDraft || prescription.status === 'pending_approval' || prescription.status === 'draft' || prescription.status === 'draft_manual_supervisor'
@@ -183,10 +167,7 @@ function prescriptionMarkup(prescription) {
     : 'DRAFT — PENDING REGISTERED VET VERIFICATION'
 
   return wrapPrintDocument(`Prescription - ${prescription.diagnosis || 'PoultryMedix'}`, `
-    <div class="doc-watermark-diagonal" aria-hidden="true">
-      <img src="${escapeHtml(logoSrc)}" alt="" />
-      <span>PoultryMedix • Verified Digital Veterinary Rx</span>
-    </div>
+    ${docWatermarkHtml({ caption: 'PoultryMedix • Verified Digital Veterinary Rx' })}
     ${isDraftPending ? `<div class="doc-draft-diagonal-banner">${escapeHtml(draftBannerText)}</div>` : ''}
     <div class="doc-header">
       <div>

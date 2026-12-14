@@ -5,9 +5,67 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#1c4c34" />
     <meta name="description" content="PoultryMedix — healthier flocks, smarter veterinary care." />
+    <link rel="icon" type="image/png" href="/images/logo.png" />
+    <link rel="apple-touch-icon" href="/images/logo-emblem-512.png" />
+    <link rel="preload" as="image" href="/images/logo-emblem-512.png" />
     <title>PoultryMedix — Smarter care for healthier flocks</title>
+    <!-- Launch screen: painted before the app bundle loads, removed by src/lib/launchSplash.js. -->
+    <style>
+      #pm-splash {
+        position: fixed; inset: 0; z-index: 2147483600;
+        display: grid; place-items: center; padding: 24px;
+        background: radial-gradient(120% 90% at 20% 10%, #ffffff 0%, #eef7f0 46%, #dcefe1 100%);
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans Bengali", sans-serif;
+        transition: opacity 420ms ease, visibility 420ms ease;
+      }
+      #pm-splash.pm-splash--dark { background: radial-gradient(120% 90% at 20% 10%, #1d4a2c 0%, #12301f 48%, #0f2418 100%); }
+      #pm-splash.pm-splash--out { opacity: 0; visibility: hidden; }
+      #pm-splash .pm-splash__card {
+        display: flex; flex-direction: column; align-items: center; text-align: center;
+        padding: 34px 40px 30px; border-radius: 28px;
+        background: rgba(255, 255, 255, 0.42); border: 1px solid rgba(255, 255, 255, 0.7);
+        box-shadow: 0 24px 60px -28px rgba(20, 83, 45, 0.35);
+        -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+        animation: pm-splash-in 700ms cubic-bezier(.2, .8, .2, 1) both;
+      }
+      #pm-splash.pm-splash--dark .pm-splash__card { background: rgba(15, 36, 24, 0.45); border-color: rgba(167, 214, 182, 0.16); box-shadow: 0 24px 60px -28px rgba(0, 0, 0, 0.6); }
+      #pm-splash img { width: clamp(112px, 26vw, 168px); height: auto; aspect-ratio: 1; }
+      #pm-splash .pm-splash__name { margin: 14px 0 4px; font-size: clamp(26px, 6vw, 34px); font-weight: 800; letter-spacing: .01em; color: #274c35; }
+      #pm-splash .pm-splash__name span { color: #c38155; }
+      #pm-splash.pm-splash--dark .pm-splash__name { color: #e8f5ec; }
+      #pm-splash .pm-splash__tag { margin: 0; font-size: 15px; font-weight: 600; color: #41644d; animation: pm-splash-fade 600ms 220ms ease both; }
+      #pm-splash.pm-splash--dark .pm-splash__tag { color: #b7d3c0; }
+      #pm-splash .pm-splash__bar { width: 92px; height: 3px; margin-top: 18px; border-radius: 3px; overflow: hidden; background: rgba(39, 76, 53, 0.14); }
+      #pm-splash .pm-splash__bar::after { content: ""; display: block; width: 40%; height: 100%; border-radius: 3px; background: #2f7d4a; animation: pm-splash-bar 1.1s ease-in-out infinite; }
+      @keyframes pm-splash-in { from { opacity: 0; transform: scale(.94) translateY(8px); } to { opacity: 1; transform: none; } }
+      @keyframes pm-splash-fade { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+      @keyframes pm-splash-bar { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+      @media (prefers-reduced-motion: reduce) {
+        #pm-splash .pm-splash__card, #pm-splash .pm-splash__tag, #pm-splash .pm-splash__bar::after { animation: none; }
+      }
+    </style>
   </head>
   <body>
+    <div id="pm-splash" role="status" aria-label="PoultryMedix">
+      <div class="pm-splash__card">
+        <img src="/images/logo-emblem-512.png" alt="" width="168" height="168" />
+        <p class="pm-splash__name">Poultry<span>Medix</span></p>
+        <p class="pm-splash__tag" id="pm-splash-tag">Smarter care for healthier flocks.</p>
+        <div class="pm-splash__bar" aria-hidden="true"></div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        try {
+          var theme = localStorage.getItem('poultry-medix-theme') || 'system';
+          var dark = theme === 'dark' || (theme === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (dark) document.getElementById('pm-splash').className = 'pm-splash--dark';
+          if (localStorage.getItem('poultry-medix-language') === 'bn') {
+            document.getElementById('pm-splash-tag').textContent = 'সুস্থ পালের জন্য বুদ্ধিমান যত্ন।';
+          }
+        } catch (e) { /* storage blocked: keep the light English splash */ }
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
