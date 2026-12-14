@@ -6,9 +6,13 @@ import {
   AlertTriangle,
   Building2,
   ClipboardPlus,
+  FileLock2,
   Filter,
+  HeartPulse,
   MapPin,
+  Pill,
   PhoneCall,
+  Rss,
   ShieldAlert,
   Stethoscope,
   UserCheck,
@@ -22,6 +26,9 @@ import {
   PRESCRIPTION_DATA_CHANGED_EVENT,
 } from '../lib/analyticsEngine.js'
 import { CLINICAL_LOGS_UPDATED_EVENT } from '../lib/clinicalLogsStore.js'
+import { ELIGIBLE_APP_ROLES } from '../lib/dataAccess.js'
+import FoldSection from '../components/FoldSection.jsx'
+import DataAccessRequest from './DataAccessRequest.jsx'
 import {
   REPORTER_ROLES,
   ZOONOTIC_HUMAN_PRECAUTIONS,
@@ -109,11 +116,17 @@ function AntibioticHierarchy({ source, district }) {
   ]
 
   return (
+    <FoldSection
+      id="antibiotic-hierarchy"
+      icon={Pill}
+      title={t('antibioticHierarchy')}
+      summary={['Access', 'Watch', 'Reserve'].map((k) => `${t(`awareCategories.${k}`, k)} ${aware[k].percentage}%`).join(' · ')}
+    >
     <section className="amr-analytics-card dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700" aria-labelledby="antibiotic-hierarchy-title">
       <div className="amr-analytics-heading">
         <div>
-          <span className="veterinary-kicker">{t('levelsThree')}</span>
-          <h2 id="antibiotic-hierarchy-title">{t('antibioticHierarchy')}</h2>
+          <span className="veterinary-kicker pm-fold-hide">{t('levelsThree')}</span>
+          <h2 id="antibiotic-hierarchy-title" className="pm-fold-hide">{t('antibioticHierarchy')}</h2>
           <p>{t('antibioticHierarchyDescription')}</p>
         </div>
       </div>
@@ -240,6 +253,7 @@ function AntibioticHierarchy({ source, district }) {
         </div>
       )}
     </section>
+    </FoldSection>
   )
 }
 
@@ -260,6 +274,8 @@ export default function EpidemiologyMap() {
   const [source, setSource] = useState('all')
   const [reportModalOpen, setReportModalOpen] = useState(false)
   const [submissionFeedback, setSubmissionFeedback] = useState(null)
+  // District alerts show the 3 biggest first; the rest on "Show all" (UI/UX redesign).
+  const [showAllDistricts, setShowAllDistricts] = useState(false)
 
   const activeSelectedDistrictObj = useMemo(
     () => outbreakDistricts.find((d) => d.name === selectedDistrict) || null,
@@ -272,6 +288,13 @@ export default function EpidemiologyMap() {
     () => (zoonoticOnly ? outbreakDistricts.filter((d) => d.isZoonotic) : outbreakDistricts),
     [outbreakDistricts, zoonoticOnly]
   )
+
+  const shownDistricts = useMemo(() => {
+    if (showAllDistricts) return visibleDistricts
+    const top = visibleDistricts.slice(0, 3)
+    const picked = visibleDistricts.find((d) => d.name === selectedDistrict)
+    return picked && !top.includes(picked) ? [...top, picked] : top
+  }, [visibleDistricts, showAllDistricts, selectedDistrict])
 
   const totalZoonoticDistricts = useMemo(
     () => outbreakDistricts.filter((d) => d.isZoonotic).length,
@@ -642,21 +665,28 @@ export default function EpidemiologyMap() {
       </section>
 
       {/* Phase 7: anonymized community reports from Smart Diagnosis + research CSV */}
-      <CommunityOutbreakPanel mapRef={mapRef} t={t} language={language} role={role} />
+      <CommunityOutbreakPanel mapRef={mapRef} t={t} language={language} />
+
+      {ELIGIBLE_APP_ROLES.has(String(role || '').toUpperCase()) && (
+        <FoldSection id="data-request" icon={FileLock2} title={t('dataReqTitle')} summary={t('mapDataRequestSummary')}>
+          <DataAccessRequest t={t} language={language} role={role} embedded />
+        </FoldSection>
+      )}
 
       {/* One-Health Human Biosecurity Precautions Layer */}
       {showBiosecurityPanel && (
+        <FoldSection id="biosecurity" icon={HeartPulse} tone="danger" title={t('humanBiosecurityTitle')} summary={t('humanBiosecurityFoldSummary')}>
         <section
           className={`onehealth-biosecurity-panel dark:border-red-900/60 dark:bg-red-950/25${activeSelectedDistrictObj?.isZoonotic || zoonoticOnly ? ' is-emphasized' : ''}`}
           aria-labelledby="onehealth-biosecurity-title"
         >
           <div className="onehealth-biosecurity-head">
             <div>
-              <span className="zoonotic-risk-badge">
+              <span className="zoonotic-risk-badge pm-fold-hide">
                 <AlertTriangle size={13} aria-hidden="true" />
                 <span>{t('zoonoticRiskBadge')}</span>
               </span>
-              <h2 id="onehealth-biosecurity-title">{t('humanBiosecurityTitle')}</h2>
+              <h2 id="onehealth-biosecurity-title" className="pm-fold-hide">{t('humanBiosecurityTitle')}</h2>
               <p>
                 {activeSelectedDistrictObj?.isZoonotic
                   ? (isBn
@@ -693,6 +723,7 @@ export default function EpidemiologyMap() {
             ))}
           </div>
         </section>
+        </FoldSection>
       )}
 
       {/* District Outbreak Alerts Grid */}
@@ -719,7 +750,7 @@ export default function EpidemiologyMap() {
         </div>
 
         <div style={{ display: 'grid', gap: '1rem', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))' }}>
-          {visibleDistricts.map((district) => {
+          {shownDistricts.map((district) => {
             const isSelected = selectedDistrict === district.name
             return (
               <button
@@ -789,15 +820,25 @@ export default function EpidemiologyMap() {
             )
           })}
         </div>
+        {visibleDistricts.length > 3 && (
+          <button type="button" className="pm-show-all" aria-expanded={showAllDistricts} onClick={() => setShowAllDistricts((v) => !v)}>
+            {showAllDistricts ? t('mapShowFewer') : t('mapShowAllDistricts', { count: visibleDistricts.length })}
+          </button>
+        )}
       </section>
 
       {/* Nationwide Top Circulating Diseases & Multi-Source Live Surveillance Feed */}
-      <section className="onehealth-analytics-grid" aria-label={t('topDiseasesTitle')}>
+      <FoldSection
+        id="top-diseases"
+        icon={Activity}
+        title={t('topDiseasesTitle')}
+        summary={summary.topDiseases.slice(0, 3).map((item) => getDiseaseDisplayLabel(item.disease, language, t)).join(', ')}
+      >
         <article className="amr-analytics-card dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700">
           <div className="amr-analytics-heading">
             <div>
-              <span className="veterinary-kicker">{t('oneHealthKicker')}</span>
-              <h2 style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
+              <span className="veterinary-kicker pm-fold-hide">{t('oneHealthKicker')}</span>
+              <h2 className="pm-fold-hide" style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
                 <Activity size={17} aria-hidden="true" />
                 <span>{t('topDiseasesTitle')}</span>
               </h2>
@@ -834,9 +875,11 @@ export default function EpidemiologyMap() {
             ))}
           </div>
         </article>
+      </FoldSection>
 
+      <FoldSection id="surveillance-feed" icon={Rss} title={t('liveSurveillanceFeedTitle')} summary={t('liveSurveillanceFeedSubtitle')} badge={summary.recentFeed.length}>
         <article className="amr-analytics-card dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700">
-          <div className="amr-analytics-heading">
+          <div className="amr-analytics-heading pm-fold-hide">
             <div>
               <span className="veterinary-kicker">{t('liveSurveillanceFeedKicker')}</span>
               <h2>{t('liveSurveillanceFeedTitle')}</h2>
@@ -886,7 +929,7 @@ export default function EpidemiologyMap() {
             })}
           </div>
         </article>
-      </section>
+      </FoldSection>
 
       <AntibioticHierarchy source={source} district={selectedDistrict} />
 
