@@ -8,6 +8,8 @@ import { fetchCommunityOutbreaks } from '../lib/outbreakApi.js'
 import { DLS_HELPLINE, helplineHref, summarizeCommunityOutbreaks } from '../lib/outbreakReport.js'
 import { requestUloDirectoryModal } from '../lib/uloDirectory.js'
 import FoldSection from '../components/FoldSection.jsx'
+import { RankedBars, ViewSwitch } from '../components/AnalysisView.jsx'
+import { useAnalysisView } from '../components/useAnalysisView.js'
 
 const SEVERITY_COLOR = { critical: '#b91c1c', high: '#c2410c', moderate: '#7c3aed' }
 const toBn = (text) => String(text).replace(/\d/g, (digit) => '০১২৩৪৫৬৭৮৯'[digit])
@@ -33,6 +35,7 @@ export default function CommunityOutbreakPanel({ mapRef, t, language }) {
   const [rows, setRows] = useState({ status: 'loading', data: [] })
   const [names, setNames] = useState({})
   const [showOnMap, setShowOnMap] = useState(true)
+  const [view, setView] = useAnalysisView()
   const layerRef = useRef(null)
 
   useEffect(() => {
@@ -123,7 +126,21 @@ export default function CommunityOutbreakPanel({ mapRef, t, language }) {
 
       {rows.status === 'loading' && <p className="rx-context-hint">{t('communityLoading')}</p>}
       {rows.status === 'ready' && districts.length === 0 && <p className="rx-context-hint">{t('communityEmpty')}</p>}
-      {districts.length > 0 && (
+      {districts.length > 0 && <ViewSwitch view={view} onChange={setView} t={t} />}
+      {districts.length > 0 && view === 'chart' && (
+        <RankedBars
+          ariaLabel={t('communityOutbreakTitle')}
+          emptyText={t('mapCommunityNone')}
+          rows={districts.map((entry) => ({
+            id: entry.district,
+            label: t(`districts.${entry.district}`, entry.district),
+            value: entry.cases,
+            display: num(entry.cases),
+            tone: entry.notifiable ? 'alert' : undefined,
+          }))}
+        />
+      )}
+      {districts.length > 0 && view !== 'chart' && (
         <ul className="community-list">
           {districts.map((entry) => (
             <li key={entry.district} className={`community-row is-${entry.severity}`}>

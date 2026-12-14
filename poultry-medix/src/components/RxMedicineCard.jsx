@@ -1,4 +1,5 @@
 import { formatWithdrawalRow } from '../lib/rxAudit.js'
+import './FoldSection.css'
 
 const MATCH_KEYS = {
   trade_exact: 'rxMatch_trade',
@@ -18,6 +19,35 @@ function WithdrawalCell({ row, tissue, t, language }) {
       <span className="rx-withdrawal-tissue">{t(tissue === 'meat' ? 'rxTissueMeat' : 'rxTissueEgg')}</span>
       <strong>{formatWithdrawalRow(row, language)}</strong>
       {row.notes && <small>{row.notes}</small>}
+    </div>
+  )
+}
+
+const RESTRICTIVE = new Set(['prohibited', 'not_recommended', 'banned'])
+const daysOf = (row) => Number(row?.days_max ?? row?.days_min ?? 0)
+
+/** The strictest row per tissue across all antimicrobials in the medicine (restrictions win, then most days). */
+function strictest(items, tissue) {
+  let best = null
+  for (const item of items) {
+    const row = item.withdrawal?.[tissue]
+    if (!row || (!item.relevantTissues.includes(tissue) && !RESTRICTIVE.has(row.status))) continue
+    if (!best || (RESTRICTIVE.has(row.status) && !RESTRICTIVE.has(best.status)) || (RESTRICTIVE.has(row.status) === RESTRICTIVE.has(best.status) && daysOf(row) > daysOf(best))) best = row
+  }
+  return best
+}
+
+/** "Meat 7 days · Egg 5 days" at a glance; the full table opens below it. */
+function WithdrawalChips({ items, t, language }) {
+  const chips = ['meat', 'egg'].map((tissue) => [tissue, strictest(items, tissue)]).filter(([, row]) => row)
+  if (chips.length === 0) return null
+  return (
+    <div className="rx-withdrawal-chips">
+      {chips.map(([tissue, row]) => (
+        <span key={tissue} className={`rx-withdrawal-chip${RESTRICTIVE.has(row.status) ? ' is-restricted' : ''}`}>
+          {t(tissue === 'meat' ? 'rxTissueMeat' : 'rxTissueEgg')} <strong>{formatWithdrawalRow(row, language)}</strong>
+        </span>
+      ))}
     </div>
   )
 }
@@ -64,8 +94,11 @@ export default function RxMedicineCard({ drug, t, language }) {
         <p className="rx-alert is-info">{summary}</p>
       ) : (
         <div className="prescription-withdrawal-strip">
+          {tableRows.length > 0 && <WithdrawalChips items={tableRows} t={t} language={language} />}
           {tableRows.length > 0 ? (
-            tableRows.map((item) => (
+            <details className="rx-withdrawal-details">
+              <summary>{t('rxWithdrawalDetails')}</summary>
+            {tableRows.map((item) => (
               <div className="rx-withdrawal-block" key={item.slug}>
                 {tableRows.length > 1 && <span className="badge-title">{item.genericName}</span>}
                 <div className="rx-withdrawal-grid">
@@ -76,7 +109,9 @@ export default function RxMedicineCard({ drug, t, language }) {
                   )}
                 </div>
               </div>
-            ))
+            ))}
+            {drug.jurisdiction && <span className="prescription-jurisdiction">{t('rxJurisdiction')}: {drug.jurisdiction}</span>}
+            </details>
           ) : (
             <div className="prescription-withdrawal-badge meat">
               <span className="badge-title">{t('rxWithdrawalLabel')}</span>
@@ -84,7 +119,7 @@ export default function RxMedicineCard({ drug, t, language }) {
               <strong className="badge-val" style={{ whiteSpace: 'pre-line' }}>{summary || t('rxNoWithdrawal')}</strong>
             </div>
           )}
-          {drug.jurisdiction && <span className="prescription-jurisdiction">{t('rxJurisdiction')}: {drug.jurisdiction}</span>}
+          {tableRows.length === 0 && drug.jurisdiction && <span className="prescription-jurisdiction">{t('rxJurisdiction')}: {drug.jurisdiction}</span>}
         </div>
       )}
 

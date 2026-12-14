@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import Icon from './Icon.jsx'
+import './FoldSection.css'
 import { explainDisease, fetchDiseaseEvidence, loadReferenceBundle, offlineDiseaseReference } from '../lib/diseaseReference.js'
 import { explainModeFor } from '../lib/dxEvidence.js'
 
@@ -13,13 +14,26 @@ const toBn = (text) => String(text).replace(/\d/g, (digit) => '০১২৩৪�
  * /api/dx/evidence adds passages and NCBI-confirmed PubMed reviews (no AI quota); the AI explanation is
  * opt-in, may cite only the numbered sources, and its depth follows the server-verified role.
  */
-export default function DiseaseReferenceCard({ slug, t, language, symptoms = '', userRole = 'farmer' }) {
+// Clinical sections open by default for interns and registered vets; everyone else opens them with one tap.
+const EXPANDED_ROLES = new Set(['intern', 'registered_vet'])
+
+function RefSection({ title, open, children }) {
+  return (
+    <details className="dx-ref-section" open={open || undefined}>
+      <summary>{title}</summary>
+      <div className="dx-ref-section__body">{children}</div>
+    </details>
+  )
+}
+
+export default function DiseaseReferenceCard({ slug, t, language, symptoms = '', userRole = 'farmer', defaultOpen = false }) {
   const bn = language === 'bn'
   const [state, setState] = useState({ status: 'idle', reference: null, evidence: [], online: false })
   const [names, setNames] = useState({})
   const [explain, setExplain] = useState({ status: 'idle', narrative: null, dropped: 0, mode: null })
   const [mode, setMode] = useState(() => explainModeFor(userRole))
   const clinical = mode === 'clinical'
+  const expanded = EXPANDED_ROLES.has(userRole)
 
   async function load() {
     if (state.status !== 'idle') return
@@ -66,7 +80,7 @@ export default function DiseaseReferenceCard({ slug, t, language, symptoms = '',
   const similar = ref?.differentials?.map((s) => (bn ? names[s]?.name_bn : names[s]?.name_en) || s.replace(/_/g, ' ')).join(', ')
 
   return (
-    <details className="dx-reference" onToggle={(event) => event.currentTarget.open && load()}>
+    <details className="dx-reference" open={defaultOpen || undefined} onToggle={(event) => event.currentTarget.open && load()}>
       <summary>
         <Icon name="book" size={14} />
         <span>{t('dxRefToggle')}</span>
@@ -85,28 +99,31 @@ export default function DiseaseReferenceCard({ slug, t, language, symptoms = '',
             {ref.woah_listed && <span className="dx-ref-badge">{t('dxRefWoah')}</span>}
           </div>
 
+          {/* What to do now stays in view; every other section is its own fold (UI/UX redesign step 4). */}
+          <div className="dx-ref-now">
+            <h6>{t('dxRefActions')}</h6>
+            {list(text.actions)}
+          </div>
           {clinical ? (
-            <dl>
-              <dt>{t('dxRefCause')}</dt><dd>{text.cause}</dd>
-              <dt>{t('dxRefSpread')}</dt><dd>{text.spread}</dd>
-              <dt>{t('dxRefSigns')}</dt><dd>{list(text.signs)}</dd>
-              <dt>{t('dxRefLesions')}</dt><dd>{list(text.lesions)}</dd>
-              <dt>{t('dxRefActions')}</dt><dd>{list(text.actions)}</dd>
-              <dt>{t('dxRefPrevention')}</dt><dd>{text.prevention}</dd>
-              <dt>{t('dxRefCallVet')}</dt><dd>{text.call_vet}</dd>
-            </dl>
+            <>
+              <RefSection title={t('dxRefCause')} open={expanded}><p>{text.cause}</p></RefSection>
+              <RefSection title={t('dxRefSpread')} open={expanded}><p>{text.spread}</p></RefSection>
+              <RefSection title={t('dxRefSigns')} open={expanded}>{list(text.signs)}</RefSection>
+              <RefSection title={t('dxRefLesions')} open={expanded}>{list(text.lesions)}</RefSection>
+              <RefSection title={t('dxRefPrevention')} open={expanded}><p>{text.prevention}</p></RefSection>
+              <RefSection title={t('dxRefCallVet')} open={expanded}><p>{text.call_vet}</p></RefSection>
+            </>
           ) : (
-            <dl>
-              <dt>{t('dxRefActions')}</dt><dd>{list(text.actions)}</dd>
-              <dt>{t('dxRefSigns')}</dt><dd>{list(text.signs)}</dd>
-              <dt>{t('dxRefPrevention')}</dt><dd>{text.prevention}</dd>
-              <dt>{t('dxRefCallVet')}</dt><dd>{text.call_vet}</dd>
-              <dt>{t('dxRefCause')}</dt><dd>{text.cause}</dd>
-            </dl>
+            <>
+              <RefSection title={t('dxRefCallVet')}><p>{text.call_vet}</p></RefSection>
+              <RefSection title={t('dxRefSigns')}>{list(text.signs)}</RefSection>
+              <RefSection title={t('dxRefPrevention')}><p>{text.prevention}</p></RefSection>
+              <RefSection title={t('dxRefCause')}><p>{text.cause}</p></RefSection>
+            </>
           )}
           {clinical && similar && <p className="dx-reference-also">{t('dxRefAlsoConsider')}: {similar}</p>}
 
-          <h6>{t('dxRefSources')}</h6>
+          <RefSection title={`${t('dxRefSources')} (${num(state.evidence.length)})`} open={expanded}>
           <ol className="dx-reference-sources">
             {state.evidence.map((item) => (
               <li key={item.id} value={item.id} className={item.kbTier === 1 ? 'is-tier1' : ''}>
@@ -120,6 +137,7 @@ export default function DiseaseReferenceCard({ slug, t, language, symptoms = '',
             ))}
           </ol>
           <p className="dx-reference-note">{t(state.online ? 'dxRefPubmedNote' : 'dxRefOffline')}</p>
+          </RefSection>
 
           <div className="dx-reference-explain">
             <button type="button" className="diagnosis-reset" onClick={runExplain} disabled={explain.status === 'loading'}>
