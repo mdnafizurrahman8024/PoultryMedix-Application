@@ -1,4 +1,5 @@
 import Icon from './Icon.jsx'
+import DiseaseReferenceCard from './DiseaseReferenceCard.jsx'
 
 const pct = (value) => `${Math.round(Math.max(0, Math.min(1, value)) * 100)}%`
 const toBn = (text) => String(text).replace(/\d/g, (digit) => '০১২৩৪৫৬৭৮৯'[digit])
@@ -28,9 +29,10 @@ export function DxImageRejection({ reason, t, onRemovePhoto }) {
 
 /**
  * Phase 5 result: photo check, differentials from the reference table (match level + which signals
- * support it), biosecurity alerts, AI notes, the vet disclaimer and one-tap escalation.
+ * support it), biosecurity alerts, AI notes, the vet disclaimer and one-tap escalation. Phase 6 adds a
+ * grounded reference with numbered sources under each differential.
  */
-export default function DxResultPanel({ result, t, language, onEscalate }) {
+export default function DxResultPanel({ result, t, language, onEscalate, symptoms = '' }) {
   const bn = language === 'bn'
   const num = (value) => (bn ? toBn(value) : value)
   const differentials = result.differentials || []
@@ -67,6 +69,7 @@ export default function DxResultPanel({ result, t, language, onEscalate }) {
             </div>
             {item.matchedSigns?.length > 0 && <small>{t('dxMatchedSigns', { signs: item.matchedSigns.join(', ') })}</small>}
             {item.reasoning && <small className="dx-reasoning">{item.reasoning}</small>}
+            <DiseaseReferenceCard slug={item.slug} t={t} language={language} symptoms={symptoms} />
           </li>
         ))}
       </ol>

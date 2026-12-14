@@ -7,7 +7,8 @@ import { auditMedicineOffline } from './lib/knowledgeBase.js'
 import { saveDiagnosisLog, savePrescriptionLog } from './lib/clinicalLogsStore.js'
 import { isLocalDevGuestAllowed, requestSignIn } from './lib/devAccess.js'
 import { getSheds, POULTRYMEDIX_SHEDS_UPDATED_EVENT } from './lib/shedManager.js'
-import { generateDiagnosticExplanation, getReportAiFallbackNote, toAiAccessRole } from './lib/aiServiceAdapter.js'
+import { getReportAiFallbackNote } from './lib/aiServiceAdapter.js'
+import { groundedExplanation } from './lib/diseaseReference.js'
 import { getVerifiedVeterinarySources } from './lib/veterinarySources.js'
 import { readAttachmentAsDataUrl } from './lib/bookingContextHelper.js'
 import { awardWeeklyClinicalLogPoints } from './lib/pointsStore.js'
@@ -595,15 +596,13 @@ export default function DiagnosisHub({
       }
       setAnswer(initialAnswer)
 
-      // 3. Background AI explanation & biosecurity advice (non-blocking)
-      generateDiagnosticExplanation({
-        topDisease,
-        confidence: topConfidence,
-        predictions: rankedPredictions,
-        symptoms: symptomText,
+      // 3. Guidance & biosecurity advice from the grounded disease reference (Phase 6): no AI call,
+      //    so it costs no quota; the citation-checked AI narrative is opt-in on the result card.
+      groundedExplanation({
+        slug: dx?.differentials?.[0]?.slug,
+        name: topDisease,
         language,
-        accessToken,
-        userRole: toAiAccessRole(role),
+        fallback: dx?.summary || getReportAiFallbackNote(language),
       }).then((aiResult) => {
         try {
           const explanationText = aiResult?.explanation || getReportAiFallbackNote(language)
@@ -1021,7 +1020,7 @@ export default function DiagnosisHub({
           </div>
 
           {dxRejection && <DxImageRejection reason={dxRejection} t={t} onRemovePhoto={() => { setImage(null); setImagePhotoDataUrl(''); setDxRejection('') }} />}
-          {dxResult && <DxResultPanel result={dxResult} t={t} language={language} onEscalate={handleEscalateToTelemedicine} />}
+          {dxResult && <DxResultPanel result={dxResult} t={t} language={language} onEscalate={handleEscalateToTelemedicine} symptoms={symptoms.trim()} />}
 
           {currentReport && (
             <>

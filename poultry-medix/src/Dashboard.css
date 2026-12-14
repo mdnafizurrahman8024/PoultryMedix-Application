@@ -7610,6 +7610,39 @@ html[data-theme="dark"] .pmx-care-tabs button.is-active {
 .dx-escalate.is-urgent { padding: 10px 12px; border-radius: 10px; background: #fdecec; color: #8a1c1c; font-weight: 600; }
 .dx-escalate .diagnosis-submit { margin: 0; }
 .dx-sources { margin: 10px 0 0; font-size: 0.74rem; color: #6b7883; }
+.dx-reference { margin-top: 8px; border-top: 1px dashed #d6dee5; padding-top: 6px; }
+.dx-reference > summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 0.82rem; font-weight: 600; color: #1d5f8a; list-style: none; min-height: 32px; }
+.dx-reference > summary::-webkit-details-marker { display: none; }
+.dx-reference-body { margin-top: 6px; font-size: 0.84rem; line-height: 1.55; }
+.dx-reference-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.dx-ref-badge { padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 600; background: #eef2f5; color: #3d4b57; }
+.dx-ref-badge.is-draft { background: #fff4d6; color: #7a5a00; }
+.dx-ref-badge.is-verified { background: #e3f4e8; color: #1f6b3a; }
+.dx-ref-badge.is-urgent { background: #fdecec; color: #8a1c1c; }
+.dx-reference-body dl { margin: 0; display: grid; gap: 2px 0; }
+.dx-reference-body dt { font-weight: 700; font-size: 0.76rem; color: #4d5b66; margin-top: 6px; }
+.dx-reference-body dd { margin: 0; }
+.dx-reference-body dd ul, .dx-reference-narrative ul { margin: 2px 0 0; padding-left: 18px; }
+.dx-reference-body h6 { margin: 10px 0 4px; font-size: 0.78rem; color: #4d5b66; }
+.dx-reference-also { margin: 8px 0 0; font-size: 0.8rem; color: #4d5b66; }
+.dx-reference-sources { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 4px; font-size: 0.78rem; overflow-wrap: anywhere; }
+.dx-ref-id { font-weight: 700; color: #1d5f8a; }
+.dx-ref-meta { color: #6b7883; }
+.dx-ref-kind { margin-left: 6px; padding: 0 6px; border-radius: 6px; background: #e8f0fb; color: #1d4f8a; font-size: 0.68rem; font-weight: 700; }
+.dx-ref-snippet { display: block; margin-top: 2px; color: #56636e; font-style: italic; }
+.dx-reference-note { margin: 6px 0 0; font-size: 0.74rem; color: #6b7883; }
+.dx-reference-explain { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.dx-reference-explain .diagnosis-reset { margin: 0; display: inline-flex; align-items: center; gap: 6px; }
+.dx-reference-explain small { color: #6b7883; font-size: 0.74rem; }
+.dx-reference-narrative { margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: #f3f7fb; }
+.dx-reference-narrative p { margin: 0; }
+.dark .dx-reference { border-color: #33424f; }
+.dark .dx-reference > summary, .dark .dx-ref-id { color: #8cc4ea; }
+.dark .dx-reference-body dt, .dark .dx-reference-body h6, .dark .dx-reference-also, .dark .dx-ref-meta, .dark .dx-ref-snippet, .dark .dx-reference-note, .dark .dx-reference-explain small { color: #a9b7c3; }
+.dark .dx-ref-badge { background: #26333f; color: #d5e0e8; }
+.dark .dx-ref-badge.is-draft { background: #3a3010; color: #f3e2b4; }
+.dark .dx-ref-badge.is-urgent { background: #3a1616; color: #f6c9c9; }
+.dark .dx-reference-narrative { background: #22303c; }
 .dark .dx-rejection { background: #2a2210; border-color: #5c4a1e; color: #f3e2b4; }
 .dark .dx-result { background: #1d2731; border-color: #33424f; color: #e5edf3; }
 .dark .dx-result h5, .dark .dx-name-en, .dark .dx-sources, .dark .dx-differential small { color: #a9b7c3; }

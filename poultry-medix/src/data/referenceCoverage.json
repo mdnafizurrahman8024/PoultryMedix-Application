@@ -1,0 +1,660 @@
+{
+  "generated_on": "2026-12-14",
+  "coverage": {
+    "avian_influenza": [
+      {
+        "code": "WOAH-TM-AI",
+        "pages": [
+          2,
+          22,
+          24
+        ],
+        "mentions": 199
+      },
+      {
+        "code": "MSD-AI",
+        "pages": [
+          2,
+          4,
+          11
+        ],
+        "mentions": 128
+      },
+      {
+        "code": "AAAP-ADM7",
+        "pages": [
+          26,
+          258,
+          286
+        ],
+        "mentions": 30
+      }
+    ],
+    "newcastle_disease": [
+      {
+        "code": "WOAH-TM-ND",
+        "pages": [
+          2,
+          21,
+          22
+        ],
+        "mentions": 99
+      },
+      {
+        "code": "MSD-ND",
+        "pages": [
+          2,
+          10,
+          11
+        ],
+        "mentions": 90
+      },
+      {
+        "code": "AAAP-ADM7",
+        "pages": [
+          75,
+          78,
+          258
+        ],
+        "mentions": 53
+      },
+      {
+        "code": "WOAH-TM-AI",
+        "pages": [
+          6,
+          19,
+          25
+        ],
+        "mentions": 19
+      },
+      {
+        "code": "MAAIF-VTG",
+        "pages": [
+          7,
+          30,
+          31
+        ],
+        "mentions": 17
+      }
+    ],
+    "infectious_bursal_disease": [
+      {
+        "code": "WOAH-TM-IBD",
+        "pages": [
+          2,
+          21,
+          22
+        ],
+        "mentions": 141
+      },
+      {
+        "code": "AAAP-ADM7",
+        "pages": [
+          67,
+          68,
+          310
+        ],
+        "mentions": 46
+      },
+      {
+        "code": "MSD-IBD",
+        "pages": [
+          1,
+          2,
+          4
+        ],
+        "mentions": 30
+      },
+      {
+        "code": "IJACEBS-IBD-2016",
+        "pages": [
+          1,
+          2,
+          5
+        ],
+        "mentions": 38
+      }
+    ],
+    "infectious_bronchitis": [
+      {
+        "code": "WOAH-TM-IB",
+        "pages": [
+          2,
+          14,
+          15
+        ],
+        "mentions": 67
+      },
+      {
+        "code": "AAAP-ADM7",
+        "pages": [
+          63,
+          64,
+          258
+        ],
+        "mentions": 40
+      },
+      {
+        "code": "MSD-IB",
+        "pages": [
+          1,
+          2,
+          6
+        ],
+        "mentions": 21
+      },
+      {
+        "code": "MAAIF-VTG",
+        "pages": [
+          7,
+          8,
+          32
+        ],
+        "mentions": 13
+      }
+    ],
+    "mycoplasmosis": [
+      {
+        "code": "WOAH-TM-MYCO",
+        "pages": [
+          4,
+          18,
+          19
+        ],
+        "mentions": 125
+      },
+      {
+        "code": "AAAP-ADM7",
+        "pages": [
+          122,
+          124,
+          310
+        ],
+        "mentions": 60
+      },
+      {
+        "code": "MSD-MG",
+        "pages": [
+          1,
+          2,
+          6
+        ],
+        "mentions": 40
+      },
+      {
+        "code": "DLS-STG-2022",
+        "pages": [
+          3,
+          12,
+          15
+        ],
+        "mentions": 12
+      }
+    ],
+    "infectious_synovitis": [
+      {
+        "code": "AAAP-ADM7",
+        "pages": [
+          82,
+          126,
+          131
+        ],
+        "mentions": 12
+      },
+      {
+        "code": "WOAH-TM-MYCO",
+        "pages": [
+          2,
+          3,
+          17
+        ],
+        "mentions": 4
+      }
+    ],
+    "duck_viral_hepatitis": [
+      {
+        "code": "MSD-DVH",
+        "pages": [
+          1,
+          2,
+          3
+        ],
+        "mentions": 27
+      },
+      {
+        "code": "WOAH-TM-DVH",
+        "pages": [
+          1,
+          2,
+          7
+        ],
+        "mentions": 26
+      },
+      {
+        "code": "AAAP-ADM7",
+        "pages": [
+          53,
+          55,
+          288
+        ],
+        "mentions": 7
+      }
+    ],
+    "salmonellosis": [
+      {
+        "code": "AAAP-ADM7",
+        "pages": [
+          140,
+          145,
+          146
+        ],
+        "mentions": 46
+      },
+      {
+        "code": "MSD-PARATYPHOID",
+        "pages": [
+          1,
+          2,
+          3
+        ],
+        "mentions": 33
+      },
+      {
+        "code": "WOAH-TM-FT-PD",
+        "pages": [
+          1,
+          2,
+          17
+        ],
+        "mentions": 6
+      },
+      {
+        "code": "MAAIF-VTG",
+        "pages": [
+          17,
+          19,
+          41
+        ],
+        "mentions": 11
+      }
+    ],
+    "fowl_typhoid": [
+      {
+        "code": "WOAH-TM-FT-PD",
+        "pages": [
+          2,
+          3,
+          12
+        ],
+        "mentions": 36
+      },
+      {
+        "code": "AAAP-ADM7",
+        "pages": [
+          140,
+          141,
+          143
+        ],
+        "mentions": 27
+      },
+      {
+        "code": "DLS-STG-2022",
+        "pages": [
+          3,
+          23,
+          24
+        ],
+        "mentions": 8
+      },
+      {
+        "code": "MAAIF-VTG",
+        "pages": [
+          7,
+          41,
+          43
+        ],
+        "mentions": 6
+      }
+    ],
+    "pullorum_disease": [
+      {
+        "code": "AAAP-ADM7",
+        "pages": [
+          141,
+          142,
+          143
+        ],
+        "mentions": 39
+      },
+      {
+        "code": "WOAH-TM-FT-PD",
+        "pages": [
+          1,
+          2,
+          18
+        ],
+        "mentions": 28
+      },
+      {
+        "code": "MSD-PULLORUM",
+        "pages": [
+          1,
+          2,
+          5
+        ],
+        "mentions": 22
+      },
+      {
+        "code": "DLS-STG-2022",
+        "pages": [
+          3,
+          11,
+          23
+        ],
+        "mentions": 7
+      },
+      {
+        "code": "MAAIF-VTG",
+        "pages": [
+          7,
+          41,
+          42
+        ],
+        "mentions": 5
+      }
+    ],
+    "chronic_respiratory_disease": [
+      {
+        "code": "MSD-MG",
+        "pages": [
+          1,
+          2,
+          3
+        ],
+        "mentions": 13
+      },
+      {
+        "code": "AAAP-ADM7",
+        "pages": [
+          119,
+          122,
+          310
+        ],
+        "mentions": 10
+      },
+      {
+        "code": "DLS-STG-2022",
+        "pages": [
+          15,
+          16
+        ],
+        "mentions": 4
+      }
+    ],
+    "coccidiosis": [
+      {
+        "code": "MSD-COCCI",
+        "pages": [
+          1,
+          2,
+          12
+        ],
+        "mentions": 73
+      },
+      {
+        "code": "AAAP-ADM7",
+        "pages": [
+          156,
+          182,
+          183
+        ],
+        "mentions": 37
+      },
+      {
+        "code": "DLS-STG-2022",
+        "pages": [
+          10,
+          26,
+          29
+        ],
+        "mentions": 16
+      },
+      {
+        "code": "MAAIF-VTG",
+        "pages": [
+          7,
+          37,
+          40
+        ],
+        "mentions": 16
+      }
+    ],
+    "colibacillosis": [
+      {
+        "code": "MSD-COLI",
+        "pages": [
+          1,
+          2,
+          5
+        ],
+        "mentions": 48
+      },
+      {
+        "code": "AAAP-ADM7",
+        "pages": [
+          101,
+          103,
+          105
+        ],
+        "mentions": 30
+      },
+      {
+        "code": "DLS-STG-2022",
+        "pages": [
+          3,
+          11,
+          12
+        ],
+        "mentions": 7
+      },
+      {
+        "code": "MAAIF-VTG",
+        "pages": [
+          19,
+          22,
+          24
+        ],
+        "mentions": 32
+      }
+    ],
+    "helminthiasis": [
+      {
+        "code": "MSD-HELMINTH",
+        "pages": [
+          1,
+          6,
+          11
+        ],
+        "mentions": 54
+      }
+    ],
+    "bumblefoot": [
+      {
+        "code": "AAAP-ADM7",
+        "pages": [
+          153,
+          232,
+          308
+        ],
+        "mentions": 11
+      },
+      {
+        "code": "MSD-STAPH",
+        "pages": [
+          2,
+          5,
+          6
+        ],
+        "mentions": 9
+      }
+    ],
+    "early_chick_mortality": [
+      {
+        "code": "AAAP-ADM7",
+        "pages": [
+          102,
+          142,
+          152
+        ],
+        "mentions": 17
+      },
+      {
+        "code": "MSD-STAPH",
+        "pages": [
+          2,
+          5,
+          9
+        ],
+        "mentions": 12
+      },
+      {
+        "code": "DLS-STG-2022",
+        "pages": [
+          12,
+          13,
+          21
+        ],
+        "mentions": 6
+      },
+      {
+        "code": "MAAIF-VTG",
+        "pages": [
+          7,
+          19,
+          20
+        ],
+        "mentions": 7
+      }
+    ],
+    "infectious_coryza": [
+      {
+        "code": "AAAP-ADM7",
+        "pages": [
+          119,
+          120,
+          258
+        ],
+        "mentions": 27
+      },
+      {
+        "code": "DLS-STG-2022",
+        "pages": [
+          3,
+          19,
+          20
+        ],
+        "mentions": 11
+      },
+      {
+        "code": "MAAIF-VTG",
+        "pages": [
+          7,
+          17,
+          26
+        ],
+        "mentions": 5
+      }
+    ],
+    "fowl_cholera": [
+      {
+        "code": "AAAP-ADM7",
+        "pages": [
+          112,
+          258,
+          259
+        ],
+        "mentions": 52
+      },
+      {
+        "code": "DLS-STG-2022",
+        "pages": [
+          3,
+          11,
+          17
+        ],
+        "mentions": 6
+      },
+      {
+        "code": "MAAIF-VTG",
+        "pages": [
+          7,
+          17,
+          29
+        ],
+        "mentions": 14
+      }
+    ],
+    "necrotic_enteritis": [
+      {
+        "code": "AAAP-ADM7",
+        "pages": [
+          134,
+          135,
+          294
+        ],
+        "mentions": 21
+      },
+      {
+        "code": "DLS-STG-2022",
+        "pages": [
+          3,
+          11,
+          25
+        ],
+        "mentions": 4
+      },
+      {
+        "code": "MAAIF-VTG",
+        "pages": [
+          7,
+          37,
+          40
+        ],
+        "mentions": 5
+      }
+    ],
+    "fowlpox": [
+      {
+        "code": "AAAP-ADM7",
+        "pages": [
+          56,
+          58,
+          59
+        ],
+        "mentions": 4
+      }
+    ],
+    "hexamitiasis": [
+      {
+        "code": "AAAP-ADM7",
+        "pages": [
+          85,
+          185,
+          186
+        ],
+        "mentions": 14
+      }
+    ],
+    "ornithobacteriosis": [
+      {
+        "code": "AAAP-ADM7",
+        "pages": [
+          136,
+          137,
+          138
+        ],
+        "mentions": 8
+      }
+    ]
+  }
+}
