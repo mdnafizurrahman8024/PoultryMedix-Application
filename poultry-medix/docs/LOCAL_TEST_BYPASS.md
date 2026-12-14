@@ -38,6 +38,25 @@ Signed-in users always use their own session; the bypass only applies to people 
   data (`dx_research_export`). Anonymization, k ≥ 3 and spreadsheet formula neutralization are unchanged.
 - The Gemini key and the service key stay on the server.
 
+## Testing on an Android phone
+
+Verified on a Samsung Galaxy A53 (Android 16) on 14 Dec 2026: Dev Guest → Smart Diagnosis → "Find my ULO"
+(recorded), dev role → Registered Vet → Outbreak Map → request sent (test-only message) → withdrawn.
+
+1. Phone: turn on USB debugging and connect it; `adb devices` should list it.
+2. PC: start the dev gateway (`npm run dev`, or the API alone on a spare port) and forward the port to the
+   phone over USB, e.g. `adb reverse tcp:8787 tcp:8787`.
+3. Use a copy of `env.json` whose `API_BASE_URL` is `http://127.0.0.1:8787` (localhost on the phone is
+   forwarded to the PC), then either:
+   - run the automated check (types into fields directly, so the phone's keyboard language does not matter):
+     `flutter test integration_test/local_test_bypass_device_test.dart -d <device id> --dart-define-from-file=<that copy>`
+   - or `flutter run -d <device id> --dart-define-from-file=<that copy>` and tap through by hand.
+4. Clean up: `adb reverse --remove tcp:8787` and `node scripts/data_access_requests.mjs purge-tests --yes`.
+
+The Android test files are `test/live/local_test_bypass_live_test.dart` (app code against the gateway,
+no device; skipped unless `--dart-define=API_BASE_URL=…` is given) and
+`integration_test/local_test_bypass_device_test.dart` (the real app on a phone).
+
 ## Clearing test data
 
 ```
@@ -45,13 +64,76 @@ node scripts/data_access_requests.mjs purge-tests        # shows what would be d
 node scripts/data_access_requests.mjs purge-tests --yes  # deletes only flagged test rows
 ```
 
-## Before app store release: switch it off
+## Messages in local test mode
 
-1. Web: set `LOCAL_TEST_BYPASS = false` in `src/lib/devAccess.js`.
-2. Android: set `localTestBypass = false` in `lib/core/dev_access.dart`.
-3. Server: set `PM_LOCAL_TEST_BYPASS=off` in the dev `.env` (production never enables it anyway).
-4. Run `node scripts/data_access_requests.mjs purge-tests --yes`.
-5. Optional hardening: add a migration that removes the service-role test branch from
-   `prepare_data_access_request()` and adds `check (not is_local_test)` on `smart_diagnosis_logs` and
-   `data_access_requests`, so the database itself refuses test rows.
-6. Run the tests: `tests/localTestBypass.test.js` lists what is checked.
+Only while the bypass is in use, the request form shows two test-only texts; signed-in users never see them:
+
+- the yellow notice `dataReqLocalTest` ("Local test mode (not signed in) …");
+- after sending, `dataReqSentLocalTest` ("Test request saved … no account email is linked and the team
+  will not reply to it") instead of the normal `dataReqSent` ("… reply to your account email").
+
+The choice is made in `src/veterinary/DataAccessRequest.jsx` (`mode === 'local_test'`) and
+`lib/features/outbreak/data_access_section.dart` (`repository.localTest`), both marked
+`TEMPORARY LOCAL-TEST BYPASS`. Production messaging stays the normal `dataReqSent`.
+
+## Before app store release: switch it off and restore strict sign-in
+
+Do these in order. Each step is small; together they make sure nobody can use the signed-in features
+without an account.
+
+**1. Web app** — `poultry-medix/src/lib/devAccess.js`:
+
+```js
+export const LOCAL_TEST_BYPASS = false
+```
+
+**2. Android app** — `lib/core/dev_access.dart`:
+
+```dart
+static const localTestBypass = false;
+```
+
+**3. Server (development `.env` only)** — add this line to `poultry-medix/.env`:
+
+```
+PM_LOCAL_TEST_BYPASS=off
+```
+
+A production server (`npm start`, `NODE_ENV` not `development`) never enables the bypass, even without this line.
+
+**4. Remove test data:**
+
+```
+node scripts/data_access_requests.mjs purge-tests        # shows what would be deleted
+node scripts/data_access_requests.mjs purge-tests --yes  # deletes only flagged test rows
+```
+
+**5. Database: strict sign-in (recommended).** Copy `docs/release/strict_sign_in_migration.sql` to
+`supabase/migrations/<timestamp>_strict_sign_in.sql` and push it
+(`npx --yes supabase@latest db push --remote --yes`). It restores the original "sign in to request data"
+rule and makes the database refuse any test row. It fails if test rows are left, so do step 4 first.
+
+**6. Check that it is really off:**
+
+Run these in PowerShell from the `poultry-medix` folder:
+
+```powershell
+$env:PM_RELEASE_CHECK = '1'; npm test; Remove-Item Env:PM_RELEASE_CHECK
+```
+
+This fails while either app flag is still `true`.
+
+```powershell
+npm run build; Get-ChildItem dist -Recurse -File | Select-String -Pattern 'api/local-test' -List
+```
+
+The second part must print nothing (no bypass code in the production bundle).
+
+- Start the server with `npm run dev`: the line `TEMPORARY LOCAL-TEST BYPASS is ON` must **not** appear.
+- On Android, `flutter build apk --release --dart-define-from-file=env.json` (release builds never use
+  the bypass because `kDebugMode` is false).
+- Open the app signed out: the request form shows "Sign in to request data", and "Mark as reported" shows
+  no "recorded" note.
+
+**7. Optional clean-up later:** once released, you may delete `server/localTestBypass.js`,
+`src/lib/localTestApi.js`, the `TEMPORARY LOCAL-TEST BYPASS` blocks marked in the code and this document.

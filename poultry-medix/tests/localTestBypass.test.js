@@ -2,6 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import process from 'node:process'
 import express from 'express'
 import { localTestBypassEnabled, registerLocalTestRoutes } from '../server/localTestBypass.js'
 
@@ -86,8 +87,16 @@ test('clients only use the bypass behind the dev-only gate, and it is documented
   assert.match(devAccess, /if \(!import\.meta\.env\.DEV\) return false/)
   assert.match(read('../src/lib/localTestApi.js'), /if \(!import\.meta\.env\.DEV \|\| !isLocalTestBypassActive\(\)\) throw/)
   const doc = read('../docs/LOCAL_TEST_BYPASS.md')
-  for (const step of ['LOCAL_TEST_BYPASS = false', 'localTestBypass = false', 'PM_LOCAL_TEST_BYPASS=off', 'purge-tests --yes']) assert.ok(doc.includes(step), step)
+  for (const step of ['LOCAL_TEST_BYPASS = false', 'localTestBypass = false', 'PM_LOCAL_TEST_BYPASS=off', 'purge-tests --yes', 'strict_sign_in_migration.sql', 'PM_RELEASE_CHECK']) assert.ok(doc.includes(step), step)
   const index = read('../server/index.js')
   assert.match(index, /createLocalTestBypass\(\{ env: process\.env, supabaseUrl \}\)/)
   assert.match(read('../server/dxRoutes.js'), /!request\.authorizationHeader && localTestBypass\?\.appliesTo\(request\)/)
+})
+
+// Release gate: `PM_RELEASE_CHECK=1 npm test` fails while the temporary bypass is still switched on.
+test('release check: local-test bypass switched off in both apps', { skip: process.env.PM_RELEASE_CHECK !== '1' }, () => {
+  assert.match(read('../src/lib/devAccess.js'), /export const LOCAL_TEST_BYPASS = false/)
+  const android = new URL('file:///D:/A.Technical%20Skill/PoultryMedix%20android%20app/lib/core/dev_access.dart')
+  if (fs.existsSync(android)) assert.match(fs.readFileSync(android, 'utf8'), /static const localTestBypass = false;/)
+  assert.ok(fs.existsSync(new URL('../docs/release/strict_sign_in_migration.sql', import.meta.url)))
 })

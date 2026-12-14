@@ -63,7 +63,8 @@ export default function DataAccessRequest({ t, language, role }) {
       await submitDataRequest(form, mode, appRole)
       setForm(EMPTY)
       setOpen(false)
-      setState({ status: 'sent', message: t('dataReqSent') })
+      // TEMPORARY LOCAL-TEST BYPASS: test requests have no account email, so they get their own message.
+      setState({ status: 'sent', message: t(mode === 'local_test' ? 'dataReqSentLocalTest' : 'dataReqSent') })
       refresh()
     } catch (error) {
       if (error.fieldErrors) {
