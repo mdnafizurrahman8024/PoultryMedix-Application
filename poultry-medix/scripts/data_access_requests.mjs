@@ -1,0 +1,115 @@
+#!/usr/bin/env node
+// PoultryMedix team workflow for research data access requests (run locally, never in the browser).
+//
+//   node scripts/data_access_requests.mjs list [--status pending|approved|all]
+//   node scripts/data_access_requests.mjs approve <request-id> [--note "text"]
+//   node scripts/data_access_requests.mjs reject  <request-id> --note "reason shown to the requester"
+//   node scripts/data_access_requests.mjs export  <request-id> [--note "text"]
+//
+// `export` needs an approved request. It calls the team-only dx_research_export (k >= 3, aggregated),
+// writes data-exports/<id>/ (CSV with formula neutralization + UTF-8 BOM, CITATION.txt, REQUEST.json)
+// and marks the request fulfilled. Send the folder to the requester's account email (printed) through
+// the team's usual channel. data-exports/ is gitignored.
+//
+// Needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in poultry-medix/.env (server-side only).
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import dotenv from 'dotenv'
+import { createClient } from '@supabase/supabase-js'
+import { buildCitationFile, citationIsFinal } from '../src/lib/dataAccess.js'
+import { RESEARCH_COLUMNS, toCsv } from '../src/lib/outbreakReport.js'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+dotenv.config({ path: path.join(root, '.env'), quiet: true })
+
+const [command, id, ...rest] = process.argv.slice(2)
+const flag = (name) => {
+  const all = [id, ...rest]
+  const index = all.indexOf(`--${name}`)
+  return index >= 0 ? all[index + 1] : undefined
+}
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function usage(message) {
+  if (message) console.error(message)
+  console.error('Usage: node scripts/data_access_requests.mjs list [--status pending|approved|all] | approve <id> [--note ..] | reject <id> --note .. | export <id>')
+  process.exit(1)
+}
+
+const url = process.env.SUPABASE_URL?.trim()
+const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+if (!url || !serviceKey) usage('Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in poultry-medix/.env.')
+const supabase = createClient(url, serviceKey, { auth: { persistSession: false } })
+
+async function fetchRequest(requestId) {
+  if (!UUID.test(requestId || '')) usage('Give a request id (uuid).')
+  const { data, error } = await supabase.from('data_access_requests').select('*').eq('id', requestId).single()
+  if (error) throw new Error(`Request not found: ${error.message}`)
+  return data
+}
+
+async function emailOf(userId) {
+  try {
+    const { data } = await supabase.auth.admin.getUserById(userId)
+    return data?.user?.email || '(no email on the account)'
+  } catch {
+    return '(could not read the account email)'
+  }
+}
+
+async function setStatus(requestId, status, note, from) {
+  const patch = { status, updated_at: new Date().toISOString(), reviewed_at: new Date().toISOString() }
+  if (note !== undefined) patch.team_note = String(note).slice(0, 1000)
+  if (status === 'fulfilled') patch.fulfilled_at = new Date().toISOString()
+  const { data, error } = await supabase.from('data_access_requests').update(patch).eq('id', requestId).in('status', from).select('id,status').maybeSingle()
+  if (error) throw new Error(error.message)
+  if (!data) throw new Error(`Request is not in status ${from.join(' / ')}.`)
+  return data
+}
+
+async function main() {
+  if (command === 'list') {
+    const status = flag('status') || 'pending'
+    let query = supabase.from('data_access_requests').select('id,created_at,requester_role,organization,purpose,period_days,districts,status,user_id').order('created_at')
+    if (status !== 'all') query = query.eq('status', status)
+    const { data, error } = await query
+    if (error) throw new Error(error.message)
+    if (!data.length) return console.log(`No ${status} requests.`)
+    for (const r of data) {
+      console.log(`${r.id}  ${r.created_at.slice(0, 10)}  ${r.status.padEnd(9)} ${r.requester_role.padEnd(11)} ${r.purpose.padEnd(12)} ${r.period_days}d  ${r.organization}${r.districts.length ? `  [${r.districts.join(', ')}]` : ''}  <${await emailOf(r.user_id)}>`)
+    }
+    return
+  }
+  if (command === 'approve') return console.log(await setStatus(id, 'approved', flag('note'), ['pending']))
+  if (command === 'reject') {
+    if (!flag('note')) usage('Give the requester a reason with --note.')
+    return console.log(await setStatus(id, 'rejected', flag('note'), ['pending', 'approved']))
+  }
+  if (command === 'export') {
+    const request = await fetchRequest(id)
+    if (request.status !== 'approved') throw new Error(`Approve the request first (status is ${request.status}).`)
+    const { data: rows, error } = await supabase.rpc('dx_research_export', { p_days: request.period_days, p_districts: request.districts.length ? request.districts : null })
+    if (error) throw new Error(error.message)
+    const citation = JSON.parse(fs.readFileSync(path.join(root, 'src', 'data', 'dataCitation.json'), 'utf8'))
+    const day = new Date().toISOString().slice(0, 10)
+    const folder = path.join(root, '..', 'data-exports', request.id)
+    fs.mkdirSync(folder, { recursive: true })
+    const csvName = `poultrymedix-research-${request.period_days}d-${day}.csv`
+    fs.writeFileSync(path.join(folder, csvName), `﻿${toCsv(rows || [], RESEARCH_COLUMNS)}`)
+    fs.writeFileSync(path.join(folder, 'CITATION.txt'), buildCitationFile({ config: citation, request, rowCount: rows?.length || 0 }))
+    const { user_id: _omit, ...publicRequest } = request
+    fs.writeFileSync(path.join(folder, 'REQUEST.json'), `${JSON.stringify(publicRequest, null, 2)}\n`)
+    await setStatus(request.id, 'fulfilled', flag('note'), ['approved'])
+    console.log(`Wrote ${rows?.length || 0} rows to ${folder}`)
+    console.log(`Send to: ${await emailOf(request.user_id)}`)
+    if (!citationIsFinal(citation)) console.warn('Note: the citation is still a placeholder (src/data/dataCitation.json status "pending").')
+    return
+  }
+  usage()
+}
+
+main().catch((error) => {
+  console.error(error.message)
+  process.exit(1)
+})

@@ -1,15 +1,15 @@
 import L from 'leaflet'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Download, Phone, Users } from 'lucide-react'
+import { Phone, Users } from 'lucide-react'
 import { BANGLADESH_DISTRICT_COORDINATES } from '../lib/analyticsEngine.js'
 import { NOTIFIABLE_SLUGS } from '../lib/dxPipeline.js'
 import { loadReferenceBundle } from '../lib/diseaseReference.js'
-import { downloadResearchCsv, fetchCommunityOutbreaks } from '../lib/outbreakApi.js'
+import { fetchCommunityOutbreaks } from '../lib/outbreakApi.js'
 import { DLS_HELPLINE, helplineHref, summarizeCommunityOutbreaks } from '../lib/outbreakReport.js'
 import { requestUloDirectoryModal } from '../lib/uloDirectory.js'
+import DataAccessRequest from './DataAccessRequest.jsx'
 
 const SEVERITY_COLOR = { critical: '#b91c1c', high: '#c2410c', moderate: '#7c3aed' }
-const RESEARCH_ROLES = new Set(['VET_STUDENT', 'INTERN_VET', 'REGISTERED_VET', 'ADMIN', 'DLS_OFFICER'])
 const toBn = (text) => String(text).replace(/\d/g, (digit) => '০১২৩৪৫৬৭৮৯'[digit])
 
 function coordinatesFor(name) {
@@ -24,7 +24,8 @@ function escapeHtml(value) {
 /**
  * Phase 7 community layer: suspected diseases from PoultryMedix Smart Diagnosis, aggregated by
  * district on the server and shown only when at least 3 different users reported them. Adds the
- * one-click anonymized research CSV for students, interns, Registered Vets and DLS officers.
+ * request-based access to the anonymized research data for students, interns, Registered Vets and
+ * DLS officers (delivered by the team, never downloaded directly).
  */
 export default function CommunityOutbreakPanel({ mapRef, t, language, role }) {
   const bn = language === 'bn'
@@ -33,7 +34,6 @@ export default function CommunityOutbreakPanel({ mapRef, t, language, role }) {
   const [rows, setRows] = useState({ status: 'loading', data: [] })
   const [names, setNames] = useState({})
   const [showOnMap, setShowOnMap] = useState(true)
-  const [exportState, setExportState] = useState({ status: 'idle', message: '' })
   const layerRef = useRef(null)
 
   useEffect(() => {
@@ -89,16 +89,6 @@ export default function CommunityOutbreakPanel({ mapRef, t, language, role }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapRef, districts, showOnMap, names, language, t])
 
-  async function exportCsv() {
-    setExportState({ status: 'loading', message: '' })
-    try {
-      const count = await downloadResearchCsv(90)
-      setExportState({ status: 'done', message: t('researchExportDone', { count: num(count) }) })
-    } catch (error) {
-      setExportState({ status: 'error', message: error.message || t('researchExportError') })
-    }
-  }
-
   return (
     <section className="community-outbreak-card dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700" aria-labelledby="community-outbreak-title">
       <div className="map-card-heading map-card-heading--wrap">
@@ -151,19 +141,7 @@ export default function CommunityOutbreakPanel({ mapRef, t, language, role }) {
       )}
       <p className="dx-reference-note">{t('communityPrivacy')}</p>
 
-      {RESEARCH_ROLES.has(String(role || '').toUpperCase()) && (
-        <div className="research-export">
-          <div>
-            <strong>{t('researchExportTitle')}</strong>
-            <p>{t('researchExportHint')}</p>
-          </div>
-          <button type="button" className="diagnosis-submit" onClick={exportCsv} disabled={exportState.status === 'loading'}>
-            <Download size={15} aria-hidden="true" />
-            <span>{t(exportState.status === 'loading' ? 'researchExporting' : 'researchExportBtn')}</span>
-          </button>
-          {exportState.message && <p className={`rx-alert is-${exportState.status === 'error' ? 'warning' : 'info'}`} role="status">{exportState.message}</p>}
-        </div>
-      )}
+      <DataAccessRequest t={t} language={language} role={role} />
     </section>
   )
 }
