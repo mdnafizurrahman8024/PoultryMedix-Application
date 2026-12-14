@@ -73,12 +73,29 @@ The in-app User manual (profile menu) is role-specific (Farmer, Vet student, Int
 ## Grounded disease reference and citations (Phase 6, web + Android)
 
 - **Local database first.** `diseases` now carries a structured EN / BN reference (cause, spread, signs, post-mortem findings, farm actions, prevention, when to call a vet), similar-looking diseases, `report_urgently`, `zoonotic` and a `review_status` (`draft` → `vet_verified`, with reviewer and due date). It is linked through `disease_sources` (with page numbers) to the curated library in `evidence_sources`: WOAH Terrestrial Manual chapters, MSD Veterinary Manual pages, DLS STG Bangladesh 2022, AAAP Avian Disease Manual, FAO manuals and others listed in `scripts/reference_manifest.json`. Farm actions never name antibiotics or doses. Entries stay labelled **Draft** until a Registered Vet verifies them.
-- Rebuild after editing `src/data/diseaseReference.json`: `node scripts/reference_library.mjs coverage` (which pages of which book cover each disease), then `python scripts/build_phase6_reference.py` (migration + `src/data/diseaseReferenceSnapshot.json` offline bundle; copy it to the Android app as `assets/data/disease_reference.json`).
+- Rebuild after editing `src/data/diseaseReference.json`: `node scripts/reference_library.mjs coverage` (which pages of which book cover each disease), then `python scripts/build_disease_reference.py` (migration + `src/data/diseaseReferenceSnapshot.json` offline bundle; copy it to the Android app as `assets/data/disease_reference.json`).
 - `POST /api/dx/evidence` (signed in, **no AI quota**): reference + numbered sources: library pages, passages from the ingested books (`documents`), and PubMed reviews from NCBI E-utilities whose PMIDs `esummary` confirmed (poultry-disease MeSH, oncology excluded, 24 h cache).
 - `POST /api/dx/explain` (AI quota, one Gemini call, EN + BN together, opt-in button): the model may cite only the server's `[n]` evidence; `verifyCitations()` strips any other marker and reports how many were removed (the Android app re-checks too).
 - The result report's guidance now comes from the reference (no background Gemini call on every diagnosis).
-- **Reference books → vector store:** `node scripts/ingest_reference_library.mjs --dry-run` parses the tier-1/2 PDFs into page-aware chunks (about 2,400 chunks, ~48 batch requests). A real run needs `GEMINI_API_KEY` and `SUPABASE_SERVICE_ROLE_KEY` in `.env`, uses batched `gemini-embedding-001` (768-d) with pauses and 429 back-off, stores `{source_code, book_name, page}` metadata, skips sources already stored and supports `--source CODE` / `--replace`.
+- **Reference books → vector store:** `node scripts/ingest_reference_library.mjs --dry-run` parses the tier-1/2 PDFs into page-aware chunks (about 2,400 chunks, ~48 batch requests). A real run needs `GEMINI_API_KEY` and `SUPABASE_SERVICE_ROLE_KEY` in `.env`, uses batched `gemini-embedding-001` (768-d) with pauses and 429 back-off, stores `{source_code, book_name, page}` metadata, skips sources already stored and supports `--source CODE`, `--source-type TYPE` and `--replace` (see the two-tier section below).
 - Web of Science is not used (subscription only). Tests: `tests/dxEvidence.golden.test.js` (mocked Gemini and NCBI).
+
+## Two-tier knowledge base and role-adaptive answers
+
+- **Tier 1 — PoultryMedix Reference Book** (`source_type = 'pmedix_ref_book'`, code `PMEDIX-REF-BOOK`): the in-app reference and the primary local source. Until the compiled book file is set in `scripts/reference_manifest.json` (`file`), the structured EN/BN reference (`src/data/diseaseReference.json`) is ingested as its draft edition, one passage per disease and language. It is always evidence `[1]`.
+- **Tier 2 — supporting sources** in `evidence_sources` / `documents`: `textbook` (MSD, DLS STG, MAAIF guidelines…), `research_paper` (Bangladesh studies) and `verified_online` (WOAH, WHO, FAO, AAAP, NCBI-confirmed PubMed). `evidence_sources.kb_tier` is a generated column (1 for the book, else 2). Full commercial textbooks are not ingested without a licence, because `documents` is publicly readable.
+- Ingest: `node scripts/ingest_reference_library.mjs [--dry-run] [--source CODE,CODE] [--source-type TYPE,TYPE] [--replace] [--limit N]`. `--replace --source-type pmedix_ref_book` re-ingests one tier after a new edition. A real run needs `SUPABASE_SERVICE_ROLE_KEY` in `.env` (server-side only).
+- **Role-adaptive answers.** The server decides the mode from the verified profile role: **farmer** mode gives plain EN/BN farm steps, biosecurity and prevention (no drug names, no jargon); **clinical** mode (vet student, intern, Registered Vet) adds pathophysiology, differential diagnosis, post-mortem lesion correlations and confirmatory tests. Every field is citation-checked (Bangla-digit markers included).
+
+## Outbreak map, ULO / DLS 16358 escalation and research export (Phase 7, web + Android)
+
+- Migration `202612180002_phase7_outbreak_escalation_export.sql`: `smart_diagnosis_logs.escalated_at` / `escalation_channel`, and three security-definer functions. Clients never read other users' rows.
+  - `dx_outbreak_summary(p_days)` (anon + signed in): suspected diseases (top differential Likely / Possible) by district, returned only when **at least 3 different users** reported them.
+  - `mark_dx_escalated(p_log_id, p_channel)` (signed in, owner only, first channel wins): `dls_16358`, `ulo` or `telemedicine`. `/api/dx/analyze` now returns `logId` for this.
+  - `dx_research_export(p_days)` (vet student, intern, Registered Vet, DLS officer): weekly counts by district, species, age band and flock band; no ids, free text or photos; k ≥ 3.
+- Diagnosis result: **Report this outbreak** bar — call 16358, find the ULO, send an anonymized SMS / share. The report has flock facts, district and suspected diseases only.
+- Outbreak map: **Community outbreak reports** layer and list; **Download CSV** for vet roles (RFC 4180, formula-safe, UTF-8 BOM).
+- Tests: `tests/outbreak.golden.test.js`; Android `test/outbreak_report_test.dart`.
 
 ## Veterinary data features
 

@@ -1,19 +1,25 @@
 import { useState } from 'react'
 import Icon from './Icon.jsx'
 import { explainDisease, fetchDiseaseEvidence, loadReferenceBundle, offlineDiseaseReference } from '../lib/diseaseReference.js'
+import { explainModeFor } from '../lib/dxEvidence.js'
 
 const toBn = (text) => String(text).replace(/\d/g, (digit) => '০১২৩৪৫৬৭৮৯'[digit])
 
 /**
- * Phase 6: grounded reference for one differential. Opens from the offline bundle at once, then
- * adds book passages and NCBI-confirmed PubMed reviews from /api/dx/evidence (no AI quota). The AI
- * narrative is opt-in and may cite only the numbered sources shown here.
+ * Grounded reference for one differential (two-tier knowledge base).
+ *   Tier 1: PoultryMedix Reference Book (the structured EN/BN reference, offline bundle).
+ *   Tier 2: supporting textbooks, research papers and verified online authorities (+ PubMed).
+ * Farmer mode shows plain farm steps; clinical modes (student / intern / vet) show the full reference.
+ * /api/dx/evidence adds passages and NCBI-confirmed PubMed reviews (no AI quota); the AI explanation is
+ * opt-in, may cite only the numbered sources, and its depth follows the server-verified role.
  */
-export default function DiseaseReferenceCard({ slug, t, language, symptoms = '' }) {
+export default function DiseaseReferenceCard({ slug, t, language, symptoms = '', userRole = 'farmer' }) {
   const bn = language === 'bn'
   const [state, setState] = useState({ status: 'idle', reference: null, evidence: [], online: false })
   const [names, setNames] = useState({})
-  const [explain, setExplain] = useState({ status: 'idle', narrative: null, dropped: 0 })
+  const [explain, setExplain] = useState({ status: 'idle', narrative: null, dropped: 0, mode: null })
+  const [mode, setMode] = useState(() => explainModeFor(userRole))
+  const clinical = mode === 'clinical'
 
   async function load() {
     if (state.status !== 'idle') return
@@ -26,9 +32,10 @@ export default function DiseaseReferenceCard({ slug, t, language, symptoms = '' 
     }
     setState({ status: 'ready', reference: offline.reference, evidence: offline.evidence, online: false })
     try {
-      const live = await fetchDiseaseEvidence(slug)
+      const live = await fetchDiseaseEvidence(slug, { userRole })
       if (live?.reference && Array.isArray(live.evidence)) {
         setState({ status: 'ready', reference: live.reference, evidence: live.evidence, online: true })
+        if (live.mode) setMode(live.mode)
       }
     } catch {
       // Offline or signed out: the bundled reference and curated sources stay on screen.
@@ -36,15 +43,16 @@ export default function DiseaseReferenceCard({ slug, t, language, symptoms = '' 
   }
 
   async function runExplain() {
-    setExplain({ status: 'loading', narrative: null, dropped: 0 })
+    setExplain({ status: 'loading', narrative: null, dropped: 0, mode: null })
     try {
-      const result = await explainDisease({ slug, text: symptoms, language })
+      const result = await explainDisease({ slug, text: symptoms, language, userRole })
       if (Array.isArray(result.evidence) && result.evidence.length) {
         setState((current) => ({ ...current, evidence: result.evidence, online: true }))
       }
-      setExplain({ status: 'ready', narrative: result.narrative, dropped: result.droppedCitations?.length || 0 })
+      if (result.mode) setMode(result.mode)
+      setExplain({ status: 'ready', narrative: result.narrative, dropped: result.droppedCitations?.length || 0, mode: result.mode })
     } catch {
-      setExplain({ status: 'error', narrative: null, dropped: 0 })
+      setExplain({ status: 'error', narrative: null, dropped: 0, mode: null })
     }
   }
 
@@ -54,6 +62,8 @@ export default function DiseaseReferenceCard({ slug, t, language, symptoms = '' 
   const num = (value) => (bn ? toBn(value) : String(value))
   // Citation markers use the same digits as the numbered source list.
   const cite = (line) => (bn ? String(line).replace(/\[[\d,\s–-]+\]/g, (marker) => toBn(marker)) : line)
+  const list = (lines) => <ul>{lines.map((line) => <li key={line}>{cite(line)}</li>)}</ul>
+  const similar = ref?.differentials?.map((s) => (bn ? names[s]?.name_bn : names[s]?.name_en) || s.replace(/_/g, ' ')).join(', ')
 
   return (
     <details className="dx-reference" onToggle={(event) => event.currentTarget.open && load()}>
@@ -64,8 +74,9 @@ export default function DiseaseReferenceCard({ slug, t, language, symptoms = '' 
       {state.status === 'loading' && <p className="rx-context-hint">{t('dxRefLoading')}</p>}
       {state.status === 'missing' && <p className="rx-context-hint">{t('dxRefMissing')}</p>}
       {text && (
-        <div className="dx-reference-body">
+        <div className={`dx-reference-body is-${mode}`}>
           <div className="dx-reference-badges">
+            <span className="dx-ref-badge is-mode">{t(clinical ? 'dxRefModeClinical' : 'dxRefModeFarmer')}</span>
             <span className={`dx-ref-badge ${ref.review_status === 'vet_verified' ? 'is-verified' : 'is-draft'}`}>
               {t(ref.review_status === 'vet_verified' ? 'dxRefVerified' : 'dxRefDraft')}
             </span>
@@ -73,29 +84,38 @@ export default function DiseaseReferenceCard({ slug, t, language, symptoms = '' 
             {ref.zoonotic && <span className="dx-ref-badge is-urgent">{t('dxRefZoonotic')}</span>}
             {ref.woah_listed && <span className="dx-ref-badge">{t('dxRefWoah')}</span>}
           </div>
-          <dl>
-            <dt>{t('dxRefCause')}</dt><dd>{text.cause}</dd>
-            <dt>{t('dxRefSpread')}</dt><dd>{text.spread}</dd>
-            <dt>{t('dxRefSigns')}</dt><dd><ul>{text.signs.map((line) => <li key={line}>{line}</li>)}</ul></dd>
-            <dt>{t('dxRefLesions')}</dt><dd><ul>{text.lesions.map((line) => <li key={line}>{line}</li>)}</ul></dd>
-            <dt>{t('dxRefActions')}</dt><dd><ul>{text.actions.map((line) => <li key={line}>{line}</li>)}</ul></dd>
-            <dt>{t('dxRefPrevention')}</dt><dd>{text.prevention}</dd>
-            <dt>{t('dxRefCallVet')}</dt><dd>{text.call_vet}</dd>
-          </dl>
-          {ref.differentials?.length > 0 && (
-            <p className="dx-reference-also">{t('dxRefAlsoConsider')}: {ref.differentials.map((s) => (bn ? names[s]?.name_bn : names[s]?.name_en) || s.replace(/_/g, ' ')).join(', ')}</p>
+
+          {clinical ? (
+            <dl>
+              <dt>{t('dxRefCause')}</dt><dd>{text.cause}</dd>
+              <dt>{t('dxRefSpread')}</dt><dd>{text.spread}</dd>
+              <dt>{t('dxRefSigns')}</dt><dd>{list(text.signs)}</dd>
+              <dt>{t('dxRefLesions')}</dt><dd>{list(text.lesions)}</dd>
+              <dt>{t('dxRefActions')}</dt><dd>{list(text.actions)}</dd>
+              <dt>{t('dxRefPrevention')}</dt><dd>{text.prevention}</dd>
+              <dt>{t('dxRefCallVet')}</dt><dd>{text.call_vet}</dd>
+            </dl>
+          ) : (
+            <dl>
+              <dt>{t('dxRefActions')}</dt><dd>{list(text.actions)}</dd>
+              <dt>{t('dxRefSigns')}</dt><dd>{list(text.signs)}</dd>
+              <dt>{t('dxRefPrevention')}</dt><dd>{text.prevention}</dd>
+              <dt>{t('dxRefCallVet')}</dt><dd>{text.call_vet}</dd>
+              <dt>{t('dxRefCause')}</dt><dd>{text.cause}</dd>
+            </dl>
           )}
+          {clinical && similar && <p className="dx-reference-also">{t('dxRefAlsoConsider')}: {similar}</p>}
 
           <h6>{t('dxRefSources')}</h6>
           <ol className="dx-reference-sources">
             {state.evidence.map((item) => (
-              <li key={item.id} value={item.id}>
+              <li key={item.id} value={item.id} className={item.kbTier === 1 ? 'is-tier1' : ''}>
                 <span className="dx-ref-id">[{num(item.id)}]</span>{' '}
                 {item.url ? <a href={item.url} target="_blank" rel="noopener noreferrer">{item.title}</a> : <span>{item.title}</span>}
-                {item.publisher && <span className="dx-ref-meta"> — {item.publisher}</span>}
+                {clinical && item.publisher && <span className="dx-ref-meta"> — {item.publisher}</span>}
                 {item.locator && <span className="dx-ref-meta"> ({item.locator})</span>}
-                {item.kind === 'pubmed' && <span className="dx-ref-kind">PubMed</span>}
-                {item.snippet && <q className="dx-ref-snippet">{item.snippet.slice(0, 220)}…</q>}
+                {item.sourceType && <span className={`dx-ref-kind is-${item.sourceType}`}>{t(`dxRefType_${item.sourceType}`)}</span>}
+                {clinical && item.snippet && <q className="dx-ref-snippet">{item.snippet.slice(0, 220)}…</q>}
               </li>
             ))}
           </ol>
@@ -106,14 +126,18 @@ export default function DiseaseReferenceCard({ slug, t, language, symptoms = '' 
               <Icon name="spark" size={14} />
               <span>{t(explain.status === 'loading' ? 'dxRefExplaining' : 'dxRefExplainBtn')}</span>
             </button>
-            <small>{t('dxRefExplainHint')}</small>
+            <small>{t(clinical ? 'dxRefExplainHintClinical' : 'dxRefExplainHint')}</small>
           </div>
           {explain.status === 'error' && <p className="rx-alert is-warning">{t('dxRefExplainError')}</p>}
           {narrative && (
             <div className="dx-reference-narrative" aria-live="polite">
               <h6>{t('dxRefExplainTitle')}</h6>
               <p>{cite(narrative.summary)}</p>
-              {narrative.points?.length > 0 && <ul>{narrative.points.map((line) => <li key={line}>{cite(line)}</li>)}</ul>}
+              {narrative.pathophysiology && (<><h6>{t('dxRefPatho')}</h6><p>{cite(narrative.pathophysiology)}</p></>)}
+              {narrative.differentials?.length > 0 && (<><h6>{t('dxRefDiffs')}</h6>{list(narrative.differentials)}</>)}
+              {narrative.lesions?.length > 0 && (<><h6>{t('dxRefLesionCorr')}</h6>{list(narrative.lesions)}</>)}
+              {narrative.confirm?.length > 0 && (<><h6>{t('dxRefConfirm')}</h6>{list(narrative.confirm)}</>)}
+              {narrative.points?.length > 0 && (<><h6>{t(explain.mode === 'clinical' ? 'dxRefNextSteps' : 'dxRefActions')}</h6>{list(narrative.points)}</>)}
               {explain.dropped > 0 && <p className="dx-reference-note">{t('dxRefDropped', { count: num(explain.dropped) })}</p>}
             </div>
           )}

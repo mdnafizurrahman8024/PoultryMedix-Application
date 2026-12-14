@@ -1,5 +1,5 @@
 /**
- * Phase 6 web client for the grounded disease reference.
+ * Web client for the grounded disease reference (two-tier: PoultryMedix Reference Book + supporting sources).
  *   - The offline bundle (src/data/diseaseReferenceSnapshot.json) is loaded on demand, so the
  *     reference and its curated sources show instantly and without internet.
  *   - /api/dx/evidence adds book passages and NCBI-confirmed PubMed reviews (no AI quota).
@@ -23,12 +23,13 @@ export async function offlineDiseaseReference(slug) {
   return { reference: { slug, ...reference }, evidence: buildEvidence({ reference, library: bundle.sources }), referenceSource: 'bundle' }
 }
 
-export function fetchDiseaseEvidence(slug, { accessToken } = {}) {
-  return postToAiGateway('/api/dx/evidence', { slug }, { accessToken })
+// userRole only matters for the local dev guest; signed-in users get the role from their profile.
+export function fetchDiseaseEvidence(slug, { accessToken, userRole } = {}) {
+  return postToAiGateway('/api/dx/evidence', { slug, ...(userRole ? { userRole } : {}) }, { accessToken })
 }
 
-export function explainDisease({ slug, text = '', language = 'en', accessToken } = {}) {
-  return postToAiGateway('/api/dx/explain', { slug, text, language }, { accessToken })
+export function explainDisease({ slug, text = '', language = 'en', accessToken, userRole } = {}) {
+  return postToAiGateway('/api/dx/explain', { slug, text, language, ...(userRole ? { userRole } : {}) }, { accessToken })
 }
 
 const normalName = (value) => String(value || '').toLowerCase().replace(/\(.*?\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim()

@@ -1,20 +1,25 @@
-// Phase 6: ingests the curated reference library (scripts/reference_manifest.json) into the
-// Supabase documents vector store with page-level citations.
+// Two-tier knowledge base ingest into the Supabase documents vector store (page-level citations).
 //
-//   node scripts/ingest_reference_library.mjs --dry-run            parse + chunk only (no API calls)
-//   node scripts/ingest_reference_library.mjs --source MSD-ND      one source
-//   node scripts/ingest_reference_library.mjs                      every tier-1/2 source not yet stored
-//   node scripts/ingest_reference_library.mjs --replace --source X re-ingest a source
+//   Tier 1  pmedix_ref_book   PoultryMedix Reference Book (built from src/data/diseaseReference.json
+//                             until the compiled book file is set in the manifest)
+//   Tier 2  textbook | research_paper | verified_online   supporting sources (scripts/reference_manifest.json)
+//
+//   node scripts/ingest_reference_library.mjs --dry-run                          parse + chunk only (no API calls)
+//   node scripts/ingest_reference_library.mjs --source-type pmedix_ref_book      one tier / type
+//   node scripts/ingest_reference_library.mjs --source DLS-STG-2022,WOAH-TM-ND   chosen sources
+//   node scripts/ingest_reference_library.mjs --replace --source-type pmedix_ref_book   rebuild the book
+//   node scripts/ingest_reference_library.mjs --limit 400 ...                    stop after N passages (sample run)
 //
 // Needs GEMINI_API_KEY and SUPABASE_SERVICE_ROLE_KEY in poultry-medix/.env (server-side only; never
 // VITE_). Embeddings use gemini-embedding-001 (768-d, RETRIEVAL_DOCUMENT) in batches, with a pause
-// between batches and back-off on 429 so the free tier is not exhausted. Each row's metadata carries
-// source_code, book_name, source_file, page and chunk_index, so answers can cite book + page.
+// between batches and back-off on 429 so the free tier is not exhausted. Sources already stored are
+// skipped unless --replace. Each row's metadata: source_code, source_type, kb_tier (1 | 2),
+// trust_tier, book_name, source_file, page or section, language, chunk_index.
 import path from 'node:path'
 import process from 'node:process'
 import dotenv from 'dotenv'
 import { createClient } from '@supabase/supabase-js'
-import { chunkPages, extractPages, loadManifest, projectRoot } from './reference_library.mjs'
+import { SOURCE_TYPES, chunkPages, extractPages, kbTierOf, loadManifest, projectRoot, referenceBookPassages } from './reference_library.mjs'
 
 dotenv.config({ path: path.join(projectRoot, '.env'), quiet: true })
 dotenv.config({ path: path.join(projectRoot, 'server', '.env'), quiet: true })
@@ -26,9 +31,14 @@ const PAUSE_MS = 15_000
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 const args = process.argv.slice(2)
-const dryRun = args.includes('--dry-run')
-const replace = args.includes('--replace')
-const only = args.includes('--source') ? args[args.indexOf('--source') + 1] : null
+const flag = (name) => args.includes(name)
+const option = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : null)
+const list = (value) => (value ? value.split(',').map((v) => v.trim()).filter(Boolean) : null)
+const dryRun = flag('--dry-run')
+const replace = flag('--replace')
+const onlyCodes = list(option('--source'))
+const onlyTypes = list(option('--source-type'))
+const limit = option('--limit') ? Number.parseInt(option('--limit'), 10) : Infinity
 
 async function embedBatch(texts, apiKey) {
   for (let attempt = 1; attempt <= 6; attempt += 1) {
@@ -56,10 +66,26 @@ async function embedBatch(texts, apiKey) {
   throw new Error('Gemini kept refusing the embedding request (quota). Try again later.')
 }
 
+/** Passages for one manifest source: { content, page?, section?, language? }. */
+async function passagesFor(manifest, source) {
+  if (source.builtin && !source.file) {
+    return (await referenceBookPassages(source.builtin)).map((p) => ({ content: p.content, section: p.section, language: p.language, slug: p.slug }))
+  }
+  const pages = await extractPages(path.join(manifest.directory, source.file))
+  return chunkPages(pages).map((c) => ({ content: c.content, page: c.page }))
+}
+
 async function main() {
+  for (const type of onlyTypes || []) {
+    if (!SOURCE_TYPES.includes(type)) throw new Error(`Unknown --source-type ${type}. Use one of: ${SOURCE_TYPES.join(', ')}.`)
+  }
   const manifest = await loadManifest()
-  const sources = manifest.sources.filter((s) => s.tier <= 2 && (!only || s.code === only))
-  if (!sources.length) throw new Error(only ? `No tier-1/2 source with code ${only}.` : 'No sources to ingest.')
+  const sources = manifest.sources.filter((s) => s.tier <= 2 && (!onlyCodes || onlyCodes.includes(s.code)) && (!onlyTypes || onlyTypes.includes(s.source_type)))
+  if (!sources.length) throw new Error('No tier-1/2 sources match the filters.')
+  if (onlyCodes) {
+    const missing = onlyCodes.filter((code) => !sources.some((s) => s.code === code))
+    if (missing.length) throw new Error(`Not in the manifest (or trust tier 3): ${missing.join(', ')}`)
+  }
 
   let supabase = null
   let apiKey = null
@@ -69,43 +95,66 @@ async function main() {
     const url = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '').trim()
     if (!apiKey || !serviceKey || !url) throw new Error('Set GEMINI_API_KEY, SUPABASE_SERVICE_ROLE_KEY and SUPABASE_URL in poultry-medix/.env (or use --dry-run).')
     supabase = createClient(url, serviceKey, { auth: { persistSession: false } })
+    if (replace && onlyTypes && !onlyCodes) {
+      // Clean rebuild of a whole type (e.g. a new edition of the PoultryMedix Reference Book).
+      for (const type of onlyTypes) {
+        const { error } = await supabase.from('documents').delete().eq('metadata->>source_type', type)
+        if (error) throw new Error(`delete ${type} failed: ${error.message}`)
+        console.log(`Removed stored passages of type ${type}.`)
+      }
+    }
   }
 
   let total = 0
   for (const source of sources) {
-    const pages = await extractPages(path.join(manifest.directory, source.file))
-    const chunks = chunkPages(pages)
-    total += chunks.length
+    if (total >= limit) break
+    const passages = (await passagesFor(manifest, source)).slice(0, Math.max(0, limit - total))
+    const kbTier = kbTierOf(source.source_type)
     if (dryRun) {
-      console.log(`${source.code}: ${pages.length} pages → ${chunks.length} chunks`)
+      console.log(`${source.code} [${source.source_type}, tier ${kbTier}]: ${passages.length} passages`)
+      total += passages.length
       continue
     }
     const { count, error: countError } = await supabase.from('documents').select('id', { count: 'exact', head: true }).eq('metadata->>source_code', source.code)
     if (countError) throw new Error(`documents count failed: ${countError.message}`)
     if (count && !replace) {
-      console.log(`${source.code}: already stored (${count} chunks) — skipped (use --replace to redo)`)
+      console.log(`${source.code}: already stored (${count} passages) — skipped (use --replace to redo)`)
       continue
     }
     if (count && replace) {
       const { error } = await supabase.from('documents').delete().eq('metadata->>source_code', source.code)
       if (error) throw new Error(`delete failed: ${error.message}`)
     }
-    console.log(`${source.code}: ${chunks.length} chunks`)
-    for (let start = 0; start < chunks.length; start += BATCH) {
-      const slice = chunks.slice(start, start + BATCH)
-      const vectors = await embedBatch(slice.map((c) => c.content), apiKey)
-      const rows = slice.map((chunk, i) => ({
-        content: chunk.content,
+    console.log(`${source.code} [${source.source_type}]: ${passages.length} passages`)
+    for (let start = 0; start < passages.length; start += BATCH) {
+      const slice = passages.slice(start, start + BATCH)
+      const vectors = await embedBatch(slice.map((p) => p.content), apiKey)
+      const rows = slice.map((p, i) => ({
+        content: p.content,
         embedding: vectors[i],
-        metadata: { source_code: source.code, book_name: source.title, source_file: source.file, page: chunk.page, chunk_index: start + i, tier: source.tier },
+        metadata: {
+          source_code: source.code,
+          source_type: source.source_type,
+          kb_tier: kbTier,
+          trust_tier: source.tier,
+          book_name: source.title,
+          source_file: source.file || source.builtin,
+          page: p.page ?? null,
+          section: p.section ?? null,
+          disease_slug: p.slug ?? null,
+          language: p.language || 'en',
+          chunk_index: start + i,
+        },
       }))
       const { error } = await supabase.from('documents').insert(rows)
       if (error) throw new Error(`insert failed: ${error.message}`)
-      console.log(`  stored ${Math.min(start + BATCH, chunks.length)}/${chunks.length}`)
-      if (start + BATCH < chunks.length) await sleep(PAUSE_MS)
+      total += rows.length
+      console.log(`  stored ${Math.min(start + BATCH, passages.length)}/${passages.length} (run total ${total})`)
+      if (start + BATCH < passages.length) await sleep(PAUSE_MS)
     }
+    if (total < limit) await sleep(PAUSE_MS)
   }
-  console.log(dryRun ? `Dry run: ${total} chunks would be embedded (about ${Math.ceil(total / BATCH)} batch requests).` : 'Done.')
+  console.log(dryRun ? `Dry run: ${total} passages would be embedded (about ${Math.ceil(total / BATCH)} batch requests).` : `Done: ${total} passages stored.`)
 }
 
 main().catch((error) => {

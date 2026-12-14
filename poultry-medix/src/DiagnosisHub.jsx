@@ -7,7 +7,7 @@ import { auditMedicineOffline } from './lib/knowledgeBase.js'
 import { saveDiagnosisLog, savePrescriptionLog } from './lib/clinicalLogsStore.js'
 import { isLocalDevGuestAllowed, requestSignIn } from './lib/devAccess.js'
 import { getSheds, POULTRYMEDIX_SHEDS_UPDATED_EVENT } from './lib/shedManager.js'
-import { getReportAiFallbackNote } from './lib/aiServiceAdapter.js'
+import { getReportAiFallbackNote, toAiAccessRole } from './lib/aiServiceAdapter.js'
 import { groundedExplanation } from './lib/diseaseReference.js'
 import { getVerifiedVeterinarySources } from './lib/veterinarySources.js'
 import { readAttachmentAsDataUrl } from './lib/bookingContextHelper.js'
@@ -437,17 +437,18 @@ export default function DiagnosisHub({
       setDxRejection('')
       let dx = null
       let visualResult = null
+      const dxContext = {
+        species: String(resolvedBirdType).toLowerCase(),
+        ageDays: resolvedAgeDays === '' ? null : Number(resolvedAgeDays),
+        flockSize: resolvedFlockCount === '' ? null : Number(resolvedFlockCount),
+        district: taggedShed?.district || '',
+      }
       if (image || symptomText) {
         try {
           dx = await runSmartDiagnosisPipeline({
             text: symptomText,
             imageFile: image,
-            context: {
-              species: String(resolvedBirdType).toLowerCase(),
-              ageDays: resolvedAgeDays === '' ? null : Number(resolvedAgeDays),
-              flockSize: resolvedFlockCount === '' ? null : Number(resolvedFlockCount),
-              district: taggedShed?.district || '',
-            },
+            context: dxContext,
             appLanguage: language,
             accessToken,
             onModelWarning: (modelError) => setModelWarning(`${t('visualModelUnavailable')} ${modelError.message}`),
@@ -464,7 +465,7 @@ export default function DiagnosisHub({
         return
       }
       if (dx?.status === 'ok') {
-        setDxResult(dx)
+        setDxResult({ ...dx, context: dxContext })
         if (dx.imageModel?.top) visualResult = { label: dx.imageModel.top.disease, confidence: dx.imageModel.top.confidence, predictions: [dx.imageModel.top] }
       }
 
@@ -1020,7 +1021,7 @@ export default function DiagnosisHub({
           </div>
 
           {dxRejection && <DxImageRejection reason={dxRejection} t={t} onRemovePhoto={() => { setImage(null); setImagePhotoDataUrl(''); setDxRejection('') }} />}
-          {dxResult && <DxResultPanel result={dxResult} t={t} language={language} onEscalate={handleEscalateToTelemedicine} symptoms={symptoms.trim()} />}
+          {dxResult && <DxResultPanel result={dxResult} t={t} language={language} onEscalate={handleEscalateToTelemedicine} symptoms={symptoms.trim()} userRole={toAiAccessRole(role)} />}
 
           {currentReport && (
             <>

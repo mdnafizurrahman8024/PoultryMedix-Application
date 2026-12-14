@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import express from 'express'
-import { buildEvidence, isValidPmid, pubmedQueryFor, verifyCitations } from '../src/lib/dxEvidence.js'
+import { buildEvidence, explainModeFor, isValidPmid, pubmedQueryFor, verifyCitations } from '../src/lib/dxEvidence.js'
 import { createPubMedLookup, createReferenceLoader, registerDxEvidenceRoutes } from '../server/dxEvidence.js'
 
 const root = path.resolve(import.meta.dirname, '..')
@@ -22,6 +22,10 @@ test('verifyCitations keeps supplied ids and strips invented ones', () => {
   assert.equal(out.uncitedSentences, 1)
   assert.deepEqual(verifyCitations('Ranges work [1-3].', [1, 2, 3]).cited, [1, 2, 3])
   assert.equal(verifyCitations('বাংলাতেও কাজ করে [4]।', [1]).text, 'বাংলাতেও কাজ করে।')
+  // Bangla-digit markers are checked too (an invented [৯৯] must not slip through).
+  const bnCheck = verifyCitations('রানীক্ষেত দ্রুত ছড়ায় [১, ৩]। নতুন ওষুধ আছে [৯৯]।', [1, 2, 3])
+  assert.equal(bnCheck.text, 'রানীক্ষেত দ্রুত ছড়ায় [1, 3]। নতুন ওষুধ আছে।')
+  assert.deepEqual(bnCheck.dropped, [99])
 })
 
 test('PMIDs must be plain numbers', () => {
@@ -86,13 +90,16 @@ test('PubMed lookup returns only PMIDs that esummary confirms', async () => {
   assert.equal(calls.length, 2) // cached
 })
 
-async function withServer(gemini, run) {
+async function withServer(gemini, run, role = 'farmer') {
   const calls = []
   const app = express()
   app.use(express.json())
   registerDxEvidenceRoutes(app, {
     requireSignedInUser: (_q, _r, next) => next(),
-    requireAiUser: (_q, _r, next) => next(),
+    requireAiUser: (request, _r, next) => {
+      request.aiRole = role
+      next()
+    },
     geminiGenerate: async (parts) => {
       calls.push(parts)
       return JSON.stringify(gemini)
@@ -146,4 +153,40 @@ test('route: explain keeps real citations, strips invented ones and reports them
     assert.deepEqual(r.body.droppedCitations.sort((a, b) => a - b), [42, 99])
     assert.equal(r.body.narrative.bn.summary, 'রানীক্ষেত দ্রুত ছড়ায় [1]।')
   })
+})
+
+test('two-tier evidence: the PoultryMedix Reference Book is [1], supporting sources follow with their type', () => {
+  const evidence = buildEvidence({ reference: bundle.diseases.coccidiosis, library: bundle.sources })
+  assert.equal(evidence[0].code, 'PMEDIX-REF-BOOK')
+  assert.equal(evidence[0].kbTier, 1)
+  assert.equal(evidence[0].sourceType, 'pmedix_ref_book')
+  assert.match(evidence[0].locator, /^§ Coccidiosis/)
+  assert.ok(evidence.slice(1).every((e) => e.kbTier === 2 && ['textbook', 'research_paper', 'verified_online'].includes(e.sourceType)))
+  for (const [slug, d] of Object.entries(bundle.diseases)) assert.equal(d.sources[0].code, 'PMEDIX-REF-BOOK', slug)
+  assert.equal(explainModeFor('farmer'), 'farmer')
+  assert.equal(explainModeFor(undefined), 'farmer')
+  assert.equal(explainModeFor('vet_student'), 'clinical')
+  assert.equal(explainModeFor('registered_vet'), 'clinical')
+})
+
+test('route: explain depth follows the verified role (farmer plain, clinical detailed)', async () => {
+  const clinicalAnswer = {
+    en: { summary: 'Velogenic NDV causes systemic disease [1, 2].', pathophysiology: 'Viral replication in the gut and nerves [2].', differentials: ['Avian influenza — needs PCR [1]'], lesions: ['Proventricular haemorrhage — viscerotropic strain [2]'], confirm: ['RT-PCR [2]'], points: ['Report to ULO [1]'] },
+    bn: { summary: 'রানীক্ষেত [1]।', points: ['ULO-তে জানান [1]'] },
+  }
+  await withServer(clinicalAnswer, async (post, calls) => {
+    const r = await post('/api/dx/explain', { slug: 'newcastle_disease', text: 'twisted neck' })
+    assert.equal(r.body.mode, 'clinical')
+    assert.match(calls[0][0].text, /pathophysiology/i)
+    assert.match(calls[0][0].text, /Tier 1: PoultryMedix Reference Book/)
+    assert.equal(r.body.narrative.en.pathophysiology, 'Viral replication in the gut and nerves [2].')
+    assert.deepEqual(r.body.narrative.en.confirm, ['RT-PCR [2]'])
+  }, 'registered_vet')
+  await withServer(clinicalAnswer, async (post, calls) => {
+    const r = await post('/api/dx/explain', { slug: 'newcastle_disease' })
+    assert.equal(r.body.mode, 'farmer')
+    assert.match(calls[0][0].text, /Audience: a poultry FARMER/)
+    assert.match(calls[0][0].text, /Never name antibiotics/)
+    assert.equal(r.body.narrative.en.pathophysiology, undefined) // farmers get the plain shape only
+  }, 'farmer')
 })
