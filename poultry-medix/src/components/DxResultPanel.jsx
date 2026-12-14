@@ -1,0 +1,107 @@
+import Icon from './Icon.jsx'
+
+const pct = (value) => `${Math.round(Math.max(0, Math.min(1, value)) * 100)}%`
+const toBn = (text) => String(text).replace(/\d/g, (digit) => '০১২৩৪৫৬৭৮৯'[digit])
+
+/** Polite EN/BN rejection of a photo that is not a usable poultry photo, with photo tips. No scores. */
+export function DxImageRejection({ reason, t, onRemovePhoto }) {
+  return (
+    <section className="dx-rejection" role="alert" aria-labelledby="dx-rejection-title">
+      <div className="dx-rejection-head">
+        <Icon name="image" size={18} />
+        <h4 id="dx-rejection-title">{t('dxRejectTitle')}</h4>
+      </div>
+      <p>{t(`dxReject_${reason}`)}</p>
+      <p className="dx-rejection-next">{t('dxRejectNext')}</p>
+      <details className="dx-photo-tips" open>
+        <summary>{t('dxPhotoTipsTitle')}</summary>
+        <ul>
+          {['1', '2', '3', '4'].map((n) => <li key={n}>{t(`dxPhotoTip${n}`)}</li>)}
+        </ul>
+      </details>
+      {onRemovePhoto && (
+        <button type="button" className="diagnosis-reset" onClick={onRemovePhoto}>{t('dxRemovePhoto')}</button>
+      )}
+    </section>
+  )
+}
+
+/**
+ * Phase 5 result: photo check, differentials from the reference table (match level + which signals
+ * support it), biosecurity alerts, AI notes, the vet disclaimer and one-tap escalation.
+ */
+export default function DxResultPanel({ result, t, language, onEscalate }) {
+  const bn = language === 'bn'
+  const num = (value) => (bn ? toBn(value) : value)
+  const differentials = result.differentials || []
+  const alerts = result.alerts || []
+  return (
+    <section className="dx-result" aria-labelledby="dx-result-title">
+      {result.imageCheck && (
+        <p className={`dx-image-check${result.imageCheck.source === 'ai' ? ' is-ai' : ''}`}>
+          <Icon name="check" size={14} />
+          <span>
+            {result.imageCheck.source === 'ai'
+              ? t('dxImageChecked', { subject: t(`dxSubject_${result.imageCheck.subject}`) })
+              : t('dxImageCheckedDevice')}
+          </span>
+        </p>
+      )}
+      {result.imageModel?.status === 'healthy' && <p className="rx-alert is-info">{t('dxImageHealthy')}</p>}
+      {result.needsAiButUnavailable && <p className="rx-alert is-warning">{t('dxAiUnavailable')}</p>}
+
+      <h4 id="dx-result-title">{t('dxResultTitle')}</h4>
+      {differentials.length === 0 && <p className="rx-context-hint">{t('dxNoDifferentials')}</p>}
+      <ol className="dx-differentials">
+        {differentials.map((item) => (
+          <li key={item.slug} className={`dx-differential is-${item.level}`}>
+            <div className="dx-differential-head">
+              <strong>{bn ? item.name_bn : item.name_en}</strong>
+              <span className={`dx-level is-${item.level}`}>{t(`dxLevel_${item.level}`)}</span>
+            </div>
+            {bn && item.name_bn !== item.name_en && <span className="dx-name-en">{item.name_en}</span>}
+            <div className="dx-signals">
+              {item.signals.clinical != null && <span>{t('dxSignalClinical', { value: num(pct(item.signals.clinical)) })}</span>}
+              {item.signals.image != null && <span>{t('dxSignalImage', { value: num(pct(item.signals.image)) })}</span>}
+              {item.signals.ai && <span>{t('dxSignalAi', { value: t(`dxAiSupport_${item.signals.ai}`) })}</span>}
+            </div>
+            {item.matchedSigns?.length > 0 && <small>{t('dxMatchedSigns', { signs: item.matchedSigns.join(', ') })}</small>}
+            {item.reasoning && <small className="dx-reasoning">{item.reasoning}</small>}
+          </li>
+        ))}
+      </ol>
+
+      {result.observations?.length > 0 && (
+        <div className="dx-notes">
+          <h5>{t('dxObservationsTitle')}</h5>
+          <ul>{result.observations.map((line, index) => <li key={index}>{line}</li>)}</ul>
+        </div>
+      )}
+      {result.summary && (
+        <div className="dx-notes">
+          <h5>{t('dxSummaryTitle')}</h5>
+          <p>{result.summary}</p>
+        </div>
+      )}
+
+      {alerts.length > 0 && (
+        <div className="dx-alerts">
+          <h5>{t('dxAlertsTitle')}</h5>
+          {alerts.map((item) => (
+            <p key={item.code} className={`rx-alert is-${item.severity}`}>{bn ? item.message_bn : item.message_en}</p>
+          ))}
+        </div>
+      )}
+
+      <p className="dx-disclaimer"><Icon name="stethoscope" size={15} /> <span>{t('dxDisclaimer')}</span></p>
+      <div className={`dx-escalate${result.escalate ? ' is-urgent' : ''}`}>
+        <span>{t(result.escalate ? 'dxEscalateUrgent' : 'dxEscalateHint')}</span>
+        <button type="button" className="diagnosis-submit" onClick={onEscalate}>
+          <Icon name="video" size={16} />
+          <span>{t('dxEscalateBtn')}</span>
+        </button>
+      </div>
+      {result.sources?.length > 0 && <p className="dx-sources">{result.sources.join(' • ')}</p>}
+    </section>
+  )
+}

@@ -7575,3 +7575,48 @@ html[data-theme="dark"] .pmx-care-tabs button.is-active {
 .dark .rx-suggest-chip.is-online { background: #16222e; border-color: #35506b; color: #cfe0ef; }
 .dark .rx-dates-prompt { background: #16261c; color: #bfe3cb; border-left-color: #4caf74; }
 .dark .rx-dates-prompt.is-highlight { background: #1b3022; }
+
+/* ---- Phase 5: Smart Disease Diagnosis (image guardrail, differentials, escalation) ---- */
+.dx-rejection { margin-top: 14px; padding: 14px 16px; border-radius: 12px; background: #fff8e6; border: 1px solid #f0d79a; color: #4a3810; }
+.dx-rejection-head { display: flex; align-items: center; gap: 8px; }
+.dx-rejection h4 { margin: 0; font-size: 0.98rem; }
+.dx-rejection p { margin: 8px 0 0; line-height: 1.55; font-size: 0.88rem; }
+.dx-rejection-next { font-weight: 600; }
+.dx-photo-tips { margin-top: 10px; font-size: 0.85rem; }
+.dx-photo-tips summary { cursor: pointer; font-weight: 700; }
+.dx-photo-tips ul { margin: 6px 0 4px; padding-left: 20px; line-height: 1.6; }
+.dx-rejection .diagnosis-reset { margin-top: 10px; }
+.dx-result { margin-top: 14px; padding: 14px 16px; border-radius: 12px; background: #ffffff; border: 1px solid #dfe7ef; }
+.dx-result h4 { margin: 10px 0 8px; font-size: 1rem; }
+.dx-result h5 { margin: 12px 0 6px; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; color: #50606f; }
+.dx-image-check { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 0.82rem; color: #1f6b3a; }
+.dx-differentials { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.dx-differential { padding: 10px 12px; border-radius: 10px; border: 1px solid #e3e9ef; border-left-width: 4px; display: grid; gap: 4px; }
+.dx-differential.is-likely { border-left-color: #c0392b; }
+.dx-differential.is-possible { border-left-color: #d68910; }
+.dx-differential.is-less_likely { border-left-color: #7f8c8d; }
+.dx-differential-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.dx-level { font-size: 0.74rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #eef2f6; color: #3d4b58; }
+.dx-level.is-likely { background: #fdecec; color: #8a1c1c; }
+.dx-level.is-possible { background: #fff3dc; color: #6b4a08; }
+.dx-name-en { font-size: 0.76rem; color: #63707c; }
+.dx-signals { display: flex; flex-wrap: wrap; gap: 6px; font-size: 0.76rem; }
+.dx-signals span { padding: 2px 8px; border-radius: 6px; background: #f2f6f9; color: #34434f; }
+.dx-differential small { font-size: 0.78rem; color: #4d5b67; line-height: 1.45; }
+.dx-notes p, .dx-notes ul { margin: 0; font-size: 0.86rem; line-height: 1.55; }
+.dx-notes ul { padding-left: 18px; }
+.dx-disclaimer { display: flex; gap: 8px; align-items: flex-start; margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; background: #eef5fb; color: #23415c; font-size: 0.84rem; line-height: 1.5; }
+.dx-escalate { margin-top: 10px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 0.86rem; }
+.dx-escalate.is-urgent { padding: 10px 12px; border-radius: 10px; background: #fdecec; color: #8a1c1c; font-weight: 600; }
+.dx-escalate .diagnosis-submit { margin: 0; }
+.dx-sources { margin: 10px 0 0; font-size: 0.74rem; color: #6b7883; }
+.dark .dx-rejection { background: #2a2210; border-color: #5c4a1e; color: #f3e2b4; }
+.dark .dx-result { background: #1d2731; border-color: #33424f; color: #e5edf3; }
+.dark .dx-result h5, .dark .dx-name-en, .dark .dx-sources, .dark .dx-differential small { color: #a9b7c3; }
+.dark .dx-differential { border-color: #33424f; }
+.dark .dx-signals span, .dark .dx-level { background: #26333f; color: #d5e0e8; }
+.dark .dx-level.is-likely { background: #3a1616; color: #f6c9c9; }
+.dark .dx-level.is-possible { background: #3a2c10; color: #f3e2b4; }
+.dark .dx-disclaimer { background: #14222f; color: #cfe0ef; }
+.dark .dx-escalate.is-urgent { background: #3a1616; color: #f6c9c9; }
+.dark .dx-image-check { color: #8fd5a6; }

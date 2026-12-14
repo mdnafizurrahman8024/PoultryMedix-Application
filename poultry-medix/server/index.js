@@ -6,6 +6,8 @@ import process from 'node:process'
 import { registerPaymentRoutes } from './paymentGateway.js'
 import { createKnowledgeBaseLoader } from './rxKnowledgeBase.js'
 import { registerRxRoutes } from './rxRoutes.js'
+import { createDiseaseLoader, registerDxRoutes } from './dxRoutes.js'
+import fs from 'node:fs'
 
 const serverDirectory = path.dirname(fileURLToPath(import.meta.url))
 const projectRoot = path.resolve(serverDirectory, '..')
@@ -452,6 +454,25 @@ registerRxRoutes(app, {
   supabaseUrl,
   supabaseAnonKey,
   maxFileBytes,
+  geminiConfigured: () => Boolean(geminiKey),
+})
+
+// Phase 5 — Smart Disease Diagnosis (image relevance guardrail + differentials + research log).
+registerDxRoutes(app, {
+  requireAiUser,
+  geminiGenerate,
+  parseJsonResponse,
+  sendGeminiError,
+  isGeminiError: (error) => error instanceof GeminiError,
+  getDiseases: createDiseaseLoader({
+    supabaseUrl,
+    supabaseAnonKey,
+    snapshotPath: path.join(projectRoot, 'src', 'data', 'knowledgeBaseSnapshot.json'),
+  }),
+  signIndex: JSON.parse(fs.readFileSync(path.join(projectRoot, 'src', 'data', 'poultry-disease-signs.json'), 'utf8')),
+  supabaseUrl,
+  supabaseAnonKey,
+  maxImageBytes: maxFileBytes,
   geminiConfigured: () => Boolean(geminiKey),
 })
 
