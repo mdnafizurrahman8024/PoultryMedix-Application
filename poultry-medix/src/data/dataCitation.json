@@ -1,0 +1,12 @@
+{
+  "status": "pending",
+  "note": "PLACEHOLDER. The PoultryMedix team will supply the final citation text. Replace the null values below with the exact text you are given; do not write or guess citation text here. Set status to \"final\" once filled in. Copy this file to the Android app as assets/data/data_citation.json.",
+  "citation_en": null,
+  "citation_bn": null,
+  "short_attribution_en": null,
+  "short_attribution_bn": null,
+  "doi_or_url": null,
+  "license": null,
+  "version": null,
+  "contact": null
+}

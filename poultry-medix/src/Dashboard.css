@@ -7697,3 +7697,30 @@ html[data-theme="dark"] .pmx-care-tabs button.is-active {
 .dark .community-row.is-high { background: #2b1d10; }
 .dark .community-row.is-critical { background: #2a1414; }
 .dark .research-export p { color: #cbd5e1; }
+
+/* Request-based research data access */
+.data-request strong svg { vertical-align: -2px; }
+.data-req-citation { padding: 10px 12px; border-radius: 10px; background: #f1f5f9; border: 1px solid #e2e8f0; font-size: 13px; }
+.data-req-citation.is-pending { border-style: dashed; }
+.data-req-citation p { margin: 4px 0 0; }
+.data-req-form { display: grid; gap: 10px; }
+.data-req-form label { display: grid; gap: 4px; font-size: 13px; font-weight: 600; }
+.data-req-form input[type='text'], .data-req-form select, .data-req-form textarea { padding: 8px 10px; border-radius: 9px; border: 1px solid #cbd5e1; font: inherit; font-weight: 400; background: inherit; color: inherit; }
+.data-req-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.data-req-form .data-req-ack { display: flex; align-items: flex-start; gap: 8px; font-weight: 500; }
+.data-req-ack input { margin-top: 3px; }
+.data-req-error { color: #b45309; font-weight: 600; }
+.data-req-role { margin: 0; font-size: 13px; }
+.data-req-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.data-req-actions .diagnosis-submit { display: inline-flex; align-items: center; gap: 6px; }
+.data-req-mine ul { list-style: none; padding: 0; margin: 6px 0 0; display: grid; gap: 6px; }
+.data-req-mine li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; border: 1px solid #e2e8f0; font-size: 13px; }
+.data-req-status { padding: 2px 8px; border-radius: 99px; font-weight: 700; font-size: 12px; background: #e2e8f0; }
+.data-req-status.is-pending { background: #fef3c7; color: #92400e; }
+.data-req-status.is-approved { background: #dbeafe; color: #1e40af; }
+.data-req-status.is-fulfilled { background: #dcfce7; color: #166534; }
+.data-req-status.is-rejected { background: #fee2e2; color: #991b1b; }
+.data-req-note { flex-basis: 100%; color: #475569; }
+.dark .data-req-citation { background: #0f172a; border-color: #334155; }
+.dark .data-req-mine li { border-color: #334155; }
+.dark .data-req-note { color: #cbd5e1; }

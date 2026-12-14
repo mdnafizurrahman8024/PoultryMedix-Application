@@ -85,7 +85,7 @@ test('research CSV: fixed anonymized columns, RFC 4180 quoting, no spreadsheet f
   assert.ok(csv.endsWith('\r\n'))
 })
 
-test('migration: aggregates only, k >= 3, export limited to vet roles, escalation owner-only', () => {
+test('Phase 7 migration (as first applied): aggregates only, k >= 3, escalation owner-only', () => {
   const sql = fs.readFileSync(new URL('../supabase/migrations/202612180002_phase7_outbreak_escalation_export.sql', import.meta.url), 'utf8')
   assert.equal((sql.match(/having count\(distinct [lb]\.user_id\) >= 3/g) || []).length, 2)
   assert.match(sql, /grant execute on function public\.dx_outbreak_summary\(integer\) to anon, authenticated/)

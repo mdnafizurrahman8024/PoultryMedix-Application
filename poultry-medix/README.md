@@ -92,9 +92,9 @@ The in-app User manual (profile menu) is role-specific (Farmer, Vet student, Int
 - Migration `202612180002_phase7_outbreak_escalation_export.sql`: `smart_diagnosis_logs.escalated_at` / `escalation_channel`, and three security-definer functions. Clients never read other users' rows.
   - `dx_outbreak_summary(p_days)` (anon + signed in): suspected diseases (top differential Likely / Possible) by district, returned only when **at least 3 different users** reported them.
   - `mark_dx_escalated(p_log_id, p_channel)` (signed in, owner only, first channel wins): `dls_16358`, `ulo` or `telemedicine`. `/api/dx/analyze` now returns `logId` for this.
-  - `dx_research_export(p_days)` (vet student, intern, Registered Vet, DLS officer): weekly counts by district, species, age band and flock band; no ids, free text or photos; k ≥ 3.
+  - `dx_research_export(p_days, p_districts)`: weekly counts by district, species, age band and flock band; no ids, free text or photos; k ≥ 3. Since `202612190001` it is **team-only** (service role / admin) and is delivered through data access requests.
 - Diagnosis result: **Report this outbreak** bar — call 16358, find the ULO, send an anonymized SMS / share. The report has flock facts, district and suspected diseases only.
-- Outbreak map: **Community outbreak reports** layer and list; **Download CSV** for vet roles (RFC 4180, formula-safe, UTF-8 BOM).
+- Outbreak map: **Community outbreak reports** layer and list; **Request research data** for vet roles and DLS officers (`data_access_requests`, reviewed and delivered by the team with `scripts/data_access_requests.mjs`; CSV stays RFC 4180, formula-safe, UTF-8 BOM). See [docs/DATA_ACCESS.md](docs/DATA_ACCESS.md), including the citation placeholder.
 - Tests: `tests/outbreak.golden.test.js`; Android `test/outbreak_report_test.dart`.
 
 ## Veterinary data features

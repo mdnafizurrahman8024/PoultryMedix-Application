@@ -15,3 +15,6 @@ dist-ssr/
 *.gitnexus
 
 
+
+# Research data exports produced by scripts/data_access_requests.mjs (never commit)
+data-exports/
