@@ -28,6 +28,9 @@ import {
 import { CLINICAL_LOGS_UPDATED_EVENT } from '../lib/clinicalLogsStore.js'
 import { ELIGIBLE_APP_ROLES } from '../lib/dataAccess.js'
 import FoldSection from '../components/FoldSection.jsx'
+import { RankedBars, SegmentedBar, ViewSwitch } from '../components/AnalysisView.jsx'
+import { useAnalysisView } from '../components/useAnalysisView.js'
+import DivisionBrowser from './DivisionBrowser.jsx'
 import DataAccessRequest from './DataAccessRequest.jsx'
 import {
   REPORTER_ROLES,
@@ -82,6 +85,7 @@ function AntibioticHierarchy({ source, district }) {
   const [expandedClasses, setExpandedClasses] = useState(() => new Set(['Tetracyclines']))
   const [expandedGenerics, setExpandedGenerics] = useState(() => new Set())
   const [selectedGeneration, setSelectedGeneration] = useState(null)
+  const [view, setView] = useAnalysisView()
 
   useEffect(() => {
     const refresh = () => setAnalytics(getLiveAntibioticAnalytics(source, district))
@@ -131,7 +135,22 @@ function AntibioticHierarchy({ source, district }) {
         </div>
       </div>
 
-      {/* WHO AWaRe Surveillance Overview Banner */}
+      <ViewSwitch view={view} onChange={setView} t={t} />
+
+      {view === 'chart' ? (
+        <SegmentedBar
+          ariaLabel={t('whoAwareRatios', 'WHO AWaRe Classification Ratios')}
+          format={(value) => (isBn ? toBnDigits(value) : String(value))}
+          parts={['Access', 'Watch', 'Reserve'].map((k) => ({
+            id: k,
+            label: t(`awareCategories.${k}`, k),
+            value: aware[k].count || 0,
+            percentage: aware[k].percentage,
+            className: `is-${k.toLowerCase()}`,
+          }))}
+        />
+      ) : (
+      /* WHO AWaRe Surveillance Overview Banner */
       <div className="mb-4 rounded-xl border border-gray-200/70 bg-white/70 p-3.5 shadow-sm dark:border-gray-700 dark:bg-gray-800/80">
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
           <span className="flex items-center gap-1.5">
@@ -161,6 +180,7 @@ function AntibioticHierarchy({ source, district }) {
           </span>
         </div>
       </div>
+      )}
 
       <div className="mb-4 flex w-full min-w-0 flex-wrap items-center gap-2 rounded-2xl border border-gray-200 bg-white/80 p-3 shadow-sm dark:border-gray-700 dark:bg-gray-900/60 lg:gap-[0.6rem]">
         <strong className="w-full min-w-0 sm:w-auto text-gray-900 dark:text-gray-100">
@@ -185,7 +205,16 @@ function AntibioticHierarchy({ source, district }) {
         })}
       </div>
 
-      {analytics.classes.length === 0 ? (
+      {view === 'chart' ? (
+        <>
+          <h3 className="pm-chart-heading">{t('amrClassesChart')}</h3>
+          <RankedBars
+            ariaLabel={t('amrClassesChart')}
+            emptyText={isBn ? 'নির্বাচিত উৎস বা জেলার জন্য এখনো কোনো অ্যান্টিবায়োটিক রেকর্ড পাওয়া যায়নি।' : 'No antibiotic usage records found for this source and district filter.'}
+            rows={analytics.classes.map((c) => ({ id: c.name, label: t(`antibiotics.classes.${c.name}`, c.name), value: c.count, display: isBn ? toBnDigits(`${c.count} (${c.percentage}%)`) : `${c.count} (${c.percentage}%)` }))}
+          />
+        </>
+      ) : analytics.classes.length === 0 ? (
         <p className="rounded-xl border border-dashed border-gray-300 p-4 text-center text-xs text-gray-600 dark:border-gray-700 dark:text-gray-400">
           {isBn
             ? 'নির্বাচিত উৎস বা জেলার জন্য এখনো কোনো অ্যান্টিবায়োটিক রেকর্ড পাওয়া যায়নি।'
@@ -257,6 +286,8 @@ function AntibioticHierarchy({ source, district }) {
   )
 }
 
+const toBnDigits = (text) => String(text).replace(/\d/g, (digit) => '০১২৩৪৫৬৭৮৯'[digit])
+
 export default function EpidemiologyMap() {
   const { language, t } = useLanguage()
   const { role, profile } = useUser()
@@ -274,8 +305,7 @@ export default function EpidemiologyMap() {
   const [source, setSource] = useState('all')
   const [reportModalOpen, setReportModalOpen] = useState(false)
   const [submissionFeedback, setSubmissionFeedback] = useState(null)
-  // District alerts show the 3 biggest first; the rest on "Show all" (UI/UX redesign).
-  const [showAllDistricts, setShowAllDistricts] = useState(false)
+  const [analysisView, setAnalysisView] = useAnalysisView()
 
   const activeSelectedDistrictObj = useMemo(
     () => outbreakDistricts.find((d) => d.name === selectedDistrict) || null,
@@ -290,11 +320,10 @@ export default function EpidemiologyMap() {
   )
 
   const shownDistricts = useMemo(() => {
-    if (showAllDistricts) return visibleDistricts
     const top = visibleDistricts.slice(0, 3)
     const picked = visibleDistricts.find((d) => d.name === selectedDistrict)
     return picked && !top.includes(picked) ? [...top, picked] : top
-  }, [visibleDistricts, showAllDistricts, selectedDistrict])
+  }, [visibleDistricts, selectedDistrict])
 
   const totalZoonoticDistricts = useMemo(
     () => outbreakDistricts.filter((d) => d.isZoonotic).length,
@@ -459,6 +488,12 @@ export default function EpidemiologyMap() {
   function selectDistrict(district) {
     setSelectedDistrict(district.name)
     mapRef.current?.flyTo(district.coordinates, 9, { animate: true, duration: 0.8 })
+  }
+
+  // From the division list: select the district and bring the map into view.
+  function selectAndShowDistrict(district) {
+    selectDistrict(district)
+    document.getElementById('live-epidemiology-title')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
   function centerOnLocation() {
@@ -664,67 +699,6 @@ export default function EpidemiologyMap() {
         </div>
       </section>
 
-      {/* Phase 7: anonymized community reports from Smart Diagnosis + research CSV */}
-      <CommunityOutbreakPanel mapRef={mapRef} t={t} language={language} />
-
-      {ELIGIBLE_APP_ROLES.has(String(role || '').toUpperCase()) && (
-        <FoldSection id="data-request" icon={FileLock2} title={t('dataReqTitle')} summary={t('mapDataRequestSummary')}>
-          <DataAccessRequest t={t} language={language} role={role} embedded />
-        </FoldSection>
-      )}
-
-      {/* One-Health Human Biosecurity Precautions Layer */}
-      {showBiosecurityPanel && (
-        <FoldSection id="biosecurity" icon={HeartPulse} tone="danger" title={t('humanBiosecurityTitle')} summary={t('humanBiosecurityFoldSummary')}>
-        <section
-          className={`onehealth-biosecurity-panel dark:border-red-900/60 dark:bg-red-950/25${activeSelectedDistrictObj?.isZoonotic || zoonoticOnly ? ' is-emphasized' : ''}`}
-          aria-labelledby="onehealth-biosecurity-title"
-        >
-          <div className="onehealth-biosecurity-head">
-            <div>
-              <span className="zoonotic-risk-badge pm-fold-hide">
-                <AlertTriangle size={13} aria-hidden="true" />
-                <span>{t('zoonoticRiskBadge')}</span>
-              </span>
-              <h2 id="onehealth-biosecurity-title" className="pm-fold-hide">{t('humanBiosecurityTitle')}</h2>
-              <p>
-                {activeSelectedDistrictObj?.isZoonotic
-                  ? (isBn
-                      ? `${t(`districts.${activeSelectedDistrictObj.name}`, activeSelectedDistrictObj.name)} জেলায় সক্রিয় জুনোটিক ঝুঁকি (${activeSelectedDistrictObj.zoonoticDiseases.map((d) => getDiseaseDisplayLabel(d, language, t)).join(', ')}) — মানবদেহে সংক্রমণ রোধে নিচের জৈব-নিরাপত্তা কঠোরভাবে মেনে চলুন।`
-                      : `Active zoonotic alert in ${activeSelectedDistrictObj.name} (${activeSelectedDistrictObj.zoonoticDiseases.join(', ')}). Enforce human biosecurity precautions immediately to prevent farm-to-human transmission.`)
-                  : (isBn
-                      ? 'বার্ড ফ্লু, সালমোনেলা, ক্যাম্পাইলোব্যাক্টার, ই. কোলাই বা রানীক্ষেত কনজাংটিভাইটিস সক্রিয় থাকা জেলাগুলোতে মানুষ ও খামারের নিরাপত্তায় নিচের নির্দেশনা অনুসরণ করুন।'
-                      : 'Human biosecurity precautions are required in districts with active Avian Influenza, Salmonellosis, Campylobacteriosis, Colibacillosis, or Newcastle Conjunctivitis.')}
-              </p>
-            </div>
-
-            <div className="onehealth-biosecurity-actions">
-              <a className="ulo-call-btn" href={`tel:${DLS_EMERGENCY_HELPLINE}`}>
-                <PhoneCall size={14} aria-hidden="true" />
-                <span>{isBn ? `জরুরি DLS কল: ${DLS_EMERGENCY_HELPLINE}` : `Call DLS ${DLS_EMERGENCY_HELPLINE}`}</span>
-              </a>
-              <button
-                type="button"
-                className="ulo-portal-link"
-                onClick={() => requestUloDirectoryModal({ district: selectedDistrict })}
-              >
-                <Building2 size={14} aria-hidden="true" />
-                <span>{isBn ? 'নিকটস্থ সরকারি ULO' : 'Govt. ULO Directory'}</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="onehealth-precautions-grid">
-            {ZOONOTIC_HUMAN_PRECAUTIONS.map((step) => (
-              <article key={step.id} className="onehealth-precaution-card dark:bg-gray-900/70 dark:border-red-900/40">
-                <strong className="dark:text-red-200">{isBn ? step.titleBn : step.titleEn}</strong>
-                <p className="dark:text-gray-300">{isBn ? step.detailBn : step.detailEn}</p>
-              </article>
-            ))}
-          </div>
-        </section>
-        </FoldSection>
-      )}
 
       {/* District Outbreak Alerts Grid */}
       <section className="local-district-alerts dark:text-gray-100 dark:bg-gray-800/50 dark:border-gray-700" aria-labelledby="district-alerts-title">
@@ -820,12 +794,67 @@ export default function EpidemiologyMap() {
             )
           })}
         </div>
-        {visibleDistricts.length > 3 && (
-          <button type="button" className="pm-show-all" aria-expanded={showAllDistricts} onClick={() => setShowAllDistricts((v) => !v)}>
-            {showAllDistricts ? t('mapShowFewer') : t('mapShowAllDistricts', { count: visibleDistricts.length })}
-          </button>
-        )}
       </section>
+
+
+      {/* Browse Bangladesh by division, then district (the alerts above keep the 3 most urgent). */}
+      <DivisionBrowser districts={visibleDistricts} t={t} language={language} onSelectDistrict={selectAndShowDistrict} />
+
+      {/* Analyses: one-line folds; two columns on wide screens. Antibiotic use comes first. */}
+      <div className="pm-fold-grid">
+      {/* One-Health Human Biosecurity Precautions Layer */}
+      {showBiosecurityPanel && (
+        <FoldSection id="biosecurity" icon={HeartPulse} tone="danger" title={t('humanBiosecurityTitle')} summary={t('humanBiosecurityFoldSummary')}>
+        <section
+          className={`onehealth-biosecurity-panel dark:border-red-900/60 dark:bg-red-950/25${activeSelectedDistrictObj?.isZoonotic || zoonoticOnly ? ' is-emphasized' : ''}`}
+          aria-labelledby="onehealth-biosecurity-title"
+        >
+          <div className="onehealth-biosecurity-head">
+            <div>
+              <span className="zoonotic-risk-badge pm-fold-hide">
+                <AlertTriangle size={13} aria-hidden="true" />
+                <span>{t('zoonoticRiskBadge')}</span>
+              </span>
+              <h2 id="onehealth-biosecurity-title" className="pm-fold-hide">{t('humanBiosecurityTitle')}</h2>
+              <p>
+                {activeSelectedDistrictObj?.isZoonotic
+                  ? (isBn
+                      ? `${t(`districts.${activeSelectedDistrictObj.name}`, activeSelectedDistrictObj.name)} জেলায় সক্রিয় জুনোটিক ঝুঁকি (${activeSelectedDistrictObj.zoonoticDiseases.map((d) => getDiseaseDisplayLabel(d, language, t)).join(', ')}) — মানবদেহে সংক্রমণ রোধে নিচের জৈব-নিরাপত্তা কঠোরভাবে মেনে চলুন।`
+                      : `Active zoonotic alert in ${activeSelectedDistrictObj.name} (${activeSelectedDistrictObj.zoonoticDiseases.join(', ')}). Enforce human biosecurity precautions immediately to prevent farm-to-human transmission.`)
+                  : (isBn
+                      ? 'বার্ড ফ্লু, সালমোনেলা, ক্যাম্পাইলোব্যাক্টার, ই. কোলাই বা রানীক্ষেত কনজাংটিভাইটিস সক্রিয় থাকা জেলাগুলোতে মানুষ ও খামারের নিরাপত্তায় নিচের নির্দেশনা অনুসরণ করুন।'
+                      : 'Human biosecurity precautions are required in districts with active Avian Influenza, Salmonellosis, Campylobacteriosis, Colibacillosis, or Newcastle Conjunctivitis.')}
+              </p>
+            </div>
+
+            <div className="onehealth-biosecurity-actions">
+              <a className="ulo-call-btn" href={`tel:${DLS_EMERGENCY_HELPLINE}`}>
+                <PhoneCall size={14} aria-hidden="true" />
+                <span>{isBn ? `জরুরি DLS কল: ${DLS_EMERGENCY_HELPLINE}` : `Call DLS ${DLS_EMERGENCY_HELPLINE}`}</span>
+              </a>
+              <button
+                type="button"
+                className="ulo-portal-link"
+                onClick={() => requestUloDirectoryModal({ district: selectedDistrict })}
+              >
+                <Building2 size={14} aria-hidden="true" />
+                <span>{isBn ? 'নিকটস্থ সরকারি ULO' : 'Govt. ULO Directory'}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="onehealth-precautions-grid">
+            {ZOONOTIC_HUMAN_PRECAUTIONS.map((step) => (
+              <article key={step.id} className="onehealth-precaution-card dark:bg-gray-900/70 dark:border-red-900/40">
+                <strong className="dark:text-red-200">{isBn ? step.titleBn : step.titleEn}</strong>
+                <p className="dark:text-gray-300">{isBn ? step.detailBn : step.detailEn}</p>
+              </article>
+            ))}
+          </div>
+        </section>
+        </FoldSection>
+      )}
+      <AntibioticHierarchy source={source} district={selectedDistrict} />
 
       {/* Nationwide Top Circulating Diseases & Multi-Source Live Surveillance Feed */}
       <FoldSection
@@ -850,6 +879,20 @@ export default function EpidemiologyMap() {
             </div>
           </div>
 
+          <ViewSwitch view={analysisView} onChange={setAnalysisView} t={t} />
+          {analysisView === 'chart' ? (
+            <RankedBars
+              ariaLabel={t('topDiseasesTitle')}
+              emptyText={t('mapCommunityNone')}
+              rows={summary.topDiseases.slice(0, 7).map((item) => ({
+                id: item.disease,
+                label: getDiseaseDisplayLabel(item.disease, language, t),
+                value: item.count,
+                display: isBn ? toBnDigits(`${item.count} (${item.percentage}%)`) : `${item.count} (${item.percentage}%)`,
+                tone: item.isZoonotic ? 'alert' : undefined,
+              }))}
+            />
+          ) : (
           <div className="onehealth-disease-list">
             {summary.topDiseases.slice(0, 7).map((item) => (
               <div key={item.disease} className="onehealth-disease-row dark:border-gray-700 dark:bg-gray-900/50">
@@ -874,9 +917,9 @@ export default function EpidemiologyMap() {
               </div>
             ))}
           </div>
+          )}
         </article>
       </FoldSection>
-
       <FoldSection id="surveillance-feed" icon={Rss} title={t('liveSurveillanceFeedTitle')} summary={t('liveSurveillanceFeedSubtitle')} badge={summary.recentFeed.length}>
         <article className="amr-analytics-card dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700">
           <div className="amr-analytics-heading pm-fold-hide">
@@ -887,6 +930,35 @@ export default function EpidemiologyMap() {
             </div>
           </div>
 
+          <ViewSwitch view={analysisView} onChange={setAnalysisView} t={t} />
+          {analysisView === 'chart' ? (
+            <>
+              <h3 className="pm-chart-heading">{t('feedBySourceChart')}</h3>
+              <RankedBars
+                ariaLabel={t('feedBySourceChart')}
+                emptyText={t('mapCommunityNone')}
+                rows={Object.keys(REPORTER_ROLES).map((key) => ({
+                  id: key,
+                  label: isBn ? REPORTER_ROLES[key].shortBn : REPORTER_ROLES[key].shortEn,
+                  value: summary.recentFeed.filter((item) => (REPORTER_ROLES[item.reporterRole] ? item.reporterRole : 'farmer_ai') === key).length,
+                }))
+                .map((row) => ({ ...row, display: isBn ? toBnDigits(row.value) : String(row.value) 
+                }))}
+              />
+              <h3 className="pm-chart-heading">{t('feedByDistrictChart')}</h3>
+              <RankedBars
+                ariaLabel={t('feedByDistrictChart')}
+                emptyText={t('mapCommunityNone')}
+                rows={Object.entries(summary.recentFeed.reduce((acc, item) => {
+                  const entry = acc[item.district] || { value: 0, zoonotic: false }
+                  entry.value += 1
+                  entry.zoonotic = entry.zoonotic || Boolean(item.zoonotic?.isZoonotic)
+                  acc[item.district] = entry
+                  return acc
+                }, {})).map(([district, entry]) => ({ id: district, label: t(`districts.${district}`, district), value: entry.value, display: isBn ? toBnDigits(entry.value) : String(entry.value), tone: entry.zoonotic ? 'alert' : undefined }))}
+              />
+            </>
+          ) : (
           <div className="onehealth-feed-list">
             {summary.recentFeed.map((item) => {
               const roleMeta = REPORTER_ROLES[item.reporterRole] || REPORTER_ROLES.farmer_ai
@@ -928,10 +1000,18 @@ export default function EpidemiologyMap() {
               )
             })}
           </div>
+          )}
         </article>
       </FoldSection>
 
-      <AntibioticHierarchy source={source} district={selectedDistrict} />
+      {/* Phase 7: anonymized community reports from Smart Diagnosis + research CSV */}
+      <CommunityOutbreakPanel mapRef={mapRef} t={t} language={language} />
+      {ELIGIBLE_APP_ROLES.has(String(role || '').toUpperCase()) && (
+        <FoldSection id="data-request" icon={FileLock2} title={t('dataReqTitle')} summary={t('mapDataRequestSummary')}>
+          <DataAccessRequest t={t} language={language} role={role} embedded />
+        </FoldSection>
+      )}
+      </div>
 
       {reportModalOpen && (
         <SurveillanceReportModal

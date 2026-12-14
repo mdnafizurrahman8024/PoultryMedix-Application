@@ -48,6 +48,25 @@ export default function DxResultPanel({ result, t, language, onEscalate, symptom
   const num = (value) => (bn ? toBn(value) : value)
   const differentials = result.differentials || []
   const alerts = result.alerts || []
+  // The most likely disease is shown in full with its reference open; the rest fold under
+  // "Other possibilities" (UI/UX redesign step 4).
+  const renderDifferential = (item, top) => (
+          <li key={item.slug} className={`dx-differential is-${item.level}`}>
+            <div className="dx-differential-head">
+              <strong>{bn ? item.name_bn : item.name_en}</strong>
+              <span className={`dx-level is-${item.level}`}>{t(`dxLevel_${item.level}`)}</span>
+            </div>
+            {bn && item.name_bn !== item.name_en && <span className="dx-name-en">{item.name_en}</span>}
+            <div className="dx-signals">
+              {item.signals.clinical != null && <span>{t('dxSignalClinical', { value: num(pct(item.signals.clinical)) })}</span>}
+              {item.signals.image != null && <span>{t('dxSignalImage', { value: num(pct(item.signals.image)) })}</span>}
+              {item.signals.ai && <span>{t('dxSignalAi', { value: t(`dxAiSupport_${item.signals.ai}`) })}</span>}
+            </div>
+            {item.matchedSigns?.length > 0 && <small>{t('dxMatchedSigns', { signs: item.matchedSigns.join(', ') })}</small>}
+            {item.reasoning && <small className="dx-reasoning">{item.reasoning}</small>}
+            <DiseaseReferenceCard slug={item.slug} t={t} language={language} symptoms={symptoms} userRole={userRole} defaultOpen={top} />
+          </li>
+  )
   return (
     <section className="dx-result" aria-labelledby="dx-result-title">
       {result.imageCheck && (
@@ -66,25 +85,20 @@ export default function DxResultPanel({ result, t, language, onEscalate, symptom
       <h4 id="dx-result-title">{t('dxResultTitle')}</h4>
       {differentials.length === 0 && <p className="rx-context-hint">{t('dxNoDifferentials')}</p>}
       <ol className="dx-differentials">
-        {differentials.map((item) => (
-          <li key={item.slug} className={`dx-differential is-${item.level}`}>
-            <div className="dx-differential-head">
-              <strong>{bn ? item.name_bn : item.name_en}</strong>
-              <span className={`dx-level is-${item.level}`}>{t(`dxLevel_${item.level}`)}</span>
-            </div>
-            {bn && item.name_bn !== item.name_en && <span className="dx-name-en">{item.name_en}</span>}
-            <div className="dx-signals">
-              {item.signals.clinical != null && <span>{t('dxSignalClinical', { value: num(pct(item.signals.clinical)) })}</span>}
-              {item.signals.image != null && <span>{t('dxSignalImage', { value: num(pct(item.signals.image)) })}</span>}
-              {item.signals.ai && <span>{t('dxSignalAi', { value: t(`dxAiSupport_${item.signals.ai}`) })}</span>}
-            </div>
-            {item.matchedSigns?.length > 0 && <small>{t('dxMatchedSigns', { signs: item.matchedSigns.join(', ') })}</small>}
-            {item.reasoning && <small className="dx-reasoning">{item.reasoning}</small>}
-            <DiseaseReferenceCard slug={item.slug} t={t} language={language} symptoms={symptoms} userRole={userRole} />
-          </li>
-        ))}
+        {differentials.slice(0, 1).map((item) => renderDifferential(item, true))}
       </ol>
+      {differentials.length > 1 && (
+        <details className="dx-more-differentials">
+          <summary>{t('dxOtherDifferentials', { count: num(differentials.length - 1) })}</summary>
+          <ol className="dx-differentials" start={2}>
+            {differentials.slice(1).map((item) => renderDifferential(item, false))}
+          </ol>
+        </details>
+      )}
 
+      {(result.observations?.length > 0 || result.summary) && (
+        <details className="dx-notes-fold">
+          <summary>{t('dxAiNotesFold')}</summary>
       {result.observations?.length > 0 && (
         <div className="dx-notes">
           <h5>{t('dxObservationsTitle')}</h5>
@@ -96,6 +110,8 @@ export default function DxResultPanel({ result, t, language, onEscalate, symptom
           <h5>{t('dxSummaryTitle')}</h5>
           <p>{result.summary}</p>
         </div>
+      )}
+        </details>
       )}
 
       {alerts.length > 0 && (
