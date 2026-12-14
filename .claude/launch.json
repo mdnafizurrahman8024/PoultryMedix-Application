@@ -1,0 +1,18 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "poultry-medix-dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["--prefix", "poultry-medix", "run", "dev"],
+      "port": 5173
+    },
+    {
+      "name": "poultry-medix-vite-test",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["poultry-medix/node_modules/vite/bin/vite.js", "poultry-medix", "--port", "5180", "--strictPort"],
+      "env": { "API_PORT": "8790" },
+      "port": 5180
+    }
+  ]
+}
