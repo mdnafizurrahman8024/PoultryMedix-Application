@@ -4,6 +4,13 @@
   font-family: 'DM Sans', 'Noto Sans Bengali', sans-serif;
   --app-font-size: 16px;
   --app-scale: 1;
+  /* Shared spacing scale (UI/UX audit §6.1), the same steps as the Android app's Space tokens. */
+  --pm-space-1: 4px;
+  --pm-space-2: 8px;
+  --pm-space-3: 12px;
+  --pm-space-4: 16px;
+  --pm-space-6: 24px;
+  --pm-space-8: 32px;
   color: #25352a;
   background: #f5f7f0;
   font-synthesis: none;

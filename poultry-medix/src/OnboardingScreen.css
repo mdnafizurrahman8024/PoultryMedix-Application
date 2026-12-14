@@ -376,3 +376,11 @@ html[data-theme="dark"] .onboarding-vision strong {
     gap: 10px;
   }
 }
+
+/* UI/UX audit: on phones the theme + language switches squeezed the logo to "PoultryMe". The logo
+   keeps its full width; the switches move to their own line only when there is no room. */
+@media (max-width: 420px) {
+  .onboarding-header { flex-wrap: wrap; row-gap: 10px; }
+  .onboarding-brand { flex: 0 0 auto; }
+  .onboarding-header-actions { margin-left: auto; }
+}
