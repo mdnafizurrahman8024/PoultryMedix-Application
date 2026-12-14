@@ -3719,9 +3719,7 @@ html[data-theme="dark"] .mobile-profile-control {
 }
 
 .ai-safety-banner {
-  display: flex;
-  align-items: flex-start;
-  gap: 11px;
+  display: block;
   margin: 0 0 16px;
   padding: 13px 15px;
   border: 1px solid #e9a49a;
@@ -3732,16 +3730,37 @@ html[data-theme="dark"] .mobile-profile-control {
   box-shadow: 0 4px 12px rgba(142, 48, 39, 0.09);
 }
 
-.ai-safety-banner > svg {
+.ai-safety-banner > summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.ai-safety-banner > summary::-webkit-details-marker { display: none; }
+
+.ai-safety-banner > summary::after {
+  content: '▾';
+  margin-left: auto;
+  transition: transform 0.15s ease;
+}
+
+.ai-safety-banner[open] > summary::after { transform: rotate(180deg); }
+
+.ai-safety-banner > summary > svg {
   flex: 0 0 auto;
   margin-top: 1px;
   color: #ad3a31;
 }
 
+.ai-safety-banner__summary { display: flex; flex-direction: column; min-width: 0; font-size: 0.85rem; line-height: 1.4; }
+.ai-safety-banner__summary > span { font-weight: 600; opacity: 0.9; }
+
 .ai-safety-banner p {
-  margin: 0;
-  font-size: 10px;
-  font-weight: 650;
+  margin: 8px 0 0 30px;
+  font-size: 0.82rem;
+  font-weight: 600;
   line-height: 1.55;
 }
 
@@ -7724,3 +7743,11 @@ html[data-theme="dark"] .pmx-care-tabs button.is-active {
 .dark .data-req-citation { background: #0f172a; border-color: #334155; }
 .dark .data-req-mine li { border-color: #334155; }
 .dark .data-req-note { color: #cbd5e1; }
+
+/* UI/UX audit: on phones the header squeezed the PoultryMedix logo to ~100 px. The Handbook has a
+   card on the Home tool grid, so its header button is hidden on small screens (still on tablets and
+   desktop); icon gaps are tightened. */
+@media (max-width: 480px) {
+  .header-book-trigger { display: none !important; }
+  .dashboard-header-actions { gap: 4px !important; }
+}

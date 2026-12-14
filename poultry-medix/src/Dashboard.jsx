@@ -1,5 +1,6 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { ChevronsDownUp, ChevronsUpDown, ExternalLink, Flame, Globe, Megaphone, Menu, Share2, ShieldAlert, Users, X } from 'lucide-react'
+import { BookOpen, ChevronDown, ChevronLeft, ClipboardList, DraftingCompass, ExternalLink, FlaskConical, Flame, Globe, GraduationCap, Map as MapIcon, Megaphone, Menu, MessagesSquare, Microscope, ReceiptText, ScanLine, Share2, ShieldAlert, Stethoscope, Syringe, Users, Warehouse, X } from 'lucide-react'
+import ToolGrid from './components/ToolGrid.jsx'
 import AIChat from './AIChat.jsx'
 import { ENABLE_AI_DIAGNOSTIC } from './config/features.js'
 import { SIGN_IN_REQUIRED_EVENT } from './lib/devAccess.js'
@@ -101,6 +102,21 @@ function resolveWeatherTheme(weather) {
 }
 
 const openWeatherApiKey = import.meta.env.VITE_OPENWEATHER_API_KEY
+
+// Home tool grid (UI/UX audit §4.1): translation key of each tool's title (subtitle = key + 'Sub')
+// and the order per role — farmers: flock care first; students: learning; interns: diagnose and
+// write Rx; registered vets: prescriptions first. Same tiles and order as the Android home.
+const TOOL_TITLES = {
+  diagnosis: 'toolDiagnosis', prescriptions: 'toolPrescriptions', rxscan: 'toolRxScan', sheds: 'toolSheds', vaccines: 'toolVaccines',
+  consult: 'toolConsult', map: 'toolMap', handbook: 'toolHandbook', vetcircle: 'toolVetCircle', seminars: 'toolSeminars',
+  contribute: 'toolContribute', log: 'toolClinicalLog', blueprint: 'toolBlueprint',
+}
+const HOME_TOOL_ORDER = {
+  FARMER: ['diagnosis', 'vaccines', 'sheds', 'consult', 'rxscan', 'map', 'handbook', 'seminars', 'blueprint', 'contribute'],
+  VET_STUDENT: ['diagnosis', 'handbook', 'vetcircle', 'map', 'rxscan', 'log', 'contribute', 'consult'],
+  INTERN_VET: ['diagnosis', 'prescriptions', 'rxscan', 'handbook', 'vetcircle', 'log', 'map', 'contribute'],
+  REGISTERED_VET: ['prescriptions', 'diagnosis', 'rxscan', 'map', 'handbook', 'vetcircle', 'log', 'contribute'],
+}
 
 function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) {
   const { t, language, setLanguage } = useLanguage()
@@ -279,45 +295,19 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
   const [feedbackSent, setFeedbackSent] = useState(false)
   const [settingsMessage, setSettingsMessage] = useState('')
   const [shareMessage, setShareMessage] = useState('')
-  const [openSections, setOpenSections] = useState({
-    diagnosis: true,
-    prescription: false,
-    sheds: false,
-    vaccines: false,
-  })
+  // Home tool grid (UI/UX audit §4): null shows the grid; a tool id shows that tool on its own page.
+  const [homeTool, setHomeTool] = useState(null)
+  const [weatherDetailsOpen, setWeatherDetailsOpen] = useState(false)
   const [sheds, setSheds] = useState(() => getSheds())
 
-  const allHomeExpanded = openSections.diagnosis
-    && openSections.prescription
-    && openSections.sheds
-    && openSections.vaccines
-
-  const openSectionCount = [
-    openSections.diagnosis,
-    openSections.prescription,
-    openSections.sheds,
-    openSections.vaccines,
-  ].filter(Boolean).length
-
-  function toggleSection(sectionKey) {
-    setOpenSections((prev) => ({ ...prev, [sectionKey]: !prev[sectionKey] }))
-  }
-
-  function toggleAllHomeSections() {
-    const next = !allHomeExpanded
-    setOpenSections({
-      diagnosis: next,
-      prescription: next,
-      sheds: next,
-      vaccines: next,
-    })
+  function openHomeTool(tool) {
+    setActiveView('home')
+    setHomeTool(tool)
+    requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'smooth' }))
   }
 
   function openHeatStressSection() {
-    setOpenSections((prev) => ({ ...prev, sheds: true }))
-    requestAnimationFrame(() => {
-      document.getElementById('shed-flock-manager')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-    })
+    openHomeTool('sheds')
   }
 
   useEffect(() => {
@@ -668,6 +658,36 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
     : fallbackHeatStress
   const weatherTheme = weather?.theme || 'sunny'
 
+  // Tool cards, ordered for the role so each person sees their everyday tasks first (same order as
+  // the Android home). Cards either open a tool page above or switch the footer view.
+  const topShed = shedThermalSummary?.activeAlerts?.length ? shedThermalSummary.highestReport : null
+  const shedHeatBadge = topShed
+    ? { badge: language === 'bn' ? topShed.severityLabelBn : topShed.severityLabelEn, tone: topShed.severity === 'high' ? 'danger' : 'warning' }
+    : {}
+  const homeToolCatalog = {
+    diagnosis: { Icon: Microscope, badge: 'AI', onClick: () => openHomeTool('diagnosis') },
+    prescriptions: { Icon: ReceiptText, onClick: () => setActiveView('telemedicine') },
+    rxscan: { Icon: ScanLine, onClick: () => openHomeTool('rxscan') },
+    sheds: { Icon: Warehouse, onClick: () => openHomeTool('sheds'), subtitle: sheds.length ? t('toolShedsSub', { count: language === 'bn' ? String(sheds.length).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]) : sheds.length }) : t('toolShedsEmpty'), ...shedHeatBadge },
+    vaccines: { Icon: Syringe, onClick: () => openHomeTool('vaccines') },
+    consult: { Icon: Stethoscope, onClick: () => setActiveView('telemedicine') },
+    map: { Icon: MapIcon, onClick: () => setActiveView('map') },
+    handbook: { Icon: BookOpen, onClick: () => setActiveView('handbook') },
+    vetcircle: { Icon: MessagesSquare, onClick: () => setActiveView('vet-circle') },
+    seminars: { Icon: GraduationCap, onClick: () => setActiveView('seminars') },
+    contribute: { Icon: FlaskConical, onClick: () => setActiveView('data') },
+    log: { Icon: ClipboardList, onClick: () => setActiveView('history') },
+    blueprint: { Icon: DraftingCompass, onClick: () => setActiveView('blueprint') },
+  }
+  const homeTools = (HOME_TOOL_ORDER[role] || HOME_TOOL_ORDER.FARMER)
+    .filter((id) => (id === 'vetcircle' ? showVetCircle : id === 'seminars' ? !showVetCircle : true))
+    .map((id) => ({
+      id,
+      title: t(TOOL_TITLES[id]),
+      subtitle: t(`${TOOL_TITLES[id]}Sub`),
+      ...homeToolCatalog[id],
+    }))
+
   const appNotifications = useMemo(() => {
     void notifRevision
     return buildAppNotifications({
@@ -760,16 +780,11 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
       return
     }
     setActiveView('home')
+    setHomeTool(null)
     if (item.targetSection === 'sheds') {
-      setOpenSections((prev) => ({ ...prev, sheds: true }))
-      requestAnimationFrame(() => {
-        document.getElementById('shed-flock-manager')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-      })
+      openHomeTool('sheds')
     } else if (item.targetSection === 'vaccines') {
-      setOpenSections((prev) => ({ ...prev, vaccines: true }))
-      requestAnimationFrame(() => {
-        document.getElementById('home-vaccines-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-      })
+      openHomeTool('vaccines')
     } else if (item.targetSection === 'notices') {
       requestAnimationFrame(() => {
         document.getElementById('notices-heading')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -1067,7 +1082,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
   return (
     <main className="dashboard-shell w-full min-w-0 max-w-full md:text-lg bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-white">
       <header className={`dashboard-header bg-white dark:bg-gray-900 text-gray-900 dark:text-white dark:border-gray-700${isMobileMenuOpen || showPointsPopup || showNotificationsPopup ? ' is-mobile-menu-open' : ''}`} ref={headerRef}>
-        <a className="dashboard-brand" href="#dashboard" aria-label={t('brand')} onClick={() => setActiveView('home')}>
+        <a className="dashboard-brand" href="#dashboard" aria-label={t('brand')} onClick={() => { setActiveView('home'); setHomeTool(null) }}>
           <img className="dashboard-brand-mark" src="/images/logo.png" alt="" />
           <span>Poultry<span>Medix</span></span>
         </a>
@@ -1415,12 +1430,22 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
             </div>
           </div>
         )}
-        {activeView === 'home' ? <>
+        {activeView === 'home' ? (homeTool ? (
+          <section className="pm-tool-page" aria-label={t(TOOL_TITLES[homeTool])}>
+            <button type="button" className="pm-tool-back" onClick={() => setHomeTool(null)}>
+              <ChevronLeft size={18} aria-hidden="true" />
+              <span>{t('homeToolsBack')}</span>
+            </button>
+            {homeTool === 'diagnosis' && <DiagnosisHub weatherCity={weather?.city || ''} only="smart" smartOpen />}
+            {homeTool === 'rxscan' && <DiagnosisHub weatherCity={weather?.city || ''} only="prescription" prescriptionOpen />}
+            {homeTool === 'sheds' && <ShedFlockManager weather={weather} isOpen onToggle={() => setHomeTool(null)} />}
+            {homeTool === 'vaccines' && <VaccineScheduleTracker isOpen onToggle={() => setHomeTool(null)} />}
+          </section>
+        ) : <>
         <section className="dashboard-greeting">
           <div>
             <p className="dashboard-kicker">{t('dashboardEyebrow')}</p>
             <h1>{t('hello')} {name.trim() || t('farmer')}</h1>
-            <p>{t('dashboardIntro')}</p>
           </div>
         </section>
 
@@ -1443,11 +1468,13 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
                 </div>
                 <div className="weather-condition"><span>{weather.condition}</span><small>{t('feelsLike')}: {weather.feelsLike}°C</small></div>
               </div>
-              <div className="weather-metrics">
-                <div><Icon name="droplet" size={17} /><span>{t('humidity')}</span><strong>{weather.humidity}%</strong></div>
-                <div><Icon name="wind" size={17} /><span>{t('wind')}</span><strong>{weather.wind} <small>km/h</small></strong></div>
-                <div><Icon name="sun" size={17} /><span>{t('uvIndex')}</span><strong>{weather.uv === null ? '—' : weather.uv}</strong></div>
-              </div>
+              {weatherDetailsOpen && (
+                <div className="weather-metrics" id="weather-metrics">
+                  <div><Icon name="droplet" size={17} /><span>{t('humidity')}</span><strong>{weather.humidity}%</strong></div>
+                  <div><Icon name="wind" size={17} /><span>{t('wind')}</span><strong>{weather.wind} <small>km/h</small></strong></div>
+                  <div><Icon name="sun" size={17} /><span>{t('uvIndex')}</span><strong>{weather.uv === null ? '—' : weather.uv}</strong></div>
+                </div>
+              )}
               <div
                 className={`heat-alert heat-alert--clickable${heatStress ? ' heat-alert--high' : ''}`}
                 role="button"
@@ -1497,6 +1524,16 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
                   </>
                 )}
               </div>
+              <button
+                type="button"
+                className="pm-weather-details-toggle"
+                aria-expanded={weatherDetailsOpen}
+                aria-controls="weather-metrics"
+                onClick={() => setWeatherDetailsOpen((open) => !open)}
+              >
+                <ChevronDown size={16} aria-hidden="true" style={{ transform: weatherDetailsOpen ? 'rotate(180deg)' : undefined }} />
+                <span>{t('homeWeatherDetails')}</span>
+              </button>
             </>
           ) : (
             <div className="weather-error" role="status">
@@ -1507,65 +1544,8 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
           )}
         </section>
 
-        <div className="home-accordion-toolbar" role="region" aria-label={language === 'bn' ? 'হোম সেকশন নিয়ন্ত্রণ' : 'Home sections controls'}>
-          <div className="home-accordion-toolbar-meta">
-            <span>{language === 'bn' ? 'হোম সেকশনসমূহ' : 'Home Sections'}</span>
-            <span className="home-open-count-pill">
-              {language === 'bn' ? `${openSectionCount}/৪ খোলা` : `${openSectionCount}/4 Open`}
-            </span>
-          </div>
-          <button
-            type="button"
-            className="home-expand-all-btn"
-            onClick={toggleAllHomeSections}
-          >
-            {allHomeExpanded ? <ChevronsDownUp size={15} aria-hidden="true" /> : <ChevronsUpDown size={15} aria-hidden="true" />}
-            <span>
-              {allHomeExpanded
-                ? (language === 'bn' ? 'সবগুলো বন্ধ করুন' : 'Collapse All')
-                : (language === 'bn' ? 'সবগুলো খুলুন' : 'Expand All')}
-            </span>
-          </button>
-        </div>
-
-        <DiagnosisHub
-          weatherCity={weather?.city || ''}
-          smartOpen={openSections.diagnosis}
-          onToggleSmart={() => toggleSection('diagnosis')}
-          prescriptionOpen={openSections.prescription}
-          onTogglePrescription={() => toggleSection('prescription')}
-        />
-
-        <ShedFlockManager
-          weather={weather}
-          isOpen={openSections.sheds}
-          onToggle={() => toggleSection('sheds')}
-        />
-
-        <div id="home-vaccines-section">
-          <VaccineScheduleTracker
-            isOpen={openSections.vaccines}
-            onToggle={() => toggleSection('vaccines')}
-          />
-        </div>
-
-        {!showVetCircle && (
-          <section className="home-free-seminar-banner dark:bg-gray-800 dark:border-gray-700">
-            <div className="home-free-seminar-copy">
-              <span className="seminar-free-badge">{language === 'bn' ? '১০০% ফ্রি · সবার জন্য উন্মুক্ত' : '100% FREE · OPEN ACCESS'}</span>
-              <h3>{t('homeSeminarBannerTitle')}</h3>
-              <p>{t('homeSeminarBannerDesc')}</p>
-            </div>
-            <button
-              type="button"
-              className="pmx-primary-submit-btn"
-              onClick={() => setActiveView('seminars')}
-            >
-              <Icon name="graduationCap" size={16} />
-              <span>{t('homeSeminarBannerBtn')}</span>
-            </button>
-          </section>
-        )}
+        <h2 className="pm-home-section-title" id="home-tools-heading">{t('homeToolsTitle')}</h2>
+        <ToolGrid label={t('homeToolsTitle')} tiles={homeTools} />
 
         <section className="notices-section" aria-labelledby="notices-heading">
           <div className="section-heading notices-heading">
@@ -1657,7 +1637,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
         </section>
 
         <footer className="dashboard-footer"><BrandFooter /> <span>{t('dashboardFooter')}</span></footer>
-        </> : activeView === 'map' ? (
+        </>) : activeView === 'map' ? (
           <Suspense fallback={<div className="p-4 text-center">{t('loadingMap')}</div>}>
             <EpidemiologyMap />
           </Suspense>
@@ -1738,7 +1718,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
               key={view}
               aria-current={isActiveNav ? 'page' : undefined}
               className={isActiveNav ? 'active' : undefined}
-              onClick={() => setActiveView(view)}
+              onClick={() => { setActiveView(view); if (view === 'home') setHomeTool(null) }}
             >
               <Icon name={icon} size={19} />
               <span>{t(label)}</span>

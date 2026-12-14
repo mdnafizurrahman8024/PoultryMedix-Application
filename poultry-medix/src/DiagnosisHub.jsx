@@ -86,6 +86,8 @@ export default function DiagnosisHub({
   onToggleSmart,
   prescriptionOpen,
   onTogglePrescription,
+  // 'smart' | 'prescription': show only that tool, open, as a focused page from the Home tool grid.
+  only,
 }) {
   const { t, language } = useLanguage()
   const { role, profile } = useUser()
@@ -820,8 +822,8 @@ export default function DiagnosisHub({
   }
 
   return (
-    <section className="diagnosis-hub bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-white" aria-labelledby="diagnosis-hub-title">
-      <AiSafetyBanner />
+    <section className={`diagnosis-hub bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-white${only ? ' is-focused' : ''}`} aria-labelledby={only ? undefined : 'diagnosis-hub-title'}>
+      {only !== 'prescription' && <AiSafetyBanner />}
       <div className="diagnosis-hub-heading">
         <div className="diagnosis-heading-icon"><Icon name="stethoscope" size={20} /></div>
         <div className="diagnosis-heading-copy">
@@ -831,7 +833,7 @@ export default function DiagnosisHub({
         </div>
       </div>
 
-      <form onSubmit={submitDiagnosis}>
+      {only !== 'prescription' && <form onSubmit={submitDiagnosis}>
         <section
           className={`diagnosis-tool-card diagnosis-smart-card bg-white dark:bg-gray-800 text-gray-900 dark:text-white dark:border-gray-700${isSmartOpen ? '' : ' is-collapsed'}`}
           aria-labelledby="smart-diagnosis-title"
@@ -1056,9 +1058,9 @@ export default function DiagnosisHub({
             </div>
           )}
         </section>
-      </form>
+      </form>}
 
-      <section
+      {only !== 'smart' && <section
         className={`diagnosis-tool-card diagnosis-prescription-card bg-white dark:bg-gray-800 text-gray-900 dark:text-white dark:border-gray-700${isRxOpen ? '' : ' is-collapsed'}`}
         aria-labelledby="prescription-info-title"
       >
@@ -1345,7 +1347,7 @@ export default function DiagnosisHub({
         </>)}
           </div>
         )}
-      </section>
+      </section>}
 
       {reportModalOpen && currentReport && createPortal(
         <div
