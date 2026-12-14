@@ -143,3 +143,6 @@
   .pm-tool-card { padding: 12px; }
   .pm-tool-card__sub { font-size: 0.76rem; }
 }
+
+/* Farm Blueprint shows one checklist at a time: full width. */
+.blueprint-checklists-grid.is-single { grid-template-columns: 1fr; }

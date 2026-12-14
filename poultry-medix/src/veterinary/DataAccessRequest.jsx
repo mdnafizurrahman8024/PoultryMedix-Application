@@ -12,7 +12,7 @@ const EMPTY = { organization: '', purpose: 'research', purposeDetails: '', perio
  * dataset; the team reviews the request and delivers the data with a citation notice. The final
  * citation text comes from src/data/dataCitation.json (placeholder until the team supplies it).
  */
-export default function DataAccessRequest({ t, language, role }) {
+export default function DataAccessRequest({ t, language, role, embedded = false }) {
   const bn = language === 'bn'
   const num = (value) => (bn ? toBn(value) : String(value))
   const eligible = ELIGIBLE_APP_ROLES.has(String(role || '').toUpperCase())
@@ -87,9 +87,9 @@ export default function DataAccessRequest({ t, language, role }) {
   const fieldError = (field) => errors[field] && <small className="data-req-error" role="alert">{t(errors[field])}</small>
 
   return (
-    <div className="research-export data-request">
+    <div className={`research-export data-request${embedded ? ' is-embedded' : ''}`}>
       <div>
-        <strong><FileLock2 size={15} aria-hidden="true" /> {t('dataReqTitle')}</strong>
+        {!embedded && <strong><FileLock2 size={15} aria-hidden="true" /> {t('dataReqTitle')}</strong>}
         <p>{t('dataReqIntro')}</p>
       </div>
 

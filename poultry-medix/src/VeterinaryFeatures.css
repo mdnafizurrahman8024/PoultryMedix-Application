@@ -3955,6 +3955,12 @@ html[data-theme="dark"] .privacy-policy-section li {
   background: #fef2f2;
 }
 
+/* Dark mode: the white background above beat the dark: utility classes (numbers were white on white). */
+html[data-theme="dark"] .onehealth-kpi-card {
+  border-color: #374151;
+  background: #1f2937;
+}
+
 html[data-theme="dark"] .onehealth-kpi-card.is-zoonotic-alert {
   border-color: #7f1d1d;
   background: rgba(127, 29, 29, 0.25);
@@ -4253,6 +4259,14 @@ html[data-theme="dark"] .onehealth-biosecurity-head p {
 .district-surveillance-card.is-selected {
   border: 2px solid #15803d;
   background: #f0fdf4;
+}
+
+/* Dark mode: the white card background above beat the dark: utility classes while the text
+   turned light, so district names were white on white. */
+html[data-theme="dark"] .district-surveillance-card {
+  border-color: #374151;
+  background: #1f2937;
+  color: #f3f4f6;
 }
 
 html[data-theme="dark"] .district-surveillance-card.is-selected {

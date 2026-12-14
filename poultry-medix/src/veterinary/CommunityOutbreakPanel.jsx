@@ -7,7 +7,7 @@ import { loadReferenceBundle } from '../lib/diseaseReference.js'
 import { fetchCommunityOutbreaks } from '../lib/outbreakApi.js'
 import { DLS_HELPLINE, helplineHref, summarizeCommunityOutbreaks } from '../lib/outbreakReport.js'
 import { requestUloDirectoryModal } from '../lib/uloDirectory.js'
-import DataAccessRequest from './DataAccessRequest.jsx'
+import FoldSection from '../components/FoldSection.jsx'
 
 const SEVERITY_COLOR = { critical: '#b91c1c', high: '#c2410c', moderate: '#7c3aed' }
 const toBn = (text) => String(text).replace(/\d/g, (digit) => '০১২৩৪৫৬৭৮৯'[digit])
@@ -23,11 +23,10 @@ function escapeHtml(value) {
 
 /**
  * Phase 7 community layer: suspected diseases from PoultryMedix Smart Diagnosis, aggregated by
- * district on the server and shown only when at least 3 different users reported them. Adds the
- * request-based access to the anonymized research data for students, interns, Registered Vets and
- * DLS officers (delivered by the team, never downloaded directly).
+ * district on the server and shown only when at least 3 different users reported them. Folded to
+ * one line on the map page; the research data request has its own fold (EpidemiologyMap).
  */
-export default function CommunityOutbreakPanel({ mapRef, t, language, role }) {
+export default function CommunityOutbreakPanel({ mapRef, t, language }) {
   const bn = language === 'bn'
   const num = (value) => (bn ? toBn(value) : String(value))
   const [days, setDays] = useState(30)
@@ -90,10 +89,19 @@ export default function CommunityOutbreakPanel({ mapRef, t, language, role }) {
   }, [mapRef, districts, showOnMap, names, language, t])
 
   return (
+    <FoldSection
+      id="community"
+      icon={Users}
+      title={t('communityOutbreakTitle')}
+      summary={rows.status === 'loading'
+        ? t('communityLoading')
+        : districts.length === 0 ? t('mapCommunityNone') : districts.slice(0, 3).map((entry) => entry.district).join(', ')}
+      badge={districts.length > 0 ? num(districts.length) : null}
+    >
     <section className="community-outbreak-card dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700" aria-labelledby="community-outbreak-title">
       <div className="map-card-heading map-card-heading--wrap">
         <div>
-          <h2 id="community-outbreak-title">
+          <h2 id="community-outbreak-title" className="pm-fold-hide">
             <Users size={17} aria-hidden="true" /> {t('communityOutbreakTitle')}
           </h2>
           <p>{t('communityOutbreakIntro')}</p>
@@ -140,8 +148,7 @@ export default function CommunityOutbreakPanel({ mapRef, t, language, role }) {
         </ul>
       )}
       <p className="dx-reference-note">{t('communityPrivacy')}</p>
-
-      <DataAccessRequest t={t} language={language} role={role} />
     </section>
+    </FoldSection>
   )
 }

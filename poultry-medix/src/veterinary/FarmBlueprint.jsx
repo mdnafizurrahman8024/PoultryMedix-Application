@@ -5,6 +5,7 @@ import {
   Calculator,
   Calendar,
   CheckCircle2,
+  ChevronLeft,
   ClipboardCheck,
   Compass,
   ExternalLink,
@@ -13,6 +14,7 @@ import {
   ShieldCheck,
   Stethoscope,
   Users,
+  Warehouse,
 } from 'lucide-react'
 import { useLanguage } from '../context/useLanguage.js'
 import { useUser } from '../context/user-context.js'
@@ -39,6 +41,7 @@ import { SURVEILLANCE_DISTRICTS, getDiseaseDisplayLabel } from '../lib/oneHealth
 import { DLS_PORTAL_URL, requestTelemedicineReferral, requestUloDirectoryModal } from '../lib/uloDirectory.js'
 import { consumePendingCheckoutContext, pollGatewayPaymentSession } from '../lib/paymentAdapter.js'
 import ShedBlueprintVisualizer from './ShedBlueprintVisualizer.jsx'
+import ToolGrid from '../components/ToolGrid.jsx'
 import PaymentCheckoutModal from './PaymentCheckoutModal.jsx'
 import DigitalReceiptModal from './DigitalReceiptModal.jsx'
 import LiveMediaStage from './LiveMediaStage.jsx'
@@ -114,6 +117,8 @@ export default function FarmBlueprint() {
   const isBn = language === 'bn'
 
   // Section 1 state
+  // UI/UX redesign: the page opens as a hub of planning tools; one tool shows at a time.
+  const [view, setView] = useState('')
   const [flockSize, setFlockSize] = useState(1000)
   const [farmType, setFarmType] = useState('Broiler')
 
@@ -301,6 +306,7 @@ export default function FarmBlueprint() {
       isLocalFallback: Boolean(pending?.isLocalFallback),
     }).then((poll) => {
       if (poll.ok && poll.status === 'COMPLETED' && poll.receipt) {
+        setView('workshop')
         const matchedWs = workshops.find((ws) => ws.id === pending.workshopId) || workshops[0]
         if (matchedWs) {
           savePaymentLog({ ...poll.receipt, status: 'Completed' })
@@ -311,24 +317,52 @@ export default function FarmBlueprint() {
     })
   }, [workshops])
 
+  function openView(next) {
+    setView(next)
+    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'auto' })
+  }
+
   return (
     <main className="veterinary-page blueprint-page w-full min-w-0 max-w-full bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-white">
-      <section className="veterinary-page-heading">
-        <span className="veterinary-kicker">{t('farmBlueprintKicker')}</span>
-        <h1>{t('farmBlueprintTitle')}</h1>
-        <p>{t('farmBlueprintSubtitle')}</p>
-      </section>
+      {view === '' ? (
+        <>
+          <section className="veterinary-page-heading">
+            <span className="veterinary-kicker">{t('farmBlueprintKicker')}</span>
+            <h1>{t('farmBlueprintTitle')}</h1>
+            <p>{t('bpHubIntro')}</p>
+          </section>
+          <ToolGrid
+            label={t('farmBlueprintTitle')}
+            tiles={[
+              { id: 'shed', Icon: Warehouse, title: t('bpShed'), subtitle: t('bpShedSub'), onClick: () => openView('shed') },
+              { id: 'radar', Icon: ShieldCheck, title: t('bpRadar'), subtitle: t('bpRadarSub'), onClick: () => openView('radar'), badge: districtRisk?.isZoonotic ? '!' : null, tone: 'danger' },
+              { id: 'fcr', Icon: Calculator, title: t('bpFcr'), subtitle: t('bpFcrSub', { cost: Math.round(Number(costEstimate.breakEvenCostPerKg) || 0) }), onClick: () => openView('fcr') },
+              { id: 'chicks', Icon: CheckCircle2, title: t('bpChicks'), subtitle: t('bpChicksSub'), onClick: () => openView('chicks'), badge: `${checkedChicks.size}/${GRADE_A_CHICK_CHECKLIST.length}` },
+              { id: 'dls', Icon: ClipboardCheck, title: t('bpDls'), subtitle: t('bpDlsSub'), onClick: () => openView('dls'), badge: `${checkedDocs.size}/${DLS_REGISTRATION_CHECKLIST.length}` },
+              { id: 'workshop', Icon: Users, title: t('bpWorkshop'), subtitle: t('bpWorkshopSub'), onClick: () => openView('workshop'), badge: reservedWorkshopIds.size ? String(reservedWorkshopIds.size) : null },
+            ]}
+          />
+        </>
+      ) : (
+        <button type="button" className="pm-tool-back" onClick={() => openView('')}>
+          <ChevronLeft size={18} aria-hidden="true" />
+          <span>{t('bpBack')}</span>
+        </button>
+      )}
 
       {/* SECTION 1: Interactive 2D Floor Plan & 3D Isometric Shed Visualizer */}
-      <ShedBlueprintVisualizer
-        flockSize={flockSize}
-        onFlockSizeChange={setFlockSize}
-        farmType={farmType}
-        onFarmTypeChange={handleFarmTypeChange}
-        isBn={isBn}
-      />
+      {view === 'shed' && (
+        <ShedBlueprintVisualizer
+          flockSize={flockSize}
+          onFlockSizeChange={setFlockSize}
+          farmType={farmType}
+          onFarmTypeChange={handleFarmTypeChange}
+          isBn={isBn}
+        />
+      )}
 
       {/* SECTION 2: Biosecurity Distance Radar & Live Neighborhood Risk Check */}
+      {view === 'radar' && (
       <section className="blueprint-card dark:bg-gray-800 dark:border-gray-700" aria-labelledby="biosecurity-radar-heading">
         <div className="blueprint-section-head">
           <div>
@@ -460,9 +494,12 @@ export default function FarmBlueprint() {
           </div>
         </div>
       </section>
+      )}
 
       {/* SECTION 3: Custom FCR & Break-Even Estimator + Checklists */}
-      <section className="blueprint-card dark:bg-gray-800 dark:border-gray-700" aria-labelledby="fcr-breakeven-heading">
+      {(view === 'fcr' || view === 'chicks' || view === 'dls') && (
+      <section className="blueprint-card dark:bg-gray-800 dark:border-gray-700" aria-labelledby={view === 'fcr' ? 'fcr-breakeven-heading' : undefined} aria-label={view === 'fcr' ? undefined : t(view === 'chicks' ? 'bpChicks' : 'bpDls')}>
+        {view === 'fcr' && (<>
         <div className="blueprint-section-head">
           <div>
             <span className="veterinary-kicker">
@@ -626,8 +663,12 @@ export default function FarmBlueprint() {
           </div>
         </div>
 
+        </>)}
+
         {/* Grade-A Chick & DLS Registration Interactive Checklists */}
-        <div className="blueprint-checklists-grid">
+        {view !== 'fcr' && (
+        <div className="blueprint-checklists-grid is-single">
+          {view === 'chicks' && (
           <div className="blueprint-checklist-panel dark:bg-gray-900/60 dark:border-gray-700">
             <div className="blueprint-checklist-head">
               <h3>
@@ -658,7 +699,9 @@ export default function FarmBlueprint() {
               })}
             </div>
           </div>
+          )}
 
+          {view === 'dls' && (
           <div className="blueprint-checklist-panel dark:bg-gray-900/60 dark:border-gray-700">
             <div className="blueprint-checklist-head">
               <h3>
@@ -703,10 +746,14 @@ export default function FarmBlueprint() {
               </button>
             </div>
           </div>
+          )}
         </div>
+        )}
       </section>
+      )}
 
       {/* SECTION 4: Paid "Live Expert Q&A & Farm Setup Workshop (Pro)" Booking Card */}
+      {view === 'workshop' && (
       <section className="blueprint-card blueprint-workshop-section dark:bg-gray-800 dark:border-gray-700" aria-labelledby="pro-workshop-heading">
         <div className="blueprint-section-head">
           <div>
@@ -932,6 +979,7 @@ export default function FarmBlueprint() {
           </form>
         )}
       </section>
+      )}
 
       {workshopCheckoutOpen && activeWorkshop && (
         <PaymentCheckoutModal
