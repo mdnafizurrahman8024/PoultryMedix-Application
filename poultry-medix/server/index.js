@@ -461,7 +461,25 @@ registerRxRoutes(app, {
 
 // TEMPORARY LOCAL-TEST BYPASS (development + local Dev Guest only; docs/LOCAL_TEST_BYPASS.md).
 const localTestBypass = createLocalTestBypass({ env: process.env, supabaseUrl })
-registerLocalTestRoutes(app, { requireSignedInUser, bypass: localTestBypass })
+// These routes make no AI call, so they skip the AI burst limit and daily quota; local Dev Guests only,
+// with a separate limit of 60 calls a minute.
+const localTestCalls = new Map()
+function requireLocalDevGuest(request, response, next) {
+  if (request.get('authorization') || !isLocalDevGuestRequest(request)) {
+    return response.status(401).json({ error: 'Sign in to use this feature.', code: 'auth_required' })
+  }
+  const guestId = `dev-guest:${String(request.socket?.remoteAddress || 'local')}`
+  const now = Date.now()
+  const recent = (localTestCalls.get(guestId) || []).filter((time) => now - time < 60_000)
+  if (recent.length >= 60) return response.status(429).json({ error: 'Too many test requests. Please wait a minute.', code: 'burst_limited' })
+  recent.push(now)
+  localTestCalls.set(guestId, recent)
+  request.userId = guestId
+  request.aiRole = supportedUserRoles.has(request.body?.userRole) ? request.body.userRole : 'farmer'
+  request.isDevGuest = true
+  return next()
+}
+registerLocalTestRoutes(app, { requireLocalGuest: requireLocalDevGuest, bypass: localTestBypass })
 
 // Phase 5 — Smart Disease Diagnosis (image relevance guardrail + differentials + research log).
 registerDxRoutes(app, {

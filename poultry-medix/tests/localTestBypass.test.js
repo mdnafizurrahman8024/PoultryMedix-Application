@@ -30,12 +30,12 @@ test('local-test routes refuse anyone who is not a local Dev Guest while the byp
   }
   const app = express()
   app.use(express.json())
-  const requireSignedInUser = (request, _response, next) => {
+  const requireLocalGuest = (request, _response, next) => {
     request.isDevGuest = request.get('x-test-guest') === '1'
     request.aiRole = 'registered_vet'
     next()
   }
-  registerLocalTestRoutes(app, { requireSignedInUser, bypass })
+  registerLocalTestRoutes(app, { requireLocalGuest, bypass })
   const server = app.listen(0)
   const base = `http://127.0.0.1:${server.address().port}/api/local-test`
   const post = (path, body, guest = true) => fetch(`${base}/${path}`, {

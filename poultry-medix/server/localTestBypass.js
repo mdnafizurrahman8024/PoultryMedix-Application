@@ -38,7 +38,7 @@ export function createLocalTestBypass({ env = process.env, supabaseUrl }) {
   /** True for a Dev Guest request while the bypass is on (the gateway already checked the caller is local). */
   const appliesTo = (request) => enabled && request.isDevGuest === true
 
-  const keyFor = (request) => `local-test:${String(request.userId || 'dev-guest').replace(/^dev-guest:/, '').slice(0, 100)}`
+  const keyFor = (request) => `local-test:${String(request.userId || 'dev-guest').replace(/^dev-guest:/, '').replace(/^::ffff:/, '').slice(0, 100)}`
 
   async function rest(path, { method = 'GET', body, prefer } = {}) {
     const response = await fetch(`${supabaseUrl}/rest/v1/${path}`, {
@@ -83,7 +83,7 @@ export function createLocalTestBypass({ env = process.env, supabaseUrl }) {
   return { enabled, appliesTo, keyFor, rest, logDiagnosis }
 }
 
-export function registerLocalTestRoutes(app, { requireSignedInUser, bypass }) {
+export function registerLocalTestRoutes(app, { requireLocalGuest, bypass }) {
   const guard = (request, response, next) => {
     if (!bypass.appliesTo(request)) {
       return response.status(403).json({ error: 'Sign in to use this feature.', code: 'auth_required' })
@@ -95,12 +95,12 @@ export function registerLocalTestRoutes(app, { requireSignedInUser, bypass }) {
     response.status(status).json({ error: error.message || 'The request could not be completed.' })
   }
 
-  app.post('/api/local-test/status', requireSignedInUser, (request, response) => {
+  app.post('/api/local-test/status', requireLocalGuest, (request, response) => {
     response.json({ enabled: bypass.appliesTo(request) })
   })
 
   // "Mark as reported" for a test diagnosis logged by this same local tester (first channel wins).
-  app.post('/api/local-test/dx-escalate', requireSignedInUser, guard, async (request, response) => {
+  app.post('/api/local-test/dx-escalate', requireLocalGuest, guard, async (request, response) => {
     const { logId, channel } = request.body || {}
     if (!UUID.test(String(logId || '')) || !ESCALATION_CHANNELS.includes(channel)) {
       return response.status(400).json({ error: 'Unknown analysis or channel.' })
@@ -117,7 +117,7 @@ export function registerLocalTestRoutes(app, { requireSignedInUser, bypass }) {
     }
   })
 
-  app.post('/api/local-test/data-requests/list', requireSignedInUser, guard, async (request, response) => {
+  app.post('/api/local-test/data-requests/list', requireLocalGuest, guard, async (request, response) => {
     try {
       const key = encodeURIComponent(bypass.keyFor(request))
       const rows = await bypass.rest(`data_access_requests?is_local_test=eq.true&local_test_key=eq.${key}&select=${REQUEST_COLUMNS}&order=created_at.desc&limit=20`)
@@ -127,7 +127,7 @@ export function registerLocalTestRoutes(app, { requireSignedInUser, bypass }) {
     }
   })
 
-  app.post('/api/local-test/data-requests/create', requireSignedInUser, guard, async (request, response) => {
+  app.post('/api/local-test/data-requests/create', requireLocalGuest, guard, async (request, response) => {
     // The app role decides when it is given (a FARMER never qualifies); otherwise the Dev Guest's AI role.
     const appRole = request.body?.appRole
     const requesterRole = appRole ? APP_ROLE_TO_DB[String(appRole).toUpperCase()] : AI_ROLE_TO_DB[request.aiRole]
@@ -148,7 +148,7 @@ export function registerLocalTestRoutes(app, { requireSignedInUser, bypass }) {
     }
   })
 
-  app.post('/api/local-test/data-requests/withdraw', requireSignedInUser, guard, async (request, response) => {
+  app.post('/api/local-test/data-requests/withdraw', requireLocalGuest, guard, async (request, response) => {
     const id = String(request.body?.id || '')
     if (!UUID.test(id)) return response.status(400).json({ error: 'Unknown request.' })
     try {
