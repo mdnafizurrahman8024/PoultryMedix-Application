@@ -5,6 +5,8 @@
  */
 import { supabase } from './supabase.js'
 import { ESCALATION_CHANNELS } from './outbreakReport.js'
+import { isLocalTestBypassActive } from './devAccess.js'
+import { postLocalTest } from './localTestApi.js'
 
 /** Community outbreak rows for the last `days` (works signed out; empty list when offline). */
 export async function fetchCommunityOutbreaks(days = 30) {
@@ -22,6 +24,10 @@ export async function fetchCommunityOutbreaks(days = 30) {
 export async function markDiagnosisEscalated(logId, channel) {
   if (!logId || !ESCALATION_CHANNELS.includes(channel)) return false
   try {
+    // TEMPORARY LOCAL-TEST BYPASS: a local Dev Guest's test log is marked through the gateway.
+    if (isLocalTestBypassActive() && !(await supabase.auth.getSession()).data?.session) {
+      return (await postLocalTest('dx-escalate', { logId, channel })).recorded === true
+    }
     const { data, error } = await supabase.rpc('mark_dx_escalated', { p_log_id: logId, p_channel: channel })
     if (error) throw error
     return data === true

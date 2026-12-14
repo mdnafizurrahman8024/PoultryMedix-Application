@@ -9,6 +9,7 @@ import { registerRxRoutes } from './rxRoutes.js'
 import { createDiseaseLoader, registerDxRoutes } from './dxRoutes.js'
 import { createDocumentSearch, createPubMedLookup, createReferenceLoader, registerDxEvidenceRoutes } from './dxEvidence.js'
 import fs from 'node:fs'
+import { createLocalTestBypass, registerLocalTestRoutes } from './localTestBypass.js'
 
 const serverDirectory = path.dirname(fileURLToPath(import.meta.url))
 const projectRoot = path.resolve(serverDirectory, '..')
@@ -458,6 +459,10 @@ registerRxRoutes(app, {
   geminiConfigured: () => Boolean(geminiKey),
 })
 
+// TEMPORARY LOCAL-TEST BYPASS (development + local Dev Guest only; docs/LOCAL_TEST_BYPASS.md).
+const localTestBypass = createLocalTestBypass({ env: process.env, supabaseUrl })
+registerLocalTestRoutes(app, { requireSignedInUser, bypass: localTestBypass })
+
 // Phase 5 — Smart Disease Diagnosis (image relevance guardrail + differentials + research log).
 registerDxRoutes(app, {
   requireAiUser,
@@ -475,6 +480,7 @@ registerDxRoutes(app, {
   supabaseAnonKey,
   maxImageBytes: maxFileBytes,
   geminiConfigured: () => Boolean(geminiKey),
+  localTestBypass,
 })
 
 // Phase 6 — grounded disease reference (no AI) and citation-checked AI explanation.
@@ -662,4 +668,5 @@ app.listen(port, () => {
   console.log(`PoultryMedix AI gateway listening on port ${port} (model ${geminiModel}, auth required on all AI routes)`)
   if (!geminiKey) console.warn('GEMINI_API_KEY is not set; AI routes will return 503.')
   if (isDevelopment) console.log('Development mode: login-free dev-guest AI access is enabled for localhost / private LAN clients only.')
+  if (localTestBypass.enabled) console.warn('TEMPORARY LOCAL-TEST BYPASS is ON: Dev Guests can mark cases reported and file data requests without signing in (rows flagged is_local_test). Set PM_LOCAL_TEST_BYPASS=off to disable; see docs/LOCAL_TEST_BYPASS.md.')
 })

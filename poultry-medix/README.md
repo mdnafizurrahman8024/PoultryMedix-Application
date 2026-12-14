@@ -95,6 +95,7 @@ The in-app User manual (profile menu) is role-specific (Farmer, Vet student, Int
   - `dx_research_export(p_days, p_districts)`: weekly counts by district, species, age band and flock band; no ids, free text or photos; k ≥ 3. Since `202612190001` it is **team-only** (service role / admin) and is delivered through data access requests.
 - Diagnosis result: **Report this outbreak** bar — call 16358, find the ULO, send an anonymized SMS / share. The report has flock facts, district and suspected diseases only.
 - Outbreak map: **Community outbreak reports** layer and list; **Request research data** for vet roles and DLS officers (`data_access_requests`, reviewed and delivered by the team with `scripts/data_access_requests.mjs`; CSV stays RFC 4180, formula-safe, UTF-8 BOM). See [docs/DATA_ACCESS.md](docs/DATA_ACCESS.md), including the citation placeholder.
+- **Temporary local-test bypass (pre-release only):** on the local dev server a Dev Guest can mark cases reported and file data requests without signing in; rows are flagged as test data. Switch it off before release: see [docs/LOCAL_TEST_BYPASS.md](docs/LOCAL_TEST_BYPASS.md).
 - Tests: `tests/outbreak.golden.test.js`; Android `test/outbreak_report_test.dart`.
 
 ## Veterinary data features

@@ -132,11 +132,13 @@ function buildPrompt({ symptoms, context, language, diseaseNames, withImage }) {
 }
 
 export function registerDxRoutes(app, deps) {
-  const { requireAiUser, geminiGenerate, parseJsonResponse, sendGeminiError, isGeminiError, getDiseases, signIndex, supabaseUrl, supabaseAnonKey, geminiConfigured, maxImageBytes } = deps
+  const { requireAiUser, geminiGenerate, parseJsonResponse, sendGeminiError, isGeminiError, getDiseases, signIndex, supabaseUrl, supabaseAnonKey, geminiConfigured, maxImageBytes, localTestBypass } = deps
 
   // Saves the de-identified row with the user's own token (RLS: owner insert / select) and returns
   // its id, so the owner can later mark it as escalated to the ULO / DLS 16358 (Phase 7).
   async function logResearch(request, row) {
+    // TEMPORARY LOCAL-TEST BYPASS: a local Dev Guest's result is saved as a flagged test row instead.
+    if (!request.authorizationHeader && localTestBypass?.appliesTo(request)) return localTestBypass.logDiagnosis(request, row)
     if (!request.authorizationHeader || !supabaseUrl) return null
     try {
       const response = await fetch(`${supabaseUrl}/rest/v1/smart_diagnosis_logs?select=id`, {
