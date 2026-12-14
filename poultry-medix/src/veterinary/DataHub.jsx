@@ -5,6 +5,7 @@ import { useLanguage } from '../context/useLanguage.js'
 import { useUser } from '../context/user-context.js'
 import Icon from '../components/Icon.jsx'
 import VoiceRecorder from '../components/VoiceRecorder.jsx'
+import { OptionalFold, StepHeader, StepNav } from '../components/StepFlow.jsx'
 import { awardContributionPoints } from '../lib/pointsStore.js'
 import { dataHubTopics, supportedUploadTypes } from './dataHubTopics.js'
 
@@ -81,7 +82,7 @@ function safeExtension(file) {
 }
 
 export default function DataHub({ onContributionSubmitted }) {
-  const { t } = useLanguage()
+  const { t, language } = useLanguage()
   const { role, profile } = useUser()
   const fileInput = useRef(null)
   const imageCameraInput = useRef(null)
@@ -89,7 +90,8 @@ export default function DataHub({ onContributionSubmitted }) {
   const [topic, setTopic] = useState(dataHubTopics[0])
   const [notes, setNotes] = useState('')
   const [birdInformation, setBirdInformation] = useState(initialBirdInformation)
-  const [birdInformationExpanded, setBirdInformationExpanded] = useState(false)
+  const [step, setStep] = useState(0)
+  const formRef = useRef(null)
   const [clinicalSigns, setClinicalSigns] = useState('')
   const [outcome, setOutcome] = useState('')
   const [veterinarianNotes, setVeterinarianNotes] = useState('')
@@ -106,6 +108,13 @@ export default function DataHub({ onContributionSubmitted }) {
   const [success, setSuccess] = useState('')
   const [toastError, setToastError] = useState('')
 
+  const contributeSteps = [
+    { id: 'bird', label: t('contributeStep1') },
+    { id: 'signs', label: t('contributeStep2') },
+    { id: 'files', label: t('contributeStep3') },
+  ]
+  // Interns and registered vets see the optional details open; others open them with a tap.
+  const expandOptional = role === 'INTERN_VET' || role === 'REGISTERED_VET'
   const showAntimicrobialFields = antimicrobialTopicSet.has(topic)
   const isClinicalSignsTopic = topic === clinicalSignsTopic
   const totalBytes = useMemo(() => files.reduce((sum, file) => sum + file.size, 0), [files])
@@ -196,6 +205,39 @@ export default function DataHub({ onContributionSubmitted }) {
     setFiles((current) => current.filter((_, fileIndex) => fileIndex !== index))
   }
 
+  // Checks only what the current step asks for; files may still come in step 3.
+  function stepError(index) {
+    if (index === 0 && isClinicalSignsTopic && !birdInformation.flockLabel.trim()) return t('clinicalFlockRequired')
+    if (index === 1 && showAntimicrobialFields && (!antibioticClass.trim() || !antibioticName.trim())) return t('dataHubAntimicrobialRequired')
+    return ''
+  }
+
+  function goToStep(index) {
+    setStep(Math.max(0, Math.min(contributeSteps.length - 1, index)))
+    setError('')
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  function goNext() {
+    const message = stepError(step)
+    if (message) {
+      setError(message)
+      return
+    }
+    setSuccess('')
+    goToStep(step + 1)
+  }
+
+  // Enter in a field moves to the next step; only the last step sends the contribution.
+  function handleFormSubmit(event) {
+    if (step < contributeSteps.length - 1) {
+      event.preventDefault()
+      goNext()
+      return
+    }
+    submitContribution(event)
+  }
+
   async function submitContribution(event) {
     event.preventDefault()
     setError('')
@@ -228,7 +270,7 @@ export default function DataHub({ onContributionSubmitted }) {
       return
     }
     if (isClinicalSignsTopic && !normalizedBirdInformation.flockLabel) {
-      setBirdInformationExpanded(true)
+      setStep(0)
       setError(t('clinicalFlockRequired'))
       return
     }
@@ -237,6 +279,7 @@ export default function DataHub({ onContributionSubmitted }) {
       return
     }
     if (showAntimicrobialFields && (!antibioticClass.trim() || !antibioticName.trim())) {
+      setStep(1)
       setError(t('dataHubAntimicrobialRequired'))
       return
     }
@@ -292,7 +335,7 @@ export default function DataHub({ onContributionSubmitted }) {
 
       setNotes('')
       setBirdInformation({ ...initialBirdInformation, observedOn: todayISODate() })
-      setBirdInformationExpanded(false)
+      setStep(0)
       setClinicalSigns('')
       setOutcome('')
       setVeterinarianNotes('')
@@ -335,48 +378,54 @@ export default function DataHub({ onContributionSubmitted }) {
         <p>{t('dataHubDescription')}</p>
       </section>
 
-      <form className="data-hub-form bg-white dark:bg-gray-800 text-gray-900 dark:text-white dark:border-gray-700" onSubmit={submitContribution} noValidate>
-        <label className="veterinary-field">
-          <span>{t('dataHubTopic')}</span>
-          <select value={topic} onChange={(event) => setTopic(event.target.value)}>
-            {dataHubTopics.map((value) => <option value={value} key={value}>{t(`dataHubTopicsMap.${value}`, value)}</option>)}
-          </select>
-        </label>
+      <form ref={formRef} className="data-hub-form bg-white dark:bg-gray-800 text-gray-900 dark:text-white dark:border-gray-700" onSubmit={handleFormSubmit} noValidate>
+        {/* Three short steps instead of one long form (UI/UX redesign step 5); state lives here, so
+            nothing typed is lost when moving between steps. */}
+        <StepHeader steps={contributeSteps} current={step} onSelect={goToStep} language={language} ariaLabel={t('contributeStepsLabel')} />
 
-        <section className="bird-information-accordion dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700" aria-labelledby="bird-information-heading">
-          <button
-            className="bird-information-trigger dark:text-gray-100 dark:hover:bg-gray-700 dark:focus:bg-gray-700"
-            type="button"
-            aria-expanded={birdInformationExpanded}
-            aria-controls="bird-information-fields"
-            onClick={() => setBirdInformationExpanded((expanded) => !expanded)}
-          >
-            <span className="bird-information-icon"><Icon name="bird" size={19} /></span>
-            <span id="bird-information-heading">{t('poultryBirdInformation')}</span>
-            <Icon className={`drug-info-accordion-chevron${birdInformationExpanded ? ' is-open' : ''}`} name="chevron" size={17} />
-          </button>
-          {birdInformationExpanded && (
-            <div className="bird-information-fields dark:bg-gray-900 dark:text-gray-200 dark:border-gray-700" id="bird-information-fields">
-              <div className="data-hub-field-grid">
-                <label className="veterinary-field"><span>{t('clinicalFlockLabel')}</span><input maxLength={120} value={birdInformation.flockLabel} onChange={(event) => updateBirdInformation('flockLabel', event.target.value)} placeholder={t('clinicalFlockPlaceholder')} /></label>
-                <label className="veterinary-field"><span>{t('clinicalDate')}</span><input type="date" value={birdInformation.observedOn} onChange={(event) => updateBirdInformation('observedOn', event.target.value)} /></label>
-              </div>
-              <ChoiceField
-                legend={t('birdType')}
-                name="bird-type"
-                value={birdInformation.birdType}
-                onChange={(event) => updateBirdInformation('birdType', event.target.value)}
-                options={[
-                  { value: 'meat', label: t('birdTypeMeat') },
-                  { value: 'egg', label: t('birdTypeEgg') },
-                  { value: 'dual-purpose', label: t('birdTypeDual') },
-                ]}
-              />
-              <div className="data-hub-field-grid bird-age-grid">
-                <label className="veterinary-field"><span>{t('birdAge')}</span><input type="number" min="0" max="10000" step="1" value={birdInformation.age} onChange={(event) => updateBirdInformation('age', event.target.value)} /></label>
-                <label className="veterinary-field"><span>{t('birdAgeUnit')}</span><select value={birdInformation.ageUnit} onChange={(event) => updateBirdInformation('ageUnit', event.target.value)}><option value="days">{t('days')}</option><option value="weeks">{t('weeks')}</option></select></label>
-                <label className="veterinary-field"><span>{t('speciesBreed')}</span><input maxLength={160} value={birdInformation.speciesBreed} onChange={(event) => updateBirdInformation('speciesBreed', event.target.value)} /></label>
-              </div>
+        {step === 0 && (
+          <section aria-labelledby="contribute-step-title">
+            <h2 className="pm-step-title" id="contribute-step-title">{contributeSteps[0].label}</h2>
+            <label className="veterinary-field">
+              <span>{t('dataHubTopic')}</span>
+              <select value={topic} onChange={(event) => setTopic(event.target.value)}>
+                {dataHubTopics.map((value) => <option value={value} key={value}>{t(`dataHubTopicsMap.${value}`, value)}</option>)}
+              </select>
+            </label>
+            <div className="data-hub-field-grid">
+              <label className="veterinary-field"><span>{t('clinicalFlockLabel')}</span><input maxLength={120} value={birdInformation.flockLabel} onChange={(event) => updateBirdInformation('flockLabel', event.target.value)} placeholder={t('clinicalFlockPlaceholder')} /></label>
+              <label className="veterinary-field"><span>{t('clinicalDate')}</span><input type="date" value={birdInformation.observedOn} onChange={(event) => updateBirdInformation('observedOn', event.target.value)} /></label>
+            </div>
+            <ChoiceField
+              legend={t('birdType')}
+              name="bird-type"
+              value={birdInformation.birdType}
+              onChange={(event) => updateBirdInformation('birdType', event.target.value)}
+              options={[
+                { value: 'meat', label: t('birdTypeMeat') },
+                { value: 'egg', label: t('birdTypeEgg') },
+                { value: 'dual-purpose', label: t('birdTypeDual') },
+              ]}
+            />
+            <div className="data-hub-field-grid bird-age-grid">
+              <label className="veterinary-field"><span>{t('birdAge')}</span><input type="number" min="0" max="10000" step="1" value={birdInformation.age} onChange={(event) => updateBirdInformation('age', event.target.value)} /></label>
+              <label className="veterinary-field"><span>{t('birdAgeUnit')}</span><select value={birdInformation.ageUnit} onChange={(event) => updateBirdInformation('ageUnit', event.target.value)}><option value="days">{t('days')}</option><option value="weeks">{t('weeks')}</option></select></label>
+              <label className="veterinary-field"><span>{t('speciesBreed')}</span><input maxLength={160} value={birdInformation.speciesBreed} onChange={(event) => updateBirdInformation('speciesBreed', event.target.value)} /></label>
+            </div>
+            <ChoiceField
+              legend={t('farmType')}
+              name="farm-type"
+              value={birdInformation.farmType}
+              onChange={(event) => updateBirdInformation('farmType', event.target.value)}
+              options={[
+                { value: 'commercial', label: t('commercial') },
+                { value: 'backyard', label: t('backyard') },
+              ]}
+            />
+            <div className="data-hub-field-grid">
+              <label className="veterinary-field"><span>{t('flockSize')}</span><input type="number" min="0" step="1" value={birdInformation.flockSize} onChange={(event) => updateBirdInformation('flockSize', event.target.value)} /></label>
+            </div>
+            <OptionalFold title={t('contributeMoreOptional')} hint={t('contributeMoreHint1')} open={expandOptional}>
               <ChoiceField
                 legend={t('sex')}
                 name="bird-sex"
@@ -386,16 +435,6 @@ export default function DataHub({ onContributionSubmitted }) {
                   { value: 'male', label: t('male') },
                   { value: 'female', label: t('female') },
                   { value: 'mixed', label: t('mixed') },
-                ]}
-              />
-              <ChoiceField
-                legend={t('farmType')}
-                name="farm-type"
-                value={birdInformation.farmType}
-                onChange={(event) => updateBirdInformation('farmType', event.target.value)}
-                options={[
-                  { value: 'commercial', label: t('commercial') },
-                  { value: 'backyard', label: t('backyard') },
                 ]}
               />
               <ChoiceField
@@ -410,7 +449,6 @@ export default function DataHub({ onContributionSubmitted }) {
                 ]}
               />
               <div className="data-hub-field-grid">
-                <label className="veterinary-field"><span>{t('flockSize')}</span><input type="number" min="0" step="1" value={birdInformation.flockSize} onChange={(event) => updateBirdInformation('flockSize', event.target.value)} /></label>
                 <label className="veterinary-field"><span>{t('flockDensity')}</span><input type="number" min="0" step="0.01" value={birdInformation.flockDensity} onChange={(event) => updateBirdInformation('flockDensity', event.target.value)} placeholder={t('flockDensityUnit')} /></label>
               </div>
               <fieldset className="bird-choice-field">
@@ -425,12 +463,6 @@ export default function DataHub({ onContributionSubmitted }) {
                   ))}
                 </div>
               </fieldset>
-              <label className="veterinary-field"><span>{t('previousIllness')}</span><input maxLength={300} value={birdInformation.previousIllness} onChange={(event) => updateBirdInformation('previousIllness', event.target.value)} /></label>
-              <div className="data-hub-field-grid">
-                <label className="veterinary-field"><span>{t('morbidityRate')}</span><input type="number" min="0" max="100" step="0.01" value={birdInformation.morbidityRate} onChange={(event) => updateBirdInformation('morbidityRate', event.target.value)} /></label>
-                <label className="veterinary-field"><span>{t('mortalityRate')}</span><input type="number" min="0" max="100" step="0.01" value={birdInformation.mortalityRate} onChange={(event) => updateBirdInformation('mortalityRate', event.target.value)} /></label>
-              </div>
-              <label className="veterinary-field"><span>{t('vaccinationHistory')}</span><input maxLength={500} value={birdInformation.vaccinationHistory} onChange={(event) => updateBirdInformation('vaccinationHistory', event.target.value)} /></label>
               <fieldset className="bird-choice-field">
                 <legend>{t('feedSources')}</legend>
                 <div className="bird-choice-options">
@@ -445,91 +477,116 @@ export default function DataHub({ onContributionSubmitted }) {
               </fieldset>
               <label className="veterinary-field"><span>{t('waterSource')}</span><select value={birdInformation.waterSource} onChange={(event) => updateBirdInformation('waterSource', event.target.value)}><option value="">{t('selectWaterSource')}</option><option value="surface">{t('surfaceWater')}</option><option value="light-tubewell">{t('lightTubewell')}</option><option value="deep-tubewell">{t('deepTubewell')}</option></select></label>
               <label className="veterinary-field"><span>{t('wasteManagement')}</span><textarea maxLength={500} rows="3" value={birdInformation.wasteManagement} onChange={(event) => updateBirdInformation('wasteManagement', event.target.value)} /></label>
-            </div>
-          )}
-        </section>
-
-        {isClinicalSignsTopic && (
-          <section className="clinical-observation-fields dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700" aria-labelledby="clinical-observation-heading">
-            <h2 id="clinical-observation-heading">{t('clinicalSigns')}</h2>
-            <label className="veterinary-field"><span>{t('clinicalSigns')}</span><textarea required maxLength={3000} rows="4" value={clinicalSigns} onChange={(event) => setClinicalSigns(event.target.value)} placeholder={t('clinicalSignsPlaceholder')} /></label>
-            <label className="veterinary-field"><span>{t('clinicalOutcome')}</span><textarea maxLength={1000} rows="2" value={outcome} onChange={(event) => setOutcome(event.target.value)} placeholder={t('clinicalOutcomePlaceholder')} /></label>
-            <label className="veterinary-field"><span>{t('clinicalVetNotes')}</span><textarea maxLength={1000} rows="2" value={veterinarianNotes} onChange={(event) => setVeterinarianNotes(event.target.value)} placeholder={t('clinicalVetNotesPlaceholder')} /></label>
+            </OptionalFold>
           </section>
         )}
 
-        {showAntimicrobialFields && (
-          <section className="antimicrobial-data-fields">
-            <h2>{t('dataHubAntimicrobialHeading')}</h2>
-            <div className="data-hub-field-grid">
-              <label className="veterinary-field"><span>{t('dataHubDrugClass')}</span><input maxLength={120} value={antibioticClass} onChange={(event) => setAntibioticClass(event.target.value)} placeholder={t('dataHubDrugClassPlaceholder')} /></label>
-              <label className="veterinary-field"><span>{t('dataHubDrugName')}</span><input maxLength={120} value={antibioticName} onChange={(event) => setAntibioticName(event.target.value)} placeholder={t('dataHubDrugNamePlaceholder')} /></label>
-              <label className="veterinary-field"><span>{t('dataHubGeneration')}</span><select value={generation} onChange={(event) => setGeneration(event.target.value)}>{generationOptions.map((value) => <option key={value} value={value}>{t(`generationsMap.${value}`, value)}</option>)}</select></label>
-            </div>
+        {step === 1 && (
+          <section aria-labelledby="contribute-step-title">
+            <h2 className="pm-step-title" id="contribute-step-title">{contributeSteps[1].label}</h2>
+            {isClinicalSignsTopic && (
+              <section className="clinical-observation-fields dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700" aria-labelledby="clinical-observation-heading">
+                <h2 id="clinical-observation-heading">{t('clinicalSigns')}</h2>
+                <label className="veterinary-field"><span>{t('clinicalSigns')}</span><textarea required maxLength={3000} rows="4" value={clinicalSigns} onChange={(event) => setClinicalSigns(event.target.value)} placeholder={t('clinicalSignsPlaceholder')} /></label>
+                <label className="veterinary-field"><span>{t('clinicalOutcome')}</span><textarea maxLength={1000} rows="2" value={outcome} onChange={(event) => setOutcome(event.target.value)} placeholder={t('clinicalOutcomePlaceholder')} /></label>
+                <label className="veterinary-field"><span>{t('clinicalVetNotes')}</span><textarea maxLength={1000} rows="2" value={veterinarianNotes} onChange={(event) => setVeterinarianNotes(event.target.value)} placeholder={t('clinicalVetNotesPlaceholder')} /></label>
+              </section>
+            )}
+            {showAntimicrobialFields && (
+              <section className="antimicrobial-data-fields">
+                <h2>{t('dataHubAntimicrobialHeading')}</h2>
+                <div className="data-hub-field-grid">
+                  <label className="veterinary-field"><span>{t('dataHubDrugClass')}</span><input maxLength={120} value={antibioticClass} onChange={(event) => setAntibioticClass(event.target.value)} placeholder={t('dataHubDrugClassPlaceholder')} /></label>
+                  <label className="veterinary-field"><span>{t('dataHubDrugName')}</span><input maxLength={120} value={antibioticName} onChange={(event) => setAntibioticName(event.target.value)} placeholder={t('dataHubDrugNamePlaceholder')} /></label>
+                  <label className="veterinary-field"><span>{t('dataHubGeneration')}</span><select value={generation} onChange={(event) => setGeneration(event.target.value)}>{generationOptions.map((value) => <option key={value} value={value}>{t(`generationsMap.${value}`, value)}</option>)}</select></label>
+                </div>
+              </section>
+            )}
+            {!isClinicalSignsTopic && <label className="veterinary-field">
+              <span>{t('dataHubNotes')}</span>
+              <textarea maxLength={5000} rows="5" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder={t('dataHubNotesPlaceholder')} />
+            </label>}
+            <OptionalFold title={t('contributeMoreOptional')} hint={t('contributeMoreHint2')} open={expandOptional}>
+              <label className="veterinary-field"><span>{t('previousIllness')}</span><input maxLength={300} value={birdInformation.previousIllness} onChange={(event) => updateBirdInformation('previousIllness', event.target.value)} /></label>
+              <div className="data-hub-field-grid">
+                <label className="veterinary-field"><span>{t('morbidityRate')}</span><input type="number" min="0" max="100" step="0.01" value={birdInformation.morbidityRate} onChange={(event) => updateBirdInformation('morbidityRate', event.target.value)} /></label>
+                <label className="veterinary-field"><span>{t('mortalityRate')}</span><input type="number" min="0" max="100" step="0.01" value={birdInformation.mortalityRate} onChange={(event) => updateBirdInformation('mortalityRate', event.target.value)} /></label>
+              </div>
+              <label className="veterinary-field"><span>{t('vaccinationHistory')}</span><input maxLength={500} value={birdInformation.vaccinationHistory} onChange={(event) => updateBirdInformation('vaccinationHistory', event.target.value)} /></label>
+            </OptionalFold>
           </section>
         )}
 
-        {!isClinicalSignsTopic && <label className="veterinary-field">
-          <span>{t('dataHubNotes')}</span>
-          <textarea maxLength={5000} rows="5" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder={t('dataHubNotesPlaceholder')} />
-        </label>}
-
-        <section className="multimodal-upload dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700" aria-labelledby="multimodal-upload-title">
-          <div className="veterinary-section-heading">
-            <span className="veterinary-section-icon"><Icon name="upload" size={18} /></span>
-            <div><h2 id="multimodal-upload-title">{t('multimodalUploadTitle')}</h2><p>{t('multimodalUploadHint')}</p></div>
-          </div>
-          <input ref={fileInput} className="visually-hidden-input" type="file" multiple accept="image/jpeg,image/png,image/webp,audio/*,application/pdf,video/mp4,video/webm,video/quicktime" onChange={(event) => selectFiles(event.target.files)} aria-label={t('multimodalUploadTitle')} />
-          <input ref={imageCameraInput} className="visually-hidden-input" type="file" accept="image/*" capture="environment" onChange={(event) => { selectFiles(event.target.files); event.target.value = '' }} aria-label={t('useLiveCamera')} />
-          <input ref={videoCameraInput} className="visually-hidden-input" type="file" accept="video/*" capture="environment" onChange={(event) => { selectFiles(event.target.files); event.target.value = '' }} aria-label={t('useLiveCamera')} />
-          <div className="upload-type-grid">
-            <div className="upload-type-category upload-type-category--images">
-              <div className="upload-type-category-heading"><Icon name="image" size={17} /><strong>{t('uploadImages')}</strong></div>
-              <div className="upload-type-category-actions">
-                <button className="upload-type-action upload-type-action--upload" type="button" onClick={() => fileInput.current?.click()}><Icon name="upload" size={15} /><span>{t('uploadShort')}</span></button>
-                <button className="upload-type-action upload-type-action--live" type="button" aria-label={t('useLiveCamera')} onClick={() => imageCameraInput.current?.click()}><Icon name="camera" size={15} /><span>{t('liveShort')}</span></button>
+        {step === 2 && (
+          <section aria-labelledby="contribute-step-title">
+            <h2 className="pm-step-title" id="contribute-step-title">{contributeSteps[2].label}</h2>
+            <section className="multimodal-upload dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700" aria-labelledby="multimodal-upload-title">
+              <div className="veterinary-section-heading">
+                <span className="veterinary-section-icon"><Icon name="upload" size={18} /></span>
+                <div><h2 id="multimodal-upload-title">{t('multimodalUploadTitle')}</h2><p>{t('multimodalUploadHint')}</p></div>
               </div>
-            </div>
-            <div className="upload-type-category upload-type-category--documents">
-              <div className="upload-type-category-heading"><Icon name="pdf" size={17} /><strong>{t('uploadDocuments')}</strong></div>
-              <div className="upload-type-category-actions">
-                <button className="upload-type-action upload-type-action--upload" type="button" onClick={() => fileInput.current?.click()}><Icon name="upload" size={15} /><span>{t('uploadShort')}</span></button>
-                <button className="upload-type-action upload-type-action--live" type="button" aria-label={t('useLiveCamera')} onClick={() => imageCameraInput.current?.click()}><Icon name="camera" size={15} /><span>{t('liveShort')}</span></button>
+              <input ref={fileInput} className="visually-hidden-input" type="file" multiple accept="image/jpeg,image/png,image/webp,audio/*,application/pdf,video/mp4,video/webm,video/quicktime" onChange={(event) => selectFiles(event.target.files)} aria-label={t('multimodalUploadTitle')} />
+              <input ref={imageCameraInput} className="visually-hidden-input" type="file" accept="image/*" capture="environment" onChange={(event) => { selectFiles(event.target.files); event.target.value = '' }} aria-label={t('useLiveCamera')} />
+              <input ref={videoCameraInput} className="visually-hidden-input" type="file" accept="video/*" capture="environment" onChange={(event) => { selectFiles(event.target.files); event.target.value = '' }} aria-label={t('useLiveCamera')} />
+              <div className="upload-type-grid">
+                <div className="upload-type-category upload-type-category--images">
+                  <div className="upload-type-category-heading"><Icon name="image" size={17} /><strong>{t('uploadImages')}</strong></div>
+                  <div className="upload-type-category-actions">
+                    <button className="upload-type-action upload-type-action--upload" type="button" onClick={() => fileInput.current?.click()}><Icon name="upload" size={15} /><span>{t('uploadShort')}</span></button>
+                    <button className="upload-type-action upload-type-action--live" type="button" aria-label={t('useLiveCamera')} onClick={() => imageCameraInput.current?.click()}><Icon name="camera" size={15} /><span>{t('liveShort')}</span></button>
+                  </div>
+                </div>
+                <div className="upload-type-category upload-type-category--documents">
+                  <div className="upload-type-category-heading"><Icon name="pdf" size={17} /><strong>{t('uploadDocuments')}</strong></div>
+                  <div className="upload-type-category-actions">
+                    <button className="upload-type-action upload-type-action--upload" type="button" onClick={() => fileInput.current?.click()}><Icon name="upload" size={15} /><span>{t('uploadShort')}</span></button>
+                    <button className="upload-type-action upload-type-action--live" type="button" aria-label={t('useLiveCamera')} onClick={() => imageCameraInput.current?.click()}><Icon name="camera" size={15} /><span>{t('liveShort')}</span></button>
+                  </div>
+                </div>
+                <div className="upload-type-category upload-type-category--video">
+                  <div className="upload-type-category-heading"><Icon name="video" size={17} /><strong>{t('uploadVideos')}</strong></div>
+                  <div className="upload-type-category-actions">
+                    <button className="upload-type-action upload-type-action--upload" type="button" onClick={() => fileInput.current?.click()}><Icon name="upload" size={15} /><span>{t('uploadShort')}</span></button>
+                    <button className="upload-type-action upload-type-action--live" type="button" aria-label={t('useLiveCamera')} onClick={() => videoCameraInput.current?.click()}><Icon name="camera" size={15} /><span>{t('liveShort')}</span></button>
+                  </div>
+                </div>
+                <div className="upload-type-category upload-type-category--audio">
+                  <div className="upload-type-category-heading"><Icon name="mic" size={17} /><strong>{t('uploadAudio')}</strong></div>
+                  <div className="upload-type-category-actions">
+                    <button className="upload-type-action upload-type-action--upload" type="button" onClick={() => fileInput.current?.click()}><Icon name="upload" size={15} /><span>{t('uploadShort')}</span></button>
+                    <VoiceRecorder compact buttonLabel={t('liveShort')} buttonAriaLabel={t('recordLiveAudio')} onAudioReady={(blob) => {
+                      const type = (blob.type || 'audio/webm').split(';')[0]
+                      const extension = type.includes('mp4') ? 'm4a' : type.includes('mpeg') ? 'mp3' : 'webm'
+                      selectFiles([new File([blob], `contribution-audio-${Date.now()}.${extension}`, { type })])
+                    }} />
+                  </div>
+                </div>
               </div>
-            </div>
-            <div className="upload-type-category upload-type-category--video">
-              <div className="upload-type-category-heading"><Icon name="video" size={17} /><strong>{t('uploadVideos')}</strong></div>
-              <div className="upload-type-category-actions">
-                <button className="upload-type-action upload-type-action--upload" type="button" onClick={() => fileInput.current?.click()}><Icon name="upload" size={15} /><span>{t('uploadShort')}</span></button>
-                <button className="upload-type-action upload-type-action--live" type="button" aria-label={t('useLiveCamera')} onClick={() => videoCameraInput.current?.click()}><Icon name="camera" size={15} /><span>{t('liveShort')}</span></button>
-              </div>
-            </div>
-            <div className="upload-type-category upload-type-category--audio">
-              <div className="upload-type-category-heading"><Icon name="mic" size={17} /><strong>{t('uploadAudio')}</strong></div>
-              <div className="upload-type-category-actions">
-                <button className="upload-type-action upload-type-action--upload" type="button" onClick={() => fileInput.current?.click()}><Icon name="upload" size={15} /><span>{t('uploadShort')}</span></button>
-                <VoiceRecorder compact buttonLabel={t('liveShort')} buttonAriaLabel={t('recordLiveAudio')} onAudioReady={(blob) => {
-                  const type = (blob.type || 'audio/webm').split(';')[0]
-                  const extension = type.includes('mp4') ? 'm4a' : type.includes('mpeg') ? 'mp3' : 'webm'
-                  selectFiles([new File([blob], `contribution-audio-${Date.now()}.${extension}`, { type })])
-                }} />
-              </div>
-            </div>
-          </div>
-          {files.length > 0 && <ul className="data-hub-file-list">{files.map((file, index) => <li key={`${file.name}-${file.size}`}><span><Icon name={file.type.startsWith('video/') ? 'video' : file.type.startsWith('audio/') ? 'mic' : file.type === 'application/pdf' ? 'pdf' : 'image'} size={15} />{file.name}</span><button type="button" aria-label={t('removeFile', { name: file.name })} onClick={() => removeFile(index)}><Icon name="remove" size={16} /></button></li>)}</ul>}
-          <p className="upload-size-note">{t('dataHubFileLimits', { count: files.length, size: (totalBytes / (1024 * 1024)).toFixed(1) })}</p>
-        </section>
-
-        <label className="share-location-consent">
-          <input type="checkbox" aria-required="true" checked={shareLocation} onChange={(event) => { setShareLocation(event.target.checked); if (event.target.checked) setToastError('') }} />
-          <span><strong>{t('shareApproximateLocation')}</strong><small>{t('approximateLocationPrivacy')}</small></span>
-        </label>
+              {files.length > 0 && <ul className="data-hub-file-list">{files.map((file, index) => <li key={`${file.name}-${file.size}`}><span><Icon name={file.type.startsWith('video/') ? 'video' : file.type.startsWith('audio/') ? 'mic' : file.type === 'application/pdf' ? 'pdf' : 'image'} size={15} />{file.name}</span><button type="button" aria-label={t('removeFile', { name: file.name })} onClick={() => removeFile(index)}><Icon name="remove" size={16} /></button></li>)}</ul>}
+              <p className="upload-size-note">{t('dataHubFileLimits', { count: files.length, size: (totalBytes / (1024 * 1024)).toFixed(1) })}</p>
+            </section>
+            <label className="share-location-consent">
+              <input type="checkbox" aria-required="true" checked={shareLocation} onChange={(event) => { setShareLocation(event.target.checked); if (event.target.checked) setToastError('') }} />
+              <span><strong>{t('shareApproximateLocation')}</strong><small>{t('approximateLocationPrivacy')}</small></span>
+            </label>
+          </section>
+        )}
         {error && <p className="veterinary-error" role="alert">{error}</p>}
         {success && <p className="veterinary-success" role="status">{success}</p>}
-        <button className="veterinary-primary-button" type="submit" disabled={loading}>
-          {loading ? <span className="ai-spinner" /> : <Icon name="database" size={17} />}
-          {loading ? t('dataHubSubmitting') : t('dataHubSubmit')}
-        </button>
+        <StepNav
+          current={step}
+          total={contributeSteps.length}
+          onBack={() => goToStep(step - 1)}
+          onNext={goNext}
+          backLabel={t('stepBack')}
+          nextLabel={t('stepNext')}
+          submit={(
+            <button className="veterinary-primary-button" type="submit" disabled={loading}>
+              {loading ? <span className="ai-spinner" /> : <Icon name="database" size={17} />}
+              {loading ? t('dataHubSubmitting') : t('dataHubSubmit')}
+            </button>
+          )}
+        />
       </form>
 
       <section className="recent-contributions dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700" aria-labelledby="recent-contributions-title">

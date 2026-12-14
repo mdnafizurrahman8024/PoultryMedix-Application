@@ -131,6 +131,7 @@ import DoctorDetailsModal from './DoctorDetailsModal.jsx'
 import DoctorScheduleManager from './DoctorScheduleManager.jsx'
 import HybridMedicationRow from './HybridMedicationRow.jsx'
 import RxReviewModal from './RxReviewModal.jsx'
+import { OptionalFold, StepHeader, StepNav } from '../components/StepFlow.jsx'
 import './Telemedicine.css'
 
 const BANGLADESH_DISTRICTS = [
@@ -256,6 +257,18 @@ function getOrCreateFarmerClientId() {
 export default function Telemedicine() {
   const { role, profile, isGuestPreview } = useUser()
   const { t, language } = useLanguage()
+  const [rxStep, setRxStep] = useState(0)
+  const rxSteps = [
+    { id: 'patient', label: t('rxStepPatient') },
+    { id: 'diagnosis', label: t('rxStepDiagnosis') },
+    { id: 'medicines', label: t('rxStepMedicines') },
+    { id: 'advice', label: t('rxStepAdvice') },
+    { id: 'review', label: t('rxStepReview') },
+  ]
+  function goToRxStep(index) {
+    setRxStep(Math.max(0, Math.min(rxSteps.length - 1, index)))
+    document.getElementById('prescription-builder-heading')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
   const isRegisteredVet = role === 'REGISTERED_VET'
   const isInternVet = role === 'INTERN_VET'
   const canAccessRxBuilder = isRegisteredVet || isInternVet
@@ -385,6 +398,7 @@ export default function Telemedicine() {
       ? initialHandbookSync.medications
       : [emptyMedication()]
   ))
+  const filledMedicineCount = medications.filter((medication) => (medication.name || medication.tradeName || medication.genericName || '').trim()).length
   const [selectedSupervisorDocId, setSelectedSupervisorDocId] = useState(() => (
     profile?.supervisor_id || VETERINARY_DOCTORS[0].id
   ))
@@ -629,6 +643,7 @@ export default function Telemedicine() {
       if (!payload) return
       setRxDeliveredRecord(null)
       setEditingPendingInternRx(null)
+      setRxStep(2)
       setImportedGuideTitle(payload.importedFromTitle || '')
       setPrescription((prev) => ({
         ...prev,
@@ -1517,6 +1532,7 @@ export default function Telemedicine() {
     if (!item) return
     setEditingPendingInternRx(item)
     setRxDeliveredRecord(null)
+    setRxStep(4)
     setImportedGuideTitle('')
     setSaveMessage('')
     setSaveError('')
@@ -1542,6 +1558,7 @@ export default function Telemedicine() {
   function handleResetForNewRx() {
     const activeDoc = myDoctorProfile || VETERINARY_DOCTORS[0]
     setRxDeliveredRecord(null)
+    setRxStep(0)
     setEditingPendingInternRx(null)
     setImportedGuideTitle('')
     setRxReviewOpen(false)
@@ -2866,77 +2883,109 @@ export default function Telemedicine() {
           </div>
         )}
 
-        <div className="telemedicine-builder-grid dark:text-gray-100">
+        <div className={`telemedicine-builder-grid${rxStep === rxSteps.length - 1 ? ' is-review-step' : ''} dark:text-gray-100`}>
           <form className="telemedicine-entry-form dark:text-gray-100" onSubmit={(event) => event.preventDefault()}>
-            <FormSection title={t('veterinarianInformation')} icon="user">
-              <div className="telemedicine-fields-grid">
-                <Field label={t('vetName')}><input disabled={Boolean(rxDeliveredRecord?.isImmutable)} value={prescription.vetName} onChange={(event) => updatePrescription('vetName', event.target.value)} placeholder={t('veterinarianName')} /></Field>
-                <Field label={t('degrees')}><input disabled={Boolean(rxDeliveredRecord?.isImmutable)} value={prescription.vetDegrees} onChange={(event) => updatePrescription('vetDegrees', event.target.value)} placeholder={t('degreesPlaceholder')} /></Field>
-                <Field label={t('registrationNumber')}><input disabled={Boolean(rxDeliveredRecord?.isImmutable)} value={prescription.registrationNumber} onChange={(event) => { updatePrescription('registrationNumber', event.target.value); updatePrescription('bvcRegNo', event.target.value) }} placeholder={t('registrationId')} /></Field>
-                <Field label={t('clinicDetails')}><input disabled={Boolean(rxDeliveredRecord?.isImmutable)} value={prescription.clinicDetails} onChange={(event) => updatePrescription('clinicDetails', event.target.value)} placeholder={t('clinicDetailsPlaceholder')} /></Field>
-                <Field label={t('rxDigitalSignatureLabel')} className="telemedicine-field--wide"><input disabled={Boolean(rxDeliveredRecord?.isImmutable)} value={prescription.digitalSignature} onChange={(event) => updatePrescription('digitalSignature', event.target.value)} placeholder={t('rxDigitalSignaturePlaceholder')} /></Field>
-              </div>
-            </FormSection>
-
-            <FormSection title={t('flockFarmerInformation')} icon="bird">
-              <div className="telemedicine-fields-grid">
-                <Field label={t('farmerName')}><input value={prescription.farmerName} onChange={(event) => updatePrescription('farmerName', event.target.value)} /></Field>
-                <Field label={t('farmName')}><input value={prescription.farmName} onChange={(event) => updatePrescription('farmName', event.target.value)} /></Field>
-                <Field label={t('rxDistrict')}>
-                  <select value={prescription.district} onChange={(event) => updatePrescription('district', event.target.value)}>
-                    {BANGLADESH_DISTRICTS.map((dist) => <option key={dist} value={dist}>{t(`districts.${dist}`, dist)}</option>)}
-                  </select>
+            {/* Five short steps instead of one long form (UI/UX redesign step 5). Everything stays in
+                one prescription state, so moving between steps loses nothing and the preview keeps up. */}
+            <StepHeader steps={rxSteps} current={rxStep} onSelect={goToRxStep} language={language} ariaLabel={t('rxStepsLabel')} />
+            {rxStep === 0 && (
+              <>
+              <FormSection title={t('flockFarmerInformation')} icon="bird">
+                <div className="telemedicine-fields-grid">
+                  <Field label={t('farmerName')}><input value={prescription.farmerName} onChange={(event) => updatePrescription('farmerName', event.target.value)} /></Field>
+                  <Field label={t('farmName')}><input value={prescription.farmName} onChange={(event) => updatePrescription('farmName', event.target.value)} /></Field>
+                  <Field label={t('rxDistrict')}>
+                    <select value={prescription.district} onChange={(event) => updatePrescription('district', event.target.value)}>
+                      {BANGLADESH_DISTRICTS.map((dist) => <option key={dist} value={dist}>{t(`districts.${dist}`, dist)}</option>)}
+                    </select>
+                  </Field>
+                  <Field label={t('age')}><input type="text" value={prescription.age} onChange={(event) => updatePrescription('age', event.target.value)} placeholder={t('agePlaceholder')} /></Field>
+                  <Field label={t('flockSize')}><input type="number" min="0" value={prescription.flockSize} onChange={(event) => updatePrescription('flockSize', event.target.value)} /></Field>
+                  <Field label={t('averageWeight')}><input type="number" min="0" step="any" value={prescription.averageWeight} onChange={(event) => updatePrescription('averageWeight', event.target.value)} placeholder={t('kg')} /></Field>
+                  <Field label={t('birdType')}><select value={prescription.birdType} onChange={(event) => updatePrescription('birdType', event.target.value)}>{birdTypes.map((type) => <option key={type} value={type}>{t(`birdTypes.${type}`, type)}</option>)}</select></Field>
+                </div>
+              </FormSection>
+              <OptionalFold title={t('veterinarianInformation')} hint={t('rxVetInfoHint')}>
+                <div className="telemedicine-fields-grid">
+                  <Field label={t('vetName')}><input disabled={Boolean(rxDeliveredRecord?.isImmutable)} value={prescription.vetName} onChange={(event) => updatePrescription('vetName', event.target.value)} placeholder={t('veterinarianName')} /></Field>
+                  <Field label={t('degrees')}><input disabled={Boolean(rxDeliveredRecord?.isImmutable)} value={prescription.vetDegrees} onChange={(event) => updatePrescription('vetDegrees', event.target.value)} placeholder={t('degreesPlaceholder')} /></Field>
+                  <Field label={t('registrationNumber')}><input disabled={Boolean(rxDeliveredRecord?.isImmutable)} value={prescription.registrationNumber} onChange={(event) => { updatePrescription('registrationNumber', event.target.value); updatePrescription('bvcRegNo', event.target.value) }} placeholder={t('registrationId')} /></Field>
+                  <Field label={t('clinicDetails')}><input disabled={Boolean(rxDeliveredRecord?.isImmutable)} value={prescription.clinicDetails} onChange={(event) => updatePrescription('clinicDetails', event.target.value)} placeholder={t('clinicDetailsPlaceholder')} /></Field>
+                  <Field label={t('rxDigitalSignatureLabel')} className="telemedicine-field--wide"><input disabled={Boolean(rxDeliveredRecord?.isImmutable)} value={prescription.digitalSignature} onChange={(event) => updatePrescription('digitalSignature', event.target.value)} placeholder={t('rxDigitalSignaturePlaceholder')} /></Field>
+                </div>
+              </OptionalFold>
+              </>
+            )}
+            {rxStep === 1 && (
+              <FormSection title={t('clinicalHistoryDiagnosis')} icon="clipboard">
+                <Field label={t('rxHistoryLabel')}>
+                  <textarea rows="2" value={prescription.historyNotes} onChange={(event) => updatePrescription('historyNotes', event.target.value)} placeholder={t('rxHistoryPlaceholder')} />
                 </Field>
-                <Field label={t('age')}><input type="text" value={prescription.age} onChange={(event) => updatePrescription('age', event.target.value)} placeholder={t('agePlaceholder')} /></Field>
-                <Field label={t('flockSize')}><input type="number" min="0" value={prescription.flockSize} onChange={(event) => updatePrescription('flockSize', event.target.value)} /></Field>
-                <Field label={t('averageWeight')}><input type="number" min="0" step="any" value={prescription.averageWeight} onChange={(event) => updatePrescription('averageWeight', event.target.value)} placeholder={t('kg')} /></Field>
-                <Field label={t('birdType')}><select value={prescription.birdType} onChange={(event) => updatePrescription('birdType', event.target.value)}>{birdTypes.map((type) => <option key={type} value={type}>{t(`birdTypes.${type}`, type)}</option>)}</select></Field>
-              </div>
-            </FormSection>
-
-            <FormSection title={t('clinicalHistoryDiagnosis')} icon="clipboard">
-              <Field label={t('rxHistoryLabel')}>
-                <textarea rows="2" value={prescription.historyNotes} onChange={(event) => updatePrescription('historyNotes', event.target.value)} placeholder={t('rxHistoryPlaceholder')} />
-              </Field>
-              <Field label={t('rxClinicalSignsLabel')}>
-                <textarea rows="2" value={prescription.clinicalSigns} onChange={(event) => updatePrescription('clinicalSigns', event.target.value)} placeholder={t('rxClinicalSignsPlaceholder')} />
-              </Field>
-              <div className="telemedicine-tag-entry">
-                <Field label={t('chiefComplaints')}><input value={complaintDraft} onChange={(event) => setComplaintDraft(event.target.value)} placeholder={t('symptomPlaceholder')} /></Field>
-                <button type="button" className="telemedicine-add-button" onClick={addComplaint}><Icon name="plus" size={15} />{t('add')}</button>
-              </div>
-              {prescription.complaints.length > 0 && <div className="telemedicine-tags">{prescription.complaints.map((complaint) => <span key={complaint}>{complaint}<button type="button" aria-label={t('removeFile', { name: complaint })} onClick={() => updatePrescription('complaints', prescription.complaints.filter((item) => item !== complaint))}><Icon name="close" size={13} /></button></span>)}</div>}
-              <Field label={t('tentativeDiagnosis')}><input value={prescription.diagnosis} onChange={(event) => updatePrescription('diagnosis', event.target.value)} placeholder={t('diagnosisPlaceholder')} /></Field>
-            </FormSection>
-
-            <FormSection title={t('medicationDetails')} icon="pill">
-              <div className="telemedicine-medication-list">
-                {medications.map((medication, index) => (
-                  <HybridMedicationRow
-                    key={medication.id}
-                    medication={medication}
-                    index={index}
-                    canRemove={medications.length > 1}
-                    medicineCategories={medicineCategories}
-                    onPatch={patchMedication}
-                    onRemove={(id) => setMedications((current) => current.filter((m) => m.id !== id))}
-                    onApplyPreset={applyMasterMedicineToRow}
-                    isLocked={Boolean(rxDeliveredRecord?.isImmutable)}
-                    flockSize={prescription.flockSize}
-                    averageWeight={prescription.averageWeight}
-                  />
-                ))}
-              </div>
-              {!rxDeliveredRecord?.isImmutable && (
-                <button type="button" className="telemedicine-add-medication" onClick={() => setMedications((current) => [...current, emptyMedication()])}><Icon name="plus" size={16} />{t('addAnotherMedicine')}</button>
-              )}
-            </FormSection>
-
-            <FormSection title={t('rxInvestigationsAdvice')} icon="file">
-              <Field label={t('rxRecommendedTests')}><input value={prescription.tests} onChange={(event) => updatePrescription('tests', event.target.value)} placeholder={t('rxRecommendedTestsPlaceholder')} /></Field>
-              <Field label={t('rxManagementAdvice')}><textarea rows="4" value={prescription.advice} onChange={(event) => updatePrescription('advice', event.target.value)} placeholder={t('rxManagementAdvicePlaceholder')} /></Field>
-              <Field label={t('rxFollowUpDate')}><input type="date" value={prescription.followUpDate} onChange={(event) => updatePrescription('followUpDate', event.target.value)} /></Field>
-            </FormSection>
+                <Field label={t('rxClinicalSignsLabel')}>
+                  <textarea rows="2" value={prescription.clinicalSigns} onChange={(event) => updatePrescription('clinicalSigns', event.target.value)} placeholder={t('rxClinicalSignsPlaceholder')} />
+                </Field>
+                <div className="telemedicine-tag-entry">
+                  <Field label={t('chiefComplaints')}><input value={complaintDraft} onChange={(event) => setComplaintDraft(event.target.value)} placeholder={t('symptomPlaceholder')} /></Field>
+                  <button type="button" className="telemedicine-add-button" onClick={addComplaint}><Icon name="plus" size={15} />{t('add')}</button>
+                </div>
+                {prescription.complaints.length > 0 && <div className="telemedicine-tags">{prescription.complaints.map((complaint) => <span key={complaint}>{complaint}<button type="button" aria-label={t('removeFile', { name: complaint })} onClick={() => updatePrescription('complaints', prescription.complaints.filter((item) => item !== complaint))}><Icon name="close" size={13} /></button></span>)}</div>}
+                <Field label={t('tentativeDiagnosis')}><input value={prescription.diagnosis} onChange={(event) => updatePrescription('diagnosis', event.target.value)} placeholder={t('diagnosisPlaceholder')} /></Field>
+              </FormSection>
+            )}
+            {rxStep === 2 && (
+              <FormSection title={t('medicationDetails')} icon="pill">
+                <div className="telemedicine-medication-list">
+                  {medications.map((medication, index) => (
+                    <HybridMedicationRow
+                      key={medication.id}
+                      medication={medication}
+                      index={index}
+                      canRemove={medications.length > 1}
+                      medicineCategories={medicineCategories}
+                      onPatch={patchMedication}
+                      onRemove={(id) => setMedications((current) => current.filter((m) => m.id !== id))}
+                      onApplyPreset={applyMasterMedicineToRow}
+                      isLocked={Boolean(rxDeliveredRecord?.isImmutable)}
+                      flockSize={prescription.flockSize}
+                      averageWeight={prescription.averageWeight}
+                    />
+                  ))}
+                </div>
+                {!rxDeliveredRecord?.isImmutable && (
+                  <button type="button" className="telemedicine-add-medication" onClick={() => setMedications((current) => [...current, emptyMedication()])}><Icon name="plus" size={16} />{t('addAnotherMedicine')}</button>
+                )}
+              </FormSection>
+            )}
+            {rxStep === 3 && (
+              <FormSection title={t('rxInvestigationsAdvice')} icon="file">
+                <Field label={t('rxManagementAdvice')}><textarea rows="4" value={prescription.advice} onChange={(event) => updatePrescription('advice', event.target.value)} placeholder={t('rxManagementAdvicePlaceholder')} /></Field>
+                <Field label={t('rxFollowUpDate')}><input type="date" value={prescription.followUpDate} onChange={(event) => updatePrescription('followUpDate', event.target.value)} /></Field>
+                <OptionalFold title={t('rxTestsFold')} hint={t('rxTestsFoldHint')} open={Boolean(prescription.tests)}>
+                  <Field label={t('rxRecommendedTests')}><input value={prescription.tests} onChange={(event) => updatePrescription('tests', event.target.value)} placeholder={t('rxRecommendedTestsPlaceholder')} /></Field>
+                </OptionalFold>
+              </FormSection>
+            )}
+            {rxStep === 4 && (
+              <section className="telemedicine-form-section pmx-rx-review-step dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700">
+                <h3><span className="telemedicine-section-icon"><Icon name="file" size={17} /></span>{t('rxStepReview')}</h3>
+                <p>{t('rxReviewStepHint')}</p>
+                <ul className="pmx-rx-review-list">
+                  <li><span>{t('farmerName')}</span><strong>{prescription.farmerName || t('rxNotEntered')}</strong></li>
+                  <li><span>{t('tentativeDiagnosis')}</span><strong>{prescription.diagnosis || t('rxNotEntered')}</strong></li>
+                  <li><span>{t('medicationDetails')}</span><strong>{t('rxReviewMedicineCount', { count: language === 'bn' ? String(filledMedicineCount).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]) : filledMedicineCount })}</strong></li>
+                  <li><span>{t('rxFollowUpDate')}</span><strong>{prescription.followUpDate || t('rxNotEntered')}</strong></li>
+                </ul>
+              </section>
+            )}
+            <StepNav
+              current={rxStep}
+              total={rxSteps.length}
+              onBack={() => goToRxStep(rxStep - 1)}
+              onNext={() => goToRxStep(rxStep + 1)}
+              backLabel={t('stepBack')}
+              nextLabel={t('stepNext')}
+              submit={null}
+            />
           </form>
 
           <aside className="telemedicine-preview-column dark:text-gray-100" aria-label={t('rxLivePreview')}>

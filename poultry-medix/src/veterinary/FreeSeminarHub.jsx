@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { FilterButton, FilterGroup, FilterSheet } from '../components/FilterSheet.jsx'
 import {
   Calendar,
   CheckCircle2,
@@ -51,6 +52,9 @@ export default function FreeSeminarHub({ preselectedSeminarId = '' }) {
 
   const [seminars, setSeminars] = useState(() => getFreeSeminars())
   const [activeCategory, setActiveCategory] = useState('all')
+  const [activeStatus, setActiveStatus] = useState('all')
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false)
+  const closeFilterSheet = () => setFilterSheetOpen(false)
   const [activeLiveSeminarId, setActiveLiveSeminarId] = useState(() => {
     const initial = getFreeSeminars()
     if (preselectedSeminarId) {
@@ -100,12 +104,13 @@ export default function FreeSeminarHub({ preselectedSeminarId = '' }) {
   }, [])
 
   const filteredSeminars = useMemo(() => {
-    const list = activeCategory === 'all'
-      ? seminars
-      : seminars.filter((s) => s.category === activeCategory)
+    const list = seminars
+      .filter((s) => activeCategory === 'all' || s.category === activeCategory)
+      .filter((s) => activeStatus === 'all' || s.status === activeStatus)
     const order = { live: 0, upcoming: 1, ended: 2 }
     return [...list].sort((a, b) => (order[a.status] ?? 9) - (order[b.status] ?? 9))
-  }, [seminars, activeCategory])
+  }, [seminars, activeCategory, activeStatus])
+  const activeFilterCount = (activeCategory !== 'all' ? 1 : 0) + (activeStatus !== 'all' ? 1 : 0)
 
   const liveSeminar = useMemo(
     () => seminars.find((s) => s.id === activeLiveSeminarId) || null,
@@ -360,22 +365,46 @@ export default function FreeSeminarHub({ preselectedSeminarId = '' }) {
         </section>
       )}
 
-      {/* Category Filter Pills */}
-      <div className="seminar-filter-row" role="tablist" aria-label={t('seminarCategoriesLabel')}>
-        {SEMINAR_CATEGORIES.map((cat) => (
-          <button
-            key={cat.id}
-            type="button"
-            role="tab"
-            aria-selected={activeCategory === cat.id}
-            className={`blueprint-chip${activeCategory === cat.id ? ' is-active' : ''}`}
-            onClick={() => setActiveCategory(cat.id)}
-          >
-            {isBn ? cat.labelBn : cat.labelEn}
-          </button>
-        ))}
+      {/* Topic and status in one Filter sheet (UI/UX redesign step 5). */}
+      <div className="pm-filter-bar">
+        <FilterButton count={activeFilterCount} onClick={() => setFilterSheetOpen(true)} label={t('filterButton')} language={language} expanded={filterSheetOpen} />
+        <span className="pm-filter-summary">{t('filterShowingCount', { count: isBn ? String(filteredSeminars.length).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]) : filteredSeminars.length })}</span>
       </div>
+      <FilterSheet
+        open={filterSheetOpen}
+        onClose={closeFilterSheet}
+        title={t('filterSeminarsTitle')}
+        onReset={() => { setActiveCategory('all'); setActiveStatus('all') }}
+        resetLabel={t('filterReset')}
+        doneLabel={t('filterDone')}
+        closeLabel={t('close')}
+      >
+        <FilterGroup
+          label={t('seminarCategoriesLabel')}
+          language={language}
+          value={activeCategory}
+          onChange={setActiveCategory}
+          options={SEMINAR_CATEGORIES.map((cat) => ({
+            value: cat.id,
+            label: isBn ? cat.labelBn : cat.labelEn,
+            count: cat.id === 'all' ? seminars.length : seminars.filter((s) => s.category === cat.id).length,
+          }))}
+        />
+        <FilterGroup
+          label={t('filterStatusLabel')}
+          language={language}
+          value={activeStatus}
+          onChange={setActiveStatus}
+          options={[
+            { value: 'all', label: t('notifFilterAll'), count: seminars.length },
+            { value: 'live', label: t('seminarLiveNowBadge'), count: liveCount },
+            { value: 'upcoming', label: t('seminarUpcomingBadge'), count: upcomingCount },
+            { value: 'ended', label: t('seminarEndedBadge'), count: seminars.filter((s) => s.status === 'ended').length },
+          ]}
+        />
+      </FilterSheet>
 
+      {filteredSeminars.length === 0 && <p className="veterinary-hint" role="status">{t('filterNoMatches')}</p>}
       {/* Seminar Directory Cards */}
       <section className="seminar-cards-grid" data-sync={interactionTick}>
         {filteredSeminars.map((sem) => {

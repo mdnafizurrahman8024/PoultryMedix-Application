@@ -1,0 +1,41 @@
+/* Step header, Back/Next row and optional folds for long forms (UI/UX redesign step 5). */
+.pm-steps { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 6px; margin: 0 0 var(--pm-space-4, 16px); padding: 0; list-style: none; }
+.pm-steps__item { position: relative; min-width: 0; }
+.pm-steps__item + .pm-steps__item::before { content: ''; position: absolute; top: 15px; right: calc(50% + 18px); left: calc(-50% + 18px); height: 2px; background: #dfe8dc; }
+.pm-steps__item.is-done + .pm-steps__item::before,
+.pm-steps__item.is-done + .pm-steps__item.is-current::before { background: #15803d; }
+.pm-steps .pm-steps__item > button[type] { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; min-height: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent; color: inherit; font: inherit; cursor: default; }
+.pm-steps__item.is-done button { cursor: pointer; }
+.pm-steps__dot { position: relative; z-index: 1; display: grid; place-items: center; width: 32px; height: 32px; border: 2px solid #cbd5c8; border-radius: 50%; background: #ffffff; color: #64748b; font-size: 0.85rem; font-weight: 800; }
+.pm-steps__item.is-current .pm-steps__dot { border-color: #15803d; background: #15803d; color: #ffffff; }
+.pm-steps__item.is-done .pm-steps__dot { border-color: #15803d; background: #dcfce7; color: #15803d; }
+.pm-steps__label { max-width: 100%; color: #64748b; font-size: 0.76rem; font-weight: 700; line-height: 1.3; text-align: center; }
+.pm-steps__item.is-current .pm-steps__label { color: #14532d; font-weight: 800; }
+.dark .pm-steps__item + .pm-steps__item::before { background: #374151; }
+.dark .pm-steps__item.is-done + .pm-steps__item::before { background: #4ade80; }
+.dark .pm-steps__dot { border-color: #4b5563; background: #1f2937; color: #9ca3af; }
+.dark .pm-steps__item.is-current .pm-steps__dot { border-color: #4ade80; background: #4ade80; color: #052e16; }
+.dark .pm-steps__item.is-done .pm-steps__dot { border-color: #4ade80; background: rgba(20, 83, 45, 0.5); color: #86efac; }
+.dark .pm-steps__label { color: #9ca3af; }
+.dark .pm-steps__item.is-current .pm-steps__label { color: #bbf7d0; }
+
+.pm-step-title { margin: 0 0 var(--pm-space-3, 12px); font-size: 1.05rem; font-weight: 800; }
+
+.pm-step-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: var(--pm-space-4, 16px); }
+.pm-step-nav > * { min-height: 44px; }
+.pm-step-nav__back { padding: 0 18px; border: 1px solid #cbd5c8; border-radius: 12px; background: #ffffff; color: #1f2937; font-weight: 700; cursor: pointer; }
+.pm-step-nav__next { margin-left: auto; padding: 0 22px; border: 0; border-radius: 12px; background: #15803d; color: #ffffff; font-weight: 800; cursor: pointer; }
+.pm-step-nav .veterinary-primary-button { margin: 0 0 0 auto; }
+.dark .pm-step-nav__back { border-color: #4b5563; background: #1f2937; color: #e5e7eb; }
+.dark .pm-step-nav__next { background: #4ade80; color: #052e16; }
+
+.pm-optional { margin-top: var(--pm-space-3, 12px); border: 1px dashed #cbd5c8; border-radius: 12px; background: #fafcf9; }
+.pm-optional > summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-height: 44px; padding: 10px 14px; font-weight: 800; cursor: pointer; list-style: none; }
+.pm-optional > summary::-webkit-details-marker { display: none; }
+.pm-optional > summary::before { content: '+'; color: #15803d; font-size: 1.05rem; }
+.pm-optional[open] > summary::before { content: '−'; }
+.pm-optional > summary small { color: #64748b; font-size: 0.76rem; font-weight: 600; }
+.pm-optional__body { display: grid; gap: 12px; padding: 0 14px 14px; }
+.dark .pm-optional { border-color: #4b5563; background: #111827; }
+.dark .pm-optional > summary::before { color: #4ade80; }
+.dark .pm-optional > summary small { color: #9ca3af; }

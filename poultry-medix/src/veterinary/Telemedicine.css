@@ -5272,3 +5272,19 @@ html[data-theme="dark"] .pmx-doc-reputation-pill.is-teal {
 html[data-theme="dark"] .pmx-points-discount-toggle small {
   color: #9cb1a2;
 }
+
+/* Rx Builder steps (UI/UX redesign step 5): on phones and narrow screens the live preview shows
+   on the Review step only; wide screens keep it beside the form. Print is unaffected. */
+@media screen and (max-width: 900px) {
+  .telemedicine-builder-grid:not(.is-review-step) .telemedicine-preview-column { display: none; }
+}
+.telemedicine-entry-form .pm-steps { margin-bottom: 14px; }
+.telemedicine-entry-form .pm-optional { margin: 0 0 14px; }
+.pmx-rx-review-step p { margin: 0 0 10px; color: #64748b; font-size: 0.9rem; }
+.pmx-rx-review-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pmx-rx-review-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 10px; }
+.pmx-rx-review-list span { color: #64748b; font-size: 0.85rem; }
+.pmx-rx-review-list strong { overflow-wrap: anywhere; }
+.dark .pmx-rx-review-step p,
+.dark .pmx-rx-review-list span { color: #9ca3af; }
+.dark .pmx-rx-review-list li { border-color: #374151; }
