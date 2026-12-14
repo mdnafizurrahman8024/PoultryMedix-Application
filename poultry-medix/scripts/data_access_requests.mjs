@@ -81,7 +81,7 @@ async function main() {
     if (status !== 'all') query = query.eq('status', status)
     const { data, error } = await query
     if (error) throw new Error(error.message)
-    if (!data.length) return console.log(`No ${status} requests.`)
+    if (!data.length) return console.log(status === 'all' ? 'No requests.' : `No ${status} requests.`)
     for (const r of data) {
       console.log(`${r.is_local_test ? '[LOCAL TEST] ' : ''}${r.id}  ${r.created_at.slice(0, 10)}  ${r.status.padEnd(9)} ${r.requester_role.padEnd(11)} ${r.purpose.padEnd(12)} ${r.period_days}d  ${r.organization}${r.districts.length ? `  [${r.districts.join(', ')}]` : ''}  <${await emailOf(r.user_id)}>`)
     }
