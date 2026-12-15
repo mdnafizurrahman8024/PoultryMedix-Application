@@ -3,11 +3,13 @@ import { createPortal } from 'react-dom'
 import {
   Award,
   CheckCircle2,
+  Clock,
   Coins,
   GraduationCap,
   HeartHandshake,
   Lock,
   Printer,
+  RefreshCw,
   ShieldCheck,
   UserCheck,
   X,
@@ -31,7 +33,45 @@ import {
   getStudentPendingSponsorshipApplication,
   loadVetCircleModulesState,
   reviewSponsorshipApplication,
+  getCoursePayments,
+  isPaidCourseWorkshop,
+  recordPaidWorkshopEnrollment,
+  saveCoursePayment,
 } from '../lib/vetCircleModulesStore.js'
+import { getMfsPayment, recheckMfsPayment } from '../lib/mfsPaymentsApp.js'
+import { toLocaleDigits } from '../lib/doctorsStore.js'
+import MfsCheckoutModal from './MfsCheckoutModal.jsx'
+
+/** Paid courses listed in the database (access_mode 'paid'); readable by signed-in academic roles. */
+async function loadServerPaidWorkshops() {
+  try {
+    const { data: sessionRes } = await supabase.auth.getSession()
+    if (!sessionRes?.session) return { workshops: [], enrolledIds: [] }
+    const [{ data: rows }, { data: enrolments }] = await Promise.all([
+      supabase.from('poultry_workshops').select('id, title, description, category, access_mode, fee_bdt, duration_label').eq('access_mode', 'paid'),
+      supabase.from('workshop_enrollments').select('workshop_id').eq('enrollment_type', 'paid'),
+    ])
+    const workshops = (rows || []).filter(isPaidCourseWorkshop).map((row) => ({
+      id: row.id,
+      accessMode: 'paid',
+      feeBdt: Number(row.fee_bdt) || 0,
+      pointsCost: 0,
+      categoryEn: row.category || '',
+      categoryBn: row.category || '',
+      titleEn: row.title,
+      titleBn: row.title,
+      descEn: row.description || '',
+      descBn: row.description || '',
+      durationEn: row.duration_label || '',
+      durationBn: row.duration_label || '',
+      hostName: '',
+      hostRegNo: '',
+    }))
+    return { workshops, enrolledIds: (enrolments || []).map((e) => String(e.workshop_id)) }
+  } catch {
+    return { workshops: [], enrolledIds: [] }
+  }
+}
 
 export default function VetCircleWorkshops({ flashToast }) {
   const { t, language } = useLanguage()
@@ -52,6 +92,9 @@ export default function VetCircleWorkshops({ flashToast }) {
   const [offerNote, setOfferNote] = useState('')
   const [modalError, setModalError] = useState('')
   const [busyKey, setBusyKey] = useState('')
+  const [serverPaidWorkshops, setServerPaidWorkshops] = useState([])
+  const [payWorkshop, setPayWorkshop] = useState(null)
+  const [recheckingCourseId, setRecheckingCourseId] = useState('')
 
   useEffect(() => {
     const sync = () => setRev((r) => r + 1)
@@ -77,6 +120,88 @@ export default function VetCircleWorkshops({ flashToast }) {
     void rev
     return loadVetCircleModulesState()
   }, [rev])
+
+  const coursePayments = useMemo(() => {
+    void rev
+    return getCoursePayments()
+  }, [rev])
+
+  const workshopsList = useMemo(() => {
+    const seen = new Set(POULTRY_WORKSHOPS.map((w) => w.id))
+    return [...POULTRY_WORKSHOPS, ...serverPaidWorkshops.filter((w) => !seen.has(w.id))]
+  }, [serverPaidWorkshops])
+
+  // Paid courses from the database, the enrolments the server already made, and any course payment
+  // still waiting for its SMS.
+  useEffect(() => {
+    let cancelled = false
+    loadServerPaidWorkshops().then(({ workshops, enrolledIds }) => {
+      if (cancelled) return
+      setServerPaidWorkshops(workshops)
+      enrolledIds.forEach((workshopId) => recordPaidWorkshopEnrollment({
+        workshopId,
+        userId,
+        userName: profile?.full_name || '',
+      }))
+    })
+    const pending = Object.entries(getCoursePayments()).filter(([, entry]) => entry?.status === 'pending' && entry.paymentId && entry.userId === userId)
+    Promise.all(pending.map(async ([workshopId, entry]) => {
+      const outcome = await getMfsPayment(entry.paymentId)
+      if (cancelled) return
+      if (outcome.state === 'verified') markCourseVerified(workshopId, outcome.payment || entry)
+      else if (outcome.state === 'failed') saveCoursePayment(workshopId, { status: 'failed' })
+    }))
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId])
+
+  function markCourseVerified(workshopId, payment) {
+    saveCoursePayment(workshopId, { status: 'verified', paymentId: payment?.id || '', transactionId: payment?.transactionId || '', userId })
+    recordPaidWorkshopEnrollment({
+      workshopId,
+      userId,
+      userName: profile?.full_name || '',
+      paymentId: payment?.id || '',
+      transactionId: payment?.transactionId || '',
+    })
+    setRev((r) => r + 1)
+  }
+
+  function handleCoursePending(payment) {
+    if (!payWorkshop) return
+    saveCoursePayment(payWorkshop.id, { status: 'pending', paymentId: payment?.id || '', transactionId: payment?.transactionId || '', userId })
+    setRev((r) => r + 1)
+  }
+
+  function handleCourseVerified(payment) {
+    if (!payWorkshop) return
+    const ws = payWorkshop
+    markCourseVerified(ws.id, payment)
+    setPayWorkshop(null)
+    flashToast?.(t('vcWorkshopEnrolledToast', { title: isBn ? ws.titleBn : ws.titleEn }))
+  }
+
+  async function handleRecheckCourse(ws, entry) {
+    if (!entry?.paymentId || recheckingCourseId) return
+    setRecheckingCourseId(ws.id)
+    try {
+      const outcome = await recheckMfsPayment(entry.paymentId)
+      if (outcome.state === 'verified') {
+        markCourseVerified(ws.id, outcome.payment || { id: entry.paymentId, transactionId: entry.transactionId })
+        flashToast?.(t('vcWorkshopEnrolledToast', { title: isBn ? ws.titleBn : ws.titleEn }))
+      } else if (outcome.state === 'failed') {
+        saveCoursePayment(ws.id, { status: 'failed' })
+        setRev((r) => r + 1)
+        flashToast?.(t('mfsCoursePaymentFailed'))
+      } else {
+        flashToast?.(t('mfsStillPending', { ref: entry.transactionId || '' }))
+      }
+    } finally {
+      setRecheckingCourseId('')
+    }
+  }
 
   const wallet = useMemo(() => {
     void rev
@@ -312,11 +437,14 @@ export default function VetCircleWorkshops({ flashToast }) {
       )}
 
       <div className="pmx-vc-workshops-grid">
-        {POULTRY_WORKSHOPS.map((ws) => {
+        {workshopsList.map((ws) => {
           const enrollment = modulesState.enrollments.find(
             (e) => e.workshopId === ws.id && e.userId === userId
           )
           const activeOffers = getActiveSponsorshipOffers({ workshopId: ws.id })
+          const isPaidCourse = isPaidCourseWorkshop(ws)
+          const coursePayment = coursePayments[ws.id]?.userId === userId ? coursePayments[ws.id] : null
+          const isCoursePending = isPaidCourse && coursePayment?.status === 'pending'
           return (
             <article key={ws.id} className="pmx-vc-workshop-card dark:bg-gray-800 dark:border-gray-700">
               <div className="pmx-vc-workshop-top">
@@ -324,7 +452,9 @@ export default function VetCircleWorkshops({ flashToast }) {
                 <span className={`pmx-vc-access-pill is-${ws.accessMode}`}>
                   {ws.accessMode === 'free'
                     ? t('vcWorkshopFreeBadge')
-                    : `${ws.pointsCost} pts · ৳ ${ws.feeBdt}`}
+                    : isPaidCourse
+                      ? `৳ ${toLocaleDigits(ws.feeBdt, language)}`
+                      : `${ws.pointsCost} pts · ৳ ${ws.feeBdt}`}
                 </span>
               </div>
 
@@ -332,8 +462,10 @@ export default function VetCircleWorkshops({ flashToast }) {
               <p>{isBn ? ws.descBn : ws.descEn}</p>
 
               <div className="pmx-vc-workshop-meta">
-                <span><UserCheck size={13} aria-hidden="true" /> {ws.hostName} ({ws.hostRegNo})</span>
-                <span><GraduationCap size={13} aria-hidden="true" /> {isBn ? ws.durationBn : ws.durationEn}</span>
+                {ws.hostName && <span><UserCheck size={13} aria-hidden="true" /> {ws.hostName} ({ws.hostRegNo})</span>}
+                {(isBn ? ws.durationBn : ws.durationEn) && (
+                  <span><GraduationCap size={13} aria-hidden="true" /> {isBn ? ws.durationBn : ws.durationEn}</span>
+                )}
               </div>
 
               {enrollment ? (
@@ -357,7 +489,33 @@ export default function VetCircleWorkshops({ flashToast }) {
                 </div>
               ) : (
                 <div className="pmx-vc-workshop-actions">
-                  {ws.accessMode === 'free' ? (
+                  {isPaidCourse ? (
+                    isCoursePending ? (
+                      <>
+                        <span className="pmx-mfs-status-pill is-pending">
+                          <Clock size={12} aria-hidden="true" /> {t('mfsStatusPending')}
+                        </span>
+                        <button
+                          type="button"
+                          className="pmx-secondary-btn"
+                          disabled={recheckingCourseId === ws.id}
+                          onClick={() => handleRecheckCourse(ws, coursePayment)}
+                        >
+                          <RefreshCw size={14} aria-hidden="true" />
+                          <span>{recheckingCourseId === ws.id ? t('mfsVerifying') : t('mfsRecheckBtn')}</span>
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="pmx-primary-submit-btn"
+                        onClick={() => setPayWorkshop(ws)}
+                      >
+                        <ShieldCheck size={14} aria-hidden="true" />
+                        <span>{t('mfsPayEnrolBtn', { amount: toLocaleDigits(ws.feeBdt, language) })}</span>
+                      </button>
+                    )
+                  ) : ws.accessMode === 'free' ? (
                     <button
                       type="button"
                       className="pmx-primary-submit-btn"
@@ -398,6 +556,25 @@ export default function VetCircleWorkshops({ flashToast }) {
           )
         })}
       </div>
+
+      {payWorkshop && (
+        <MfsCheckoutModal
+          title={t('mfsCourseCheckoutTitle')}
+          purpose="course"
+          bookingId={payWorkshop.id}
+          amountBdt={payWorkshop.feeBdt}
+          summaryRows={[
+            { label: t('mfsCourseLabel'), value: isBn ? payWorkshop.titleBn : payWorkshop.titleEn },
+            { label: t('mfsCourseDurationLabel'), value: isBn ? payWorkshop.durationBn : payWorkshop.durationEn },
+          ]}
+          onClose={() => {
+            setPayWorkshop(null)
+            setRev((r) => r + 1)
+          }}
+          onPending={handleCoursePending}
+          onVerified={handleCourseVerified}
+        />
+      )}
 
       {sponsorModalWorkshop && createPortal(
         <div

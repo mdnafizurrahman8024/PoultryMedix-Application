@@ -10,6 +10,7 @@ without signing in, as a **Dev Guest** ("Continue as Guest (Dev Mode)"):
 | --- | --- |
 | Smart Diagnosis → **Mark as reported** (ULO / DLS 16358) | The local gateway saves the result as a test log and returns its id; marking it as reported goes through `/api/local-test/dx-escalate`. |
 | **Request research data** (submit, *My requests*, withdraw) | The form shows a yellow "Local test mode" notice and goes through `/api/local-test/data-requests/*`. |
+| **MFS / bank payments** (consultation fee, paid course) | Dev Guest payments live in the gateway's memory only (nothing is written to `telemedicine_payments` or `verified_mfs_inbox`) and are gone when the server restarts. "Dev: simulate payment SMS" posts a test SMS to `/api/local-test/mfs-sms`, which goes through the same parser and matching as the real SMS webhook (see `docs/MFS_PAYMENTS.md`). |
 | Team script `node scripts/data_access_requests.mjs list` | Always worked without app sign-in (it uses the server key from `.env`); test requests are tagged `[LOCAL TEST]`. |
 
 ## When it is active
@@ -120,6 +121,10 @@ PM_LOCAL_TEST_BYPASS=off
 
 A production server (`npm start`, `NODE_ENV` not `development`) never enables the bypass, even without this line.
 
+After steps 1–3 the Dev Guest MFS payments are off too: `/api/local-test/mfs-sms` answers 401/403 and
+`/api/payments/verify-mfs` refuses Dev Guests (401), because both need the active local-test bypass. Real
+payments always need a signed-in user. There is no MFS test data to remove (it was only in server memory).
+
 **4. Remove test data:**
 
 ```
@@ -140,7 +145,8 @@ Run these in PowerShell from the `poultry-medix` folder:
 $env:PM_RELEASE_CHECK = '1'; npm test; Remove-Item Env:PM_RELEASE_CHECK
 ```
 
-This fails while either app flag is still `true`.
+This fails while either app flag is still `true` (it also re-checks that Dev Guest MFS payments and
+`/api/local-test/mfs-sms` are refused once the bypass is off).
 
 ```powershell
 npm run build; Get-ChildItem dist -Recurse -File | Select-String -Pattern 'api/local-test' -List
@@ -155,4 +161,5 @@ The second part must print nothing (no bypass code in the production bundle).
   no "recorded" note.
 
 **7. Optional clean-up later:** once released, you may delete `server/localTestBypass.js`,
-`src/lib/localTestApi.js`, the `TEMPORARY LOCAL-TEST BYPASS` blocks marked in the code and this document.
+`src/lib/localTestApi.js`, the `TEMPORARY LOCAL-TEST BYPASS` blocks marked in the code (including the Dev Guest
+memory payments and `/api/local-test/mfs-sms` in `server/mfsRoutes.js`) and this document.

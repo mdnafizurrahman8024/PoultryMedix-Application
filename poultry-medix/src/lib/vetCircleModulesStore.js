@@ -738,6 +738,75 @@ export async function enrollInWorkshopFreeOrPoints({
   return { ok: true, enrollment }
 }
 
+/* Paid courses (personal MFS / bank payment, docs/MFS_PAYMENTS.md) ----------------------------- */
+
+const COURSE_PAYMENTS_KEY = 'poultrymedix_course_payments_v1'
+
+/** True for a workshop sold for money (access_mode 'paid' with a fee). Accepts app or database fields. */
+export function isPaidCourseWorkshop(workshop) {
+  const mode = workshop?.accessMode || workshop?.access_mode
+  const fee = Number(workshop?.feeBdt ?? workshop?.fee_bdt) || 0
+  return mode === 'paid' && fee > 0
+}
+
+/** { [workshopId]: { paymentId, status: 'pending' | 'verified' | 'failed', transactionId, userId, updatedAt } } */
+export function getCoursePayments() {
+  const storage = getStorage()
+  if (!storage) return {}
+  try {
+    const parsed = JSON.parse(storage.getItem(COURSE_PAYMENTS_KEY) || '{}')
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+export function saveCoursePayment(workshopId, entry = {}) {
+  if (!workshopId) return null
+  const all = getCoursePayments()
+  const next = { ...(all[workshopId] || {}), ...entry, updatedAt: new Date().toISOString() }
+  all[workshopId] = next
+  const storage = getStorage()
+  if (storage) {
+    try {
+      storage.setItem(COURSE_PAYMENTS_KEY, JSON.stringify(all))
+    } catch {
+      // Storage full: the server still holds the payment and the enrolment.
+    }
+  }
+  broadcast({ action: 'course-payment', workshopId })
+  return next
+}
+
+/**
+ * Shows a verified course payment as enrolled on this device (the server has already written the
+ * `workshop_enrollments` row of type 'paid').
+ */
+export function recordPaidWorkshopEnrollment({ workshopId = '', userId = '', userName = '', paymentId = '', transactionId = '' } = {}) {
+  const cleanUserId = String(userId || '').trim()
+  if (!workshopId || !cleanUserId) return null
+  const state = loadVetCircleModulesState()
+  const existing = state.enrollments.find((e) => e.workshopId === workshopId && e.userId === cleanUserId)
+  if (existing) return existing
+  const nowIso = new Date().toISOString()
+  const enrollment = {
+    id: `ws-enr-${Date.now().toString(36)}`,
+    workshopId,
+    userId: cleanUserId,
+    userName: userName || 'Veterinary Member',
+    enrollmentType: 'paid',
+    paymentId: String(paymentId || ''),
+    transactionId: String(transactionId || ''),
+    sponsoredByDoctorId: null,
+    sponsoredByName: '',
+    certificateCode: `PMX-WS-CERT-${Date.now().toString(36).slice(-5).toUpperCase()}`,
+    completedAt: nowIso,
+    enrolledAt: nowIso,
+  }
+  saveVetCircleModulesState({ ...state, enrollments: [enrollment, ...state.enrollments] }, { action: 'workshop-enrolled', workshopId })
+  return enrollment
+}
+
 export function buildWorkshopCertificateHtml({
   holderName = 'Veterinary Student',
   roleLabel = 'DVM Student',

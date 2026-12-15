@@ -10,6 +10,7 @@ import { createDiseaseLoader, registerDxRoutes } from './dxRoutes.js'
 import { createDocumentSearch, createPubMedLookup, createReferenceLoader, registerDxEvidenceRoutes } from './dxEvidence.js'
 import fs from 'node:fs'
 import { createLocalTestBypass, registerLocalTestRoutes } from './localTestBypass.js'
+import { registerMfsBodyLimits, registerMfsRoutes } from './mfsRoutes.js'
 
 const serverDirectory = path.dirname(fileURLToPath(import.meta.url))
 const projectRoot = path.resolve(serverDirectory, '..')
@@ -63,6 +64,8 @@ const veterinarySystemPrompt = [
 ].join('\n')
 
 app.disable('x-powered-by')
+// The MFS SMS webhook gets its own 16 KB body limit; it must be registered before the general parser.
+registerMfsBodyLimits(app)
 app.use(express.json({ limit: '22mb', strict: true }))
 registerPaymentRoutes(app)
 
@@ -168,14 +171,14 @@ function isLocalDevGuestRequest(request) {
 
 // Signed-in check for every gateway route. countQuota=false is for routes that make no AI call
 // (manual drug search, confirming OCR names): they keep the burst limit but not the daily AI quota.
-async function authenticateUser(request, response, next, countQuota) {
+async function authenticateUser(request, response, next, countQuota, burstScope = '') {
   const token = request.get('authorization')?.trim().replace(/^Bearer\s+/i, '').trim()
   if (!supabaseUrl || !supabaseAnonKey) {
     return response.status(503).json({ error: 'The AI service is not configured on this server.' })
   }
   if (!token && isLocalDevGuestRequest(request)) {
     const guestId = `dev-guest:${String(request.socket?.remoteAddress || 'local')}`
-    if (!consumeBurstAllowance(guestId)) {
+    if (!consumeBurstAllowance(burstScope + guestId)) {
       return response.status(429).json({ error: 'Please wait a minute before making another AI request.', code: 'burst_limited' })
     }
     const quota = countQuota ? consumeFallbackDailyQuota(guestId) : { allowed: true }
@@ -192,7 +195,7 @@ async function authenticateUser(request, response, next, countQuota) {
   try {
     const user = await fetchSupabaseUser(token)
     if (!user) return response.status(401).json({ error: 'Your session is no longer valid. Sign in again.', code: 'auth_invalid' })
-    if (!consumeBurstAllowance(user.id)) {
+    if (!consumeBurstAllowance(burstScope + user.id)) {
       return response.status(429).json({ error: 'Please wait a minute before making another AI request.', code: 'burst_limited' })
     }
     const quota = countQuota ? await consumeDailyQuota(user.id, token, request.path.replace(/^\/api\//, '')) : null
@@ -211,6 +214,9 @@ async function authenticateUser(request, response, next, countQuota) {
 
 const requireAiUser = (request, response, next) => authenticateUser(request, response, next, true)
 const requireSignedInUser = (request, response, next) => authenticateUser(request, response, next, false)
+// Payments: same sign-in check, but their own per-minute allowance, so automatic payment re-checks
+// never use up the AI tools' limit (and the other way round).
+const requirePaymentUser = (request, response, next) => authenticateUser(request, response, next, false, 'pay:')
 
 // ---------------------------------------------------------------------------------------------
 // Gemini helpers (key always in the x-goog-api-key header)
@@ -481,6 +487,17 @@ function requireLocalDevGuest(request, response, next) {
 }
 registerLocalTestRoutes(app, { requireLocalGuest: requireLocalDevGuest, bypass: localTestBypass })
 
+// Personal MFS (bKash / Nagad / Rocket) and bank-transfer payments, auto-verified from the forwarded
+// payment SMS (docs/MFS_PAYMENTS.md). Dev Guest payments stay in memory (local-test bypass only).
+const mfsPayments = registerMfsRoutes(app, {
+  requireSignedInUser: requirePaymentUser,
+  requireLocalGuest: requireLocalDevGuest,
+  localTestBypass,
+  env: process.env,
+  supabaseUrl,
+  isDevelopment,
+})
+
 // Phase 5 — Smart Disease Diagnosis (image relevance guardrail + differentials + research log).
 registerDxRoutes(app, {
   requireAiUser,
@@ -686,5 +703,6 @@ app.listen(port, () => {
   console.log(`PoultryMedix AI gateway listening on port ${port} (model ${geminiModel}, auth required on all AI routes)`)
   if (!geminiKey) console.warn('GEMINI_API_KEY is not set; AI routes will return 503.')
   if (isDevelopment) console.log('Development mode: login-free dev-guest AI access is enabled for localhost / private LAN clients only.')
-  if (localTestBypass.enabled) console.warn('TEMPORARY LOCAL-TEST BYPASS is ON: Dev Guests can mark cases reported and file data requests without signing in (rows flagged is_local_test). Set PM_LOCAL_TEST_BYPASS=off to disable; see docs/LOCAL_TEST_BYPASS.md.')
+  console.log(`MFS payments: ${mfsPayments.config.methods.length} method(s) configured, auto-verify ${mfsPayments.config.autoVerify ? 'on' : 'off (set MFS_WEBHOOK_SECRET and SUPABASE_SERVICE_ROLE_KEY)'}.`)
+  if (localTestBypass.enabled) console.warn('TEMPORARY LOCAL-TEST BYPASS is ON: Dev Guests can mark cases reported and file data requests without signing in (rows flagged is_local_test), and try MFS payments (server memory only). Set PM_LOCAL_TEST_BYPASS=off to disable; see docs/LOCAL_TEST_BYPASS.md.')
 })

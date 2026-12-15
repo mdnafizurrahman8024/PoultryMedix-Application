@@ -725,6 +725,16 @@ html[data-theme="dark"] .pmx-vc-header-copy p {
   color: #92400e;
 }
 
+.pmx-vc-access-pill.is-paid {
+  background: #e0f2fe;
+  color: #075985;
+}
+
+html[data-theme="dark"] .pmx-vc-access-pill.is-paid {
+  background: rgba(7, 89, 133, 0.35);
+  color: #bae6fd;
+}
+
 .pmx-vc-status-pill.is-rejected,
 .pmx-vc-status-pill.is-closed,
 .pmx-vc-status-pill.is-archived {

@@ -447,6 +447,10 @@ export function saveConsultationLog({
   amount = 500,
   currency = 'BDT',
   paymentStatus = 'Confirmed',
+  paymentId = '',
+  mfsTransactionId = '',
+  accountMask = '',
+  doctorNotified = true,
 }) {
   const resolvedDoctor = doctorName || vetName || 'Dr. Md Nafizur Rahman'
   const resolvedRoom = roomId || roomCode || ''
@@ -491,6 +495,7 @@ export function saveConsultationLog({
     amount: Number(amount) || 500,
     currency: currency || 'BDT',
     paymentStatus,
+    ...(paymentId ? { paymentId: String(paymentId), mfsTransactionId: String(mfsTransactionId || ''), accountMask, doctorNotified: Boolean(doctorNotified) } : {}),
     syncedToCloud: false,
   })
 }
@@ -519,6 +524,14 @@ export function savePaymentLog({
   concern = '',
   paymentMode = 'sandbox',
   status = 'Completed',
+  paymentId = '',
+  mfsTransactionId = '',
+  senderNumber = '',
+  purpose = 'telemedicine',
+  verifiedAt = null,
+  roomCode = '',
+  upazila = '',
+  workshopId = '',
 }) {
   const safeTrxId = trxId || id || `PMX-TRX-${Date.now()}`
   return saveClinicalLog({
@@ -546,8 +559,55 @@ export function savePaymentLog({
     paymentMode,
     status: status || 'Completed',
     paymentStatus: status || 'Completed',
+    ...(roomCode ? { roomCode } : {}),
+    ...(upazila ? { upazila } : {}),
+    // Personal MFS / bank payments (docs/MFS_PAYMENTS.md): server payment id, the payer's TrxID and number.
+    ...(paymentId ? {
+      paymentId: String(paymentId),
+      mfsTransactionId: String(mfsTransactionId || ''),
+      senderNumber: String(senderNumber || ''),
+      purpose,
+      verifiedAt,
+      ...(workshopId ? { workshopId: String(workshopId) } : {}),
+    } : {}),
     syncedToCloud: false,
   })
+}
+
+/** Clinical Log records (payment receipt + booking) that carry a pending MFS payment. */
+export function getPendingMfsPaymentRecords() {
+  return getClinicalLogs('all').filter((item) => (
+    item?.paymentId
+    && (item.type === 'payment' || item.type === 'consultation')
+    && String(item.paymentStatus || item.status || '').toLowerCase() === 'payment pending'
+  ))
+}
+
+/**
+ * Applies a patch to every stored record of one MFS payment (receipt and booking), e.g. when a
+ * re-check verifies it. Returns the updated records.
+ */
+export function updatePaymentRecordsByPaymentId(paymentId, patch = {}) {
+  if (!paymentId || typeof window === 'undefined') return []
+  const target = String(paymentId)
+  try {
+    const existing = getInitialLogs()
+    const changed = []
+    const next = existing.map((item) => {
+      if (String(item?.paymentId || '') !== target) return item
+      const updated = { ...item, ...patch }
+      if (item.type === 'payment' && patch.paymentStatus) updated.status = patch.paymentStatus
+      changed.push(updated)
+      return updated
+    })
+    if (!changed.length) return []
+    localStorage.setItem(CLINICAL_LOGS_STORAGE_KEY, JSON.stringify(next))
+    window.dispatchEvent(new CustomEvent(CLINICAL_LOGS_UPDATED_EVENT, { detail: { paymentId: target } }))
+    return changed
+  } catch (err) {
+    console.error('[clinical-logs] Failed to update payment records:', err)
+    return []
+  }
 }
 
 /**
