@@ -31,6 +31,39 @@ export const VALID_POINT_REASONS_BY_ROLE = Object.freeze({
   ],
 })
 
+/**
+ * "Ways to earn" rows of the Points Wallet: where each earning reason happens, so a tap on the row
+ * opens that screen. view = Dashboard view id (vetCircleTab picks the Vet Circle tab); walletTab =
+ * a tab of the wallet itself. Same ids and targets in the Android wallet.
+ */
+export const POINT_EARN_TARGETS = Object.freeze({
+  verified_outbreak_report: { view: 'map', labelKey: 'earnRowOutbreakReport' },
+  weekly_clinical_log: { view: 'history', labelKey: 'earnRowWeeklyLog' },
+  handbook_contribution_approved: { view: 'handbook', labelKey: 'earnRowBookReferenceFix' },
+  case_challenge_completed: { walletTab: 'challenges', labelKey: 'earnRowCaseChallenge' },
+  intern_rx_cosigned: { view: 'telemedicine', labelKey: 'earnRowInternRxCosigned' },
+  telemedicine_consultation_completed: { view: 'telemedicine', labelKey: 'earnRowTelemedicineConsult' },
+  reg_vet_rx_cosign: { view: 'telemedicine', labelKey: 'earnRowRxCosign' },
+  handbook_review_approved: { view: 'handbook', labelKey: 'earnRowHandbookReview' },
+  grand_round_session: { view: 'vet-circle', vetCircleTab: 'rounds', labelKey: 'earnRowGrandRound' },
+})
+
+/** "weekly_flock_audit" -> "Weekly flock audit": label for a reason with no translation. */
+export function humanizePointReason(reason) {
+  const text = String(reason || '').replace(/[_-]+/g, ' ').trim()
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : ''
+}
+
+/** The role's earning reasons, in order, each with its label key and target screen. */
+export function getPointEarnRows(role = 'FARMER') {
+  const reasons = VALID_POINT_REASONS_BY_ROLE[toDbUserRole(role)] || []
+  return reasons.map((reason) => {
+    const target = POINT_EARN_TARGETS[reason]
+    if (target) return { reason, points: STANDARD_POINT_REWARD, ...target }
+    return { reason, points: STANDARD_POINT_REWARD, view: 'data', labelKey: '', label: humanizePointReason(reason) }
+  })
+}
+
 export const FORBIDDEN_FORUM_REASONS = new Set([
   'vet_circle_post',
   'vet_circle_comment',

@@ -486,6 +486,34 @@
   text-align: center;
 }
 
+.pmx-vet-circle-locked p {
+  max-width: 34rem;
+  margin: 0;
+}
+
+/* Farmers and guests: the locked Vet Circle panel points to Free Seminars instead. */
+.pmx-vc-locked-seminars-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 999px;
+  color: #fff;
+  background: #5f3dc4;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pmx-vc-locked-seminars-btn:hover { background: #4c2fa3; }
+.pmx-vc-locked-seminars-btn:focus-visible { outline: 3px solid #b197fc; outline-offset: 2px; }
+
+html[data-theme="dark"] .pmx-vet-circle-locked {
+  border-color: #374151;
+  background: #1f2937;
+}
+
 html[data-theme="dark"] .pmx-vc-header-copy h1,
 html[data-theme="dark"] .pmx-vc-post-title {
   color: #e2eee5;

@@ -2,6 +2,7 @@ import i18n from 'i18next'
 import { initReactI18next } from 'react-i18next'
 import en from './locales/en/translation.json'
 import bn from './locales/bn/translation.json'
+import { detectBrowserDefaultLanguage } from './lib/languageDetect.js'
 
 export const supportedLanguages = ['en', 'bn']
 export const languageStorageKey = 'poultry-medix-language'
@@ -18,22 +19,8 @@ function getStoredLanguage() {
   }
 }
 
-function getBrowserLanguage() {
-  if (typeof navigator === 'undefined') return 'en'
-
-  const browserLanguages = navigator.languages?.length
-    ? navigator.languages
-    : [navigator.language]
-
-  for (const browserLanguage of browserLanguages) {
-    const normalizedLanguage = browserLanguage?.toLowerCase() || ''
-    if (normalizedLanguage.startsWith('bn') || normalizedLanguage.endsWith('-bd')) return 'bn'
-  }
-
-  return 'en'
-}
-
-const detectedLanguage = getStoredLanguage() || getBrowserLanguage()
+// No saved choice: Bangla when the browser language or the time zone (Asia/Dhaka, UTC+6) says so.
+const detectedLanguage = getStoredLanguage() || detectBrowserDefaultLanguage()
 
 i18n
   .use(initReactI18next)
