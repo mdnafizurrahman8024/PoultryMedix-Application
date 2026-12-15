@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import { useLanguage } from '../context/useLanguage.js'
 import { useUser } from '../context/user-context.js'
+import { POULTRYMEDIX_POINTS_UPDATED_EVENT, formatPointsValue, getPointsWalletState } from '../lib/pointsStore.js'
 import { supabase } from '../lib/supabase.js'
 import { resolveDistrictRecord } from '../data/bangladeshLocations.js'
 import {
@@ -71,8 +72,20 @@ function escapeHtml(value) {
 
 export default function VetHospitalFinder() {
   const { language, t } = useLanguage()
-  const { profile } = useUser()
+  const { profile, role } = useUser()
   const isBn = language === 'bn'
+
+  // One balance everywhere: the same wallet total as the header badge and the Points Wallet.
+  const [pointsRev, setPointsRev] = useState(0)
+  useEffect(() => {
+    const sync = () => setPointsRev((r) => r + 1)
+    window.addEventListener(POULTRYMEDIX_POINTS_UPDATED_EVENT, sync)
+    return () => window.removeEventListener(POULTRYMEDIX_POINTS_UPDATED_EVENT, sync)
+  }, [])
+  const walletTotal = useMemo(() => {
+    void pointsRev
+    return getPointsWalletState({ userId: profile?.id || '', role }).total
+  }, [pointsRev, profile?.id, role])
 
   const profileOrigin = useMemo(() => getProfileCoordinates(profile), [profile])
   const [gpsOrigin, setGpsOrigin] = useState(null)
@@ -524,13 +537,13 @@ export default function VetHospitalFinder() {
 
       <p className="pmx-finder-accuracy-note">{t('finderAccuracyNote', { number: DLS_EMERGENCY_HELPLINE })}</p>
 
-      {(mySubmissions.length > 0 || profile?.contribution_points > 0) && (
+      {(mySubmissions.length > 0 || walletTotal > 0) && (
         <section className="pmx-finder-panel" aria-labelledby="pmx-my-facilities-title">
           <div className="pmx-finder-panel-head">
             <h2 id="pmx-my-facilities-title">{t('finderMySubmissions')}</h2>
             <span className="pmx-finder-points-badge">
               <Award size={13} aria-hidden="true" />
-              {t('finderContributionPoints', { points: profile?.contribution_points || 0 })}
+              {t('finderContributionPoints', { points: formatPointsValue(walletTotal) })}
             </span>
           </div>
           <ul className="pmx-finder-sub-list">

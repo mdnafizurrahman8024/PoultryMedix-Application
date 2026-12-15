@@ -45,7 +45,7 @@ import VetCircleGrandRounds from './VetCircleGrandRounds.jsx'
 import VetCircleMentorship from './VetCircleMentorship.jsx'
 import './VetCircle.css'
 
-export default function VetCircle({ onOpenHandbookChapter, initialTab = 'feed' }) {
+export default function VetCircle({ onOpenHandbookChapter, onOpenSeminars, initialTab = 'feed' }) {
   const { t, language } = useLanguage()
   const { role, profile } = useUser()
   const isBn = language === 'bn'
@@ -167,6 +167,13 @@ export default function VetCircle({ onOpenHandbookChapter, initialTab = 'feed' }
         <Lock size={26} aria-hidden="true" />
         <h2>{t('vetCircleTitle')}</h2>
         <p>{t('vetCircleRestrictedDesc')}</p>
+        <p>{t('vetCircleRestrictedSeminarsHint')}</p>
+        {onOpenSeminars && (
+          <button type="button" className="pmx-vc-locked-seminars-btn" onClick={onOpenSeminars}>
+            <GraduationCap size={16} aria-hidden="true" />
+            <span>{t('notificationsOpenFreeSeminarsBtn')}</span>
+          </button>
+        )}
       </section>
     )
   }

@@ -8,9 +8,29 @@ const options = [
   { mode: 'system', icon: 'monitor', label: 'themeSystem' },
 ]
 
-export default function ThemeToggle() {
-  const { theme, setTheme } = useTheme()
+/**
+ * Light / dark / system switch. compact: one header icon that flips between light and dark (the
+ * icon shows the theme it switches to); the full three-way switch stays in the menu.
+ */
+export default function ThemeToggle({ compact = false, className = '' }) {
+  const { theme, resolvedTheme, setTheme } = useTheme()
   const { t } = useLanguage()
+
+  if (compact) {
+    const next = resolvedTheme === 'dark' ? 'light' : 'dark'
+    const label = t(next === 'dark' ? 'themeDark' : 'themeLight')
+    return (
+      <button
+        className={`header-theme-trigger${className ? ` ${className}` : ''}`}
+        type="button"
+        title={label}
+        aria-label={`${t('themePreference')}: ${label}`}
+        onClick={() => setTheme(next)}
+      >
+        <Icon name={next === 'dark' ? 'moon' : 'sun'} size={18} />
+      </button>
+    )
+  }
 
   return (
     <div className="theme-toggle" role="group" aria-label={t('themePreference')}>

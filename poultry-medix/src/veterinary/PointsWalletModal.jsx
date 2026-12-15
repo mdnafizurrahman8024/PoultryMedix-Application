@@ -3,15 +3,23 @@ import { createPortal } from 'react-dom'
 import {
   Award,
   BookOpen,
+  Brain,
   CheckCircle2,
+  ChevronRight,
+  ClipboardList,
   Coins,
+  FilePen,
+  FlaskConical,
   GraduationCap,
   HeartHandshake,
+  Map as MapIcon,
   Printer,
   ShieldCheck,
   Sparkles,
   Stethoscope,
   Ticket,
+  TrendingUp,
+  Trophy,
   X,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase.js'
@@ -27,10 +35,24 @@ import {
   calculatePointDiscountForConsultation,
   fetchPointTransactionsWithFallback,
   formatPointsValue,
+  getPointEarnRows,
   getPointsWalletState,
   redeemRoleSyncedPoints,
   submitOfficialCaseChallengeAnswer,
 } from '../lib/pointsStore.js'
+
+// Icon of each "Ways to earn" row (by earning reason); other reasons get the flask.
+const EARN_ROW_ICONS = {
+  verified_outbreak_report: MapIcon,
+  weekly_clinical_log: ClipboardList,
+  handbook_contribution_approved: BookOpen,
+  case_challenge_completed: Brain,
+  intern_rx_cosigned: FilePen,
+  telemedicine_consultation_completed: Stethoscope,
+  reg_vet_rx_cosign: FilePen,
+  handbook_review_approved: BookOpen,
+  grand_round_session: Trophy,
+}
 
 function makeRedeemRefId(itemId) {
   return `${itemId}-${Date.now()}`
@@ -82,7 +104,9 @@ export default function PointsWalletModal({
   const dbRole = toDbUserRole(role || 'FARMER')
   const userId = profile?.id || ''
 
-  const [tab, setTab] = useState(initialTab)
+  // Farmers have no case challenges: their earning list is the "Ways to earn" tab.
+  const [tab, setTab] = useState(dbRole === 'farmer' && initialTab === 'challenges' ? 'earn' : initialTab)
+  const earnRows = useMemo(() => getPointEarnRows(dbRole), [dbRole])
   const [walletRev, setWalletRev] = useState(0)
   const [remoteTx, setRemoteTx] = useState(null)
   const [challengeAnswers, setChallengeAnswers] = useState({})
@@ -199,6 +223,16 @@ export default function PointsWalletModal({
     }
   }
 
+  // A "Ways to earn" row opens the screen where that action happens (or the wallet's own tab).
+  function openEarnRow(row) {
+    if (row.walletTab) {
+      setTab(row.walletTab)
+      return
+    }
+    onClose()
+    onNavigateView?.(row.view, { vetCircleTab: row.vetCircleTab })
+  }
+
   function handlePrintCertificate(unlock) {
     const holder = profile?.full_name || (dbRole === 'intern_vet' ? 'Intern Doctor' : 'Veterinary Student')
     const roleLabel = dbRole === 'intern_vet' ? 'Intern Doctor' : 'Veterinary Student'
@@ -277,13 +311,25 @@ export default function PointsWalletModal({
           <button
             type="button"
             role="tab"
-            aria-selected={tab === 'challenges'}
-            className={`pmx-wallet-tab${tab === 'challenges' ? ' is-active' : ''}`}
-            onClick={() => setTab('challenges')}
+            aria-selected={tab === 'earn'}
+            className={`pmx-wallet-tab${tab === 'earn' ? ' is-active' : ''}`}
+            onClick={() => setTab('earn')}
           >
-            <Sparkles size={14} aria-hidden="true" />
-            <span>{dbRole === 'farmer' ? t('walletTabEarnTriggers') : t('walletTabChallenges')}</span>
+            <TrendingUp size={14} aria-hidden="true" />
+            <span>{t('walletTabWaysToEarn')}</span>
           </button>
+          {dbRole !== 'farmer' && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'challenges'}
+              className={`pmx-wallet-tab${tab === 'challenges' ? ' is-active' : ''}`}
+              onClick={() => setTab('challenges')}
+            >
+              <Sparkles size={14} aria-hidden="true" />
+              <span>{t('walletTabChallenges')}</span>
+            </button>
+          )}
           <button
             type="button"
             role="tab"
@@ -430,45 +476,7 @@ export default function PointsWalletModal({
 
           {tab === 'challenges' && (
             <div className="pmx-wallet-tab-panel">
-              {dbRole === 'farmer' ? (
-                <div className="pmx-wallet-catalog-grid">
-                  <article className="pmx-wallet-catalog-card dark:bg-gray-800 dark:border-gray-700">
-                    <div className="pmx-wallet-card-head">
-                      <strong>{t('walletFarmerWeeklyLogTitle')}</strong>
-                      <span className="pmx-wallet-cost-chip is-plus">+5 pts</span>
-                    </div>
-                    <p>{t('walletFarmerWeeklyLogDesc')}</p>
-                    <button
-                      type="button"
-                      className="pmx-primary-submit-btn"
-                      onClick={() => {
-                        onClose()
-                        onNavigateView?.('home')
-                      }}
-                    >
-                      <span>{t('walletGoDiagnosisLogBtn')}</span>
-                    </button>
-                  </article>
-
-                  <article className="pmx-wallet-catalog-card dark:bg-gray-800 dark:border-gray-700">
-                    <div className="pmx-wallet-card-head">
-                      <strong>{t('walletFarmerOutbreakTitle')}</strong>
-                      <span className="pmx-wallet-cost-chip is-plus">+5 pts</span>
-                    </div>
-                    <p>{t('walletFarmerOutbreakDesc')}</p>
-                    <button
-                      type="button"
-                      className="pmx-primary-submit-btn"
-                      onClick={() => {
-                        onClose()
-                        onNavigateView?.('map')
-                      }}
-                    >
-                      <span>{t('pointsGoSurveillanceBtn')}</span>
-                    </button>
-                  </article>
-                </div>
-              ) : (
+              {dbRole !== 'farmer' && (
                 <div className="pmx-wallet-catalog-grid">
                   {OFFICIAL_CASE_CHALLENGES.map((ch) => {
                     const alreadyDone = wallet.completedChallenges.includes(ch.id)
@@ -518,6 +526,32 @@ export default function PointsWalletModal({
                   })}
                 </div>
               )}
+            </div>
+          )}
+
+          {tab === 'earn' && (
+            <div className="pmx-wallet-tab-panel">
+              <p className="pmx-wallet-earn-intro">{t('walletWaysToEarnIntro')}</p>
+              <ul className="pmx-wallet-earn-list">
+                {earnRows.map((row) => {
+                  const RowIcon = EARN_ROW_ICONS[row.reason] || FlaskConical
+                  return (
+                    <li key={row.reason}>
+                      <button
+                        type="button"
+                        className="pmx-wallet-earn-row dark:bg-gray-800 dark:border-gray-700"
+                        data-reason={row.reason}
+                        onClick={() => openEarnRow(row)}
+                      >
+                        <span className="pmx-wallet-earn-icon" aria-hidden="true"><RowIcon size={18} /></span>
+                        <span className="pmx-wallet-earn-label">{row.labelKey ? t(row.labelKey) : row.label}</span>
+                        <span className="pmx-wallet-cost-chip is-plus">+{row.points} pts</span>
+                        <ChevronRight className="pmx-wallet-earn-chevron" size={18} aria-hidden="true" />
+                      </button>
+                    </li>
+                  )
+                })}
+              </ul>
             </div>
           )}
 

@@ -88,6 +88,8 @@ export default function DiagnosisHub({
   onTogglePrescription,
   // 'smart' | 'prescription': show only that tool, open, as a focused page from the Home tool grid.
   only,
+  // 'scan' | 'search': which Rx checker tab opens first (Withdrawal / Dose cards open on drug search).
+  initialRxMode = 'scan',
 }) {
   const { t, language } = useLanguage()
   const { role, profile } = useUser()
@@ -146,7 +148,7 @@ export default function DiagnosisHub({
   const [prescriptionPreview, setPrescriptionPreview] = useState(null)
   const [rxContext, setRxContext] = useState(() => loadRxContext())
   const [rxContextErrors, setRxContextErrors] = useState(false)
-  const [rxMode, setRxMode] = useState('scan')
+  const [rxMode, setRxMode] = useState(initialRxMode === 'search' ? 'search' : 'scan')
   const [rxDraft, setRxDraft] = useState(null)
   const [rxConfirming, setRxConfirming] = useState(false)
   const [drugQuery, setDrugQuery] = useState('')

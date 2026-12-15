@@ -580,8 +580,8 @@ export default function Telemedicine() {
   const isRoomCompleted = farmerRoomSignal?.status === 'COMPLETED'
   const farmerPointsBalance = useMemo(() => {
     void pointsRev
-    return getPointsWalletState({ userId: profile?.id || '', role: 'FARMER' }).total
-  }, [pointsRev, profile?.id])
+    return getPointsWalletState({ userId: profile?.id || '', role }).total
+  }, [pointsRev, profile?.id, role])
 
   const pointDiscountQuote = useMemo(() => calculatePointDiscountForConsultation({
     pointsBalance: farmerPointsBalance,

@@ -1,6 +1,7 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { BookOpen, ChevronDown, ChevronLeft, ClipboardList, DraftingCompass, ExternalLink, FlaskConical, Flame, Globe, GraduationCap, Map as MapIcon, Megaphone, Menu, MessagesSquare, Microscope, ReceiptText, ScanLine, Share2, ShieldAlert, Stethoscope, Syringe, Users, Warehouse, X } from 'lucide-react'
+import { Brain, CalendarCheck, Calculator, ChevronDown, ChevronLeft, DraftingCompass, ExternalLink, FilePen, FlaskConical, Flame, Globe, GraduationCap, HeartHandshake, ListOrdered, Megaphone, Menu, Microscope, Pill, ScanLine, Share2, ShieldAlert, Stethoscope, Syringe, Users, Warehouse, X } from 'lucide-react'
 import ToolGrid from './components/ToolGrid.jsx'
+import { HOME_TOOL_TARGETS, TOOL_ACCENTS, TOOL_PILLS, TOOL_TITLES, getHomeToolOrder } from './lib/homeTools.js'
 import AIChat from './AIChat.jsx'
 import { ENABLE_AI_DIAGNOSTIC } from './config/features.js'
 import { SIGN_IN_REQUIRED_EVENT } from './lib/devAccess.js'
@@ -25,7 +26,7 @@ import {
 import { POULTRYMEDIX_ROOMS_UPDATED_EVENT } from './lib/telehealthNotifier.js'
 import { CLINICAL_LOGS_UPDATED_EVENT } from './lib/clinicalLogsStore.js'
 import { getSheds, evaluateAllSheds, POULTRYMEDIX_SHEDS_UPDATED_EVENT } from './lib/shedManager.js'
-import { POULTRYMEDIX_VACCINES_UPDATED_EVENT } from './lib/vaccineManager.js'
+import { POULTRYMEDIX_VACCINES_UPDATED_EVENT, getConsolidatedVaccineAlarms } from './lib/vaccineManager.js'
 import {
   POULTRYMEDIX_SEMINARS_CHANNEL,
   POULTRYMEDIX_SEMINARS_UPDATED_EVENT,
@@ -104,19 +105,13 @@ function resolveWeatherTheme(weather) {
 
 const openWeatherApiKey = import.meta.env.VITE_OPENWEATHER_API_KEY
 
-// Home tool grid (UI/UX audit §4.1): translation key of each tool's title (subtitle = key + 'Sub')
-// and the order per role — farmers: flock care first; students: learning; interns: diagnose and
-// write Rx; registered vets: prescriptions first. Same tiles and order as the Android home.
-const TOOL_TITLES = {
-  diagnosis: 'toolDiagnosis', prescriptions: 'toolPrescriptions', rxscan: 'toolRxScan', sheds: 'toolSheds', vaccines: 'toolVaccines',
-  consult: 'toolConsult', map: 'toolMap', handbook: 'toolHandbook', vetcircle: 'toolVetCircle', seminars: 'toolSeminars',
-  contribute: 'toolContribute', log: 'toolClinicalLog', blueprint: 'toolBlueprint',
-}
-const HOME_TOOL_ORDER = {
-  FARMER: ['diagnosis', 'vaccines', 'sheds', 'consult', 'rxscan', 'map', 'handbook', 'seminars', 'blueprint', 'contribute'],
-  VET_STUDENT: ['diagnosis', 'handbook', 'vetcircle', 'map', 'rxscan', 'log', 'contribute', 'consult'],
-  INTERN_VET: ['diagnosis', 'prescriptions', 'rxscan', 'handbook', 'vetcircle', 'log', 'map', 'contribute'],
-  REGISTERED_VET: ['prescriptions', 'diagnosis', 'rxscan', 'map', 'handbook', 'vetcircle', 'log', 'contribute'],
+// Home tool grid: card ids, per-role order, accents and targets live in lib/homeTools.js (shared
+// with the Android home). Map, Handbook, Contribute, Vet Circle and Clinical Log are not Home cards:
+// they are in the header or the bottom bar.
+const TOOL_ICONS = {
+  diagnosis: Microscope, rxscan: ScanLine, vaccines: Syringe, sheds: Warehouse, withdrawal: CalendarCheck,
+  consult: Stethoscope, planner: DraftingCompass, quiz: Brain, formulary: Pill, errata: FlaskConical,
+  seminars: GraduationCap, queue: ListOrdered, cosign: FilePen, dosecalc: Calculator, sponsor: HeartHandshake,
 }
 
 function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) {
@@ -133,7 +128,6 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
   const showVetCircle = canAccessVetCircle(role)
   const [handbookTargetChapterId, setHandbookTargetChapterId] = useState('')
   const [vetCircleTargetTab, setVetCircleTargetTab] = useState('feed')
-  const [languageMenuOpen, setLanguageMenuOpen] = useState(false)
   const [desktopProfileMenuOpen, setDesktopProfileMenuOpen] = useState(false)
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [isWideDesktop, setIsWideDesktop] = useState(() => window.matchMedia('(min-width: 1024px)').matches)
@@ -144,8 +138,6 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
   const [freeSeminars, setFreeSeminars] = useState(() => getFreeSeminars())
   const [notifRevision, setNotifRevision] = useState(0)
   const [notifNowMs, setNotifNowMs] = useState(() => Date.now())
-  const languageMenuRef = useRef(null)
-  const mobileLanguageMenuRef = useRef(null)
   const headerRef = useRef(null)
   const pointsPopupRef = useRef(null)
   const notificationsPopupRef = useRef(null)
@@ -311,6 +303,33 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
     openHomeTool('sheds')
   }
 
+  // One way to switch the main view from cards, the header and the points wallet.
+  function navigateToView(view, opts = {}) {
+    setIsMobileMenuOpen(false)
+    setDesktopProfileMenuOpen(false)
+    setShowPointsPopup(false)
+    setShowNotificationsPopup(false)
+    if (view === 'vet-circle') setVetCircleTargetTab(opts.vetCircleTab || 'feed')
+    if (view === 'handbook') setHandbookTargetChapterId(opts.chapterId || '')
+    setHomeTool(null)
+    setActiveView(view)
+    requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'smooth' }))
+  }
+
+  function openHomeCard(id) {
+    const target = HOME_TOOL_TARGETS[id] || {}
+    if (target.tool) {
+      openHomeTool(id)
+    } else if (target.wallet) {
+      setPointsWalletInitialTab(target.wallet)
+      setPointsWalletOpen(true)
+    } else if (target.profileAction) {
+      openProfileActionModal(target.profileAction)
+    } else if (target.view) {
+      navigateToView(target.view, target)
+    }
+  }
+
   useEffect(() => {
     function syncSheds() {
       setSheds(getSheds())
@@ -415,29 +434,21 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
   }, [fontFamily])
 
   useEffect(() => {
-    function closeLanguageMenu(event) {
-      const clickedDesktopLanguage = languageMenuRef.current?.contains(event.target)
-      const clickedMobileLanguage = mobileLanguageMenuRef.current?.contains(event.target)
-      if (!clickedDesktopLanguage && !clickedMobileLanguage) {
-        setLanguageMenuOpen(false)
-      }
+    function closeProfileMenuOnOutsideClick(event) {
       if (headerRef.current && !headerRef.current.contains(event.target)) {
         setDesktopProfileMenuOpen(false)
       }
     }
 
-    function closeLanguageMenuOnEscape(event) {
-      if (event.key === 'Escape') {
-        setLanguageMenuOpen(false)
-        setDesktopProfileMenuOpen(false)
-      }
+    function closeProfileMenuOnEscape(event) {
+      if (event.key === 'Escape') setDesktopProfileMenuOpen(false)
     }
 
-    document.addEventListener('mousedown', closeLanguageMenu)
-    document.addEventListener('keydown', closeLanguageMenuOnEscape)
+    document.addEventListener('mousedown', closeProfileMenuOnOutsideClick)
+    document.addEventListener('keydown', closeProfileMenuOnEscape)
     return () => {
-      document.removeEventListener('mousedown', closeLanguageMenu)
-      document.removeEventListener('keydown', closeLanguageMenuOnEscape)
+      document.removeEventListener('mousedown', closeProfileMenuOnOutsideClick)
+      document.removeEventListener('keydown', closeProfileMenuOnEscape)
     }
   }, [])
 
@@ -447,14 +458,12 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
     function closeMobileMenu(event) {
       if (headerRef.current && !headerRef.current.contains(event.target)) {
         setIsMobileMenuOpen(false)
-        setLanguageMenuOpen(false)
       }
     }
 
     function closeMobileMenuOnEscape(event) {
       if (event.key === 'Escape') {
         setIsMobileMenuOpen(false)
-        setLanguageMenuOpen(false)
       }
     }
 
@@ -665,29 +674,29 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
   const shedHeatBadge = topShed
     ? { badge: language === 'bn' ? topShed.severityLabelBn : topShed.severityLabelEn, tone: topShed.severity === 'high' ? 'danger' : 'warning' }
     : {}
-  const homeToolCatalog = {
-    diagnosis: { Icon: Microscope, badge: 'AI', onClick: () => openHomeTool('diagnosis') },
-    prescriptions: { Icon: ReceiptText, onClick: () => setActiveView('telemedicine') },
-    rxscan: { Icon: ScanLine, onClick: () => openHomeTool('rxscan') },
-    sheds: { Icon: Warehouse, onClick: () => openHomeTool('sheds'), subtitle: sheds.length ? t('toolShedsSub', { count: language === 'bn' ? String(sheds.length).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]) : sheds.length }) : t('toolShedsEmpty'), ...shedHeatBadge },
-    vaccines: { Icon: Syringe, onClick: () => openHomeTool('vaccines') },
-    consult: { Icon: Stethoscope, onClick: () => setActiveView('telemedicine') },
-    map: { Icon: MapIcon, onClick: () => setActiveView('map') },
-    handbook: { Icon: BookOpen, onClick: () => setActiveView('handbook') },
-    vetcircle: { Icon: MessagesSquare, onClick: () => setActiveView('vet-circle') },
-    seminars: { Icon: GraduationCap, onClick: () => setActiveView('seminars') },
-    contribute: { Icon: FlaskConical, onClick: () => setActiveView('data') },
-    log: { Icon: ClipboardList, onClick: () => setActiveView('history') },
-    blueprint: { Icon: DraftingCompass, onClick: () => setActiveView('blueprint') },
+  const vaccineDue = useMemo(() => {
+    void notifRevision
+    const alarms = getConsolidatedVaccineAlarms(sheds).filter((a) => a.status === 'due_today' || a.status === 'overdue')
+    return { count: alarms.length, overdue: alarms.some((a) => a.status === 'overdue') }
+  }, [notifRevision, sheds])
+  const localDigits = (value) => (language === 'bn' ? String(value).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]) : String(value))
+  const toolPillText = { ai: 'AI', amr: t('toolPillAmrSafe'), live: t('toolPillLive') }
+  const homeToolExtras = {
+    sheds: { subtitle: sheds.length ? t('toolShedsSub', { count: localDigits(sheds.length) }) : t('toolShedsEmpty'), ...shedHeatBadge },
+    vaccines: vaccineDue.count > 0
+      ? { badge: t('toolVaccinesDue', { count: localDigits(vaccineDue.count) }), tone: vaccineDue.overdue ? 'danger' : 'warning' }
+      : {},
   }
-  const homeTools = (HOME_TOOL_ORDER[role] || HOME_TOOL_ORDER.FARMER)
-    .filter((id) => (id === 'vetcircle' ? showVetCircle : id === 'seminars' ? !showVetCircle : true))
-    .map((id) => ({
-      id,
-      title: t(TOOL_TITLES[id]),
-      subtitle: t(`${TOOL_TITLES[id]}Sub`),
-      ...homeToolCatalog[id],
-    }))
+  const homeTools = getHomeToolOrder(role).map((id) => ({
+    id,
+    Icon: TOOL_ICONS[id],
+    accent: TOOL_ACCENTS[id],
+    title: t(TOOL_TITLES[id]),
+    subtitle: t(`${TOOL_TITLES[id]}Sub`),
+    badge: TOOL_PILLS[id] ? toolPillText[TOOL_PILLS[id]] : undefined,
+    onClick: () => openHomeCard(id),
+    ...homeToolExtras[id],
+  }))
 
   const appNotifications = useMemo(() => {
     void notifRevision
@@ -989,24 +998,28 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
     }
   }
 
-  const renderLanguageControl = (ref) => (
-    <div className="dashboard-language-menu" ref={ref}>
-      <button className="dashboard-language-trigger" type="button" aria-expanded={languageMenuOpen} aria-haspopup="menu" aria-label={t('language')} title={t('language')} onClick={() => setLanguageMenuOpen((current) => !current)}>
-        <Globe size={17} strokeWidth={1.8} aria-hidden="true" />
-        <span>{language.toUpperCase()}</span>
-      </button>
-      {languageMenuOpen && (
-        <div className="dashboard-language-dropdown absolute z-50 rounded shadow-lg dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700" role="menu" aria-label={t('language')}>
-          {[
-            ['en', 'English'],
-            ['bn', 'বাংলা'],
-          ].map(([code, label]) => (
-            <button className={`${language === code ? 'active' : ''} dark:text-gray-100 dark:hover:bg-gray-700 dark:focus:bg-gray-700`} type="button" role="menuitem" key={code} onClick={() => { setLanguage(code); setLanguageMenuOpen(false) }}>
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
+  // EN / বাংলা switch and the full light / dark / system switch: inside the 3-bar menu and the
+  // profile menu, not on the header bar.
+  const renderLanguageSwitch = () => (
+    <div className="header-menu-setting" role="group" aria-label={t('language')}>
+      <span className="header-menu-setting-label"><Globe size={16} strokeWidth={1.8} aria-hidden="true" />{t('language')}</span>
+      <span className="header-menu-language-options">
+        {[
+          ['en', 'EN'],
+          ['bn', 'বাংলা'],
+        ].map(([code, label]) => (
+          <button key={code} type="button" lang={code} className={language === code ? 'is-active' : undefined} aria-pressed={language === code} onClick={() => setLanguage(code)}>
+            {label}
+          </button>
+        ))}
+      </span>
+    </div>
+  )
+
+  const renderThemeSetting = () => (
+    <div className="header-menu-setting">
+      <span className="header-menu-setting-label"><Icon name="sun" size={16} />{t('themePreference')}</span>
+      <ThemeToggle />
     </div>
   )
 
@@ -1096,7 +1109,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
               aria-label={`${t(`roleOptions.${role}`)} · ${t('points')}: ${formatPointsValue(points)}`}
               aria-expanded={showPointsPopup}
               aria-haspopup="dialog"
-              onClick={() => { setIsMobileMenuOpen(false); setLanguageMenuOpen(false); setDesktopProfileMenuOpen(false); setShowNotificationsPopup(false); setShowPointsPopup((current) => !current) }}
+              onClick={() => { setIsMobileMenuOpen(false); setDesktopProfileMenuOpen(false); setShowNotificationsPopup(false); setShowPointsPopup((current) => !current) }}
             >
               <Icon name="star" size={18} />
               <span className="header-star-count">{formatPointsCompact(points)}</span>
@@ -1156,15 +1169,30 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
                   <button
                     type="button"
                     className="points-action-secondary"
-                    onClick={() => { setShowPointsPopup(false); setPointsWalletInitialTab('challenges'); setPointsWalletOpen(true) }}
+                    onClick={() => { setShowPointsPopup(false); setPointsWalletInitialTab(showVetCircle ? 'challenges' : 'earn'); setPointsWalletOpen(true) }}
                   >
                     <Icon name="brain" size={14} />
-                    <span>{t('walletTabChallenges')}</span>
+                    <span>{showVetCircle ? t('walletTabChallenges') : t('walletTabWaysToEarn')}</span>
                   </button>
                 </div>
               </div>
             )}
           </div>
+
+          {/* Right-side cluster, same order on every view and width: points · Vet Circle · Handbook ·
+              theme · notifications · menu/profile. Vet Circle shows for every role; farmers and guests
+              see a short note there that points to Free Seminars. */}
+          <button
+            className={`header-vet-circle-trigger${activeView === 'vet-circle' ? ' is-active' : ''}`}
+            type="button"
+            title={t('vetCircleHeaderTooltip')}
+            aria-label={t('vetCircleHeaderTooltip')}
+            aria-pressed={activeView === 'vet-circle'}
+            onClick={() => navigateToView('vet-circle')}
+          >
+            <Users size={18} aria-hidden="true" />
+            <span className="header-book-label">{t('vetCircleNavLabel')}</span>
+          </button>
 
           <button
             className={`header-book-trigger${activeView === 'handbook' ? ' is-active' : ''}`}
@@ -1172,25 +1200,13 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
             title={t('handbookHeaderTitle')}
             aria-label={t('handbookHeaderTitle')}
             aria-pressed={activeView === 'handbook'}
-            onClick={() => { setIsMobileMenuOpen(false); setLanguageMenuOpen(false); setDesktopProfileMenuOpen(false); setShowPointsPopup(false); setShowNotificationsPopup(false); setHandbookTargetChapterId(''); setActiveView('handbook') }}
+            onClick={() => navigateToView('handbook')}
           >
             <Icon name="book" size={18} />
             <span className="header-book-label">{t('handbookShortNavLabel')}</span>
           </button>
 
-          {showVetCircle && (
-            <button
-              className={`header-vet-circle-trigger${activeView === 'vet-circle' ? ' is-active' : ''}`}
-              type="button"
-              title={t('vetCircleHeaderTooltip')}
-              aria-label={t('vetCircleHeaderTooltip')}
-              aria-pressed={activeView === 'vet-circle'}
-              onClick={() => { setIsMobileMenuOpen(false); setLanguageMenuOpen(false); setDesktopProfileMenuOpen(false); setShowPointsPopup(false); setShowNotificationsPopup(false); setActiveView('vet-circle') }}
-            >
-              <Users size={18} aria-hidden="true" />
-              <span className="header-book-label">{t('vetCircleNavLabel')}</span>
-            </button>
-          )}
+          <ThemeToggle compact />
 
           <div className="header-points-wrap" ref={notificationsPopupRef}>
             <button
@@ -1200,7 +1216,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
               aria-label={`${t('notificationsCenterTitle')} (${unreadNotificationsCount})`}
               aria-expanded={showNotificationsPopup}
               aria-haspopup="dialog"
-              onClick={() => { setIsMobileMenuOpen(false); setLanguageMenuOpen(false); setDesktopProfileMenuOpen(false); setShowPointsPopup(false); setShowNotificationsPopup((current) => !current) }}
+              onClick={() => { setIsMobileMenuOpen(false); setDesktopProfileMenuOpen(false); setShowPointsPopup(false); setShowNotificationsPopup((current) => !current) }}
             >
               <Icon name="bell" size={18} />
               {unreadNotificationsCount > 0 && (
@@ -1323,7 +1339,6 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
               </div>
             )}
           </div>
-          <ThemeToggle />
           <button
             className="mobile-header-menu-trigger block md:hidden"
             type="button"
@@ -1335,55 +1350,15 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
             {isMobileMenuOpen ? <X size={19} aria-hidden="true" /> : <Menu size={19} aria-hidden="true" />}
           </button>
           <div className="hidden md:flex items-center gap-x-4 dashboard-desktop-header-controls">
-          <div className="dashboard-language-menu" ref={languageMenuRef}>
-            <button
-              className="dashboard-language-trigger"
-              type="button"
-              aria-expanded={languageMenuOpen}
-              aria-haspopup="menu"
-              aria-label={t('language')}
-              title={t('language')}
-              onClick={() => setLanguageMenuOpen((current) => !current)}
-            >
-              <Globe size={17} strokeWidth={1.8} aria-hidden="true" />
-              <span>{language.toUpperCase()}</span>
-            </button>
-            {languageMenuOpen && (
-              <div className="dashboard-language-dropdown absolute z-50 rounded shadow-lg dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700" role="menu" aria-label={t('language')}>
-                {[
-                  ['en', 'EN'],
-                  ['bn', 'বাংলা'],
-                ].map(([code, label]) => (
-                  <button
-                    className={`${language === code ? 'active' : ''} dark:text-gray-100 dark:hover:bg-gray-700 dark:focus:bg-gray-700`}
-                    type="button"
-                    role="menuitem"
-                    key={code}
-                    onClick={() => {
-                      setLanguage(code)
-                      setLanguageMenuOpen(false)
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
-          {canSwitchDevRole && (
-            <label className="role-switcher">
-              <span>{t('devRole')}</span>
-              <select value={role} onChange={(event) => setRole(event.target.value)} aria-label={t('switchDevelopmentRole')}>
-                {USER_ROLES.map((userRole) => <option key={userRole} value={userRole}>{t(`roleOptions.${userRole}`)}</option>)}
-              </select>
-            </label>
-          )}
           <div className="desktop-profile-menu-wrap">
             <button className="profile-button" type="button" onClick={() => setDesktopProfileMenuOpen((current) => !current)} aria-label={t('profileSettings')} aria-expanded={desktopProfileMenuOpen}>
               {avatar ? <img src={avatar} alt="" /> : <Icon name="user" size={19} />}
             </button>
             {desktopProfileMenuOpen && (
               <div className="desktop-profile-menu" role="menu">
+                {renderLanguageSwitch()}
+                {renderThemeSetting()}
+                {renderRoleControl()}
                 <button className="header-menu-item" type="button" role="menuitem" onClick={() => { setDesktopProfileMenuOpen(false); openSettingsModal() }}>
                   <Icon name="settings" size={18} />
                   <span>{t('settings')}</span>
@@ -1398,7 +1373,8 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
         </div>
         {isMobileMenuOpen && (
           <div id="dashboard-mobile-menu" className="absolute top-full right-0 w-full bg-white dark:bg-gray-900 p-4 shadow-lg z-[100] flex flex-col gap-4 md:hidden mobile-header-dropdown">
-            {renderLanguageControl(mobileLanguageMenuRef)}
+            {renderLanguageSwitch()}
+            {renderThemeSetting()}
             {renderRoleControl()}
             {renderProfileControl()}
             {renderAboutUsControl()}
@@ -1440,6 +1416,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
             </button>
             {homeTool === 'diagnosis' && <DiagnosisHub weatherCity={weather?.city || ''} only="smart" smartOpen />}
             {homeTool === 'rxscan' && <DiagnosisHub weatherCity={weather?.city || ''} only="prescription" prescriptionOpen />}
+            {HOME_TOOL_TARGETS[homeTool]?.tool === 'rxsearch' && <DiagnosisHub key={homeTool} weatherCity={weather?.city || ''} only="prescription" prescriptionOpen initialRxMode="search" />}
             {homeTool === 'sheds' && <ShedFlockManager weather={weather} isOpen onToggle={() => setHomeTool(null)} />}
             {homeTool === 'vaccines' && <VaccineScheduleTracker isOpen onToggle={() => setHomeTool(null)} />}
           </section>
@@ -1663,7 +1640,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
           <Suspense fallback={<div className="p-4 text-center">{t('pleaseWait')}</div>}>
             <FarmBlueprint />
           </Suspense>
-        ) : activeView === 'seminars' && !showVetCircle ? (
+        ) : activeView === 'seminars' ? (
           <Suspense fallback={<div className="p-4 text-center">{t('pleaseWait')}</div>}>
             <FreeSeminarHub preselectedSeminarId={selectedSeminarId} />
           </Suspense>
@@ -1672,6 +1649,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
             <VetCircle
               key={`vc-${vetCircleTargetTab}`}
               initialTab={vetCircleTargetTab}
+              onOpenSeminars={() => navigateToView('seminars')}
               onOpenHandbookChapter={(diseaseId) => {
                 setHandbookTargetChapterId(diseaseId || '')
                 setActiveView('handbook')
@@ -1745,7 +1723,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
                   <label className="settings-action upload-avatar"><Icon name="upload" size={15} /> {t('uploadPhoto')}<input type="file" accept="image/*" onChange={handleAvatarChange} /></label>
                 </div>
                 <div className="pmx-profile-points-row">
-                  <span>{t('finderContributionPoints', { points: profile?.contribution_points || 0 })}</span>
+                  <span>{t('finderContributionPoints', { points: formatPointsValue(points) })}</span>
                 </div>
                 <label className="settings-label">{t('displayName')}<input value={name} onChange={(event) => { setName(event.target.value); setProfileForm((p) => ({ ...p, fullName: event.target.value })) }} placeholder={t('namePlaceholder')} /></label>
                 <label className="settings-label">{t('location')}<input value={profileLocation} onChange={(event) => setProfileLocation(event.target.value)} placeholder={t('profileLocationPlaceholder')} /></label>
@@ -1866,7 +1844,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
       {pointsWalletOpen && (
         <PointsWalletModal
           initialTab={pointsWalletInitialTab}
-          onNavigateView={(view) => setActiveView(view)}
+          onNavigateView={(view, opts) => navigateToView(view, opts)}
           onClose={() => setPointsWalletOpen(false)}
         />
       )}
