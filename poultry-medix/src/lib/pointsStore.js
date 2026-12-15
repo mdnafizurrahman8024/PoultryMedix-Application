@@ -210,9 +210,22 @@ export const REG_VET_REDEEM_CATALOG = [
   },
 ]
 
+/*
+ * One source of truth for every place that shows points (header pill, wallet, Telemedicine discount,
+ * Vet Circle workshops, facility finder). Three modes:
+ *  - 'remote'  signed-in user: balance = profiles.total_points, ledger = own point_transactions rows,
+ *              redeem = redeem_user_points RPC. Points are only ever added by database triggers /
+ *              server functions after verification: the client never awards itself points.
+ *  - 'sandbox' Dev Guest on the local dev server: a local test wallet that starts at 0.
+ *  - 'none'    Guest Preview (not signed in): 0 points, nothing to earn or redeem.
+ */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export const DEV_GUEST_SANDBOX_KEY = 'sandbox:dev-guest-v3'
+
 let memoryWallets = {}
-let memoryActiveWalletKey = 'wallet:farmer'
-let memoryUnlockedRewards = {}
+let pointsSession = { userId: '', isDevGuest: false }
+let remoteCache = { userId: '', total: 0, transactions: [], loaded: false, error: '' }
+let refreshPromise = null
 
 function getStorage() {
   if (typeof window === 'undefined') return null
@@ -223,11 +236,38 @@ function getStorage() {
   }
 }
 
-export function resolvePointsWalletKey({ userId = '', role = '' } = {}) {
+/** Called by the user context whenever the signed-in user / guest mode changes. */
+export function setPointsSession({ userId = '', isDevGuest = false, initialTotal = null } = {}) {
   const cleanId = String(userId || '').trim()
-  if (cleanId) return `user:${cleanId}`
-  if (role) return `role:${toDbUserRole(role)}`
-  return memoryActiveWalletKey || 'wallet:farmer'
+  pointsSession = { userId: cleanId, isDevGuest: Boolean(isDevGuest) }
+  if (remoteCache.userId !== cleanId) {
+    remoteCache = { userId: cleanId, total: 0, transactions: [], loaded: false, error: '' }
+  }
+  const seed = Number(initialTotal)
+  if (!remoteCache.loaded && Number.isFinite(seed) && seed >= 0 && UUID_RE.test(cleanId)) {
+    remoteCache = { ...remoteCache, total: seed }
+  }
+}
+
+export function getPointsSession() {
+  return { ...pointsSession }
+}
+
+/** 'remote' | 'sandbox' | 'none' for a user id (defaults to the current session). */
+export function resolvePointsMode({ userId, isDevGuest } = {}) {
+  const id = String(userId ?? pointsSession.userId ?? '').trim()
+  const devGuest = isDevGuest ?? pointsSession.isDevGuest
+  if (devGuest && !UUID_RE.test(id)) return 'sandbox'
+  if (UUID_RE.test(id)) return 'remote'
+  return 'none'
+}
+
+/** Local storage key of a wallet record (sandbox wallet, or a signed-in user's local extras). */
+export function resolvePointsWalletKey({ userId = '' } = {}) {
+  const mode = resolvePointsMode({ userId })
+  if (mode === 'sandbox') return DEV_GUEST_SANDBOX_KEY
+  if (mode === 'remote') return `user:${String(userId || pointsSession.userId).trim()}`
+  return ''
 }
 
 function readAllWallets() {
@@ -254,37 +294,19 @@ function writeAllWallets(nextWallets) {
   }
 }
 
-function syncLegacyGlobals(wallet) {
-  const total = Number(wallet?.total) || 0
-  const history = Array.isArray(wallet?.transactions) ? wallet.transactions : []
-  const storage = getStorage()
-  if (storage) {
-    try {
-      storage.setItem(POULTRYMEDIX_POINTS_TOTAL_KEY, String(total))
-      storage.setItem(POULTRYMEDIX_POINTS_HISTORY_KEY, JSON.stringify(history.slice(0, 60)))
-    } catch {
-      // Ignore quota
-    }
+function readWalletRecord(walletKey) {
+  const rec = walletKey ? readAllWallets()[walletKey] : null
+  return {
+    total: Math.max(0, Number(rec?.total) || 0),
+    transactions: Array.isArray(rec?.transactions) ? rec.transactions : [],
+    unlockedRewards: Array.isArray(rec?.unlockedRewards) ? rec.unlockedRewards : [],
+    completedChallenges: Array.isArray(rec?.completedChallenges) ? rec.completedChallenges : [],
   }
 }
 
-function readWalletRecord(walletKey) {
-  const wallets = readAllWallets()
-  if (wallets[walletKey]) {
-    const rec = wallets[walletKey]
-    return {
-      total: Math.max(0, Number(rec.total) || 0),
-      transactions: Array.isArray(rec.transactions) ? rec.transactions : [],
-      unlockedRewards: Array.isArray(rec.unlockedRewards) ? rec.unlockedRewards : [],
-      completedChallenges: Array.isArray(rec.completedChallenges) ? rec.completedChallenges : [],
-    }
-  }
-  return {
-    total: 0,
-    transactions: [],
-    unlockedRewards: memoryUnlockedRewards[walletKey] || [],
-    completedChallenges: [],
-  }
+function writeWalletRecord(walletKey, wallet) {
+  if (!walletKey) return
+  writeAllWallets({ ...readAllWallets(), [walletKey]: wallet })
 }
 
 function dispatchPointsUpdated({ wallet, entry }) {
@@ -318,52 +340,96 @@ export function formatPointsCompact(value) {
   return `${Math.floor(numeric / 1000)}k`
 }
 
-export function getPointsWalletState({ userId = '', role = '' } = {}) {
-  const key = resolvePointsWalletKey({ userId, role })
-  memoryActiveWalletKey = key
-  const wallet = readWalletRecord(key)
-  syncLegacyGlobals(wallet)
-  return wallet
+/**
+ * The wallet everyone reads: { mode, total, transactions, unlockedRewards, completedChallenges, loaded }.
+ * Signed-in: the last server snapshot (call refreshPointsFromServer to update it).
+ */
+export function getPointsWalletState({ userId } = {}) {
+  const mode = resolvePointsMode({ userId })
+  if (mode === 'remote') {
+    const id = String(userId || pointsSession.userId).trim()
+    const extras = readWalletRecord(`user:${id}`)
+    const cache = remoteCache.userId === id ? remoteCache : { total: 0, transactions: [], loaded: false, error: '' }
+    return {
+      mode,
+      total: Math.max(0, Number(cache.total) || 0),
+      transactions: cache.transactions,
+      unlockedRewards: extras.unlockedRewards,
+      completedChallenges: extras.completedChallenges,
+      loaded: cache.loaded,
+      error: cache.error,
+    }
+  }
+  if (mode === 'sandbox') return { mode, ...readWalletRecord(DEV_GUEST_SANDBOX_KEY), loaded: true, error: '' }
+  return { mode, total: 0, transactions: [], unlockedRewards: [], completedChallenges: [], loaded: true, error: '' }
 }
 
-export function getPointsTotal(opts = undefined) {
-  if (opts && (opts.userId || opts.role)) {
-    return getPointsWalletState(opts).total
-  }
-  const storage = getStorage()
-  if (!storage) {
-    return readWalletRecord(memoryActiveWalletKey).total
-  }
-  try {
-    const raw = storage.getItem(POULTRYMEDIX_POINTS_TOTAL_KEY)
-    if (raw !== null && raw !== '') {
-      const parsed = Number(raw)
-      return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0
-    }
-    return readWalletRecord(memoryActiveWalletKey).total
-  } catch {
-    return 0
+export function getPointsTotal(opts = {}) {
+  return getPointsWalletState(opts).total
+}
+
+export function getPointsHistory(opts = {}) {
+  return getPointsWalletState(opts).transactions
+}
+
+/** Ledger row from point_transactions → wallet entry. */
+export function normalizePointTransaction(row, language = 'en') {
+  const amount = Number(row?.amount) || 0
+  return {
+    id: row?.id || `${row?.reason}-${row?.reference_id}-${row?.created_at}`,
+    user_id: row?.user_id || '',
+    amount,
+    points: amount,
+    reason: row?.reason || '',
+    reference_id: row?.reference_id || '',
+    title: getReasonDisplayLabel(row?.reason, language),
+    detail: row?.reference_id || '',
+    created_at: row?.created_at || '',
+    createdAt: row?.created_at || '',
   }
 }
 
-export function getPointsHistory(opts = undefined) {
-  if (opts && (opts.userId || opts.role)) {
-    return getPointsWalletState(opts).transactions
+/**
+ * Signed-in only: reads profiles.total_points and the user's own point_transactions rows, updates the
+ * shared snapshot and tells every screen. Concurrent calls share one request.
+ */
+export function refreshPointsFromServer(supabaseClient, { userId, language = 'en' } = {}) {
+  const id = String(userId || pointsSession.userId || '').trim()
+  if (!supabaseClient || resolvePointsMode({ userId: id }) !== 'remote') {
+    return Promise.resolve(getPointsWalletState({ userId: id }))
   }
-  const storage = getStorage()
-  if (!storage) {
-    return readWalletRecord(memoryActiveWalletKey).transactions
-  }
-  try {
-    const raw = storage.getItem(POULTRYMEDIX_POINTS_HISTORY_KEY)
-    if (raw) {
-      const parsed = JSON.parse(raw)
-      return Array.isArray(parsed) ? parsed : []
+  if (refreshPromise) return refreshPromise
+  refreshPromise = (async () => {
+    try {
+      const [profileRes, ledgerRes] = await Promise.all([
+        supabaseClient.from('profiles').select('total_points').eq('id', id).maybeSingle(),
+        supabaseClient
+          .from('point_transactions')
+          .select('id, user_id, amount, reason, reference_id, created_at')
+          .eq('user_id', id)
+          .order('created_at', { ascending: false })
+          .limit(60),
+      ])
+      if (profileRes?.error) throw profileRes.error
+      const previous = remoteCache.userId === id ? remoteCache : null
+      const total = Math.max(0, Number(profileRes?.data?.total_points) || 0)
+      const transactions = !ledgerRes?.error && Array.isArray(ledgerRes?.data)
+        ? ledgerRes.data.map((row) => normalizePointTransaction(row, language))
+        : (previous?.transactions || [])
+      if (pointsSession.userId && pointsSession.userId !== id) return getPointsWalletState({ userId: id })
+      remoteCache = { userId: id, total, transactions, loaded: true, error: '' }
+      const wallet = getPointsWalletState({ userId: id })
+      const delta = previous?.loaded ? total - previous.total : 0
+      dispatchPointsUpdated({ wallet, entry: delta > 0 ? { amount: delta, points: delta } : null })
+      return wallet
+    } catch (error) {
+      if (remoteCache.userId === id) remoteCache = { ...remoteCache, error: String(error?.message || 'points_unavailable') }
+      return getPointsWalletState({ userId: id })
+    } finally {
+      refreshPromise = null
     }
-    return readWalletRecord(memoryActiveWalletKey).transactions
-  } catch {
-    return []
-  }
+  })()
+  return refreshPromise
 }
 
 export function getIsoWeekKey(date = new Date()) {
@@ -381,7 +447,7 @@ function getReasonDisplayLabel(reason, language = 'en') {
     verified_outbreak_report: isBn ? 'যাচাইকৃত প্রাদুর্ভাব রিপোর্ট (+৫)' : 'Verified Outbreak Report (+5)',
     weekly_clinical_log: isBn ? 'সাপ্তাহিক ক্লিনিক্যাল লগ (+৫)' : 'Weekly Clinical Log Entry (+5)',
     handbook_contribution_approved: isBn ? 'হ্যান্ডবুক অবদান অনুমোদিত (+৫)' : 'Handbook Contribution Approved (+5)',
-    case_challenge_completed: isBn ? 'অফিশিয়াল কেস চ্যালেঞ্জ সম্পন্ন (+৫)' : 'Official Case Challenge Completed (+5)',
+    case_challenge_completed: isBn ? 'অফিশিয়াল কেস চ্যালেঞ্জ সম্পন্ন (+৫)' : 'Official Case Challenge Completed (+5)',
     intern_rx_cosigned: isBn ? 'ইন্টার্ন প্রেসক্রিপশন কো-সাইন (+৫)' : 'Intern Rx Co-Signed by Vet (+5)',
     telemedicine_consultation_completed: isBn ? 'টেলিমেডিসিন পরামর্শ সম্পন্ন (+৫)' : 'Telemedicine Consultation Completed (+5)',
     reg_vet_rx_cosign: isBn ? 'ইন্টার্ন Rx যাচাই ও অনুমোদন (+৫)' : 'Co-Signed Intern Prescription (+5)',
@@ -390,20 +456,59 @@ function getReasonDisplayLabel(reason, language = 'en') {
     telemedicine_fee_discount: isBn ? 'টেলিমেডিসিন ফি ডিসকাউন্ট রিডিম' : 'Telemedicine Consultation Discount',
     workshop_pass: isBn ? 'দক্ষতা কর্মশালা পাস রিডিম' : 'Paid Skill Workshop Pass',
     digital_certificate: isBn ? 'যাচাইকৃত ডিজিটাল সার্টিফিকেট' : 'Verified Digital Certificate',
-    conference_pass: isBn ? 'কনফারেন্স / সিম্পোজিয়াম পাস' : 'Conference & Seminar Pass',
-    clinical_resource: isBn ? 'প্রিমিয়াম ক্লিনিক্যাল রিসোর্স' : 'Premium Clinical Resource Unlock',
-    sponsor_vet_student: isBn ? 'ভেট শিক্ষার্থী ওয়ার্কশপ স্পন্সরশিপ' : 'Sponsored a Vet Student Workshop',
+    conference_pass: isBn ? 'কনফারেন্স / সিম্পোজিয়াম পাস' : 'Conference & Seminar Pass',
+    clinical_resource: isBn ? 'প্রিমিয়াম ক্লিনিক্যাল রিসোর্স' : 'Premium Clinical Resource Unlock',
+    sponsor_vet_student: isBn ? 'ভেট শিক্ষার্থী ওয়ার্কশপ স্পন্সরশিপ' : 'Sponsored a Vet Student Workshop',
     sponsor_vet_student_escrow: isBn ? 'শিক্ষার্থী স্পন্সরশিপ স্লট বরাদ্দ' : 'Allocated Student Sponsorship Slots',
+    facility_submission_approved: isBn ? 'ভেট সুবিধা যাচাই অনুমোদিত (+৫)' : 'Vet Facility Verified (+5)',
   }
-  return labels[reason] || reason
+  return labels[reason] || humanizePointReason(reason)
+}
+
+/** +5 into the Dev Guest sandbox wallet (deduplicated by reason + reference). */
+function awardSandboxPoints({ role, reason, referenceId, title, detail, source = '', language = 'en' }) {
+  const wallet = readWalletRecord(DEV_GUEST_SANDBOX_KEY)
+  const cleanRef = String(referenceId || '').trim()
+  if (cleanRef && wallet.transactions.some((tx) => tx.reason === reason && tx.reference_id === cleanRef && tx.amount > 0)) {
+    return { ok: true, deduplicated: true, total: wallet.total, entry: null, wallet }
+  }
+  const nowIso = new Date().toISOString()
+  const entry = {
+    id: `pmx-tx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    user_id: DEV_GUEST_SANDBOX_KEY,
+    role,
+    source,
+    amount: STANDARD_POINT_REWARD,
+    points: STANDARD_POINT_REWARD,
+    reason,
+    reference_id: cleanRef,
+    title: String(title || '').trim() || getReasonDisplayLabel(reason, language),
+    detail: String(detail || '').trim(),
+    created_at: nowIso,
+    createdAt: nowIso,
+  }
+  const nextWallet = {
+    ...wallet,
+    total: wallet.total + STANDARD_POINT_REWARD,
+    transactions: [entry, ...wallet.transactions].slice(0, 80),
+  }
+  writeWalletRecord(DEV_GUEST_SANDBOX_KEY, nextWallet)
+  dispatchPointsUpdated({ wallet: nextWallet, entry })
+  return { ok: true, deduplicated: false, total: nextWallet.total, entry, wallet: nextWallet }
+}
+
+/** What an award request returns for a signed-in user or a guest: nothing is credited by the client. */
+function noClientAward(userId) {
+  const wallet = getPointsWalletState({ userId })
+  return { ok: true, skipped: true, awardedByServer: wallet.mode === 'remote', deduplicated: false, total: wallet.total, entry: null, wallet }
 }
 
 /**
- * Core +5 Point awarding engine (`point_transactions` ledger) with role checks,
- * zero-point Vet Circle enforcement, and reference-based deduplication.
+ * +5 Point request for a verified action. Role rules and the zero-point Vet Circle rule are checked
+ * for everyone, but only the Dev Guest sandbox is credited here: signed-in users get their points from
+ * the database triggers / server functions that verify the action.
  */
 export async function awardVerifiedRolePoints({
-  supabaseClient = null,
   userId = '',
   role = 'FARMER',
   reason = '',
@@ -423,58 +528,11 @@ export async function awardVerifiedRolePoints({
     throw new Error(`Reward reason "${cleanReason}" is not permitted for role "${dbRole}".`)
   }
 
-  const cleanRef = String(referenceId || '').trim()
-  const walletKey = resolvePointsWalletKey({ userId, role: dbRole })
-  memoryActiveWalletKey = walletKey
-  const wallet = readWalletRecord(walletKey)
-
-  if (cleanRef && wallet.transactions.some((tx) => tx.reason === cleanReason && tx.reference_id === cleanRef && tx.amount > 0)) {
-    return { ok: true, deduplicated: true, total: wallet.total, entry: null, wallet }
-  }
-
-  if (supabaseClient && /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(String(userId || ''))) {
-    try {
-      await supabaseClient.rpc('record_clinical_point_reward', {
-        p_reason: cleanReason,
-        p_reference_id: cleanRef,
-      })
-    } catch {
-      // Fallback cleanly to local ledger cache
-    }
-  }
-
-  const nowIso = new Date().toISOString()
-  const entry = {
-    id: `pmx-tx-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    user_id: userId || walletKey,
-    role: dbRole,
-    amount: STANDARD_POINT_REWARD,
-    points: STANDARD_POINT_REWARD,
-    reason: cleanReason,
-    reference_id: cleanRef,
-    title: String(title || '').trim() || getReasonDisplayLabel(cleanReason, language),
-    detail: String(detail || '').trim(),
-    created_at: nowIso,
-    createdAt: nowIso,
-  }
-
-  const nextWallet = {
-    ...wallet,
-    total: wallet.total + STANDARD_POINT_REWARD,
-    transactions: [entry, ...wallet.transactions].slice(0, 80),
-  }
-
-  const wallets = readAllWallets()
-  writeAllWallets({ ...wallets, [walletKey]: nextWallet })
-  syncLegacyGlobals(nextWallet)
-  dispatchPointsUpdated({ wallet: nextWallet, entry })
-
-  return { ok: true, deduplicated: false, total: nextWallet.total, entry, wallet: nextWallet }
+  if (resolvePointsMode({ userId }) !== 'sandbox') return noClientAward(userId)
+  return awardSandboxPoints({ role: dbRole, reason: cleanReason, referenceId, title, detail, language })
 }
 
-/**
- * Backward-compatible synchronous +5 Points reward helper used by DataHub / Surveillance modal.
- */
+/** Synchronous +5 request used by DataHub / the surveillance report (Dev Guest sandbox only). */
 export function awardContributionPoints({
   userId = '',
   role = 'FARMER',
@@ -494,47 +552,15 @@ export function awardContributionPoints({
     ? reason
     : (VALID_POINT_REASONS_BY_ROLE[dbRole]?.[0] || 'verified_outbreak_report')
 
-  const cleanRef = String(referenceId || '').trim()
-  const walletKey = resolvePointsWalletKey({ userId, role: dbRole })
-  memoryActiveWalletKey = walletKey
-  const wallet = readWalletRecord(walletKey)
-
-  if (cleanRef && wallet.transactions.some((tx) => tx.reason === mappedReason && tx.reference_id === cleanRef && tx.amount > 0)) {
-    return { total: wallet.total, history: wallet.transactions, entry: null, deduplicated: true }
+  if (resolvePointsMode({ userId }) !== 'sandbox') {
+    const res = noClientAward(userId)
+    return { ...res, history: res.wallet.transactions }
   }
-
-  const nowIso = new Date().toISOString()
-  const entry = {
-    id: `pmx-pts-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    user_id: userId || walletKey,
-    role: dbRole,
-    source,
-    reason: mappedReason,
-    reference_id: cleanRef,
-    amount: STANDARD_POINT_REWARD,
-    points: STANDARD_POINT_REWARD,
-    title: String(title || '').trim() || getReasonDisplayLabel(mappedReason, 'en'),
-    detail: String(detail || '').trim(),
-    created_at: nowIso,
-    createdAt: nowIso,
-  }
-
-  const nextWallet = {
-    ...wallet,
-    total: wallet.total + STANDARD_POINT_REWARD,
-    transactions: [entry, ...wallet.transactions].slice(0, 80),
-  }
-
-  const wallets = readAllWallets()
-  writeAllWallets({ ...wallets, [walletKey]: nextWallet })
-  syncLegacyGlobals(nextWallet)
-  dispatchPointsUpdated({ wallet: nextWallet, entry })
-
-  return { total: nextWallet.total, history: nextWallet.transactions, entry }
+  const res = awardSandboxPoints({ role: dbRole, reason: mappedReason, referenceId, title, detail, source })
+  return { ...res, history: res.wallet.transactions }
 }
 
 export async function awardWeeklyClinicalLogPoints({
-  supabaseClient = null,
   userId = '',
   role = 'FARMER',
   shedName = '',
@@ -544,7 +570,6 @@ export async function awardWeeklyClinicalLogPoints({
   if (toDbUserRole(role) !== 'farmer') return { ok: false, skipped: true }
   const weekKey = getIsoWeekKey(referenceDate)
   return awardVerifiedRolePoints({
-    supabaseClient,
     userId,
     role: 'FARMER',
     reason: 'weekly_clinical_log',
@@ -589,8 +614,11 @@ export function calculatePointDiscountForConsultation({
   }
 }
 
+/**
+ * Official case challenge answer. A pass is remembered on this device (it unlocks the certificate);
+ * the +5 is credited only in the Dev Guest sandbox — signed-in points come from the server.
+ */
 export async function submitOfficialCaseChallengeAnswer({
-  supabaseClient = null,
   userId = '',
   role = 'VET_STUDENT',
   challengeId = '',
@@ -614,12 +642,11 @@ export async function submitOfficialCaseChallengeAnswer({
     }
   }
 
-  const walletKey = resolvePointsWalletKey({ userId, role: dbRole })
-  memoryActiveWalletKey = walletKey
+  const mode = resolvePointsMode({ userId })
+  const walletKey = resolvePointsWalletKey({ userId })
   const reason = dbRole === 'reg_vet' ? 'grand_round_session' : 'case_challenge_completed'
 
   const reward = await awardVerifiedRolePoints({
-    supabaseClient,
     userId,
     role: dbRole,
     reason,
@@ -629,28 +656,31 @@ export async function submitOfficialCaseChallengeAnswer({
     language,
   })
 
-  const latestWallet = readWalletRecord(walletKey)
-  const completedList = latestWallet.completedChallenges.includes(challenge.id)
-    ? latestWallet.completedChallenges
-    : [...latestWallet.completedChallenges, challenge.id]
+  const latest = readWalletRecord(walletKey)
+  const completedList = latest.completedChallenges.includes(challenge.id)
+    ? latest.completedChallenges
+    : [...latest.completedChallenges, challenge.id]
+  if (walletKey) writeWalletRecord(walletKey, { ...latest, completedChallenges: completedList })
+  const wallet = getPointsWalletState({ userId })
+  dispatchPointsUpdated({ wallet, entry: reward.entry })
 
-  const updatedWallet = { ...latestWallet, completedChallenges: completedList }
-  const wallets = readAllWallets()
-  writeAllWallets({ ...wallets, [walletKey]: updatedWallet })
-  syncLegacyGlobals(updatedWallet)
-  dispatchPointsUpdated({ wallet: updatedWallet, entry: reward.entry })
-
+  const credited = mode === 'sandbox' && !reward.deduplicated
   return {
     ok: true,
     passed: true,
-    deduplicated: reward.deduplicated,
-    pointsAwarded: reward.deduplicated ? 0 : STANDARD_POINT_REWARD,
-    total: updatedWallet.total,
+    deduplicated: Boolean(reward.deduplicated),
+    pointsAwarded: credited ? STANDARD_POINT_REWARD : 0,
+    awaitingServer: mode === 'remote',
+    total: wallet.total,
     completedChallenges: completedList,
     takeaway: language === 'bn' ? challenge.takeawayBn : challenge.takeawayEn,
   }
 }
 
+/**
+ * Spend points. Signed-in: the redeem_user_points RPC (server checks the balance and writes the
+ * ledger), then a fresh balance from the server. Dev Guest: the sandbox wallet. Guests: not allowed.
+ */
 export async function redeemRoleSyncedPoints({
   supabaseClient = null,
   userId = '',
@@ -680,9 +710,12 @@ export async function redeemRoleSyncedPoints({
     throw new Error(`Redemption "${cleanReason}" is not permitted for role "${dbRole}".`)
   }
 
-  const walletKey = resolvePointsWalletKey({ userId, role: dbRole })
-  memoryActiveWalletKey = walletKey
-  const wallet = readWalletRecord(walletKey)
+  const mode = resolvePointsMode({ userId })
+  if (mode === 'none') {
+    throw new Error(language === 'bn' ? 'পয়েন্ট রিডিম করতে সাইন ইন করুন।' : 'Sign in to redeem points.')
+  }
+  const walletKey = resolvePointsWalletKey({ userId })
+  const wallet = getPointsWalletState({ userId })
 
   if (requiresChallengePass && wallet.completedChallenges.length === 0) {
     throw new Error(
@@ -692,28 +725,27 @@ export async function redeemRoleSyncedPoints({
     )
   }
 
-  if (wallet.total < ptsCost) {
+  if (wallet.loaded && wallet.total < ptsCost) {
     throw new Error(
       language === 'bn'
-        ? `অপর্যাপ্ত পয়েন্ট ব্যালেন্স (বর্তমান: ${wallet.total}, প্রয়োজন: ${ptsCost})।`
+        ? `অপর্যাপ্ত পয়েন্ট ব্যালেন্স (বর্তমান: ${wallet.total}, প্রয়োজন: ${ptsCost})।`
         : `Insufficient points balance (available: ${wallet.total}, required: ${ptsCost}).`
     )
   }
 
   const cleanRef = String(referenceId || `RED-${Date.now().toString(36).toUpperCase()}`).trim()
+  const rewardTitle = title || getReasonDisplayLabel(cleanReason, language)
 
-  if (supabaseClient && /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(String(userId || ''))) {
-    try {
-      await supabaseClient.rpc('redeem_user_points', {
-        p_amount: ptsCost,
-        p_reason: cleanReason,
-        p_reference_id: cleanRef,
-        p_target_profile_id: null,
-        p_note: title || '',
-      })
-    } catch {
-      // Fallback cleanly to local ledger
-    }
+  if (mode === 'remote') {
+    if (!supabaseClient) throw new Error(language === 'bn' ? 'সার্ভারে যুক্ত হওয়া যায়নি।' : 'Cannot reach the server to redeem points.')
+    const { error } = await supabaseClient.rpc('redeem_user_points', {
+      p_amount: ptsCost,
+      p_reason: cleanReason,
+      p_reference_id: cleanRef,
+      p_target_profile_id: null,
+      p_note: rewardTitle,
+    })
+    if (error) throw new Error(error.message || 'Redemption failed.')
   }
 
   const nowIso = new Date().toISOString()
@@ -726,27 +758,19 @@ export async function redeemRoleSyncedPoints({
     points: -ptsCost,
     reason: cleanReason,
     reference_id: cleanRef,
-    title: title || getReasonDisplayLabel(cleanReason, language),
+    title: rewardTitle,
     detail: detail || voucherCode,
     voucherCode,
     created_at: nowIso,
     createdAt: nowIso,
   }
-
   const rewardUnlock = {
     id: cleanRef,
     reason: cleanReason,
-    title: title || getReasonDisplayLabel(cleanReason, language),
+    title: rewardTitle,
     voucherCode,
     pointsSpent: ptsCost,
     unlockedAt: nowIso,
-  }
-
-  const nextWallet = {
-    ...wallet,
-    total: wallet.total - ptsCost,
-    transactions: [txEntry, ...wallet.transactions].slice(0, 80),
-    unlockedRewards: [rewardUnlock, ...wallet.unlockedRewards].slice(0, 40),
   }
 
   if (cleanReason === 'sponsor_vet_student') {
@@ -758,47 +782,35 @@ export async function redeemRoleSyncedPoints({
     })
   }
 
-  const wallets = readAllWallets()
-  writeAllWallets({ ...wallets, [walletKey]: nextWallet })
-  syncLegacyGlobals(nextWallet)
-  dispatchPointsUpdated({ wallet: nextWallet, entry: txEntry })
-
-  return {
-    ok: true,
-    total: nextWallet.total,
-    entry: txEntry,
-    rewardUnlock,
-    wallet: nextWallet,
+  const record = readWalletRecord(walletKey)
+  if (mode === 'remote') {
+    // Only the unlocked voucher is kept on this device; balance and ledger come back from the server.
+    writeWalletRecord(walletKey, { ...record, unlockedRewards: [rewardUnlock, ...record.unlockedRewards].slice(0, 40) })
+    const fresh = await refreshPointsFromServer(supabaseClient, { userId, language })
+    dispatchPointsUpdated({ wallet: fresh, entry: txEntry })
+    return { ok: true, total: fresh.total, entry: txEntry, rewardUnlock, wallet: fresh }
   }
+
+  const nextWallet = {
+    ...record,
+    total: record.total - ptsCost,
+    transactions: [txEntry, ...record.transactions].slice(0, 80),
+    unlockedRewards: [rewardUnlock, ...record.unlockedRewards].slice(0, 40),
+  }
+  writeWalletRecord(walletKey, nextWallet)
+  dispatchPointsUpdated({ wallet: nextWallet, entry: txEntry })
+  return { ok: true, total: nextWallet.total, entry: txEntry, rewardUnlock, wallet: nextWallet }
 }
 
-export async function fetchPointTransactionsWithFallback({ supabaseClient = null, userId = '', role = 'FARMER' } = {}) {
-  const wallet = getPointsWalletState({ userId, role })
-  if (!supabaseClient || !/^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(String(userId || ''))) {
-    return wallet.transactions
-  }
-  try {
-    const { data, error } = await supabaseClient
-      .from('point_transactions')
-      .select('id, user_id, amount, reason, reference_id, created_at')
-      .eq('user_id', userId)
-      .order('created_at', { ascending: false })
-      .limit(50)
-    if (error || !Array.isArray(data) || data.length === 0) return wallet.transactions
-    const normalized = data.map((row) => ({
-      ...row,
-      points: Number(row.amount) || 0,
-      title: getReasonDisplayLabel(row.reason, 'en'),
-      createdAt: row.created_at,
-    }))
-    return normalized
-  } catch {
-    return wallet.transactions
-  }
+/** Ledger for the wallet: the server's rows when signed in, the sandbox ledger for the Dev Guest. */
+export async function fetchPointTransactionsWithFallback({ supabaseClient = null, userId = '' } = {}) {
+  const wallet = await refreshPointsFromServer(supabaseClient, { userId })
+  return wallet.transactions
 }
 
 export function clearMemoryPointsForTests() {
   memoryWallets = {}
-  memoryUnlockedRewards = {}
-  memoryActiveWalletKey = 'wallet:farmer'
+  pointsSession = { userId: '', isDevGuest: false }
+  remoteCache = { userId: '', total: 0, transactions: [], loaded: false, error: '' }
+  refreshPromise = null
 }

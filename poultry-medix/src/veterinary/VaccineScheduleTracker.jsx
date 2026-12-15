@@ -53,7 +53,7 @@ function statusMeta(status, isBn) {
       return {
         label: isBn ? 'সময় পার হয়েছে' : 'Overdue',
         pillClass: 'vaccine-status-pill--overdue',
-        chipClass: 'vaccine-cal-chip--urgent',
+        chipClass: 'vaccine-cal-chip--overdue',
       }
     case 'due_tomorrow':
       return {
@@ -244,17 +244,29 @@ export default function VaccineScheduleTracker({ isOpen, onToggle }) {
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={() => {
-                setCalendarShedFilter(selectedShedFilter)
-                setCalendarOpen(true)
-              }}
-              className="vaccine-btn vaccine-btn--primary"
-            >
-              <CalendarIcon size={15} aria-hidden="true" />
-              <span>{isBn ? 'টিকা ক্যালেন্ডার দেখুন' : 'See Vaccine Schedule Calendar'}</span>
-            </button>
+            {/* List ⇄ Calendar toggle (docs/ROLE_NAVIGATION_SPEC.md): Calendar opens the month grid. */}
+            <div className="vaccine-view-toggle" role="group" aria-label={isBn ? 'তালিকা বা ক্যালেন্ডার' : 'List or calendar'}>
+              <button
+                type="button"
+                aria-pressed={!calendarOpen}
+                className={`vaccine-btn${!calendarOpen ? ' vaccine-btn--primary' : ''}`}
+                onClick={() => setCalendarOpen(false)}
+              >
+                <span>{isBn ? 'তালিকা' : 'List'}</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={calendarOpen}
+                className={`vaccine-btn${calendarOpen ? ' vaccine-btn--primary' : ''}`}
+                onClick={() => {
+                  setCalendarShedFilter(selectedShedFilter)
+                  setCalendarOpen(true)
+                }}
+              >
+                <CalendarIcon size={15} aria-hidden="true" />
+                <span>{isBn ? 'ক্যালেন্ডার' : 'Calendar'}</span>
+              </button>
+            </div>
           </div>
 
       {/* Consolidated Multi-Shed 1-Day Advance & Same-Day Alarm Banner */}
@@ -636,7 +648,11 @@ function VaccineCalendarModal({ sheds, completedMap, initialFilter, isBn, onTogg
             </span>
             <span className="vaccine-legend-item">
               <span className="vaccine-legend-dot" style={{ background: '#dc2626' }} />
-              {isBn ? 'আজ / মেয়াদোত্তীর্ণ' : 'Due Today / Overdue'}
+              {isBn ? 'আজ দিতে হবে' : 'Due today'}
+            </span>
+            <span className="vaccine-legend-item">
+              <span className="vaccine-legend-dot" style={{ background: '#7f1d1d' }} />
+              {isBn ? 'সময় পার হয়েছে' : 'Overdue'}
             </span>
             <span className="vaccine-legend-item">
               <span className="vaccine-legend-dot" style={{ background: '#d97706' }} />

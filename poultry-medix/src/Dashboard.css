@@ -5920,7 +5920,17 @@ html[data-theme="dark"] .mobile-profile-control {
     container: pm-brand / inline-size;
   }
 
-  @container pm-brand (max-width: 157px) {
+  /* Logo + "PoultryMedix" need ~172px at the phone size (~137px at 16px): less room shrinks the name,
+     only a very narrow space hides it (measured at 390px with the Home points pill). */
+  @container pm-brand (max-width: 175px) {
+    /* Beats the phone clamp in theme.css (#root .dashboard-brand > span … !important). */
+    #root .dashboard-brand > span:last-child,
+    #root .dashboard-brand > span:last-child > span {
+      font-size: 16px !important;
+    }
+  }
+
+  @container pm-brand (max-width: 138px) {
     .dashboard-brand > span:last-child {
       display: none;
     }
@@ -8036,3 +8046,14 @@ html[data-theme="dark"] .pmx-wallet-earn-chevron { color: #9ca3af; }
   .pmx-wallet-earn-row { transition: none; }
   .pmx-wallet-earn-row:active { transform: none; }
 }
+
+/* Points wallet: where the balance comes from (server, Dev Guest sandbox, or guest). */
+.pmx-wallet-source-note {
+  margin: 0;
+  padding: 6px 20px;
+  border-bottom: 1px solid #e2e8f0;
+  color: #475569;
+  font-size: 11.5px;
+}
+
+html[data-theme="dark"] .pmx-wallet-source-note { border-color: #374151; color: #9ca3af; }

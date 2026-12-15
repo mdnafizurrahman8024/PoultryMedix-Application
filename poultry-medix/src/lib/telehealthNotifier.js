@@ -313,7 +313,7 @@ export function broadcastLivePrescription({ roomCode = '', prescription }) {
       roomId: roomCode,
       prescriptionId: prescription?.id || '',
       diagnosis: prescription?.diagnosis || '',
-      doctorName: prescription?.vetName || 'Dr. Md Nafizur Rahman',
+      doctorName: prescription?.vetName || '',
       farmerName: prescription?.farmerName || '',
       medicationsCount: Array.isArray(prescription?.medications) ? prescription.medications.length : 0,
       timestamp: prescription?.timestamp || new Date().toISOString(),

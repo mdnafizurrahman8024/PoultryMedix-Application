@@ -6,7 +6,7 @@
  * real merchant credentials in browser code or accepting unverified/fake TrxIDs.
  */
 
-import { BASELINE_DOCTORS, formatVetHeaderDisplay } from './doctorsStore.js'
+import { formatVetHeaderDisplay } from './doctorsStore.js'
 import { DOC_WATERMARK_CSS, docWatermarkHtml } from './docWatermark.js'
 import { isPaymentSettled } from './mfsPayments.js'
 
@@ -24,8 +24,11 @@ export const PAYMENT_API_BASE_URL = String(
   import.meta.env?.VITE_PAYMENT_API_BASE_URL || ''
 ).trim()
 
-export const DEMO_VETERINARIAN = BASELINE_DOCTORS[0]
-export const VETERINARY_DOCTORS = BASELINE_DOCTORS
+// No sample veterinarian. This blank placeholder only keeps screens from breaking before a real
+// vet is chosen; real doctors come from doctorsStore (verified reg_vet profiles).
+export const NO_VETERINARIAN = Object.freeze({ id: '', name: '', nameBn: '', degrees: '', regNo: '', clinic: '' })
+export const DEMO_VETERINARIAN = NO_VETERINARIAN
+export const VETERINARY_DOCTORS = Object.freeze([NO_VETERINARIAN])
 export { formatVetHeaderDisplay }
 
 export const QUICK_SELECT_MEDICATIONS = [

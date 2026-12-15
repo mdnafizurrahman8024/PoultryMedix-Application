@@ -17,7 +17,7 @@ import {
 import { supabase } from '../lib/supabase.js'
 import { useLanguage } from '../context/useLanguage.js'
 import { useUser } from '../context/user-context.js'
-import { BASELINE_DOCTORS, findDoctorProfile, getDoctorsDirectory } from '../lib/doctorsStore.js'
+import { findDoctorProfile, getDoctorsDirectory, resolveSelfDoctor } from '../lib/doctorsStore.js'
 import { getPointsWalletState, POULTRYMEDIX_POINTS_UPDATED_EVENT } from '../lib/pointsStore.js'
 import { toDbUserRole } from '../lib/roleAccessControl.js'
 import {
@@ -75,7 +75,7 @@ async function loadServerPaidWorkshops() {
 
 export default function VetCircleWorkshops({ flashToast }) {
   const { t, language } = useLanguage()
-  const { role, profile } = useUser()
+  const { role, profile, isDevGuest } = useUser()
   const isBn = language === 'bn'
   const dbRole = toDbUserRole(role)
   const isRegVet = dbRole === 'reg_vet'
@@ -213,8 +213,8 @@ export default function VetCircleWorkshops({ flashToast }) {
     return findDoctorProfile(
       { name: profile?.full_name, regNo: profile?.bvc_reg_no },
       getDoctorsDirectory()
-    ) || BASELINE_DOCTORS[0]
-  }, [isRegVet, profile?.bvc_reg_no, profile?.full_name])
+    ) || resolveSelfDoctor(profile, { isDevGuest })
+  }, [isRegVet, profile, isDevGuest])
 
   const pendingStudentApp = useMemo(() => {
     void rev
@@ -462,7 +462,7 @@ export default function VetCircleWorkshops({ flashToast }) {
               <p>{isBn ? ws.descBn : ws.descEn}</p>
 
               <div className="pmx-vc-workshop-meta">
-                {ws.hostName && <span><UserCheck size={13} aria-hidden="true" /> {ws.hostName} ({ws.hostRegNo})</span>}
+                {ws.hostName && <span><UserCheck size={13} aria-hidden="true" /> {ws.hostName}{ws.hostRegNo ? ` (${ws.hostRegNo})` : ''}</span>}
                 {(isBn ? ws.durationBn : ws.durationEn) && (
                   <span><GraduationCap size={13} aria-hidden="true" /> {isBn ? ws.durationBn : ws.durationEn}</span>
                 )}
@@ -614,6 +614,9 @@ export default function VetCircleWorkshops({ flashToast }) {
               </label>
 
               <div className="pmx-vc-sponsor-offers-list">
+                {getActiveSponsorshipOffers({ workshopId: sponsorModalWorkshop.id }).length === 0 && (
+                  <p className="pm-empty-state">{t('emptySponsorshipOffers')}</p>
+                )}
                 {getActiveSponsorshipOffers({ workshopId: sponsorModalWorkshop.id }).map((offer) => (
                   <div key={offer.id} className="pmx-vc-sponsor-offer-card dark:bg-gray-800 dark:border-gray-700">
                     <div>

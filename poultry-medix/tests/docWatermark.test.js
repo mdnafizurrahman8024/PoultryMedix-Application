@@ -1,9 +1,17 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-import { DOC_WATERMARK_CSS, DOC_WATERMARK_OPACITY, DOC_WATERMARK_SRC, docWatermarkHtml, docWatermarkUrl } from '../src/lib/docWatermark.js'
+import {
+  DOC_WATERMARK_CSS,
+  DOC_WATERMARK_OPACITY,
+  DOC_WATERMARK_SOURCE_EMBLEM,
+  DOC_WATERMARK_SRC,
+  DOC_WATERMARK_TINT,
+  docWatermarkHtml,
+  docWatermarkUrl,
+} from '../src/lib/docWatermark.js'
 import { buildDigitalReceiptMarkup } from '../src/lib/paymentAdapter.js'
 import { dismissLaunchSplash } from '../src/lib/launchSplash.js'
 
@@ -19,10 +27,72 @@ test('watermark is the transparent emblem at 6–10% opacity', () => {
 
 test('watermark is the launch card lockup: fixed emblem above the PoultryMedix title', () => {
   const html = docWatermarkHtml({ origin: 'https://app.example' })
-  assert.match(html, /class="pmx-lockup"><img src="https:\/\/app\.example\/images\/logo-emblem-512\.png" alt="" \/><b>Poultry<i>Medix<\/i><\/b>/)
+  assert.match(html, /class="pmx-lockup"><img src="https:\/\/app\.example\/images\/logo-emblem-watermark\.png" alt="" \/><b>Poultry<i>Medix<\/i><\/b>/)
   // Same geometry as the splash card in index.html.
   assert.match(DOC_WATERMARK_CSS, /left: 10\.78%; top: 7\.03%; width: 80\.64%/)
   assert.match(DOC_WATERMARK_CSS, /color: #c38155/)
+})
+
+/** Reads a PNG's chunks (type -> data) without any image library. */
+function pngChunks(file) {
+  const buf = readFileSync(file)
+  assert.equal(buf.subarray(1, 4).toString('latin1'), 'PNG')
+  const chunks = {}
+  let at = 8
+  while (at < buf.length) {
+    const len = buf.readUInt32BE(at)
+    const type = buf.subarray(at + 4, at + 8).toString('latin1')
+    chunks[type] = buf.subarray(at + 8, at + 8 + len)
+    at += 12 + len
+  }
+  return chunks
+}
+
+test('emblem is a dark-green monochrome silhouette (every palette entry is the wordmark green)', () => {
+  assert.equal(DOC_WATERMARK_TINT.toLowerCase(), '#274c35')
+  assert.ok(existsSync(publicFile(DOC_WATERMARK_SOURCE_EMBLEM)), 'source emblem stays in public/')
+  const chunks = pngChunks(publicFile(DOC_WATERMARK_SRC))
+  assert.equal(chunks.IHDR[9], 3, 'palette PNG')
+  assert.ok(chunks.PLTE && chunks.PLTE.length >= 3, 'has a palette')
+  assert.ok(chunks.tRNS && chunks.tRNS.length > 0, 'alpha comes from tRNS (transparent background)')
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(DOC_WATERMARK_TINT.slice(i, i + 2), 16))
+  for (let i = 0; i < chunks.PLTE.length; i += 3) {
+    assert.deepEqual([...chunks.PLTE.subarray(i, i + 3)], [r, g, b], `palette entry ${i / 3} is ${DOC_WATERMARK_TINT}`)
+  }
+  // Silhouette and "Poultry" share the colour, so the emblem is as visible as the wordmark.
+  assert.match(DOC_WATERMARK_CSS, new RegExp(`\\.pmx-lockup b \\{[^}]*color: ${DOC_WATERMARK_TINT}`))
+})
+
+test('stacked lockup on tall documents, horizontal on wide / short ones', () => {
+  const stacked = docWatermarkHtml({ origin: 'https://app.example' })
+  assert.match(stacked, /data-layout="stacked"/, 'printable A4 documents default to the stacked lockup')
+  assert.match(docWatermarkHtml({ layout: 'horizontal' }), /data-layout="horizontal"/)
+  assert.match(docWatermarkHtml({ layout: 'auto' }), /data-layout="auto"/)
+  assert.match(docWatermarkHtml({ layout: 'sideways' }), /data-layout="auto"/, 'unknown layouts fall back to auto')
+  // Horizontal: emblem left (static, 24% wide), wordmark right; auto switches at 8:5 via a container query.
+  assert.match(DOC_WATERMARK_CSS, /\[data-layout="horizontal"\] \.pmx-lockup \{ aspect-ratio: auto; display: flex/)
+  assert.match(DOC_WATERMARK_CSS, /@container pmx-wm \(min-aspect-ratio: 8\/5\) \{[\s\S]*\[data-layout="auto"\] \.pmx-lockup img \{ position: static; flex: none; width: 24%/)
+  assert.match(DOC_WATERMARK_CSS, /container: pmx-wm \/ size/)
+  const screenCss = readFileSync(fileURLToPath(new URL('../src/components/DocWatermark.css', import.meta.url)), 'utf8')
+  assert.match(screenCss, /opacity: 0\.08/)
+  assert.match(screenCss, /container: pmx-wm \/ size/)
+  assert.match(screenCss, /@container pmx-wm \(min-aspect-ratio: 8\/5\)/)
+  assert.match(screenCss, /\[data-layout="horizontal"\] \.pmx-lockup img \{ position: static; flex: none; width: 24%/)
+  assert.match(screenCss, /left: 10\.78%; top: 7\.03%; width: 80\.64%/, 'stacked geometry matches the printable one')
+})
+
+test('every prescription, receipt and pay-slip surface carries the shared watermark', () => {
+  const src = (file) => readFileSync(fileURLToPath(new URL(`../src/${file}`, import.meta.url)), 'utf8')
+  for (const file of ['veterinary/Telemedicine.jsx', 'veterinary/DigitalReceiptModal.jsx', 'veterinary/MfsCheckout.jsx', 'veterinary/RxReviewModal.jsx', 'veterinary/ClinicalLog.jsx']) {
+    assert.match(src(file), /<DocWatermark\b/, `${file} renders <DocWatermark />`)
+  }
+  const log = src('veterinary/ClinicalLog.jsx')
+  for (const fn of ['prescriptionMarkup', 'consultationMarkup']) {
+    const body = log.slice(log.indexOf(`function ${fn}(`), log.indexOf('\nfunction ', log.indexOf(`function ${fn}(`) + 10))
+    assert.match(body, /docWatermarkHtml\(/, `printed ${fn} carries the watermark`)
+  }
+  assert.match(log, /\$\{DOC_WATERMARK_CSS\}/, 'printed Clinical Log documents include the watermark CSS')
+  assert.match(log, /<ReceiptWatermarkWrap active caption=/, 'on-screen prescription detail is watermarked')
 })
 
 test('watermark markup escapes its caption', () => {

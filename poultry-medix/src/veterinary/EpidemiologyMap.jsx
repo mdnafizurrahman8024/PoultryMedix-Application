@@ -723,6 +723,7 @@ export default function EpidemiologyMap() {
           )}
         </div>
 
+        {shownDistricts.length === 0 && <p className="pm-empty-state">{t('emptyOutbreakReports')}</p>}
         <div style={{ display: 'grid', gap: '1rem', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))' }}>
           {shownDistricts.map((district) => {
             const isSelected = selectedDistrict === district.name
@@ -894,6 +895,7 @@ export default function EpidemiologyMap() {
             />
           ) : (
           <div className="onehealth-disease-list">
+            {summary.topDiseases.length === 0 && <p className="pm-empty-state">{t('emptyOutbreakReports')}</p>}
             {summary.topDiseases.slice(0, 7).map((item) => (
               <div key={item.disease} className="onehealth-disease-row dark:border-gray-700 dark:bg-gray-900/50">
                 <div className="onehealth-disease-row-top">
@@ -960,6 +962,7 @@ export default function EpidemiologyMap() {
             </>
           ) : (
           <div className="onehealth-feed-list">
+            {summary.recentFeed.length === 0 && <p className="pm-empty-state">{t('emptySurveillanceFeed')}</p>}
             {summary.recentFeed.map((item) => {
               const roleMeta = REPORTER_ROLES[item.reporterRole] || REPORTER_ROLES.farmer_ai
               return (

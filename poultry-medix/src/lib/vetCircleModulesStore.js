@@ -8,38 +8,24 @@
  * - Tab 4: Field Shadowing Visits & DVM Internship/Research Mentorship Corner
  */
 
-import { BASELINE_DOCTORS, incrementDoctorMentorshipCount } from './doctorsStore.js'
+import { incrementDoctorMentorshipCount } from './doctorsStore.js'
 import { toDbUserRole } from './roleAccessControl.js'
-import { awardVerifiedRolePoints, redeemRoleSyncedPoints } from './pointsStore.js'
+import { awardVerifiedRolePoints, redeemRoleSyncedPoints, refreshPointsFromServer, resolvePointsMode } from './pointsStore.js'
 
 export const VET_CIRCLE_MODULES_KEY = 'poultrymedix_vet_circle_modules_v1'
 export const VET_CIRCLE_MODULES_UPDATED_EVENT = 'poultrymedix:vet-circle-modules-updated'
 export const VET_CIRCLE_MODULES_CHANNEL = 'poultrymedix_vet_circle_modules_sync'
 
-function makeLesionSvgUri({ badge, title, callouts = [], accent = '#b91c1c', bg = '#fef2f2' }) {
-  const safe = (str) => String(str || '').replace(/[<>&"']/g, '')
-  const rows = callouts.slice(0, 3).map((txt, idx) => (
-    `<text x="24" y="${116 + idx * 28}" font-family="system-ui,sans-serif" font-size="12.5" font-weight="600" fill="#1e293b">• ${safe(txt)}</text>`
-  )).join('')
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="520" height="220" viewBox="0 0 520 220">`
-    + `<rect width="520" height="220" rx="14" fill="${bg}"/>`
-    + `<rect x="12" y="12" width="496" height="196" rx="10" fill="#ffffff" stroke="${accent}" stroke-width="1.5" stroke-opacity="0.4"/>`
-    + `<rect x="24" y="24" width="190" height="22" rx="11" fill="${accent}"/>`
-    + `<text x="119" y="39" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10" font-weight="800" fill="#ffffff">${safe(badge)}</text>`
-    + `<text x="24" y="74" font-family="system-ui,sans-serif" font-size="16" font-weight="800" fill="#0f172a">${safe(title)}</text>`
-    + `<line x1="24" y1="90" x2="496" y2="90" stroke="#e2e8f0" stroke-width="1"/>`
-    + rows
-    + `</svg>`
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
-}
+// Workshop catalogue (reference content). Hosts are assigned by real vets; no invented host names.
+const CATALOGUE_HOST_NAME = 'PoultryMedix Vet Panel'
 
 export const POULTRY_WORKSHOPS = [
   {
     id: 'ws-necropsy-mastery',
     slug: 'poultry-post-mortem-necropsy-mastery',
-    hostDoctorId: BASELINE_DOCTORS[1].id,
-    hostName: BASELINE_DOCTORS[1].name,
-    hostRegNo: BASELINE_DOCTORS[1].regNo,
+    hostDoctorId: '',
+    hostName: CATALOGUE_HOST_NAME,
+    hostRegNo: '',
     categoryEn: 'Necropsy & Pathology',
     categoryBn: 'নেক্রোপ্সি ও প্যাথলজি',
     accessMode: 'points',
@@ -55,9 +41,9 @@ export const POULTRY_WORKSHOPS = [
   {
     id: 'ws-antibiogram-ast',
     slug: 'avian-antibiogram-interpretation',
-    hostDoctorId: BASELINE_DOCTORS[2].id,
-    hostName: BASELINE_DOCTORS[2].name,
-    hostRegNo: BASELINE_DOCTORS[2].regNo,
+    hostDoctorId: '',
+    hostName: CATALOGUE_HOST_NAME,
+    hostRegNo: '',
     categoryEn: 'Pharmacology & AMR',
     categoryBn: 'ফার্মাকোলজি ও এএমআর',
     accessMode: 'points',
@@ -73,9 +59,9 @@ export const POULTRY_WORKSHOPS = [
   {
     id: 'ws-biosecurity-auditing',
     slug: 'commercial-layer-broiler-biosecurity-audit',
-    hostDoctorId: BASELINE_DOCTORS[0].id,
-    hostName: BASELINE_DOCTORS[0].name,
-    hostRegNo: BASELINE_DOCTORS[0].regNo,
+    hostDoctorId: '',
+    hostName: CATALOGUE_HOST_NAME,
+    hostRegNo: '',
     categoryEn: 'Farm Biosecurity',
     categoryBn: 'খামার জৈব-নিরাপত্তা',
     accessMode: 'free',
@@ -91,9 +77,9 @@ export const POULTRY_WORKSHOPS = [
   {
     id: 'ws-hatchery-management',
     slug: 'hatchery-management-and-chick-quality',
-    hostDoctorId: BASELINE_DOCTORS[3].id,
-    hostName: BASELINE_DOCTORS[3].name,
-    hostRegNo: BASELINE_DOCTORS[3].regNo,
+    hostDoctorId: '',
+    hostName: CATALOGUE_HOST_NAME,
+    hostRegNo: '',
     categoryEn: 'Hatchery & Brooding',
     categoryBn: 'হ্যাচারি ও ব্রুডিং',
     accessMode: 'free',
@@ -109,9 +95,9 @@ export const POULTRY_WORKSHOPS = [
   {
     id: 'ws-clinical-dose-rx',
     slug: 'clinical-prescription-biomass-dose-calculation',
-    hostDoctorId: BASELINE_DOCTORS[0].id,
-    hostName: BASELINE_DOCTORS[0].name,
-    hostRegNo: BASELINE_DOCTORS[0].regNo,
+    hostDoctorId: '',
+    hostName: CATALOGUE_HOST_NAME,
+    hostRegNo: '',
     categoryEn: 'Clinical Practice',
     categoryBn: 'ক্লিনিক্যাল প্র্যাকটিস',
     accessMode: 'points',
@@ -126,149 +112,22 @@ export const POULTRY_WORKSHOPS = [
   },
 ]
 
-const SEED_SPONSORSHIP_OFFERS = [
-  {
-    id: 'spons-offer-sarah-1',
-    doctorId: BASELINE_DOCTORS[1].id,
-    doctorName: BASELINE_DOCTORS[1].name,
-    doctorRegNo: BASELINE_DOCTORS[1].regNo,
-    doctorClinic: BASELINE_DOCTORS[1].clinic,
-    totalSlots: 3,
-    remainingSlots: 3,
-    pointsPerSlot: 100,
-    workshopId: 'ws-necropsy-mastery',
-    doctorNote: 'Supporting motivated DVM 4th/5th year students keen on avian necropsy & diagnostic pathology.',
-    status: 'active',
-    createdAt: '2026-11-29T08:00:00.000Z',
-  },
-  {
-    id: 'spons-offer-nafizur-1',
-    doctorId: BASELINE_DOCTORS[0].id,
-    doctorName: BASELINE_DOCTORS[0].name,
-    doctorRegNo: BASELINE_DOCTORS[0].regNo,
-    doctorClinic: BASELINE_DOCTORS[0].clinic,
-    totalSlots: 2,
-    remainingSlots: 2,
-    pointsPerSlot: 100,
-    workshopId: null,
-    doctorNote: 'Open mentorship slots for antimicrobial stewardship & practical Rx dosing workshops.',
-    status: 'active',
-    createdAt: '2026-11-29T09:00:00.000Z',
-  },
-]
+// No seeded sponsorship offers, grand rounds, weekly challenges (or sample submissions) or field
+// visits: these lists hold only what real vets and students create. IDs of the old demo rows are
+// stripped from saved browser data so they never reappear.
+const LEGACY_DEMO_IDS = new Set([
+  'spons-offer-sarah-1',
+  'spons-offer-nafizur-1',
+  'gr-week48-ibd-nd',
+  'gr-week47-heat-ascites',
+  'weekly-chal-w48',
+  'shadow-paba-layer-1',
+  'shadow-gazipur-broiler-2',
+])
 
-const SEED_GRAND_ROUNDS = [
-  {
-    id: 'gr-week48-ibd-nd',
-    titleEn: 'Grand Round #14: Mixed Gumboro + Colibacillosis Outbreak Management',
-    titleBn: 'গ্র্যান্ড রাউন্ড #১৪: মিশ্র গামবোরো ও কলিব্যাসিলোসিস নিয়ন্ত্রণ',
-    topicEn: 'Differentiating bursal hemorrhage timing vs secondary septicemia; supportive immunomodulation without empiric fluoroquinolone misuse.',
-    topicBn: 'বার্সার রক্তক্ষরণ বনাম সেকেন্ডারি সেপটিসেমিয়া এবং অযথা অ্যান্টিবায়োটিক ছাড়া সাপোর্টিভ চিকিৎসা।',
-    hostDoctorId: BASELINE_DOCTORS[0].id,
-    hostDoctorName: BASELINE_DOCTORS[0].name,
-    hostRegNo: BASELINE_DOCTORS[0].regNo,
-    scheduledAt: '2026-12-03T20:00:00+06:00',
-    meetingUrl: 'https://meet.poultrymedix.internal/grand-round-14',
-    status: 'scheduled',
-    rsvpUserIds: [],
-    notes: 'Live Q&A with necropsy slide walkthrough.',
-  },
-  {
-    id: 'gr-week47-heat-ascites',
-    titleEn: 'Grand Round #13 Archive: Winter Ascites vs Summer Heat Alkalosis',
-    titleBn: 'গ্র্যান্ড রাউন্ড #১৩ (আর্কাইভ): শীতের অ্যাসাইটিস বনাম গ্রীষ্মের তাপ-পীড়ন',
-    topicEn: 'Ventilation balance in closed broiler sheds during cold nights without triggering pulmonary hypertension.',
-    topicBn: 'শীতের রাতে ব্রয়লার শেডের বায়ু চলাচল ও অ্যাসাইটিস প্রতিরোধ কৌশল।',
-    hostDoctorId: BASELINE_DOCTORS[3].id,
-    hostDoctorName: BASELINE_DOCTORS[3].name,
-    hostRegNo: BASELINE_DOCTORS[3].regNo,
-    scheduledAt: '2026-11-24T20:00:00+06:00',
-    meetingUrl: 'https://meet.poultrymedix.internal/grand-round-13-archive',
-    status: 'archived',
-    rsvpUserIds: [],
-    notes: 'Key slide recap: Ammonia < 15 ppm + brooding litter insulation prevents ascitic culling.',
-  },
-]
-
-const SEED_WEEKLY_CHALLENGES = [
-  {
-    id: 'weekly-chal-w48',
-    weekLabel: 'Week 48 · Mystery Diagnostic Case',
-    hostDoctorId: BASELINE_DOCTORS[1].id,
-    hostDoctorName: BASELINE_DOCTORS[1].name,
-    hostRegNo: BASELINE_DOCTORS[1].regNo,
-    titleEn: 'Acute Splenomegaly & Ecchymotic Heart/Thigh Hemorrhages in Day-26 Sonali Flock',
-    titleBn: '২৬ দিন বয়সী সোনালী মুরগিতে প্লীহা ফোলা ও উরু-হৃৎপিণ্ডে রক্তক্ষরণ কেস চ্যালেঞ্জ',
-    clinicalSignsEn: 'A 1,600-bird Sonali flock experienced sudden depression, ruffled feathers, white mucoid diarrhea, 4.5% cumulative mortality over 3 days. On necropsy: swollen gelatinous bursa of Fabricius with cherry-red mucosal petechiae, streaked hemorrhages on pectoral/thigh muscles, and urate-congested kidneys.',
-    clinicalSignsBn: '১,৬০০টি সোনালী মুরগিতে হঠাৎ ঝিমুনি, সাদা-সবুজ পাতলা পায়খানা ও ৩ দিনে ৪.৫% মৃত্যু। পোস্ট-মর্টেমে জেলির মতো ফোলা বার্সা, বুক-উরু পেশীতে ডোরাকাটা রক্তক্ষরণ ও কিডনিতে ইউরেট জমা দেখা গেছে।',
-    pmLesionUrls: [
-      makeLesionSvgUri({
-        badge: 'UNKNOWN NECROPSY PLATE #W48',
-        title: 'Bursal Edema + Striated Thigh Hemorrhage',
-        accent: '#b91c1c',
-        bg: '#fef2f2',
-        callouts: [
-          'Enlarged edematous bursa of Fabricius (2x normal size)',
-          'Ecchymotic paintbrush hemorrhages on thigh & breast muscles',
-          'Swollen pale kidneys distended with urates (nephrosis)',
-        ],
-      }),
-    ],
-    officialSolution: '',
-    bestSubmissionId: null,
-    status: 'open',
-    submissions: [
-      {
-        id: 'w48-sub-student-1',
-        challengeId: 'weekly-chal-w48',
-        authorId: 'student-baseline-1',
-        authorName: 'Nusrat Jahan',
-        authorRole: 'vet_student',
-        authorMeta: 'DVM Level 4 · BAU',
-        differentialDiagnosis: 'Primary Suspect: Infectious Bursal Disease (IBD / Gumboro). Differentials: Inclusion Body Hepatitis (IBH) and Sulfa toxicity/mycotoxicosis.',
-        treatmentPlan: 'No direct antiviral; give potassium-rich electrolytes + Vitamin C & E + hepatorenal kidney flush, reduce high-protein stress, isolate clinically sick birds, and disinfect premises with glutaraldehyde/iodine before next flock.',
-        isWinner: false,
-        createdAt: '2026-11-28T11:30:00.000Z',
-      },
-    ],
-    createdAt: '2026-11-27T08:00:00.000Z',
-  },
-]
-
-const SEED_SHADOWING_VISITS = [
-  {
-    id: 'shadow-paba-layer-1',
-    doctorId: BASELINE_DOCTORS[0].id,
-    doctorName: BASELINE_DOCTORS[0].name,
-    doctorRegNo: BASELINE_DOCTORS[0].regNo,
-    district: 'Rajshahi',
-    upazila: 'Paba / Charghat',
-    farmType: '2 Commercial Layer Farms (5,000 birds)',
-    visitDate: '2026-12-01',
-    totalSlots: 2,
-    remainingSlots: 2,
-    notesEn: 'Layer farm biosecurity & egg-drop differential investigation tomorrow morning (09:00 AM). Clean apron & gumboots mandatory.',
-    notesBn: 'আগামীকাল সকাল ৯টায় পবা ও চারঘাটের ২টি লেয়ার খামার পরিদর্শন ও ডিম উৎপাদন হ্রাসের তদন্ত। অ্যাপ্রন ও গামবুট বাধ্যতামূলক।',
-    status: 'open',
-    requests: [],
-  },
-  {
-    id: 'shadow-gazipur-broiler-2',
-    doctorId: BASELINE_DOCTORS[3].id,
-    doctorName: BASELINE_DOCTORS[3].name,
-    doctorRegNo: BASELINE_DOCTORS[3].regNo,
-    district: 'Gazipur',
-    upazila: 'Sreepur',
-    farmType: 'Broiler & Breeder Complex',
-    visitDate: '2026-12-02',
-    totalSlots: 3,
-    remainingSlots: 3,
-    notesEn: 'Necropsy wet-lab & feed/water sanitation inspection on grower sheds — 3 DVM observer slots available.',
-    notesBn: 'গ্রোয়ার শেডে নেক্রোপ্সি ও পানির স্যানিটেশন পরিদর্শন — ৩ জন ডিভিএম শিক্ষার্থীর সুযোগ আছে।',
-    status: 'open',
-    requests: [],
-  },
-]
+function withoutDemoRows(list) {
+  return Array.isArray(list) ? list.filter((item) => item && !LEGACY_DEMO_IDS.has(item.id)) : []
+}
 
 export const INTERNSHIP_RESEARCH_MENTOR_CARDS = [
   {
@@ -279,8 +138,8 @@ export const INTERNSHIP_RESEARCH_MENTOR_CARDS = [
     titleBn: 'হাসপাতাল, ULO ও বাণিজ্যিক খামার ইন্টার্নশিপ গাইডলাইন',
     bodyEn: 'Master necropsy instrumentation, sterile culture swab collection (FDIL protocol), biomass water-dosing math, and mandatory meat/egg withdrawal periods before your Upazila & commercial attachment rotation.',
     bodyBn: 'ইন্টার্নশিপ রোটেশনের আগে পোস্ট-মর্টেম যন্ত্রপাতি, জীবাণুমুক্ত সোয়াব সংগ্রহ (FDIL প্রোটোকল), পানিতে ওষুধের ডোজ গণনা এবং উইথড্রয়াল সময়সূচি আয়ত্ত করুন।',
-    mentorName: BASELINE_DOCTORS[0].name,
-    mentorRegNo: BASELINE_DOCTORS[0].regNo,
+    mentorName: CATALOGUE_HOST_NAME,
+    mentorRegNo: '',
   },
   {
     id: 'prep-research-design',
@@ -290,25 +149,21 @@ export const INTERNSHIP_RESEARCH_MENTOR_CARDS = [
     titleBn: 'পোল্ট্রি এএমআর ও প্রাদুর্ভাব গবেষণা নকশা',
     bodyEn: 'Learn sample size estimation (flock-level clustering), ethical farmer consent workflows, Kirby-Bauer AST breakpoints (CLSI VET01), and clean data recording in PoultryMedix Clinical Research Hub.',
     bodyBn: 'ফ্লক-ভিত্তিক স্যাম্পল সাইজ নির্ণয়, খামারির সম্মতিপত্র, CLSI অনুযায়ী অ্যান্টিবায়োগ্রাম বিশ্লেষণ এবং গবেষণা ডেটা সংরক্ষণের ধাপসমূহ শিখুন।',
-    mentorName: BASELINE_DOCTORS[2].name,
-    mentorRegNo: BASELINE_DOCTORS[2].regNo,
+    mentorName: CATALOGUE_HOST_NAME,
+    mentorRegNo: '',
   },
 ]
 
 let memoryState = null
 
-function clone(val) {
-  return typeof structuredClone === 'function' ? structuredClone(val) : JSON.parse(JSON.stringify(val))
-}
-
 function getDefaultState() {
   return {
     enrollments: [],
-    sponsorshipOffers: clone(SEED_SPONSORSHIP_OFFERS),
+    sponsorshipOffers: [],
     sponsorshipApplications: [],
-    grandRounds: clone(SEED_GRAND_ROUNDS),
-    weeklyChallenges: clone(SEED_WEEKLY_CHALLENGES),
-    shadowingVisits: clone(SEED_SHADOWING_VISITS),
+    grandRounds: [],
+    weeklyChallenges: [],
+    shadowingVisits: [],
   }
 }
 
@@ -343,20 +198,18 @@ export function loadVetCircleModulesState() {
   }
   try {
     const raw = storage.getItem(VET_CIRCLE_MODULES_KEY)
-    if (!raw) {
-      const seeded = getDefaultState()
-      storage.setItem(VET_CIRCLE_MODULES_KEY, JSON.stringify(seeded))
-      return seeded
-    }
+    if (!raw) return getDefaultState()
     const parsed = JSON.parse(raw)
-    const defaults = getDefaultState()
+    const offers = withoutDemoRows(parsed.sponsorshipOffers)
+    const offerIds = new Set(offers.map((item) => item.id))
     return {
       enrollments: Array.isArray(parsed.enrollments) ? parsed.enrollments : [],
-      sponsorshipOffers: Array.isArray(parsed.sponsorshipOffers) && parsed.sponsorshipOffers.length > 0 ? parsed.sponsorshipOffers : defaults.sponsorshipOffers,
-      sponsorshipApplications: Array.isArray(parsed.sponsorshipApplications) ? parsed.sponsorshipApplications : [],
-      grandRounds: Array.isArray(parsed.grandRounds) && parsed.grandRounds.length > 0 ? parsed.grandRounds : defaults.grandRounds,
-      weeklyChallenges: Array.isArray(parsed.weeklyChallenges) && parsed.weeklyChallenges.length > 0 ? parsed.weeklyChallenges : defaults.weeklyChallenges,
-      shadowingVisits: Array.isArray(parsed.shadowingVisits) && parsed.shadowingVisits.length > 0 ? parsed.shadowingVisits : defaults.shadowingVisits,
+      sponsorshipOffers: offers,
+      sponsorshipApplications: (Array.isArray(parsed.sponsorshipApplications) ? parsed.sponsorshipApplications : [])
+        .filter((app) => app && (!app.offerId || offerIds.has(app.offerId))),
+      grandRounds: withoutDemoRows(parsed.grandRounds),
+      weeklyChallenges: withoutDemoRows(parsed.weeklyChallenges),
+      shadowingVisits: withoutDemoRows(parsed.shadowingVisits),
     }
   } catch {
     return getDefaultState()
@@ -441,39 +294,39 @@ export async function createDoctorSponsorshipOffer({
   const perSlot = Math.max(50, Math.floor(Number(pointsPerSlot) || 100))
   const totalEscrowCost = slotsCount * perSlot
 
-  await redeemRoleSyncedPoints({
-    supabaseClient,
-    userId,
-    role: 'REGISTERED_VET',
-    amount: totalEscrowCost,
-    reason: 'sponsor_vet_student_escrow',
-    referenceId: `OFFER-${Date.now().toString(36).toUpperCase()}`,
-    title: language === 'bn'
-      ? `শিক্ষার্থী স্পন্সরশিপ অফার (${slotsCount}টি স্লট)`
-      : `Student Sponsorship Escrow (${slotsCount} slots)`,
-    detail: doctorNote || `${slotsCount} x ${perSlot} pts`,
-    language,
-  })
-
-  if (supabaseClient && /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(String(userId || ''))) {
-    try {
-      await supabaseClient.rpc('create_doctor_sponsorship_offer', {
-        p_total_slots: slotsCount,
-        p_points_per_slot: perSlot,
-        p_workshop_id: workshopId || null,
-        p_doctor_note: doctorNote || '',
-      })
-    } catch {
-      // Fallback cleanly to local escrow store
-    }
+  if (resolvePointsMode({ userId }) === 'remote') {
+    // Signed-in: the server RPC checks the balance, takes the escrow and writes the ledger row (once).
+    if (!supabaseClient) throw new Error('Cannot reach the server to reserve sponsorship points.')
+    const { error } = await supabaseClient.rpc('create_doctor_sponsorship_offer', {
+      p_total_slots: slotsCount,
+      p_points_per_slot: perSlot,
+      p_workshop_id: workshopId || null,
+      p_doctor_note: doctorNote || '',
+    })
+    if (error) throw new Error(error.message || 'Sponsorship offer failed.')
+    await refreshPointsFromServer(supabaseClient, { userId, language })
+  } else {
+    await redeemRoleSyncedPoints({
+      supabaseClient,
+      userId,
+      role: 'REGISTERED_VET',
+      amount: totalEscrowCost,
+      reason: 'sponsor_vet_student_escrow',
+      referenceId: `OFFER-${Date.now().toString(36).toUpperCase()}`,
+      title: language === 'bn'
+        ? `শিক্ষার্থী স্পন্সরশিপ অফার (${slotsCount}টি স্লট)`
+        : `Student Sponsorship Escrow (${slotsCount} slots)`,
+      detail: doctorNote || `${slotsCount} x ${perSlot} pts`,
+      language,
+    })
   }
 
   const offer = {
     id: `spons-offer-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
-    doctorId: doctorId || userId || BASELINE_DOCTORS[0].id,
-    doctorName: doctorName || BASELINE_DOCTORS[0].name,
-    doctorRegNo: String(doctorRegNo || BASELINE_DOCTORS[0].regNo).toUpperCase(),
-    doctorClinic: doctorClinic || BASELINE_DOCTORS[0].clinic,
+    doctorId: doctorId || userId || '',
+    doctorName: doctorName || '',
+    doctorRegNo: String(doctorRegNo || '').toUpperCase(),
+    doctorClinic: doctorClinic || '',
     totalSlots: slotsCount,
     remainingSlots: slotsCount,
     pointsPerSlot: perSlot,
@@ -886,9 +739,9 @@ export function createWeeklyGrandRound({
     titleBn: cleanTitle,
     topicEn: cleanTopic,
     topicBn: cleanTopic,
-    hostDoctorId: hostDoctorId || BASELINE_DOCTORS[0].id,
-    hostDoctorName: hostDoctorName || BASELINE_DOCTORS[0].name,
-    hostRegNo: hostRegNo || BASELINE_DOCTORS[0].regNo,
+    hostDoctorId: hostDoctorId || '',
+    hostDoctorName: hostDoctorName || '',
+    hostRegNo: hostRegNo || '',
     scheduledAt: scheduledAt || new Date().toISOString(),
     meetingUrl: String(meetingUrl || '').trim() || 'https://meet.poultrymedix.internal/grand-round-live',
     status: 'scheduled',
@@ -1031,9 +884,9 @@ export function createFieldShadowingVisit({
 
   const visit = {
     id: `shadow-${Date.now().toString(36)}`,
-    doctorId: doctorId || BASELINE_DOCTORS[0].id,
-    doctorName: doctorName || BASELINE_DOCTORS[0].name,
-    doctorRegNo: doctorRegNo || BASELINE_DOCTORS[0].regNo,
+    doctorId: doctorId || '',
+    doctorName: doctorName || '',
+    doctorRegNo: doctorRegNo || '',
     district,
     upazila: upazila.trim(),
     farmType: farmType.trim(),

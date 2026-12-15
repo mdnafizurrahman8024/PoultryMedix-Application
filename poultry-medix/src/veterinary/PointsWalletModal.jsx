@@ -26,18 +26,18 @@ import { supabase } from '../lib/supabase.js'
 import { useLanguage } from '../context/useLanguage.js'
 import { useUser } from '../context/user-context.js'
 import { toDbUserRole } from '../lib/roleAccessControl.js'
-import { BASELINE_DOCTORS, findDoctorProfile, getDoctorsDirectory } from '../lib/doctorsStore.js'
+import { findDoctorProfile, getDoctorsDirectory, resolveSelfDoctor } from '../lib/doctorsStore.js'
 import {
   OFFICIAL_CASE_CHALLENGES,
   POULTRYMEDIX_POINTS_UPDATED_EVENT,
   REG_VET_REDEEM_CATALOG,
   STUDENT_INTERN_REDEEM_CATALOG,
   calculatePointDiscountForConsultation,
-  fetchPointTransactionsWithFallback,
   formatPointsValue,
   getPointEarnRows,
   getPointsWalletState,
   redeemRoleSyncedPoints,
+  refreshPointsFromServer,
   submitOfficialCaseChallengeAnswer,
 } from '../lib/pointsStore.js'
 
@@ -99,7 +99,7 @@ export default function PointsWalletModal({
   onClose,
 }) {
   const { t, language } = useLanguage()
-  const { role, profile } = useUser()
+  const { role, profile, isDevGuest } = useUser()
   const isBn = language === 'bn'
   const dbRole = toDbUserRole(role || 'FARMER')
   const userId = profile?.id || ''
@@ -108,7 +108,6 @@ export default function PointsWalletModal({
   const [tab, setTab] = useState(dbRole === 'farmer' && initialTab === 'challenges' ? 'earn' : initialTab)
   const earnRows = useMemo(() => getPointEarnRows(dbRole), [dbRole])
   const [walletRev, setWalletRev] = useState(0)
-  const [remoteTx, setRemoteTx] = useState(null)
   const [challengeAnswers, setChallengeAnswers] = useState({})
   const [challengeFeedback, setChallengeFeedback] = useState({})
   const [actionMessage, setActionMessage] = useState('')
@@ -117,8 +116,8 @@ export default function PointsWalletModal({
 
   const wallet = useMemo(() => {
     void walletRev
-    return getPointsWalletState({ userId, role: dbRole })
-  }, [dbRole, userId, walletRev])
+    return getPointsWalletState({ userId })
+  }, [userId, walletRev])
 
   useEffect(() => {
     function sync() {
@@ -128,15 +127,10 @@ export default function PointsWalletModal({
     return () => window.removeEventListener(POULTRYMEDIX_POINTS_UPDATED_EVENT, sync)
   }, [])
 
+  // Signed-in: fresh balance (profiles.total_points) and ledger (point_transactions) on open.
   useEffect(() => {
-    let active = true
-    fetchPointTransactionsWithFallback({ supabaseClient: supabase, userId, role: dbRole }).then((rows) => {
-      if (active && Array.isArray(rows) && rows.length > 0) setRemoteTx(rows)
-    })
-    return () => {
-      active = false
-    }
-  }, [dbRole, userId, walletRev])
+    refreshPointsFromServer(supabase, { userId, language })
+  }, [userId, language])
 
   useEffect(() => {
     function handleEsc(e) {
@@ -146,7 +140,7 @@ export default function PointsWalletModal({
     return () => document.removeEventListener('keydown', handleEsc)
   }, [onClose])
 
-  const ledgerRows = (remoteTx && remoteTx.length > wallet.transactions.length) ? remoteTx : wallet.transactions
+  const ledgerRows = wallet.transactions
   const discountQuote = calculatePointDiscountForConsultation({
     pointsBalance: wallet.total,
     enabled: true,
@@ -157,8 +151,8 @@ export default function PointsWalletModal({
     return findDoctorProfile(
       { name: profile?.full_name, regNo: profile?.bvc_reg_no },
       getDoctorsDirectory()
-    ) || BASELINE_DOCTORS[0]
-  }, [dbRole, profile?.bvc_reg_no, profile?.full_name])
+    ) || resolveSelfDoctor(profile, { isDevGuest })
+  }, [dbRole, profile, isDevGuest])
 
   async function handleRedeemCatalogItem(item) {
     if (busyId) return
@@ -296,6 +290,10 @@ export default function PointsWalletModal({
           <ShieldCheck size={14} aria-hidden="true" />
           <span>{t('walletZeroForumPolicyNote')}</span>
         </div>
+        <p className="pmx-wallet-source-note" role="note">
+          {wallet.mode === 'remote' ? t('walletSourceServer') : wallet.mode === 'sandbox' ? t('walletSourceSandbox') : t('walletSourceGuest')}
+          {wallet.mode === 'remote' && wallet.error && <> {t('walletSourceOffline')}</>}
+        </p>
 
         <nav className="pmx-wallet-tabs" role="tablist" aria-label={t('walletModalTitle')}>
           <button
@@ -508,7 +506,7 @@ export default function PointsWalletModal({
                         {fb && (
                           <div className={`pmx-challenge-feedback ${fb.passed ? 'is-pass' : 'is-retry'}`}>
                             <CheckCircle2 size={13} aria-hidden="true" />
-                            <span>{fb.takeaway}</span>
+                            <span>{fb.takeaway}{fb.passed && fb.awaitingServer && <><br />{t('walletChallengeServerNote')}</>}</span>
                           </div>
                         )}
                         <div className="pmx-wallet-card-foot">

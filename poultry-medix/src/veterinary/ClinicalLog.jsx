@@ -168,8 +168,8 @@ function prescriptionMarkup(prescription) {
   const isManualDraft = Boolean(prescription.manualSupervisor && prescription.manualSupervisorName)
   const isDraftPending = isManualDraft || prescription.status === 'pending_approval' || prescription.status === 'draft' || prescription.status === 'draft_manual_supervisor'
   const preparedByName = prescription.preparedByName || ''
-  const verifiedByName = prescription.verifiedByName || prescription.vetName || 'Dr. Md Nafizur Rahman'
-  const verifiedRegNo = prescription.verifiedByRegNo || prescription.bvcRegNo || prescription.registrationNumber || 'BVC-REG-11842'
+  const verifiedByName = prescription.verifiedByName || prescription.vetName || 'Registered Veterinarian'
+  const verifiedRegNo = prescription.verifiedByRegNo || prescription.bvcRegNo || prescription.registrationNumber || ''
   const draftBannerText = isManualDraft
     ? formatManualSupervisorDraftStamp({
         internName: preparedByName,
@@ -186,9 +186,9 @@ function prescriptionMarkup(prescription) {
         <div class="doc-subtitle">Bangladesh DLS &amp; DGDA Antimicrobial Stewardship Compliant</div>
       </div>
       <div class="doc-meta-right">
-        <div style="font-size:15px;font-weight:800;color:#0f172a;">${escapeHtml(formatVetHeaderDisplay(prescription.vetName || 'Dr. Md Nafizur Rahman', prescription.vetDegrees))}</div>
-        <div style="font-size:11px;color:#047857;font-weight:700;">${escapeHtml(prescription.bvcRegNo || prescription.registrationNumber || 'BVC-REG-11842')}</div>
-        <div style="font-size:11px;color:#64748b;">${escapeHtml(prescription.clinicDetails || 'PoultryMedix National Avian Telehealth Hub')}</div>
+        <div style="font-size:15px;font-weight:800;color:#0f172a;">${escapeHtml(formatVetHeaderDisplay(prescription.vetName || 'Registered Veterinarian', prescription.vetDegrees))}</div>
+        <div style="font-size:11px;color:#047857;font-weight:700;">${escapeHtml(prescription.bvcRegNo || prescription.registrationNumber || '')}</div>
+        <div style="font-size:11px;color:#64748b;">${escapeHtml(prescription.clinicDetails || '')}</div>
       </div>
     </div>
 
@@ -361,14 +361,15 @@ function consultationMarkup(record) {
   const bookingDate = record.bookingDate || record.date || '—'
   const bookingTime = record.bookingTime || record.time || '—'
   return wrapPrintDocument(`Vet Booking - ${record.doctorName || record.vetName || 'Consultation'}`, `
+    ${docWatermarkHtml({ caption: 'PoultryMedix • Consultation Booking Slip' })}
     <div class="doc-header">
       <div>
         <h1 class="doc-title">VETERINARY CONSULTATION BOOKING SLIP</h1>
         <div class="doc-subtitle">PoultryMedix Telemedicine Appointment &amp; Fee Record</div>
       </div>
       <div class="doc-meta-right">
-        <div style="font-size:13px;font-weight:800;">${escapeHtml(record.doctorName || record.vetName || 'Dr. Md Nafizur Rahman')}</div>
-        <div style="font-size:11px;color:#047857;">${escapeHtml(record.bvcRegNo || 'BVC-REG-11842')}</div>
+        <div style="font-size:13px;font-weight:800;">${escapeHtml(record.doctorName || record.vetName || 'Registered Veterinarian')}</div>
+        <div style="font-size:11px;color:#047857;">${escapeHtml(record.bvcRegNo || '')}</div>
       </div>
     </div>
 
@@ -397,8 +398,8 @@ function callSessionMarkup(record) {
         <div class="doc-subtitle">PoultryMedix Live Veterinary Session Record</div>
       </div>
       <div class="doc-meta-right">
-        <div style="font-size:13px;font-weight:800;">${escapeHtml(record.doctorName || record.vetName || 'Dr. Md Nafizur Rahman')}</div>
-        <div style="font-size:11px;color:#047857;">${escapeHtml(record.bvcRegNo || 'BVC-REG-11842')}</div>
+        <div style="font-size:13px;font-weight:800;">${escapeHtml(record.doctorName || record.vetName || 'Registered Veterinarian')}</div>
+        <div style="font-size:11px;color:#047857;">${escapeHtml(record.bvcRegNo || '')}</div>
       </div>
     </div>
 
@@ -899,7 +900,7 @@ function SummaryCard({ record, locale, language, labels, onSelect, onStatus, t }
     const medNames = meds.map((m) => m.tradeName || m.name).filter(Boolean).slice(0, 3).join(', ')
     title = record.diagnosis || (meds[0]?.tradeName ? `${language === 'bn' ? 'প্রেসক্রিপশন' : 'Prescription'}: ${meds[0].tradeName}` : t('historyPrescriptionTitle'))
     subtitle = [
-      record.vetName || (isVetIssued ? 'Dr. Md Nafizur Rahman' : (language === 'bn' ? 'প্রেসক্রিপশন স্ক্যান' : 'Prescription Scan')),
+      record.vetName || (isVetIssued ? 'Registered Veterinarian' : (language === 'bn' ? 'প্রেসক্রিপশন স্ক্যান' : 'Prescription Scan')),
       record.farmerName && `${t('farmerName')}: ${record.farmerName}`,
       meds.length ? `${meds.length} ${t('historyMedicationCount')}: ${medNames}` : '',
     ].filter(Boolean).join(' · ')
@@ -953,7 +954,7 @@ function SummaryCard({ record, locale, language, labels, onSelect, onStatus, t }
       ? (language === 'bn' ? 'ভিডিও কল' : 'Video Call')
       : (language === 'bn' ? 'অডিও কল' : 'Audio Call')
     const roomLabel = record.roomId || record.roomCode || record.bookingId
-    title = `${safeText(record.doctorName || record.vetName, 'Dr. Md Nafizur Rahman')} · ${callLabel}`
+    title = `${safeText(record.doctorName || record.vetName, 'Registered Veterinarian')} · ${callLabel}`
     subtitle = [
       roomLabel,
       `⏱️ ${record.duration || '00:01'}`,
@@ -1284,14 +1285,14 @@ function RecordDetailModal({ record, locale, language, labels, t, onClose, onSta
             </>
           )}
 
-          {/* PRESCRIPTION DETAIL */}
+          {/* PRESCRIPTION DETAIL (logo watermark, like the printed Rx) */}
           {isPrescription && (
-            <>
+            <ReceiptWatermarkWrap active caption={language === 'bn' ? 'পোল্ট্রিমেডিক্স • ডিজিটাল ভেটেরিনারি প্রেসক্রিপশন' : 'PoultryMedix • Verified Digital Veterinary Rx'}>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '10px', background: '#f8fafc', padding: '10px 14px', borderRadius: '10px', border: '1px solid #e2e8f0' }} className="dark:bg-gray-800 dark:border-gray-700">
                 <div>
                   <small style={{ color: '#64748b', display: 'block', fontSize: '10px', fontWeight: 700 }}>{t('historyVeterinarianUpper')}</small>
                   <strong className="dark:text-white">{formatVetHeaderDisplay(record.vetName || t('historyVeterinarian'), record.vetDegrees)}</strong>
-                  <div style={{ fontSize: '11px', color: '#15803d', fontWeight: 600 }}>{record.bvcRegNo || 'BVC-REG-10492'}</div>
+                  <div style={{ fontSize: '11px', color: '#15803d', fontWeight: 600 }}>{record.bvcRegNo || ''}</div>
                 </div>
                 <div>
                   <small style={{ color: '#64748b', display: 'block', fontSize: '10px', fontWeight: 700 }}>{t('historyFarmerFlockUpper')}</small>
@@ -1341,7 +1342,7 @@ function RecordDetailModal({ record, locale, language, labels, t, onClose, onSta
                   <strong>{t('historyFollowUpHeading')}:</strong> {record.followUpDate}
                 </p>
               )}
-            </>
+            </ReceiptWatermarkWrap>
           )}
 
           {/* SMART DIAGNOSIS DETAIL */}
@@ -1380,8 +1381,10 @@ function RecordDetailModal({ record, locale, language, labels, t, onClose, onSta
           {/* PAYMENT RECEIPT / CALL SESSION / VET CONSULTATION DETAIL */}
           {(isConsultation || isPayment || isCallSession) && (
             <ReceiptWatermarkWrap
-              active={isPayment}
-              caption={isPaymentSettled(recordPayStatus)
+              active={isPayment || isConsultation}
+              caption={isConsultation && !isPayment
+                ? (language === 'bn' ? 'পোল্ট্রিমেডিক্স • বুকিং স্লিপ' : 'PoultryMedix • Booking Slip')
+                : isPaymentSettled(recordPayStatus)
                 ? (language === 'bn' ? 'পোল্ট্রিমেডিক্স • যাচাইকৃত রিসিট' : 'PoultryMedix • Verified Receipt')
                 : (language === 'bn' ? 'পোল্ট্রিমেডিক্স • পেমেন্ট রিসিট' : 'PoultryMedix • Payment Receipt')}
             >
@@ -1405,8 +1408,8 @@ function RecordDetailModal({ record, locale, language, labels, t, onClose, onSta
                 )}
                 <div>
                   <small style={{ color: '#64748b', display: 'block', fontSize: '10px', fontWeight: 700 }}>{t('historyVetClinicUpper')}</small>
-                  <strong className="dark:text-white">{record.doctorName || record.vetName || 'Dr. Md Nafizur Rahman'}</strong>
-                  <div style={{ fontSize: '11px', color: '#047857' }}>{record.clinicDetails || 'PoultryMedix National Avian Telehealth Hub'}</div>
+                  <strong className="dark:text-white">{record.doctorName || record.vetName || 'Registered Veterinarian'}</strong>
+                  <div style={{ fontSize: '11px', color: '#047857' }}>{record.clinicDetails || ''}</div>
                 </div>
                 <div>
                   <small style={{ color: '#64748b', display: 'block', fontSize: '10px', fontWeight: 700 }}>{t('historyFarmerFarmUpper')}</small>

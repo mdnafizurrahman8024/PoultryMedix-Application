@@ -6079,3 +6079,151 @@ html[data-theme="dark"] .onehealth-radius-alert.is-alert {
   background: rgba(127, 29, 29, 0.3);
   color: #fecaca;
 }
+
+/* Friendly empty state shown where only real data is listed (no sample rows). */
+.pm-empty-state {
+  margin: 0.5rem 0;
+  padding: 0.9rem 1rem;
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+  color: #475569;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  text-align: center;
+  grid-column: 1 / -1;
+}
+
+html[data-theme="dark"] .pm-empty-state {
+  border-color: #374151;
+  color: #9ca3af;
+}
+
+/* Contribute: book reference & errata, optional description, mandatory location. */
+.pm-ctb-book {
+  margin: 0 0 1rem;
+  padding: 0.9rem 1rem;
+  border: 1px solid #d9e6dc;
+  border-radius: 14px;
+  background: #f7fbf8;
+}
+
+.pm-ctb-book h2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+
+.pm-ctb-book h2 em,
+.pm-ctb-optional {
+  color: #64748b;
+  font-size: 0.8rem;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.pm-ctb-hint {
+  margin: 0 0 0.6rem;
+  color: #5b6b5f;
+  font-size: 0.82rem;
+}
+
+.pm-ctb-location {
+  margin: 1rem 0 0.5rem;
+  padding: 0.9rem 1rem;
+  border: 1.5px solid #f0b429;
+  border-radius: 14px;
+  background: #fffbeb;
+}
+
+.pm-ctb-location.is-set {
+  border-color: #2f9e44;
+  background: #f4fbf5;
+}
+
+.pm-ctb-location legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  font-weight: 700;
+}
+
+.pm-ctb-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+}
+
+.pm-ctb-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.pm-ctb-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 6px 12px;
+  border: 1px solid #cfdcd2;
+  border-radius: 999px;
+  background: #fff;
+  color: #1f3a2a;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pm-ctb-chip.is-quiet { color: #64748b; }
+.pm-ctb-chip:disabled { opacity: 0.6; cursor: wait; }
+
+.pm-ctb-status {
+  margin: 10px 0 0;
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.pm-ctb-status.is-ok { color: #2b8a3e; }
+.pm-ctb-status.is-missing { color: #b45309; }
+.pm-ctb-warning { margin: 6px 0 0; color: #c92a2a; font-size: 0.82rem; }
+
+html[data-theme="dark"] .pm-ctb-book,
+html[data-theme="dark"] .pm-ctb-location { border-color: #374151; background: #1f2937; }
+html[data-theme="dark"] .pm-ctb-location.is-set { border-color: #2f9e44; }
+html[data-theme="dark"] .pm-ctb-chip { border-color: #3a4c3e; background: #111a15; color: #e2e9e1; }
+html[data-theme="dark"] .pm-ctb-hint,
+html[data-theme="dark"] .pm-ctb-optional { color: #a9b8ad; }
+
+/* Footer has exactly 4 tabs per role now: share the width evenly on phones instead of scrolling;
+   long Bangla labels wrap to two lines. */
+@media (max-width: 720px) {
+  .bottom-navigation {
+    justify-content: center;
+    overflow-x: hidden;
+    padding-inline: 6px;
+  }
+
+  .bottom-navigation-items {
+    width: 100%;
+    min-width: 0;
+    gap: 2px;
+  }
+
+  .bottom-navigation button {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    padding: 5px 2px;
+  }
+
+  .bottom-navigation button span {
+    max-width: 100%;
+    overflow: hidden;
+    font-size: 11px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

@@ -69,7 +69,7 @@ export default function FreeSeminarHub({ preselectedSeminarId = '' }) {
   const [hostComposerOpen, setHostComposerOpen] = useState(false)
   const [newTitle, setNewTitle] = useState('')
   const [newCategory, setNewCategory] = useState('basic_guidelines')
-  const [newHostName, setNewHostName] = useState('Dr. Md Nafizur Rahman')
+  const [newHostName, setNewHostName] = useState('')
   const [newDate, setNewDate] = useState(() => getLocalTodayDateStr())
   const [newTime, setNewTime] = useState(() => getSuggestedSlotTime(30))
   const [newDuration, setNewDuration] = useState('45')

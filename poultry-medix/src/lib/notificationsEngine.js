@@ -5,7 +5,7 @@ import { getFreeSeminars } from './seminarStore.js'
 import { getPendingSupervisorRxList } from './supervisedRxStore.js'
 import { getLocalUserContributions } from './bookContributionsStore.js'
 import { getMergedGovtNotices, selectTipOfTheDay } from './noticesAndTipsStore.js'
-import { BASELINE_DOCTORS, findDoctorProfile, getDoctorsDirectory } from './doctorsStore.js'
+import { findDoctorProfile, getDoctorsDirectory } from './doctorsStore.js'
 import {
   getSponsorshipApplicationsForDoctor,
   getSponsorshipApplicationsForStudent,
@@ -135,14 +135,17 @@ export function buildAppNotifications({
   // 0b. Vet Circle Workshop Sponsorship Alerts (Doctor review & Student outcome)
   const normRoleUpper = String(userRole || '').toUpperCase()
   if (normRoleUpper === 'REGISTERED_VET') {
+    // The signed-in vet only (no stand-in doctor): without an id or BVC number there is nothing to match.
     const matchedDoc = findDoctorProfile(
       { id: supervisorId, regNo: supervisorRegNo },
       getDoctorsDirectory()
-    ) || BASELINE_DOCTORS[0]
-    const pendingApps = getSponsorshipApplicationsForDoctor({
-      doctorId: matchedDoc.id,
-      doctorRegNo: supervisorRegNo || matchedDoc.regNo,
-    }).filter((a) => a.status === 'pending')
+    ) || { id: supervisorId || '', regNo: supervisorRegNo || '' }
+    const pendingApps = (matchedDoc.id || matchedDoc.regNo)
+      ? getSponsorshipApplicationsForDoctor({
+          doctorId: matchedDoc.id,
+          doctorRegNo: supervisorRegNo || matchedDoc.regNo,
+        }).filter((a) => a.status === 'pending')
+      : []
 
     pendingApps.slice(0, 5).forEach((app) => {
       pushItem({
@@ -299,8 +302,12 @@ export function buildAppNotifications({
 
   // 4. Free Online Seminars & Training Updates
   const seminars = Array.isArray(freeSeminars) ? freeSeminars : getFreeSeminars()
+  const todayDate = new Date(nowMs)
+  const todayKey = `${todayDate.getFullYear()}-${String(todayDate.getMonth() + 1).padStart(2, '0')}-${String(todayDate.getDate()).padStart(2, '0')}`
   seminars.forEach((sem) => {
     if (sem.status === 'ended') return
+    // A catalogue date that has already passed is not "upcoming": never announce it.
+    if (/^\d{4}-\d{2}-\d{2}$/.test(String(sem.date || '')) && sem.date < todayKey) return
     const isLive = sem.status === 'live'
     pushItem({
       id: `sem-${sem.id}-${sem.status}`,
@@ -320,8 +327,13 @@ export function buildAppNotifications({
   // 5. Govt. Regulatory Notices (from govt_notices / seed)
   const resolvedNotices = Array.isArray(govtNotices) ? govtNotices : getMergedGovtNotices([])
   if (noticesEnabled) {
+    // The same circular can come from the bundled copy and the govt_notices table: show it once.
+    const seenTitles = new Set()
     resolvedNotices.slice(0, 6).forEach((notice) => {
       if (notice?.is_active === false) return
+      const titleKey = String(notice.title_en || notice.title_bn || notice.id).trim().toLowerCase()
+      if (seenTitles.has(titleKey)) return
+      seenTitles.add(titleKey)
       const sev = notice.severity === 'critical' ? 'urgent' : notice.severity === 'regulatory' ? 'action' : 'info'
       pushItem({
         id: `govt-notice-${notice.id}`,

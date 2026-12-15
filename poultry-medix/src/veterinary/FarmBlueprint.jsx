@@ -921,6 +921,7 @@ export default function FarmBlueprint() {
           </div>
         )}
 
+        {workshops.length === 0 && <p className="pm-empty-state">{t('emptyBlueprintWorkshops')}</p>}
         <div className="blueprint-workshop-grid">
           {workshops.map((ws) => {
             const seat = seatPayments[ws.id]

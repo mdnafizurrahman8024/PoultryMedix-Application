@@ -15,7 +15,7 @@ import {
 import { supabase } from '../lib/supabase.js'
 import { useLanguage } from '../context/useLanguage.js'
 import { useUser } from '../context/user-context.js'
-import { BASELINE_DOCTORS, findDoctorProfile, getDoctorsDirectory } from '../lib/doctorsStore.js'
+import { findDoctorProfile, getDoctorsDirectory, resolveSelfDoctor } from '../lib/doctorsStore.js'
 import { toDbUserRole } from '../lib/roleAccessControl.js'
 import {
   VET_CIRCLE_MODULES_CHANNEL,
@@ -29,7 +29,7 @@ import {
 
 export default function VetCircleGrandRounds({ flashToast }) {
   const { t, language } = useLanguage()
-  const { role, profile } = useUser()
+  const { role, profile, isDevGuest } = useUser()
   const isBn = language === 'bn'
   const dbRole = toDbUserRole(role)
   const isRegVet = dbRole === 'reg_vet'
@@ -76,7 +76,7 @@ export default function VetCircleGrandRounds({ flashToast }) {
     const doc = findDoctorProfile(
       { name: profile?.full_name, regNo: profile?.bvc_reg_no },
       getDoctorsDirectory()
-    ) || BASELINE_DOCTORS[0]
+    ) || resolveSelfDoctor(profile, { isDevGuest }) || { id: '', name: '', regNo: '' }
     try {
       const res = createWeeklyGrandRound({
         role: dbRole,
@@ -159,6 +159,7 @@ export default function VetCircleGrandRounds({ flashToast }) {
       </div>
 
       {/* Weekly Grand Rounds List */}
+      {state.grandRounds.length === 0 && <p className="pm-empty-state">{t('emptyGrandRounds')}</p>}
       <div className="pmx-vc-rounds-grid">
         {state.grandRounds.map((gr) => {
           const rsvpJoined = Array.isArray(gr.rsvpUserIds) && gr.rsvpUserIds.includes(userId)
@@ -176,7 +177,7 @@ export default function VetCircleGrandRounds({ flashToast }) {
               <h3>{isBn ? gr.titleBn : gr.titleEn}</h3>
               <p>{isBn ? gr.topicBn : gr.topicEn}</p>
               <div className="pmx-vc-workshop-meta">
-                <span><ShieldCheck size={13} aria-hidden="true" /> {gr.hostDoctorName} ({gr.hostRegNo})</span>
+                <span><ShieldCheck size={13} aria-hidden="true" /> {gr.hostDoctorName}{gr.hostRegNo ? ` (${gr.hostRegNo})` : ''}</span>
               </div>
               {gr.notes && <small className="pmx-vc-round-notes">{gr.notes}</small>}
               <div className="pmx-vc-workshop-actions">
@@ -205,6 +206,7 @@ export default function VetCircleGrandRounds({ flashToast }) {
 
       {/* Weekly Diagnostic Case Challenge of the Week */}
       <section className="pmx-vc-challenge-section">
+        {state.weeklyChallenges.length === 0 && <p className="pm-empty-state">{t('emptyWeeklyChallenges')}</p>}
         {state.weeklyChallenges.map((ch) => (
           <article key={ch.id} className="pmx-vc-post-card dark:bg-gray-800 dark:border-gray-700">
             <div className="pmx-vc-workshop-top">
@@ -237,7 +239,7 @@ export default function VetCircleGrandRounds({ flashToast }) {
                     <CheckCircle2 size={13} aria-hidden="true" />
                     <span>{t('vcOfficialSolutionLabel')}</span>
                   </span>
-                  <strong>{ch.hostDoctorName} ({ch.hostRegNo})</strong>
+                  <strong>{ch.hostDoctorName}{ch.hostRegNo ? ` (${ch.hostRegNo})` : ''}</strong>
                 </div>
                 <p>{ch.officialSolution}</p>
               </div>

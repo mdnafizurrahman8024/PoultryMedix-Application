@@ -1,5 +1,6 @@
-/* On-screen document watermark (prescription preview, digital receipt). Same look as the printable
-   documents in src/lib/docWatermark.js: the launch card's logo lockup, centred, 8% opacity. */
+/* On-screen document watermark (prescription preview, digital receipt, pay slips). Same look as the
+   printable documents in src/lib/docWatermark.js: bird emblem (dark-green silhouette) + PoultryMedix
+   wordmark, centred, 8% opacity. Stacked lockup on tall boxes, horizontal on wide / short ones. */
 .pmx-doc-watermark-screen {
   position: absolute;
   inset: 0;
@@ -13,15 +14,17 @@
   user-select: none;
   z-index: 0;
   mix-blend-mode: multiply;
+  container: pmx-wm / size;
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
 }
 
 .pmx-doc-watermark-screen .pmx-lockup {
   width: min(66%, 320px);
+  width: min(66cqw, 320px, 78cqh);
 }
 
-/* Logo lockup of the launch card (index.html): the emblem above the PoultryMedix title in the
+/* Stacked lockup of the launch card (index.html): the emblem above the PoultryMedix wordmark in the
    original logo's proportions, as fractions of a square box (same as src/lib/docWatermark.js). */
 .pmx-lockup { position: relative; display: block; flex: none; aspect-ratio: 1; container-type: inline-size; }
 .pmx-lockup img { position: absolute; left: 10.78%; top: 7.03%; width: 80.64%; height: 80.64%; max-width: none; }
@@ -31,11 +34,27 @@
 }
 .pmx-lockup b i { font-style: normal; color: #c38155; }
 
+/* Horizontal lockup: emblem left, wordmark right. Forced with layout="horizontal", or picked by
+   layout="auto" when the box is at least 8:5 wide (DOC_WATERMARK_WIDE_RATIO). */
+.pmx-doc-watermark-screen[data-layout="horizontal"] .pmx-lockup {
+  aspect-ratio: auto; display: flex; align-items: center; gap: 3%; width: min(78%, 520px); width: min(78cqw, 520px, 250cqh);
+}
+.pmx-doc-watermark-screen[data-layout="horizontal"] .pmx-lockup img { position: static; flex: none; width: 24%; height: auto; }
+.pmx-doc-watermark-screen[data-layout="horizontal"] .pmx-lockup b { position: static; flex: none; text-align: left; font-size: 9.5cqw; }
+
+@container pmx-wm (min-aspect-ratio: 8/5) {
+  .pmx-doc-watermark-screen[data-layout="auto"] .pmx-lockup {
+    aspect-ratio: auto; display: flex; align-items: center; gap: 3%; width: min(78%, 520px); width: min(78cqw, 520px, 250cqh);
+  }
+  .pmx-doc-watermark-screen[data-layout="auto"] .pmx-lockup img { position: static; flex: none; width: 24%; height: auto; }
+  .pmx-doc-watermark-screen[data-layout="auto"] .pmx-lockup b { position: static; flex: none; text-align: left; font-size: 9.5cqw; }
+}
+
 .pmx-doc-watermark-screen > span {
   font-size: 12px;
   font-weight: 900;
   letter-spacing: 0.08em;
-  color: #14532d;
+  color: #274c35;
   text-transform: uppercase;
   text-align: center;
 }
@@ -49,10 +68,18 @@
   flex-shrink: 0;
 }
 
-/* Dark surfaces: a touch stronger, and a light caption, so it stays just visible. */
-.dark .pmx-doc-watermark-screen { opacity: 0.1; mix-blend-mode: screen; }
-.dark .pmx-doc-watermark-screen > span { color: #d1fae5; }
+/* Dark theme: a white silhouette with `difference` blending stays visible on a dark sheet and on a
+   white paper sheet alike (it lightens dark paper and darkens white paper by the same 10%). */
+.dark .pmx-doc-watermark-screen { opacity: 0.1; mix-blend-mode: difference; }
+.dark .pmx-doc-watermark-screen img { filter: brightness(0) invert(1); }
+.dark .pmx-doc-watermark-screen .pmx-lockup b,
+.dark .pmx-doc-watermark-screen > span { color: #ffffff; }
+.dark .pmx-doc-watermark-screen .pmx-lockup b i { color: #f5d3b8; }
 
 @media print {
-  .pmx-doc-watermark-screen { opacity: 0.08 !important; }
+  .pmx-doc-watermark-screen { opacity: 0.08 !important; mix-blend-mode: multiply !important; }
+  .dark .pmx-doc-watermark-screen img { filter: none; }
+  .dark .pmx-doc-watermark-screen .pmx-lockup b,
+  .dark .pmx-doc-watermark-screen > span { color: #274c35; }
+  .dark .pmx-doc-watermark-screen .pmx-lockup b i { color: #c38155; }
 }

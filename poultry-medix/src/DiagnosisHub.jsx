@@ -1025,7 +1025,7 @@ export default function DiagnosisHub({
           </div>
 
           {dxRejection && <DxImageRejection reason={dxRejection} t={t} onRemovePhoto={() => { setImage(null); setImagePhotoDataUrl(''); setDxRejection('') }} />}
-          {dxResult && <DxResultPanel result={dxResult} t={t} language={language} onEscalate={handleEscalateToTelemedicine} symptoms={symptoms.trim()} userRole={toAiAccessRole(role)} />}
+          {dxResult && <DxResultPanel result={dxResult} t={t} language={language} onEscalate={handleEscalateToTelemedicine} symptoms={symptoms.trim()} userRole={toAiAccessRole(role)} hideConsult={role === 'REGISTERED_VET'} />}
 
           {currentReport && (
             <>

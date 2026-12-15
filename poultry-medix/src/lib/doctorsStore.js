@@ -9,105 +9,79 @@ export const POULTRYMEDIX_DOCTORS_UPDATED_EVENT = 'poultrymedix:doctors-updated'
 export const POULTRYMEDIX_SLOTS_UPDATED_EVENT = 'poultrymedix:slots-updated'
 export const POULTRYMEDIX_DOCTORS_CHANNEL = 'poultrymedix_doctors_sync'
 
-export const BASELINE_DOCTORS = [
-  {
-    id: 'dr-nafizur',
-    name: 'Dr. Md Nafizur Rahman',
-    nameBn: 'ডাঃ মোঃ নাফিজুর রহমান',
-    degrees: 'DVM, Avian Health & Telemedicine Specialist',
-    degreesBn: 'ডিভিএম, এভিয়ান স্বাস্থ্য ও টেলিমেডিসিন বিশেষজ্ঞ',
-    regNo: 'BVC-REG-11842',
-    location: 'Rajshahi',
-    locationBn: 'রাজশাহী',
-    clinic: 'PoultryMedix National Avian Telehealth Hub',
-    clinicBn: 'পোল্ট্রিমেডিক্স জাতীয় এভিয়ান টেলিহেলথ হাব',
-    specialty: 'Poultry Disease Triage, Outbreak Control & Biosecurity',
-    specialtyBn: 'পোল্ট্রি রোগ নির্ণয়, প্রাদুর্ভাব নিয়ন্ত্রণ ও বায়োসিকিউরিটি',
-    bioEn: 'Avian telemedicine specialist leading early outbreak triage, antimicrobial stewardship, and heat-stress flock recovery across northern Bangladesh farms.',
-    bioBn: 'উত্তরবঙ্গের খামারগুলোতে প্রাদুর্ভাব শনাক্তকরণ, দায়িত্বশীল অ্যান্টিবায়োটিক প্রয়োগ এবং তাপ-পীড়ন ব্যবস্থাপনায় অভিজ্ঞ পোল্ট্রি চিকিৎসক।',
-    avatarInitials: 'NR',
-    avatarTone: 'emerald',
-    experienceYears: 7,
-    consultationsServed: 142,
-    verifiedContributionsCount: 14,
-    sponsoredStudentsCount: 4,
-    privacyProtected: true,
-  },
-  {
-    id: 'dr-sarah',
-    name: 'Dr. Sarah Ahmed, DVM',
-    nameBn: 'ডাঃ সারাহ আহমেদ, ডিভিএম',
-    degrees: 'DVM, MS in Avian Pathology (BAU)',
-    degreesBn: 'ডিভিএম, এমএস ইন এভিয়ান প্যাথলজি (বাকৃবি)',
-    regNo: 'BVC-REG-10492',
-    location: 'Rajshahi / BAU',
-    locationBn: 'রাজশাহী / বাকৃবি (BAU)',
-    clinic: 'Rajshahi Avian Diagnostic & Research Hospital',
-    clinicBn: 'রাজশাহী এভিয়ান ডায়াগনস্টিক ও গবেষণা হাসপাতাল',
-    specialty: 'Avian Pathology & Respiratory Care',
-    specialtyBn: 'এভিয়ান প্যাথলজি ও শ্বাসতন্ত্রের চিকিৎসা',
-    bioEn: 'BAU-trained avian pathologist specializing in necrotic enteritis, respiratory complexes, and differential diagnosis of commercial layer & broiler flocks.',
-    bioBn: 'বাংলাদেশ কৃষি বিশ্ববিদ্যালয় থেকে উচ্চতর ডিগ্রিপ্রাপ্ত, লেয়ার ও ব্রয়লারের শ্বাসতন্ত্র এবং অন্ত্রের রোগ নির্ণয়ে বিশেষজ্ঞ।',
-    avatarInitials: 'SA',
-    avatarTone: 'teal',
-    experienceYears: 9,
-    consultationsServed: 98,
-    verifiedContributionsCount: 11,
-    sponsoredStudentsCount: 3,
-    privacyProtected: true,
-  },
-  {
-    id: 'dr-tariqul',
-    name: 'Dr. Tariqul Islam, DVM',
-    nameBn: 'ডাঃ তারিকুল ইসলাম, ডিভিএম',
-    degrees: 'DVM, MSc in Veterinary Microbiology',
-    degreesBn: 'ডিভিএম, এমএসসি ইন ভেটেরিনারি মাইক্রোবায়োলজি',
-    regNo: 'BVC-REG-11284',
-    location: 'Bogura',
-    locationBn: 'বগুড়া',
-    clinic: 'Bogura Poultry Health & Biosecurity Center',
-    clinicBn: 'বগুড়া পোল্ট্রি স্বাস্থ্য ও বায়োসিকিউরিটি সেন্টার',
-    specialty: 'AMR Stewardship & Hatchery Biosecurity',
-    specialtyBn: 'এএমআর প্রতিরোধ ও হ্যাচারি জৈব-নিরাপত্তা',
-    bioEn: 'Microbiology specialist advising hatcheries and marginal farms on vaccine cold-chain integrity, bacterial sensitivity testing, and biosecurity auditing.',
-    bioBn: 'হ্যাচারি জৈব-নিরাপত্তা, টিকার কোল্ড-চেইন সুরক্ষা ও অ্যান্টিবায়োটিক রেজিস্ট্যান্স প্রতিরোধে নিয়োজিত।',
-    avatarInitials: 'TI',
-    avatarTone: 'sage',
-    experienceYears: 6,
-    consultationsServed: 74,
-    verifiedContributionsCount: 6,
-    sponsoredStudentsCount: 2,
-    privacyProtected: true,
-  },
-  {
-    id: 'dr-farhana',
-    name: 'Dr. Farhana Rahman, DVM',
-    nameBn: 'ডাঃ ফারহানা রহমান, ডিভিএম',
-    degrees: 'DVM, MS in Poultry Medicine',
-    degreesBn: 'ডিভিএম, এমএস ইন পোল্ট্রি মেডিসিন',
-    regNo: 'BVC-REG-09871',
-    location: 'Gazipur',
-    locationBn: 'গাজীপুর',
-    clinic: 'Gazipur Central Avian Clinic',
-    clinicBn: 'গাজীপুর কেন্দ্রীয় এভিয়ান ক্লিনিক',
-    specialty: 'Broiler & Layer Flock Management',
-    specialtyBn: 'ব্রয়লার ও লেয়ার খামার ব্যবস্থাপনা',
-    bioEn: 'Clinical poultry medicine practitioner helping commercial broiler & breeder sheds optimize feed conversion, water sanitation, and withdrawal compliance.',
-    bioBn: 'বাণিজ্যিক ব্রয়লার ও প্যারেন্ট-স্টক খামারের এফসিআর উন্নতি, পানি শোধন ও উইথড্রয়াল নীতি বাস্তবায়নে পরামর্শদাতা।',
-    avatarInitials: 'FR',
-    avatarTone: 'forest',
-    experienceYears: 8,
-    consultationsServed: 115,
-    verifiedContributionsCount: 8,
-    sponsoredStudentsCount: 1,
-    privacyProtected: true,
-  },
-]
+// No sample doctors. The directory holds only real registered vets: verified reg_vet profiles
+// (list_verified_supervisors RPC, see syncVerifiedDoctorsDirectory) and the signed-in vet's own
+// profile. Kept as an empty export so older imports keep working.
+export const BASELINE_DOCTORS = Object.freeze([])
 
-let memoryDoctors = BASELINE_DOCTORS.map((d) => ({ ...d }))
+// Ids of the demo doctors earlier builds wrote into browser storage; stripped on every read.
+const LEGACY_DEMO_DOCTOR_IDS = new Set(['dr-nafizur', 'dr-sarah', 'dr-tariqul', 'dr-farhana'])
+
+/** Local test identity for a Dev Guest acting as a registered vet (dev server only, never real). */
+export const DEV_GUEST_DOCTOR = Object.freeze({
+  id: 'dev-guest-vet',
+  name: 'Dev Guest Vet (test)',
+  nameBn: 'ডেভ গেস্ট ভেট (টেস্ট)',
+  degrees: 'Local test account',
+  degreesBn: 'লোকাল টেস্ট অ্যাকাউন্ট',
+  regNo: 'TEST-ONLY',
+  location: '',
+  clinic: 'Local test sandbox',
+  clinicBn: 'লোকাল টেস্ট স্যান্ডবক্স',
+  specialty: '',
+  avatarInitials: 'DG',
+  avatarTone: 'sage',
+  experienceYears: 0,
+  consultationsServed: 0,
+  verifiedContributionsCount: 0,
+  sponsoredStudentsCount: 0,
+  isTestIdentity: true,
+})
+
+function initialsFromName(name) {
+  const parts = String(name || '').replace(/^dr\.?\s+/i, '').trim().split(/\s+/).filter(Boolean)
+  return (parts.slice(0, 2).map((p) => p[0]).join('') || 'VT').toUpperCase()
+}
+
+/** Doctor directory row from a real profile (own profile or a list_verified_supervisors row). */
+export function buildDoctorFromProfile(profile) {
+  if (!profile?.id) return null
+  const name = String(profile.full_name || '').trim()
+  return {
+    id: String(profile.id),
+    name,
+    nameBn: name,
+    degrees: String(profile.academic_degrees || profile.designation || '').trim(),
+    regNo: String(profile.bvc_reg_no || '').trim().toUpperCase(),
+    location: [profile.upazila, profile.district].filter(Boolean).join(', '),
+    clinic: String(profile.clinic_details || '').trim(),
+    specialty: String(profile.designation || '').trim(),
+    latitude: profile.latitude ?? null,
+    longitude: profile.longitude ?? null,
+    avatarInitials: initialsFromName(name),
+    avatarTone: 'emerald',
+    experienceYears: 0,
+    consultationsServed: 0,
+    verifiedContributionsCount: Number(profile.verified_contributions_count) || 0,
+    sponsoredStudentsCount: Number(profile.sponsored_students_count) || 0,
+    consultationFeeBdt: profile.consultation_fee_bdt ?? null,
+  }
+}
+
+/**
+ * The vet acting in this session: the signed-in vet's own profile, or the Dev Guest test identity.
+ * Never a stand-in for someone else.
+ */
+export function resolveSelfDoctor(profile, { isDevGuest = false } = {}) {
+  const own = buildDoctorFromProfile(profile)
+  if (own) return own
+  return isDevGuest ? { ...DEV_GUEST_DOCTOR } : null
+}
+
+let memoryDoctors = []
 let memorySchedules = {}
 let memorySlotLocks = {}
-let memoryActiveDoctorSession = { doctorId: BASELINE_DOCTORS[0].id, regNo: BASELINE_DOCTORS[0].regNo }
+let memoryActiveDoctorSession = { doctorId: '', regNo: '' }
 
 function getStorage() {
   if (typeof window === 'undefined') return null
@@ -197,25 +171,8 @@ export function getDoctorLocalizedFields(doc, language = 'en') {
   }
 }
 
-function mergeWithBaseline(list) {
-  const incomingById = new Map()
-  if (Array.isArray(list)) {
-    list.forEach((doc) => {
-      if (doc?.id) incomingById.set(doc.id, doc)
-    })
-  }
-  return BASELINE_DOCTORS.map((base) => {
-    const saved = incomingById.get(base.id)
-    if (!saved) return { ...base }
-    return {
-      ...base,
-      ...saved,
-      experienceYears: Math.max(1, Number(saved.experienceYears) || base.experienceYears),
-      consultationsServed: Math.max(base.consultationsServed, Number(saved.consultationsServed) || base.consultationsServed),
-      verifiedContributionsCount: Math.max(base.verifiedContributionsCount || 0, Number(saved.verifiedContributionsCount) || base.verifiedContributionsCount || 0),
-      sponsoredStudentsCount: Math.max(base.sponsoredStudentsCount || 0, Number(saved.sponsoredStudentsCount) || base.sponsoredStudentsCount || 0),
-    }
-  })
+function withoutDemoDoctors(list) {
+  return (Array.isArray(list) ? list : []).filter((doc) => doc?.id && !LEGACY_DEMO_DOCTOR_IDS.has(doc.id))
 }
 
 function broadcastDoctorsEvent(eventName, detail) {
@@ -249,18 +206,46 @@ function persistDoctorsDirectory(doctors) {
 
 export function getDoctorsDirectory() {
   const storage = getStorage()
-  if (!storage) return memoryDoctors.map((d) => ({ ...d }))
+  if (!storage) return withoutDemoDoctors(memoryDoctors).map((d) => ({ ...d }))
   try {
     const raw = storage.getItem(DOCTORS_STORAGE_KEY)
-    if (!raw) {
-      const seeded = BASELINE_DOCTORS.map((d) => ({ ...d }))
-      storage.setItem(DOCTORS_STORAGE_KEY, JSON.stringify(seeded))
-      return seeded
-    }
-    const parsed = JSON.parse(raw)
-    return mergeWithBaseline(parsed)
+    if (!raw) return []
+    return withoutDemoDoctors(JSON.parse(raw))
   } catch {
-    return BASELINE_DOCTORS.map((d) => ({ ...d }))
+    return []
+  }
+}
+
+/** Adds or refreshes real doctor rows (keeps local counters already recorded for them). */
+export function upsertDoctorsDirectory(doctors = []) {
+  const incoming = withoutDemoDoctors(doctors)
+  if (incoming.length === 0) return getDoctorsDirectory()
+  const current = getDoctorsDirectory()
+  const byId = new Map(current.map((doc) => [doc.id, doc]))
+  incoming.forEach((doc) => {
+    const prev = byId.get(doc.id)
+    byId.set(doc.id, prev
+      ? {
+          ...prev,
+          ...doc,
+          consultationsServed: Math.max(Number(prev.consultationsServed) || 0, Number(doc.consultationsServed) || 0),
+          verifiedContributionsCount: Math.max(Number(prev.verifiedContributionsCount) || 0, Number(doc.verifiedContributionsCount) || 0),
+          sponsoredStudentsCount: Math.max(Number(prev.sponsoredStudentsCount) || 0, Number(doc.sponsoredStudentsCount) || 0),
+        }
+      : doc)
+  })
+  return persistDoctorsDirectory(Array.from(byId.values()))
+}
+
+/** Loads verified registered vets (public RPC) into the directory. Returns the directory. */
+export async function syncVerifiedDoctorsDirectory(supabaseClient) {
+  if (!supabaseClient?.rpc) return getDoctorsDirectory()
+  try {
+    const { data, error } = await supabaseClient.rpc('list_verified_supervisors', { search_query: '' })
+    if (error || !Array.isArray(data)) return getDoctorsDirectory()
+    return upsertDoctorsDirectory(data.map(buildDoctorFromProfile).filter(Boolean))
+  } catch {
+    return getDoctorsDirectory()
   }
 }
 
@@ -279,7 +264,7 @@ export function findDoctorProfile({ id = '', name = '', regNo = '' } = {}, list 
     const byName = doctors.find((d) => normalizeDoctorBaseName(d.name) === target)
     if (byName) return byName
   }
-  return doctors[0]
+  return null
 }
 
 export function incrementDoctorServiceCounter({ doctorId = '', doctorName = '', bvcRegNo = '' } = {}) {
@@ -381,8 +366,8 @@ export function getAuthenticatedDoctorSession(appRole = 'FARMER') {
   return Object.freeze({
     isAuthenticatedDoctor: true,
     role: 'REGISTERED_VET',
-    doctorId: matched.id,
-    regNo: matched.regNo,
+    doctorId: matched?.id || null,
+    regNo: matched?.regNo || '',
   })
 }
 
@@ -762,5 +747,5 @@ export function releaseDoctorTimeSlot({
 export function clearMemorySlotStateForTests() {
   memorySchedules = {}
   memorySlotLocks = {}
-  memoryActiveDoctorSession = { doctorId: BASELINE_DOCTORS[0].id, regNo: BASELINE_DOCTORS[0].regNo }
+  memoryActiveDoctorSession = { doctorId: '', regNo: '' }
 }

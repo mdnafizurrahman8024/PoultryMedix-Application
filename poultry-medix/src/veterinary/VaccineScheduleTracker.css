@@ -953,3 +953,14 @@ html[data-theme="dark"] .vaccine-prep-body {
     transition: none;
   }
 }
+
+/* List ⇄ Calendar toggle and a separate overdue colour (due today = red, overdue = dark red). */
+.vaccine-view-toggle {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.vaccine-cal-chip--overdue {
+  background: #7f1d1d;
+  color: #fff;
+}
