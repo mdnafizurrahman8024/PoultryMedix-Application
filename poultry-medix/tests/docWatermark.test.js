@@ -35,18 +35,32 @@ test('printable / downloadable payment receipt carries the logo watermark (EN an
   }
 })
 
-test('launch splash fades out and is removed after the minimum time', async () => {
+test('launch splash lifts away after the minimum time and the app slides in', async () => {
   const classes = new Set()
+  const rootClasses = new Set()
   let removed = false
   const splash = {
     classList: { add: (c) => classes.add(c) },
     setAttribute() {},
     remove: () => { removed = true },
   }
-  const doc = { getElementById: (id) => (id === 'pm-splash' ? splash : null) }
+  const root = { classList: { add: (c) => rootClasses.add(c) } }
+  const doc = { getElementById: (id) => ({ 'pm-splash': splash, root })[id] ?? null }
   assert.equal(dismissLaunchSplash({ minMs: 0, doc }), true)
   await new Promise((r) => setTimeout(r, 560))
   assert.ok(classes.has('pm-splash--out'))
+  assert.ok(rootClasses.has('pm-root-enter'))
   assert.equal(removed, true)
   assert.equal(dismissLaunchSplash({ doc: { getElementById: () => null } }), false)
+})
+
+test('index.html launch screen: mint in every mode, logo card, progress bar beneath it', async () => {
+  const { readFileSync } = await import('node:fs')
+  const html = readFileSync(fileURLToPath(new URL('../index.html', import.meta.url)), 'utf8')
+  assert.match(html, /linear-gradient\(180deg, #f2fbf7 0%, #e6f6ee 100%\)/)
+  assert.doesNotMatch(html, /pm-splash--dark|prefers-color-scheme/, 'no dark-green variant')
+  const card = html.indexOf('class="pm-splash__card"')
+  const bar = html.indexOf('class="pm-splash__bar"')
+  assert.ok(card > 0 && bar > card, 'bar comes after the card')
+  assert.ok(html.indexOf('logo-emblem-512.png', card) < bar && html.indexOf('pm-splash__name', card) < bar, 'logo + title inside the card')
 })

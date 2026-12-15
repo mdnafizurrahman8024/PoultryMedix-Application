@@ -1,6 +1,7 @@
-// Removes the launch screen painted by index.html (#pm-splash) once the app has rendered: it stays
-// at least `minMs` from page start so the entrance animation is never cut off, then fades out.
-export function dismissLaunchSplash({ minMs = 900, doc = globalThis.document } = {}) {
+// Removes the launch screen painted by index.html (#pm-splash) once the app has rendered. It stays
+// at least `minMs` from page start (~1.6 s, like the Android intro) so the entrance and the progress
+// bar are never cut short, then lifts away (fade + slight scale) while the app fades and slides in.
+export function dismissLaunchSplash({ minMs = 1250, doc = globalThis.document } = {}) {
   const splash = doc?.getElementById?.('pm-splash')
   if (!splash) return false
   const elapsed = typeof performance !== 'undefined' ? performance.now() : minMs
@@ -8,6 +9,7 @@ export function dismissLaunchSplash({ minMs = 900, doc = globalThis.document } =
   setTimeout(() => {
     splash.classList.add('pm-splash--out')
     splash.setAttribute('aria-hidden', 'true')
+    doc.getElementById?.('root')?.classList?.add('pm-root-enter')
     setTimeout(() => splash.remove(), 480)
   }, wait)
   return true
