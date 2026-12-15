@@ -8,6 +8,7 @@
 
 import { BASELINE_DOCTORS, formatVetHeaderDisplay } from './doctorsStore.js'
 import { DOC_WATERMARK_CSS, docWatermarkHtml } from './docWatermark.js'
+import { isPaymentSettled } from './mfsPayments.js'
 
 export const CONSULTATION_FEE_BDT = 500
 export const PAYMENT_SYNC_CHANNEL = 'poultrymedix_payment_sync'
@@ -807,6 +808,25 @@ export function buildDigitalReceiptMarkup(receipt, language = 'en') {
     }[ch]))
 
   const title = isBn ? 'পোল্ট্রিমেডিক্স ডিজিটাল পেমেন্ট রিসিট' : 'PoultryMedix Digital Payment Receipt'
+  const rawStatus = receipt.paymentStatus || receipt.status || 'Completed'
+  const isSettled = isPaymentSettled(rawStatus)
+  const statusKey = String(rawStatus).toLowerCase()
+  const statusLabel = statusKey === 'verified'
+    ? (isBn ? 'যাচাইকৃত' : 'Verified')
+    : statusKey === 'payment pending'
+      ? (isBn ? 'পেমেন্ট অপেক্ষমাণ' : 'Payment pending')
+      : rawStatus
+  const isMfs = receipt.paymentMode === 'mfs'
+  const watermarkCaption = isSettled
+    ? (isBn ? 'পোল্ট্রিমেডিক্স • যাচাইকৃত ডিজিটাল রিসিট' : 'PoultryMedix • Verified Digital Receipt')
+    : (isBn ? 'পোল্ট্রিমেডিক্স • ডিজিটাল পেমেন্ট রিসিট' : 'PoultryMedix • Digital Payment Receipt')
+  const mfsNote = isSettled
+    ? (isBn
+      ? `পেমেন্টটি ${escape(receipt.paymentMethodLabel || receipt.method)}-এ পাঠানো হয়েছে এবং পেমেন্ট এসএমএস মিলিয়ে স্বয়ংক্রিয়ভাবে যাচাই করা হয়েছে (TrxID ${escape(receipt.mfsTransactionId)})। পরামর্শের সময় শুধু ইন-অ্যাপ রুম (${escape(receipt.roomCode || receipt.trxId)}) ব্যবহার করুন।`
+      : `Paid by ${escape(receipt.paymentMethodLabel || receipt.method)} and verified automatically against the payment SMS (TrxID ${escape(receipt.mfsTransactionId)}). Join only via the in-app Room (${escape(receipt.roomCode || receipt.trxId)}).`)
+    : (isBn
+      ? `এই বুকিংয়ের পেমেন্ট (TrxID ${escape(receipt.mfsTransactionId)}) এখনো যাচাই বাকি। পেমেন্ট এসএমএস পৌঁছালেই এটি নিজে থেকে যাচাই হবে; এটি এখনো চূড়ান্ত পেমেন্ট প্রমাণ নয়।`
+      : `Payment for this booking (TrxID ${escape(receipt.mfsTransactionId)}) is still waiting for verification. It is verified automatically as soon as the payment SMS arrives; this is not yet proof of payment.`)
   return `<!doctype html>
 <html>
 <head>
@@ -819,6 +839,7 @@ export function buildDigitalReceiptMarkup(receipt, language = 'en') {
     .brand { font-size: 20px; font-weight: 800; color: #047857; margin: 0; }
     .sub { font-size: 11px; color: #475569; margin-top: 2px; }
     .status { display: inline-block; padding: 4px 10px; border-radius: 999px; background: #dcfce7; color: #166534; font-weight: 800; font-size: 11px; }
+    .status.pending { background: #fef3c7; color: #92400e; }
     .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 10px; padding: 14px; margin-bottom: 16px; }
     .cell span { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; color: #64748b; font-weight: 700; }
     .cell strong { font-size: 13px; color: #0f172a; }
@@ -830,14 +851,14 @@ ${DOC_WATERMARK_CSS}
   </style>
 </head>
 <body>
-  ${docWatermarkHtml({ caption: isBn ? 'পোল্ট্রিমেডিক্স • যাচাইকৃত ডিজিটাল রিসিট' : 'PoultryMedix • Verified Digital Receipt' })}
+  ${docWatermarkHtml({ caption: watermarkCaption })}
   <div class="hdr">
     <div>
       <h1 class="brand">POULTRYMEDIX AI</h1>
       <div class="sub">${escape(title)} · ${escape(isBn ? 'গোপনীয়তা-সুরক্ষিত প্ল্যাটফর্ম কল' : 'Privacy-Protected Platform Call')}</div>
     </div>
     <div style="text-align:right">
-      <div class="status">${escape(receipt.status || 'Completed')}</div>
+      <div class="status${isSettled ? '' : ' pending'}">${escape(statusLabel)}</div>
       <div style="font-size:12px;font-weight:700;margin-top:6px">${escape(receipt.trxId || receipt.id)}</div>
       ${receipt.roomCode ? `<div style="font-size:11px;color:#047857;font-weight:700">Room: ${escape(receipt.roomCode)}</div>` : ''}
       <div style="font-size:11px;color:#64748b">${escape(receipt.formattedDate || new Date(receipt.timestamp || Date.now()).toLocaleString())}</div>
@@ -847,7 +868,7 @@ ${DOC_WATERMARK_CSS}
     <div class="cell"><span>${isBn ? 'নিবন্ধিত পশুচিকিৎসক' : 'Veterinarian'}</span><strong>${escape(receipt.doctorName || receipt.vetName || DEMO_VETERINARIAN.name)}</strong><div style="font-size:11px;color:#047857">${escape(receipt.bvcRegNo || DEMO_VETERINARIAN.regNo)}</div></div>
     <div class="cell"><span>${isBn ? 'খামারি ও খামার' : 'Farmer & Farm'}</span><strong>${escape(receipt.farmerName || 'Registered Farmer')}</strong><div style="font-size:11px;color:#475569">${escape([receipt.farmName, receipt.district].filter(Boolean).join(' · '))}</div></div>
     <div class="cell"><span>${isBn ? 'নির্ধারিত তারিখ ও সময়' : 'Scheduled Slot'}</span><strong>${escape(receipt.bookingDate || '—')} · ${escape(receipt.bookingTime || '—')}</strong></div>
-    <div class="cell"><span>${isBn ? 'পেমেন্ট মাধ্যম ও হিসাব' : 'Payment Method & Account'}</span><strong>${escape(receipt.paymentMethodLabel || receipt.method || 'bKash')} (${escape(receipt.accountMask || 'Verified')})</strong>${receipt.gatewayTrxRef ? `<div style="font-size:11px;color:#475569">Gateway Ref: ${escape(receipt.gatewayTrxRef)}</div>` : ''}</div>
+    <div class="cell"><span>${isBn ? 'পেমেন্ট মাধ্যম ও হিসাব' : 'Payment Method & Account'}</span><strong>${escape(receipt.paymentMethodLabel || receipt.method || 'bKash')} (${escape(receipt.accountMask || 'Verified')})</strong>${receipt.mfsTransactionId ? `<div style="font-size:11px;color:#475569">TrxID: ${escape(receipt.mfsTransactionId)}</div>` : ''}${receipt.gatewayTrxRef ? `<div style="font-size:11px;color:#475569">Gateway Ref: ${escape(receipt.gatewayTrxRef)}</div>` : ''}</div>
   </div>
   <div class="amount-box">
     <div>
@@ -857,10 +878,11 @@ ${DOC_WATERMARK_CSS}
     <div class="amount-val">৳ ${escape(Number(receipt.amount) || 500)}</div>
   </div>
   <div class="note">
-    <strong>${isBn ? 'প্ল্যাটফর্ম গেটওয়ে যাচাই ও গোপনীয়তা:' : 'Gateway Verification & Platform Privacy:'}</strong>
+    ${isMfs ? `<strong>${isBn ? 'পেমেন্ট যাচাই ও গোপনীয়তা:' : 'Payment Verification & Privacy:'}</strong>
+    ${mfsNote}` : `<strong>${isBn ? 'প্ল্যাটফর্ম গেটওয়ে যাচাই ও গোপনীয়তা:' : 'Gateway Verification & Platform Privacy:'}</strong>
     ${isBn
       ? `এই ডিজিটাল পেমেন্ট স্লিপটি সার্ভার-যাচাইকৃত পেমেন্ট সেশন (${escape(String(receipt.paymentMode || 'sandbox').toUpperCase())} মোড)-এর মাধ্যমে সিঙ্ক হয়েছে। পরামর্শের সময় শুধুমাত্র ইন-অ্যাপ রুম (${escape(receipt.roomCode || receipt.trxId)}) ব্যবহার করুন।`
-      : `Settled and synced via PoultryMedix verified gateway checkout (${escape(String(receipt.paymentMode || 'sandbox').toUpperCase())} mode). Join via the unified in-app Room (${escape(receipt.roomCode || receipt.trxId)}).`}
+      : `Settled and synced via PoultryMedix verified gateway checkout (${escape(String(receipt.paymentMode || 'sandbox').toUpperCase())} mode). Join via the unified in-app Room (${escape(receipt.roomCode || receipt.trxId)}).`}`}
   </div>
   <script>window.addEventListener('load', () => window.print())</script>
 </body>

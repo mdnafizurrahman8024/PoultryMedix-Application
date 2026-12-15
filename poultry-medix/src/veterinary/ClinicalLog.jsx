@@ -25,8 +25,19 @@ import { useLanguage } from '../context/useLanguage.js'
 import { readHistory } from './historyStore.js'
 import {
   getClinicalLogs,
+  updatePaymentRecordsByPaymentId,
   CLINICAL_LOGS_UPDATED_EVENT,
 } from '../lib/clinicalLogsStore.js'
+import DocWatermark from '../components/DocWatermark.jsx'
+import {
+  PAYMENT_STATUS_FAILED,
+  PAYMENT_STATUS_PENDING,
+  isPaymentSettled,
+  paymentStatusKey,
+  recheckMfsPayment,
+  verifiedRecordPatch,
+} from '../lib/mfsPaymentsApp.js'
+import './MfsCheckout.css'
 import {
   ANALYTICS_UPDATED_EVENT,
   getOneHealthSurveillanceSummary,
@@ -931,9 +942,10 @@ function SummaryCard({ record, locale, language, labels, onSelect, onStatus, t }
     ].filter(Boolean).join(' · ')
     typeLabel = language === 'bn' ? '💳 পেমেন্ট রিসিট' : '💳 Payment Receipt'
     badgeClass = 'vet'
+    const payStatus = record.paymentStatus || record.status || ''
     rightMetric = (
-      <span className="history-metric-pill confidence">
-        {record.status || record.paymentStatus || (language === 'bn' ? 'সম্পন্ন' : 'Completed')}
+      <span className={record.paymentId && !isPaymentSettled(payStatus) ? `pmx-mfs-status-pill is-${String(payStatus).toLowerCase() === 'failed' ? 'failed' : 'pending'}` : 'history-metric-pill confidence'}>
+        {paymentStatusKey(payStatus) ? t(paymentStatusKey(payStatus)) : (payStatus || (language === 'bn' ? 'সম্পন্ন' : 'Completed'))}
       </span>
     )
   } else if (isCallSession) {
@@ -974,7 +986,9 @@ function SummaryCard({ record, locale, language, labels, onSelect, onStatus, t }
     badgeClass = 'vet'
     rightMetric = (
       <span className={`history-status${isUpcoming ? ' history-status--upcoming' : ''}`}>
-        {isUpcoming ? t('historyUpcoming') : (record.paymentStatus || t('historyBookingConfirmed'))}
+        {isUpcoming
+          ? t('historyUpcoming')
+          : (paymentStatusKey(record.paymentStatus) ? t(paymentStatusKey(record.paymentStatus)) : (record.paymentStatus || t('historyBookingConfirmed')))}
       </span>
     )
   } else if (isChat) {
@@ -1087,6 +1101,17 @@ function SummaryCard({ record, locale, language, labels, onSelect, onStatus, t }
   )
 }
 
+/** Payment receipts in the Clinical Log carry the PoultryMedix logo watermark, like the receipt modal. */
+function ReceiptWatermarkWrap({ active, caption, children }) {
+  if (!active) return <>{children}</>
+  return (
+    <div className="pmx-receipt-sheet--watermarked" style={{ display: 'grid', gap: '12px', borderRadius: '10px' }}>
+      <DocWatermark caption={caption} />
+      {children}
+    </div>
+  )
+}
+
 /**
  * Unified Details Modal for Prescriptions, Smart Diagnosis, Vet Bookings, and AI Chats
  */
@@ -1099,6 +1124,11 @@ function RecordDetailModal({ record, locale, language, labels, t, onClose, onSta
     }
   }, [])
 
+  // MFS payments: a pending payment can be re-checked here; the stored records update in place.
+  const [paymentStatusOverride, setPaymentStatusOverride] = useState('')
+  const [rechecking, setRechecking] = useState(false)
+  const [recheckNote, setRecheckNote] = useState('')
+
   const type = record.type
   const isPrescription = type === 'prescription'
   const isDiagnosis = type === 'diagnosis'
@@ -1107,6 +1137,36 @@ function RecordDetailModal({ record, locale, language, labels, t, onClose, onSta
   const isCallSession = type === 'consultation_call'
   const isConsultation = !isPayment && !isCallSession && (type === 'consultation' || type === 'appointment')
   const isChat = type === 'chat'
+  const recordPayStatus = paymentStatusOverride || record.paymentStatus || record.status || ''
+  const payStatusLabel = paymentStatusKey(recordPayStatus) ? t(paymentStatusKey(recordPayStatus)) : recordPayStatus
+  const canRecheckPayment = Boolean(record.paymentId) && recordPayStatus === PAYMENT_STATUS_PENDING
+  const printableRecord = paymentStatusOverride
+    ? { ...record, status: paymentStatusOverride, paymentStatus: paymentStatusOverride }
+    : record
+
+  async function handleRecheckPayment() {
+    if (!record.paymentId || rechecking) return
+    setRechecking(true)
+    setRecheckNote('')
+    try {
+      const outcome = await recheckMfsPayment(record.paymentId)
+      if (outcome.state === 'verified') {
+        updatePaymentRecordsByPaymentId(record.paymentId, verifiedRecordPatch(outcome.payment))
+        setPaymentStatusOverride('Verified')
+        setRecheckNote(t('mfsVerifiedTitle'))
+      } else if (outcome.state === 'failed') {
+        updatePaymentRecordsByPaymentId(record.paymentId, { paymentStatus: PAYMENT_STATUS_FAILED, paymentStatusKey: 'mfsStatusFailed' })
+        setPaymentStatusOverride(PAYMENT_STATUS_FAILED)
+        setRecheckNote(t(outcome.code === 'trx_already_used' ? 'mfsErrTrxUsed' : outcome.code === 'sender_mismatch' ? 'mfsErrSenderMismatch' : 'mfsErrAmountMismatch'))
+      } else if (outcome.state === 'pending') {
+        setRecheckNote(t('mfsStillPending', { ref: record.trxId || record.id }))
+      } else {
+        setRecheckNote(t('mfsRecheckFailedNote', { ref: record.trxId || record.id }))
+      }
+    } finally {
+      setRechecking(false)
+    }
+  }
   const modalDisease = record.disease || record.primaryDisease || ''
   const zoonotic = (isDiagnosis || isSurveillance) ? getZoonoticInfo(modalDisease) : { isZoonotic: false }
 
@@ -1319,7 +1379,12 @@ function RecordDetailModal({ record, locale, language, labels, t, onClose, onSta
 
           {/* PAYMENT RECEIPT / CALL SESSION / VET CONSULTATION DETAIL */}
           {(isConsultation || isPayment || isCallSession) && (
-            <>
+            <ReceiptWatermarkWrap
+              active={isPayment}
+              caption={isPaymentSettled(recordPayStatus)
+                ? (language === 'bn' ? 'পোল্ট্রিমেডিক্স • যাচাইকৃত রিসিট' : 'PoultryMedix • Verified Receipt')
+                : (language === 'bn' ? 'পোল্ট্রিমেডিক্স • পেমেন্ট রিসিট' : 'PoultryMedix • Payment Receipt')}
+            >
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '10px', background: '#f8fafc', padding: '12px 14px', borderRadius: '10px', border: '1px solid #e2e8f0' }} className="dark:bg-gray-800 dark:border-gray-700">
                 {isCallSession ? (
                   <div>
@@ -1352,19 +1417,39 @@ function RecordDetailModal({ record, locale, language, labels, t, onClose, onSta
                   <div>
                     <small style={{ color: '#64748b', display: 'block', fontSize: '10px', fontWeight: 700 }}>{t('historyFeePaymentUpper')}</small>
                     <strong className="dark:text-white">৳ {Number(record.amount) || 500} ({record.paymentMethodLabel || record.method || record.paymentMethod || 'bKash'})</strong>
-                    <div style={{ fontSize: '11px', color: '#15803d', fontWeight: 600 }}>
-                      {record.status || record.paymentStatus || t('historyBookingConfirmed')}
+                    <div style={{ fontSize: '11px', color: record.paymentId && !isPaymentSettled(recordPayStatus) ? '#b45309' : '#15803d', fontWeight: 600 }}>
+                      {payStatusLabel || t('historyBookingConfirmed')}
                       {record.accountMask ? ` · ${record.accountMask}` : ''}
                     </div>
+                    {record.mfsTransactionId && (
+                      <div style={{ fontSize: '11px', color: '#475569', fontWeight: 600 }}>
+                        {t('mfsTrxShort')}: {record.mfsTransactionId}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
+
+              {canRecheckPayment && (
+                <div className="pmx-mfs-state is-pending" role="status">
+                  <div>
+                    <strong>{t('mfsPendingTitle')}</strong>
+                    <p>{t('mfsClinicalPendingNote')}</p>
+                    <div>
+                      <button type="button" className="history-action-btn" onClick={handleRecheckPayment} disabled={rechecking}>
+                        {rechecking ? t('mfsVerifying') : t('mfsRecheckBtn')}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+              {recheckNote && <p className="telemedicine-status" role="status">{recheckNote}</p>}
 
               <div>
                 <h3>{t('historyConsultationConcern')}</h3>
                 <p style={{ marginTop: '4px' }}>{record.concern || t('historyNoDetails')}</p>
               </div>
-            </>
+            </ReceiptWatermarkWrap>
           )}
 
           {/* AI CHAT FULL TRANSCRIPT MODAL */}
@@ -1417,7 +1502,7 @@ function RecordDetailModal({ record, locale, language, labels, t, onClose, onSta
                       : isDiagnosis
                       ? diagnosisMarkup(record)
                       : isPayment
-                      ? buildDigitalReceiptMarkup(record, language)
+                      ? buildDigitalReceiptMarkup(printableRecord, language)
                       : isCallSession
                       ? callSessionMarkup(record)
                       : consultationMarkup(record),

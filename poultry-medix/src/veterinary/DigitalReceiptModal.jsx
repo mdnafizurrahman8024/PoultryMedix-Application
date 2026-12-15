@@ -9,8 +9,10 @@ import {
   X,
 } from 'lucide-react'
 import { buildDigitalReceiptMarkup } from '../lib/paymentAdapter.js'
+import { isPaymentSettled, paymentStatusKey } from '../lib/mfsPayments.js'
 import DocWatermark from '../components/DocWatermark.jsx'
 import { useLanguage } from '../context/useLanguage.js'
+import './MfsCheckout.css'
 
 export default function DigitalReceiptModal({
   receipt,
@@ -34,6 +36,10 @@ export default function DigitalReceiptModal({
   }, [onClose])
 
   if (!receipt) return null
+  const rawStatus = receipt.paymentStatus || receipt.status || 'Completed'
+  const isSettled = isPaymentSettled(rawStatus)
+  const statusLabel = paymentStatusKey(rawStatus) ? t(paymentStatusKey(rawStatus)) : rawStatus
+  const isMfs = receipt.paymentMode === 'mfs'
 
   function handlePrintReceipt() {
     const html = buildDigitalReceiptMarkup(receipt, language)
@@ -79,9 +85,9 @@ export default function DigitalReceiptModal({
       >
         <header className="pmx-modal-header dark:bg-gray-950 dark:border-gray-800">
           <div>
-            <span className="pmx-receipt-verified-badge">
-              <CheckCircle2 size={13} aria-hidden="true" />
-              {t('receiptVerifiedBadge')}
+            <span className={`pmx-receipt-verified-badge${isSettled ? '' : ' is-pending'}`}>
+              {isSettled ? <CheckCircle2 size={13} aria-hidden="true" /> : <Clock size={13} aria-hidden="true" />}
+              {isSettled ? t('receiptVerifiedBadge') : t('mfsReceiptPendingBadge')}
             </span>
             <h2 id="pmx-receipt-title">{t('receiptModalTitle')}</h2>
           </div>
@@ -97,7 +103,11 @@ export default function DigitalReceiptModal({
 
         <div className="pmx-modal-body">
           <div className="pmx-receipt-sheet pmx-receipt-sheet--watermarked dark:bg-gray-800 dark:border-gray-700">
-            <DocWatermark caption={isBn ? 'পোল্ট্রিমেডিক্স • যাচাইকৃত রিসিট' : 'PoultryMedix • Verified Receipt'} />
+            <DocWatermark
+              caption={isSettled
+                ? (isBn ? 'পোল্ট্রিমেডিক্স • যাচাইকৃত রিসিট' : 'PoultryMedix • Verified Receipt')
+                : (isBn ? 'পোল্ট্রিমেডিক্স • পেমেন্ট রিসিট' : 'PoultryMedix • Payment Receipt')}
+            />
             <div className="pmx-receipt-top">
               <div>
                 <small>{t('receiptTransactionId')}</small>
@@ -108,7 +118,7 @@ export default function DigitalReceiptModal({
                   </div>
                 )}
               </div>
-              <span className="pmx-receipt-status">{receipt.status || 'Completed'}</span>
+              <span className={`pmx-receipt-status${isSettled ? '' : ' is-pending'}`}>{statusLabel}</span>
             </div>
 
             <div className="pmx-receipt-grid">
@@ -128,7 +138,8 @@ export default function DigitalReceiptModal({
               </div>
               <div>
                 <small>{t('checkoutMethodLabel')}</small>
-                <strong>{receipt.paymentMethodLabel} ({receipt.accountMask})</strong>
+                <strong>{receipt.paymentMethodLabel}{receipt.accountMask ? ` (${receipt.accountMask})` : ''}</strong>
+                {receipt.mfsTransactionId && <span>{t('mfsTrxShort')}: {receipt.mfsTransactionId}</span>}
                 {receipt.gatewayTrxRef && <span>Ref: {receipt.gatewayTrxRef}</span>}
               </div>
             </div>
@@ -153,7 +164,7 @@ export default function DigitalReceiptModal({
 
             <p className="pmx-receipt-sync-note">
               <ShieldCheck size={13} style={{ display: 'inline', marginRight: 5 }} aria-hidden="true" />
-              {t('receiptSyncedNote')}
+              {isMfs ? t(isSettled ? 'mfsReceiptVerifiedNote' : 'mfsReceiptPendingNote') : t('receiptSyncedNote')}
             </p>
           </div>
 

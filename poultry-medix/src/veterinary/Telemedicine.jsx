@@ -11,6 +11,7 @@ import {
   saveConsultationLog,
   savePaymentLog,
   savePrescriptionLog,
+  updatePaymentRecordsByPaymentId,
   CLINICAL_LOGS_UPDATED_EVENT,
 } from '../lib/clinicalLogsStore.js'
 import {
@@ -124,7 +125,21 @@ import {
   isFiniteCoordinatePair,
   resolvePlaceTextCoordinates,
 } from '../lib/geoLocation.js'
-import PaymentCheckoutModal from './PaymentCheckoutModal.jsx'
+// Personal MFS / bank checkout (docs/MFS_PAYMENTS.md). The gateway checkout (PaymentCheckoutModal)
+// stays in the repo, unused here, until a gateway is plugged back in.
+import MfsCheckoutModal from './MfsCheckoutModal.jsx'
+import {
+  PAYMENT_STATUS_PENDING,
+  PAYMENT_STATUS_VERIFIED,
+  createBookingReference,
+  isPaymentSettled,
+  maskSenderNumber,
+  paymentStatusKey,
+  recheckMfsPayment,
+  syncPendingMfsPayments,
+  toMfsMethodId,
+  verifiedRecordPatch,
+} from '../lib/mfsPaymentsApp.js'
 import { requestSignIn } from '../lib/devAccess.js'
 import DigitalReceiptModal from './DigitalReceiptModal.jsx'
 import ConsultationCallRoom from './ConsultationCallRoom.jsx'
@@ -241,6 +256,22 @@ function loadConsultationBookings() {
   })
 }
 
+/** Tells the booked vet about a booking whose MFS payment was verified after it was held. */
+async function notifyDoctorForMfsBooking(record) {
+  try {
+    const doc = findDoctorProfile({ id: record.doctorId, name: record.doctorName || record.vetName, regNo: record.bvcRegNo }, getDoctorsDirectory())
+    await dispatchDoctorBookingNotifications({
+      receipt: record,
+      doctor: doc,
+      roomCode: record.roomCode,
+      shedSummary: record.shedSummary,
+      aiDiagnosisSummary: record.aiDiagnosisSummary,
+    })
+  } catch (error) {
+    console.warn('[mfs] Doctor notification not sent.', error?.message || error)
+  }
+}
+
 function getOrCreateFarmerClientId() {
   if (typeof window === 'undefined') return 'farmer-client'
   try {
@@ -331,7 +362,11 @@ export default function Telemedicine() {
   const [bookingMessage, setBookingMessage] = useState('')
   const [checkoutOpen, setCheckoutOpen] = useState(false)
   const [checkoutBooking, setCheckoutBooking] = useState(null)
+  const [checkoutBookingRef, setCheckoutBookingRef] = useState('')
   const [verifiedReceipt, setVerifiedReceipt] = useState(null)
+  // Booking held while its MFS payment waits for the payment SMS (not yet a paid booking).
+  const [pendingReceipt, setPendingReceipt] = useState(null)
+  const [recheckingPaymentId, setRecheckingPaymentId] = useState('')
   const [receiptModalOpen, setReceiptModalOpen] = useState(false)
   const [devVerifyBusy, setDevVerifyBusy] = useState(false)
   const [callSessionNotice, setCallSessionNotice] = useState('')
@@ -353,7 +388,7 @@ export default function Telemedicine() {
   }, [doctorsList, profile])
   const [slotVersion, setSlotVersion] = useState(0)
   const [pointsRev, setPointsRev] = useState(0)
-  const [usePointsDiscount, setUsePointsDiscount] = useState(false)
+  const [, setUsePointsDiscount] = useState(false)
   const [detailsModalDoctorId, setDetailsModalDoctorId] = useState('')
   const [recentBookings, setRecentBookings] = useState(() => loadConsultationBookings())
   const [callMode, setCallMode] = useState('')
@@ -527,7 +562,7 @@ export default function Telemedicine() {
 
   const activePaidBooking = useMemo(() => {
     if (verifiedReceipt) return verifiedReceipt
-    return recentBookings.find((item) => item?.trxId && item?.roomCode && item?.paymentStatus === 'Completed') || null
+    return recentBookings.find((item) => item?.trxId && item?.roomCode && isPaymentSettled(item?.paymentStatus)) || null
   }, [verifiedReceipt, recentBookings])
 
   const activeRoomCode = activePaidBooking?.roomCode || createCallRoomCode(activePaidBooking?.trxId || '')
@@ -551,8 +586,9 @@ export default function Telemedicine() {
   const pointDiscountQuote = useMemo(() => calculatePointDiscountForConsultation({
     pointsBalance: farmerPointsBalance,
     feeBdt: CONSULTATION_FEE_BDT,
-    enabled: usePointsDiscount,
-  }), [farmerPointsBalance, usePointsDiscount])
+    // The MFS checkout charges the fee the server expects, so the points discount is off for now.
+    enabled: false,
+  }), [farmerPointsBalance])
   const farmerCanJoinCall = Boolean(
     activePaidBooking &&
     scheduleStatus.isWithinWindow &&
@@ -708,6 +744,35 @@ export default function Telemedicine() {
       window.removeEventListener(POULTRYMEDIX_POINTS_UPDATED_EVENT, syncPointsOnly)
     }
   }, [])
+
+  // Keep "Payment pending" bookings in step with the server: the payment SMS can arrive after the
+  // checkout was closed. Also tells the vet about bookings verified elsewhere (Clinical Log re-check).
+  useEffect(() => {
+    let cancelled = false
+    async function syncPendingPayments() {
+      const verifiedIds = await syncPendingMfsPayments()
+      if (cancelled) return
+      const toNotify = getClinicalLogs('consultation').filter((item) => (
+        item?.paymentId && isPaymentSettled(item.paymentStatus) && item.doctorNotified === false
+      ))
+      for (const record of toNotify) {
+        updatePaymentRecordsByPaymentId(record.paymentId, { doctorNotified: true })
+        await notifyDoctorForMfsBooking(record)
+      }
+      if (cancelled || (!verifiedIds.length && !toNotify.length)) return
+      setRecentBookings(loadConsultationBookings())
+      setPendingReceipt((current) => (current && verifiedIds.includes(String(current.paymentId)) ? null : current))
+      setBookingMessage(t('mfsBackgroundVerified'))
+    }
+    syncPendingPayments()
+    window.addEventListener('focus', syncPendingPayments)
+    const timer = window.setInterval(syncPendingPayments, 60_000)
+    return () => {
+      cancelled = true
+      window.removeEventListener('focus', syncPendingPayments)
+      window.clearInterval(timer)
+    }
+  }, [t])
 
   // Auto-sync when returning to app from a same-tab external gateway / wallet redirect
   useEffect(() => {
@@ -1038,7 +1103,103 @@ export default function Telemedicine() {
     if (!cleanFarmer || !cleanFarm || !cleanConcern) return
     setCallMode('')
     setCheckoutBooking(resolved)
+    setCheckoutBookingRef(createBookingReference())
+    setPendingReceipt(null)
     setCheckoutOpen(true)
+  }
+
+  /** Receipt record for a personal MFS / bank payment (same fields as the gateway receipt). */
+  function buildMfsReceipt(payment, status) {
+    const resolved = checkoutBooking || resolveBookingPayloadWithTarget(booking)
+    const ref = payment?.bookingId || checkoutBookingRef || createBookingReference()
+    const methodId = toMfsMethodId(payment?.method) || 'bkash'
+    const createdIso = payment?.createdAt || new Date().toISOString()
+    const roomCode = createCallRoomCode(ref)
+    return {
+      id: ref,
+      trxId: ref,
+      roomCode,
+      roomId: roomCode,
+      timestamp: createdIso,
+      formattedDate: new Date(createdIso).toLocaleString(language === 'bn' ? 'bn-BD' : 'en-BD'),
+      method: methodId,
+      paymentMethod: methodId,
+      paymentMethodLabel: t(`mfsMethod_${methodId}`),
+      accountMask: maskSenderNumber(payment?.senderNumber, methodId),
+      senderNumber: payment?.senderNumber || '',
+      mfsTransactionId: payment?.transactionId || '',
+      paymentId: payment?.id || '',
+      amount: payment?.amountBdt || CONSULTATION_FEE_BDT,
+      currency: 'BDT',
+      doctorId: selectedVet.id,
+      doctorName: selectedVet.name,
+      vetName: selectedVet.name,
+      bvcRegNo: selectedVet.regNo,
+      clinicDetails: selectedVet.clinic,
+      farmerName: sanitizePaymentInput(resolved.farmer, 120),
+      farmName: sanitizePaymentInput(resolved.farm, 120),
+      district: sanitizePaymentInput(resolved.district, 60),
+      bookingDate: resolved.date,
+      bookingTime: resolved.time,
+      concern: sanitizePaymentInput(resolved.concern, 300),
+      paymentMode: 'mfs',
+      provider: 'personal-mfs',
+      purpose: 'telemedicine',
+      verifiedAt: payment?.verifiedAt || null,
+      status,
+      paymentStatus: status,
+    }
+  }
+
+  function handleMfsPending(payment) {
+    handlePaymentVerified(buildMfsReceipt(payment, PAYMENT_STATUS_PENDING), { openReceiptModal: false })
+  }
+
+  function handleMfsVerified(payment, { wasPending = false } = {}) {
+    if (wasPending && payment?.id) {
+      promotePendingBooking(payment, { openReceiptModal: true })
+      return
+    }
+    handlePaymentVerified(buildMfsReceipt(payment, PAYMENT_STATUS_VERIFIED), { openReceiptModal: true })
+  }
+
+  /** A held booking whose payment is now verified: update the stored records and tell the vet. */
+  async function promotePendingBooking(payment, { openReceiptModal = false } = {}) {
+    const paymentId = String(payment?.id || '')
+    if (!paymentId) return
+    const updated = updatePaymentRecordsByPaymentId(paymentId, { ...verifiedRecordPatch(payment), doctorNotified: true })
+    const consult = updated.find((item) => item.type === 'consultation')
+    const base = pendingReceipt?.paymentId === paymentId ? pendingReceipt : (consult || updated[0] || null)
+    setRecentBookings(loadConsultationBookings())
+    if (!base) return
+    const verified = {
+      ...base,
+      ...verifiedRecordPatch(payment),
+      status: PAYMENT_STATUS_VERIFIED,
+      paymentStatus: PAYMENT_STATUS_VERIFIED,
+      paymentMethodLabel: base.paymentMethodLabel,
+    }
+    if (pendingReceipt?.paymentId === paymentId) setPendingReceipt(null)
+    setCheckoutOpen(false)
+    setVerifiedReceipt(verified)
+    setBookingMessage(t('mfsBookingNowVerified', { ref: verified.trxId, doctor: verified.doctorName || verified.vetName }))
+    if (openReceiptModal) setReceiptModalOpen(true)
+    if (consult) await notifyDoctorForMfsBooking(consult)
+  }
+
+  async function handleRecheckPendingBooking(item) {
+    if (!item?.paymentId || recheckingPaymentId) return
+    setRecheckingPaymentId(item.paymentId)
+    try {
+      const outcome = await recheckMfsPayment(item.paymentId)
+      if (outcome.state === 'verified') {
+        await promotePendingBooking(outcome.payment || { id: item.paymentId }, { openReceiptModal: false })
+      } else {
+        setBookingMessage(outcome.state === 'pending' ? t('mfsStillPending', { ref: item.trxId }) : t('mfsRecheckFailedNote', { ref: item.trxId }))
+      }
+    } finally {
+      setRecheckingPaymentId('')
+    }
   }
 
   async function handleQuickDevVerifyAndOpen() {
@@ -1102,6 +1263,8 @@ export default function Telemedicine() {
       setSlotError(lockResult.error || t('slotAlreadyLockedError'))
       return
     }
+    const paymentStatus = receipt.paymentStatus || 'Completed'
+    const isPaymentPending = paymentStatus === PAYMENT_STATUS_PENDING
     setSlotVersion((v) => v + 1)
 
     let redeemedPointsCount = 0
@@ -1154,8 +1317,13 @@ export default function Telemedicine() {
       attachedPrescriptions,
       uploadedAttachments: snapAttachments,
     }
-    setCheckoutOpen(false)
-    setVerifiedReceipt(enrichedReceipt)
+    if (isPaymentPending) {
+      // The checkout stays open on "Waiting for the payment SMS"; the slot is held meanwhile.
+      setPendingReceipt(enrichedReceipt)
+    } else {
+      setCheckoutOpen(false)
+      setVerifiedReceipt(enrichedReceipt)
+    }
     setCallSessionNotice('')
 
     try {
@@ -1180,7 +1348,12 @@ export default function Telemedicine() {
         concern: enrichedReceipt.concern,
         paymentMode: enrichedReceipt.paymentMode,
         roomCode,
-        status: 'Completed',
+        status: paymentStatus,
+        paymentId: enrichedReceipt.paymentId || '',
+        mfsTransactionId: enrichedReceipt.mfsTransactionId || '',
+        senderNumber: enrichedReceipt.senderNumber || '',
+        purpose: 'telemedicine',
+        verifiedAt: enrichedReceipt.verifiedAt || null,
       })
 
       saveConsultationLog({
@@ -1219,7 +1392,11 @@ export default function Telemedicine() {
         currency: 'BDT',
         paymentMethod: enrichedReceipt.method,
         paymentMethodLabel: enrichedReceipt.paymentMethodLabel,
-        paymentStatus: 'Completed',
+        paymentStatus,
+        paymentId: enrichedReceipt.paymentId || '',
+        mfsTransactionId: enrichedReceipt.mfsTransactionId || '',
+        accountMask: enrichedReceipt.accountMask || '',
+        doctorNotified: !isPaymentPending,
       })
 
       saveHistoryEntry('appointment', {
@@ -1244,8 +1421,15 @@ export default function Telemedicine() {
         currency: 'BDT',
         paymentMethod: enrichedReceipt.method,
         paymentMethodLabel: enrichedReceipt.paymentMethodLabel,
-        paymentStatusKey: 'historyBookingConfirmed',
+        paymentStatusKey: isPaymentPending ? 'mfsStatusPending' : 'historyBookingConfirmed',
       })
+      setRecentBookings(loadConsultationBookings())
+
+      setUploadedAttachments([])
+      if (isPaymentPending) {
+        setBookingMessage(t('mfsBookingHeldPending', { ref: enrichedReceipt.trxId, doctor: enrichedReceipt.doctorName }))
+        return
+      }
 
       await dispatchDoctorBookingNotifications({
         receipt: enrichedReceipt,
@@ -1255,7 +1439,6 @@ export default function Telemedicine() {
         aiDiagnosisSummary,
       })
 
-      setUploadedAttachments([])
       setBookingMessage(language === 'bn'
         ? `${enrichedReceipt.doctorName}-এর সাথে বুকিং ও পেমেন্ট (${enrichedReceipt.trxId}) নিশ্চিত হয়েছে! নির্ধারিত সময়ে (${enrichedReceipt.bookingDate} · ${enrichedReceipt.bookingTime}) চিকিৎসক রুম ${roomCode}-এ কল শুরু করবেন।`
         : `Payment verified (${enrichedReceipt.trxId}) with ${enrichedReceipt.doctorName}. Wait in Room ${roomCode} at your scheduled slot (${enrichedReceipt.bookingDate} · ${enrichedReceipt.bookingTime}); the veterinarian will initiate the call.`)
@@ -2140,8 +2323,8 @@ export default function Telemedicine() {
               <label className="pmx-points-discount-toggle">
                 <input
                   type="checkbox"
-                  checked={Boolean(usePointsDiscount && pointDiscountQuote.canApply)}
-                  disabled={!pointDiscountQuote.canApply}
+                  checked={false}
+                  disabled
                   onChange={(event) => setUsePointsDiscount(event.target.checked)}
                 />
                 <span>
@@ -2149,6 +2332,7 @@ export default function Telemedicine() {
                   <small>
                     {t('pointsDiscountConversionNote', { balance: farmerPointsBalance })}
                   </small>
+                  <small>{t('mfsPointsDiscountUnavailable')}</small>
                 </span>
               </label>
               <span className="pmx-points-discount-badge">
@@ -2167,7 +2351,7 @@ export default function Telemedicine() {
               ))}
             </div>
             <p className="telemedicine-payment-note">
-              {PAYMENT_MODE === 'live' ? t('paymentLiveNotice') : t('paymentSandboxNotice')}
+              {t('mfsBookingNotice')}
             </p>
           </fieldset>
           <label className="pmx-telehealth-consent-box dark:bg-gray-900 dark:border-gray-700 dark:text-gray-200">
@@ -2189,7 +2373,8 @@ export default function Telemedicine() {
           )}
           <div className="pmx-booking-submit-row">
             <button className="telemedicine-primary-button" type="submit"><Icon name="lock" size={16} />{t('confirmBookingBtn')}</button>
-            {PAYMENT_MODE === 'sandbox' && (
+            {/* Dev-only shortcut (gateway sandbox); never in a production build, where payments are MFS. */}
+            {import.meta.env.DEV && PAYMENT_MODE === 'sandbox' && (
               <button
                 type="button"
                 className="pmx-dev-quick-btn"
@@ -2349,6 +2534,21 @@ export default function Telemedicine() {
                           </span>
                         )}
                         {item.roomCode && <span className="pmx-room-code-pill">{item.roomCode}</span>}
+                        {item.paymentId && (
+                          <span className={`pmx-mfs-status-pill${isPaymentSettled(item.paymentStatus) ? '' : ` is-${String(item.paymentStatus).toLowerCase() === 'failed' ? 'failed' : 'pending'}`}`}>
+                            {paymentStatusKey(item.paymentStatus) ? t(paymentStatusKey(item.paymentStatus)) : item.paymentStatus}
+                          </span>
+                        )}
+                        {item.paymentId && item.paymentStatus === PAYMENT_STATUS_PENDING && (
+                          <button
+                            type="button"
+                            className="pmx-cancel-booking-btn"
+                            disabled={recheckingPaymentId === item.paymentId}
+                            onClick={() => handleRecheckPendingBooking(item)}
+                          >
+                            {recheckingPaymentId === item.paymentId ? t('mfsVerifying') : t('mfsRecheckBtn')}
+                          </button>
+                        )}
                         {item.flockSize && (
                           <small className="text-gray-500 dark:text-gray-400">
                             {t(`birdTypes.${normalizeBirdSpecies(item.birdType || 'Broiler')}`, item.birdType || 'Broiler')} · {item.flockSize}{item.age ? ` · ${item.age}` : ''}
@@ -3154,20 +3354,34 @@ export default function Telemedicine() {
         />
       )}
 
-      {checkoutOpen && (
-        <PaymentCheckoutModal
-          booking={checkoutBooking || resolveBookingPayloadWithTarget(booking)}
-          doctor={selectedVet}
-          amountBdt={pointDiscountQuote.finalFeeBdt}
-          districtLabel={t(`districts.${booking.district}`, booking.district)}
-          onClose={() => setCheckoutOpen(false)}
-          onSuccess={handlePaymentVerified}
-        />
-      )}
+      {checkoutOpen && checkoutBookingRef && (() => {
+        const checkoutTarget = checkoutBooking || resolveBookingPayloadWithTarget(booking)
+        return (
+          <MfsCheckoutModal
+            purpose="telemedicine"
+            bookingId={checkoutBookingRef}
+            doctorId={selectedVet.id}
+            amountBdt={pointDiscountQuote.finalFeeBdt}
+            preferredMethod={toMfsMethodId(checkoutTarget.payment)}
+            summaryRows={[
+              { label: t('checkoutDoctorLabel'), value: selectedVet.name },
+              { label: t('checkoutSlotLabel'), value: `${checkoutTarget.date} · ${checkoutTarget.time}` },
+              {
+                label: t('checkoutFarmerLabel'),
+                value: `${sanitizePaymentInput(checkoutTarget.farmer, 80) || t('farmer')} · ${t(`districts.${checkoutTarget.district}`, checkoutTarget.district)}`,
+              },
+              { label: t('mfsBookingRefLabel'), value: checkoutBookingRef },
+            ]}
+            onClose={() => setCheckoutOpen(false)}
+            onPending={handleMfsPending}
+            onVerified={handleMfsVerified}
+          />
+        )
+      })()}
 
-      {receiptModalOpen && verifiedReceipt && (
+      {receiptModalOpen && (verifiedReceipt || pendingReceipt) && (
         <DigitalReceiptModal
-          receipt={verifiedReceipt}
+          receipt={verifiedReceipt || pendingReceipt}
           onClose={() => setReceiptModalOpen(false)}
         />
       )}

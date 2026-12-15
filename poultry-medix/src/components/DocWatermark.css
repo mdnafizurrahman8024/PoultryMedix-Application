@@ -44,6 +44,9 @@
 .pmx-receipt-sheet--watermarked {
   position: relative;
   overflow: hidden;
+  /* overflow: hidden would let a grid / flex parent (a scrolling modal body) squeeze and clip it. */
+  min-height: max-content;
+  flex-shrink: 0;
 }
 
 /* Dark surfaces: a touch stronger, and a light caption, so it stays just visible. */

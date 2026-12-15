@@ -1,0 +1,363 @@
+/* Personal MFS / bank checkout (MfsCheckout.jsx). Brand colours stay on thin accents only. */
+.pmx-mfs-checkout {
+  --pmx-mfs-bkash: #d81b60;
+  --pmx-mfs-nagad: #e8590c;
+  --pmx-mfs-rocket: #7b2d8e;
+  --pmx-mfs-bank: #0f766e;
+  display: grid;
+  gap: 12px;
+  padding: 13px 14px;
+  border: 1px solid #dce6df;
+  border-radius: 13px;
+  background: #ffffff;
+}
+
+.pmx-mfs-amount {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #a7f3d0;
+  border-radius: 10px;
+  background: rgba(236, 253, 245, 0.85);
+  color: #065f46;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pmx-mfs-amount strong {
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.pmx-mfs-form {
+  display: grid;
+  gap: 12px;
+}
+
+.pmx-mfs-step {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.pmx-mfs-step legend,
+.pmx-mfs-step-title {
+  margin: 0 0 2px;
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #1e293b;
+}
+
+.pmx-mfs-methods {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 8px;
+}
+
+.pmx-mfs-method {
+  --pmx-mfs-accent: var(--pmx-mfs-bkash);
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 10px 9px 12px;
+  border: 1px solid #dbe3dd;
+  border-left: 4px solid var(--pmx-mfs-accent);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.9);
+  cursor: pointer;
+  transition: border-color 120ms ease, box-shadow 120ms ease;
+}
+
+.pmx-mfs-method.is-nagad { --pmx-mfs-accent: var(--pmx-mfs-nagad); }
+.pmx-mfs-method.is-rocket { --pmx-mfs-accent: var(--pmx-mfs-rocket); }
+.pmx-mfs-method.is-bank { --pmx-mfs-accent: var(--pmx-mfs-bank); }
+
+.pmx-mfs-method input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.pmx-mfs-method.is-selected {
+  border-color: var(--pmx-mfs-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--pmx-mfs-accent) 22%, transparent);
+}
+
+.pmx-mfs-method:focus-within {
+  outline: 2px solid #059669;
+  outline-offset: 2px;
+}
+
+.pmx-mfs-method-mark {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--pmx-mfs-accent) 12%, transparent);
+  color: var(--pmx-mfs-accent);
+}
+
+.pmx-mfs-method-text {
+  display: grid;
+  line-height: 1.2;
+}
+
+.pmx-mfs-method-text strong {
+  font-size: 13px;
+  color: #0f172a;
+}
+
+.pmx-mfs-method-text small {
+  font-size: 10.5px;
+  color: #64748b;
+}
+
+.pmx-mfs-recipient {
+  --pmx-mfs-accent: var(--pmx-mfs-bkash);
+  padding: 10px 12px;
+  border: 1px solid #e2e8f0;
+  border-top: 3px solid var(--pmx-mfs-accent);
+  border-radius: 10px;
+  background: rgba(248, 250, 252, 0.88);
+}
+
+.pmx-mfs-recipient.is-nagad { --pmx-mfs-accent: var(--pmx-mfs-nagad); }
+.pmx-mfs-recipient.is-rocket { --pmx-mfs-accent: var(--pmx-mfs-rocket); }
+.pmx-mfs-recipient.is-bank { --pmx-mfs-accent: var(--pmx-mfs-bank); }
+
+.pmx-mfs-instruction {
+  margin: 0;
+  font-size: 12px;
+  color: #334155;
+  line-height: 1.5;
+}
+
+.pmx-mfs-account-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pmx-mfs-account-row code {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 7px 10px;
+  border: 1px dashed #94a3b8;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #0f172a;
+  font: 800 17px/1.25 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0.06em;
+  overflow-wrap: anywhere;
+}
+
+.pmx-mfs-account-row code.is-bank {
+  font-size: 12.5px;
+  letter-spacing: 0;
+  font-family: inherit;
+  font-weight: 700;
+}
+
+.pmx-mfs-copy {
+  min-height: 34px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.pmx-mfs-muted {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  font-size: 11.5px;
+  color: #64748b;
+}
+
+.pmx-mfs-safety {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: #92400e;
+}
+
+.pmx-mfs-field-error {
+  font-size: 11px;
+  font-weight: 700;
+  color: #b91c1c;
+}
+
+.pmx-mfs-state {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 13px;
+  border: 1px solid #e2e8f0;
+  border-radius: 11px;
+  background: rgba(248, 250, 252, 0.9);
+  font-size: 12.5px;
+}
+
+.pmx-mfs-state > svg {
+  flex: none;
+  margin-top: 1px;
+}
+
+.pmx-mfs-state > div {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pmx-mfs-state strong {
+  font-size: 13.5px;
+}
+
+.pmx-mfs-state p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.pmx-mfs-state.is-pending {
+  border-color: #fcd34d;
+  background: rgba(255, 251, 235, 0.92);
+  color: #78350f;
+}
+
+.pmx-mfs-state.is-verified {
+  border-color: #86efac;
+  background: rgba(240, 253, 244, 0.92);
+  color: #14532d;
+}
+
+.pmx-mfs-state.is-error {
+  border-color: #fecaca;
+  background: rgba(254, 242, 242, 0.92);
+  color: #991b1b;
+}
+
+.pmx-mfs-state.is-neutral {
+  color: #334155;
+}
+
+.pmx-mfs-dev {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pmx-mfs-dev-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border: 1px dashed #a78bfa;
+  border-radius: 8px;
+  background: transparent;
+  color: #6d28d9;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pmx-mfs-dev small {
+  font-size: 11px;
+  color: #64748b;
+}
+
+.pmx-mfs-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  background: #dcfce7;
+  color: #166534;
+}
+
+.pmx-mfs-status-pill.is-pending {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.pmx-mfs-status-pill.is-failed {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.pmx-receipt-status.is-pending,
+.pmx-receipt-verified-badge.is-pending {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+/* Dark mode */
+html[data-theme="dark"] .pmx-mfs-checkout {
+  border-color: #374151;
+  background: #111827;
+}
+
+html[data-theme="dark"] .pmx-mfs-amount {
+  border-color: #065f46;
+  background: rgba(6, 78, 59, 0.45);
+  color: #a7f3d0;
+}
+
+html[data-theme="dark"] .pmx-mfs-step legend,
+html[data-theme="dark"] .pmx-mfs-step-title,
+html[data-theme="dark"] .pmx-mfs-method-text strong {
+  color: #f1f5f9;
+}
+
+html[data-theme="dark"] .pmx-mfs-method,
+html[data-theme="dark"] .pmx-mfs-recipient {
+  border-color: #374151;
+  background: rgba(31, 41, 55, 0.9);
+}
+
+html[data-theme="dark"] .pmx-mfs-method { border-left-color: var(--pmx-mfs-accent); }
+html[data-theme="dark"] .pmx-mfs-recipient { border-top-color: var(--pmx-mfs-accent); }
+html[data-theme="dark"] .pmx-mfs-method.is-selected { border-color: var(--pmx-mfs-accent); }
+
+html[data-theme="dark"] .pmx-mfs-instruction { color: #d1d5db; }
+html[data-theme="dark"] .pmx-mfs-method-text small,
+html[data-theme="dark"] .pmx-mfs-muted,
+html[data-theme="dark"] .pmx-mfs-dev small { color: #9ca3af; }
+
+html[data-theme="dark"] .pmx-mfs-account-row code {
+  border-color: #4b5563;
+  background: #0b1220;
+  color: #f9fafb;
+}
+
+html[data-theme="dark"] .pmx-mfs-safety { color: #fcd34d; }
+html[data-theme="dark"] .pmx-mfs-field-error { color: #fca5a5; }
+
+html[data-theme="dark"] .pmx-mfs-state { border-color: #374151; background: rgba(31, 41, 55, 0.9); color: #e5e7eb; }
+html[data-theme="dark"] .pmx-mfs-state.is-pending { border-color: #92400e; background: rgba(69, 26, 3, 0.6); color: #fde68a; }
+html[data-theme="dark"] .pmx-mfs-state.is-verified { border-color: #166534; background: rgba(5, 46, 22, 0.6); color: #bbf7d0; }
+html[data-theme="dark"] .pmx-mfs-state.is-error { border-color: #991b1b; background: rgba(69, 10, 10, 0.6); color: #fecaca; }
+
+html[data-theme="dark"] .pmx-mfs-dev-btn { border-color: #7c3aed; color: #c4b5fd; }
+html[data-theme="dark"] .pmx-mfs-status-pill { background: rgba(22, 101, 52, 0.4); color: #bbf7d0; }
+html[data-theme="dark"] .pmx-mfs-status-pill.is-pending,
+html[data-theme="dark"] .pmx-receipt-status.is-pending,
+html[data-theme="dark"] .pmx-receipt-status.is-pending,
+.pmx-receipt-verified-badge.is-pending { background: rgba(146, 64, 14, 0.4); color: #fde68a; }
+html[data-theme="dark"] .pmx-mfs-status-pill.is-failed { background: rgba(153, 27, 27, 0.4); color: #fecaca; }

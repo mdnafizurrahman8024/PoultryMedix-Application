@@ -33,19 +33,46 @@ import {
 } from '../lib/analyticsEngine.js'
 import {
   CLINICAL_LOGS_UPDATED_EVENT,
+  getClinicalLogs,
   saveConsultationLog,
   savePaymentLog,
+  updatePaymentRecordsByPaymentId,
 } from '../lib/clinicalLogsStore.js'
 import { saveHistoryEntry } from './historyStore.js'
 import { SURVEILLANCE_DISTRICTS, getDiseaseDisplayLabel } from '../lib/oneHealthSurveillance.js'
 import { DLS_PORTAL_URL, requestTelemedicineReferral, requestUloDirectoryModal } from '../lib/uloDirectory.js'
-import { consumePendingCheckoutContext, pollGatewayPaymentSession } from '../lib/paymentAdapter.js'
+import { createCallRoomCode } from '../lib/paymentAdapter.js'
+import {
+  PAYMENT_STATUS_FAILED,
+  PAYMENT_STATUS_PENDING,
+  PAYMENT_STATUS_VERIFIED,
+  createBookingReference,
+  isPaymentSettled,
+  maskSenderNumber,
+  parseWorkshopSeatBookingId,
+  recheckMfsPayment,
+  syncPendingMfsPayments,
+  toMfsMethodId,
+  verifiedRecordPatch,
+  workshopSeatBookingId,
+} from '../lib/mfsPaymentsApp.js'
 import ShedBlueprintVisualizer from './ShedBlueprintVisualizer.jsx'
 import ToolGrid from '../components/ToolGrid.jsx'
-import PaymentCheckoutModal from './PaymentCheckoutModal.jsx'
+// Workshop seats are paid with the personal MFS / bank checkout (docs/MFS_PAYMENTS.md, purpose 'workshop').
+import MfsCheckoutModal from './MfsCheckoutModal.jsx'
 import DigitalReceiptModal from './DigitalReceiptModal.jsx'
 import LiveMediaStage from './LiveMediaStage.jsx'
 import LiveQaHandRaisePanel from './LiveQaHandRaisePanel.jsx'
+
+/** Latest MFS seat payment per Farm Blueprint workshop, from the Clinical Log (newest first). */
+function readWorkshopSeatPayments() {
+  const map = {}
+  for (const log of getClinicalLogs('payment')) {
+    if (log?.purpose !== 'workshop' || !log.workshopId || !log.paymentId || map[log.workshopId]) continue
+    map[log.workshopId] = { paymentId: log.paymentId, status: log.paymentStatus || log.status, ref: log.trxId, record: log }
+  }
+  return map
+}
 
 function BiosecurityRadarSvg({ isBn, hasAlert }) {
   return (
@@ -199,6 +226,9 @@ export default function FarmBlueprint() {
   })
   const [bookingConfirmation, setBookingConfirmation] = useState('')
   const [workshopCheckoutOpen, setWorkshopCheckoutOpen] = useState(false)
+  const [seatCheckoutRef, setSeatCheckoutRef] = useState('')
+  const [seatPayments, setSeatPayments] = useState(() => readWorkshopSeatPayments())
+  const [recheckingSeatId, setRecheckingSeatId] = useState('')
   const [workshopReceipt, setWorkshopReceipt] = useState(null)
   const [workshopReceiptOpen, setWorkshopReceiptOpen] = useState(false)
   const [liveWorkshopId, setLiveWorkshopId] = useState('')
@@ -214,16 +244,68 @@ export default function FarmBlueprint() {
     [workshops, activeWorkshopId]
   )
 
+  // Seats confirmed or held ("Payment pending") — shown as the tool's badge.
+  const reservedSeatCount = workshops.filter((ws) => (
+    reservedWorkshopIds.has(ws.id)
+    || (seatPayments[ws.id] && seatPayments[ws.id].status !== PAYMENT_STATUS_FAILED)
+  )).length
+
+  /** Seat receipt for a personal MFS / bank payment (same fields the gateway receipt had). */
+  function buildSeatReceipt(payment, status, workshopObj) {
+    const { ref: parsedRef } = parseWorkshopSeatBookingId(payment?.bookingId)
+    const ref = parsedRef || seatCheckoutRef || createBookingReference(undefined, 'PMX-WS')
+    const methodId = toMfsMethodId(payment?.method) || 'bkash'
+    const createdIso = payment?.createdAt || new Date().toISOString()
+    const roomCode = createCallRoomCode(ref)
+    return {
+      id: ref,
+      trxId: ref,
+      roomCode,
+      roomId: roomCode,
+      timestamp: createdIso,
+      formattedDate: new Date(createdIso).toLocaleString(isBn ? 'bn-BD' : 'en-BD'),
+      method: methodId,
+      paymentMethod: methodId,
+      paymentMethodLabel: t(`mfsMethod_${methodId}`),
+      accountMask: maskSenderNumber(payment?.senderNumber, methodId),
+      senderNumber: payment?.senderNumber || '',
+      mfsTransactionId: payment?.transactionId || '',
+      paymentId: payment?.id || '',
+      amount: payment?.amountBdt || workshopObj.feeBdt,
+      currency: 'BDT',
+      doctorId: workshopObj.vetId,
+      doctorName: workshopObj.vetName,
+      vetName: workshopObj.vetName,
+      bvcRegNo: workshopObj.bvcRegNo,
+      clinicDetails: `${workshopObj.clinicDetails} — Pro Mentorship Workshop`,
+      farmerName: bookingForm.name.trim() || (isBn ? 'নবীন উদ্যোক্তা' : 'New Entrepreneur'),
+      farmName: `${farmType} (${flockSize} ${isBn ? 'টি' : 'birds'})`,
+      district: bookingForm.district || selectedDistrict || 'Rajshahi',
+      bookingDate: workshopObj.scheduleDate,
+      bookingTime: workshopObj.scheduleTime,
+      concern: `[Workshop Seat] ${isBn ? workshopObj.titleBn : workshopObj.titleEn}`,
+      paymentMode: 'mfs',
+      provider: 'personal-mfs',
+      purpose: 'workshop',
+      workshopId: workshopObj.id,
+      verifiedAt: payment?.verifiedAt || null,
+      status,
+      paymentStatus: status,
+    }
+  }
+
   function finalizeWorkshopBooking(receipt, workshopObj) {
     if (!receipt || !workshopObj) return
     const workshopTitle = isBn ? workshopObj.titleBn : workshopObj.titleEn
     const recordId = receipt.id || crypto.randomUUID()
+    const paymentStatus = receipt.paymentStatus || PAYMENT_STATUS_VERIFIED
+    const isPending = paymentStatus === PAYMENT_STATUS_PENDING
 
     savePaymentLog({
       ...receipt,
       id: recordId,
       concern: `[Workshop Seat] ${workshopTitle}`,
-      status: 'Completed',
+      status: paymentStatus,
     })
 
     saveConsultationLog({
@@ -245,7 +327,12 @@ export default function FarmBlueprint() {
       currency: 'BDT',
       paymentMethod: receipt.method,
       paymentMethodLabel: receipt.paymentMethodLabel,
-      paymentStatus: 'Completed',
+      paymentStatus,
+      paymentId: receipt.paymentId || '',
+      mfsTransactionId: receipt.mfsTransactionId || '',
+      accountMask: receipt.accountMask || '',
+      // Workshop seats have no telemedicine vet notification.
+      doctorNotified: true,
     })
 
     saveHistoryEntry('appointment', {
@@ -266,13 +353,19 @@ export default function FarmBlueprint() {
       currency: 'BDT',
       paymentMethod: receipt.method,
       paymentMethodLabel: receipt.paymentMethodLabel,
-      paymentStatusKey: 'historyBookingConfirmed',
+      paymentStatusKey: isPending ? 'mfsStatusPending' : 'historyBookingConfirmed',
     })
 
-    setReservedWorkshopIds((prev) => new Set(prev).add(workshopObj.id))
+    // The seat is held while the payment waits for its SMS, and confirmed once it is verified.
     setWorkshops((prev) => prev.map((ws) => (
       ws.id === workshopObj.id ? { ...ws, seatsLeft: Math.max(0, ws.seatsLeft - 1) } : ws
     )))
+    setSeatPayments(readWorkshopSeatPayments())
+    if (isPending) {
+      setBookingConfirmation(t('mfsSeatHeldPending', { title: workshopTitle, ref: receipt.trxId }))
+      return
+    }
+    setReservedWorkshopIds((prev) => new Set(prev).add(workshopObj.id))
     setBookingConfirmation(
       isBn
         ? `পেমেন্ট যাচাই ও আসন নিশ্চিত (${receipt.trxId})! ${workshopObj.vetName}-এর কর্মশালা (${workshopObj.displayTimeBn}) ডিজিটাল স্লিপসহ সংরক্ষিত হয়েছে।`
@@ -285,37 +378,78 @@ export default function FarmBlueprint() {
     setWorkshopReceiptOpen(true)
   }
 
+  /** A held seat whose payment is now verified: update the stored records and issue the receipt. */
+  function confirmPendingSeat(workshopObj, payment) {
+    const paymentId = String(payment?.id || '')
+    if (!paymentId || !workshopObj) return
+    const updated = updatePaymentRecordsByPaymentId(paymentId, verifiedRecordPatch(payment))
+    const record = updated.find((item) => item.type === 'payment') || seatPayments[workshopObj.id]?.record
+    setSeatPayments(readWorkshopSeatPayments())
+    setReservedWorkshopIds((prev) => new Set(prev).add(workshopObj.id))
+    const workshopTitle = isBn ? workshopObj.titleBn : workshopObj.titleEn
+    setBookingConfirmation(t('mfsSeatVerified', { title: workshopTitle, ref: record?.trxId || '', vet: workshopObj.vetName }))
+    setWorkshopCheckoutOpen(false)
+    setActiveWorkshopId('')
+    if (record) {
+      setWorkshopReceipt({ ...record, ...verifiedRecordPatch(payment), status: PAYMENT_STATUS_VERIFIED, paymentStatus: PAYMENT_STATUS_VERIFIED })
+      setWorkshopReceiptOpen(true)
+    }
+  }
+
+  function handleSeatPending(payment) {
+    if (!activeWorkshop) return
+    finalizeWorkshopBooking(buildSeatReceipt(payment, PAYMENT_STATUS_PENDING, activeWorkshop), activeWorkshop)
+  }
+
+  function handleSeatVerified(payment, { wasPending = false } = {}) {
+    if (!activeWorkshop) return
+    if (wasPending && payment?.id) {
+      confirmPendingSeat(activeWorkshop, payment)
+      return
+    }
+    finalizeWorkshopBooking(buildSeatReceipt(payment, PAYMENT_STATUS_VERIFIED, activeWorkshop), activeWorkshop)
+  }
+
+  async function handleRecheckSeat(workshopObj) {
+    const seat = seatPayments[workshopObj.id]
+    if (!seat?.paymentId || recheckingSeatId) return
+    setRecheckingSeatId(workshopObj.id)
+    try {
+      const outcome = await recheckMfsPayment(seat.paymentId)
+      if (outcome.state === 'verified') {
+        confirmPendingSeat(workshopObj, outcome.payment || { id: seat.paymentId })
+      } else if (outcome.state === 'failed') {
+        updatePaymentRecordsByPaymentId(seat.paymentId, { paymentStatus: PAYMENT_STATUS_FAILED, paymentStatusKey: 'mfsStatusFailed' })
+        setSeatPayments(readWorkshopSeatPayments())
+        setBookingConfirmation(t('mfsSeatPaymentFailed'))
+      } else {
+        setBookingConfirmation(outcome.state === 'pending' ? t('mfsStillPending', { ref: seat.ref }) : t('mfsRecheckFailedNote', { ref: seat.ref }))
+      }
+    } finally {
+      setRecheckingSeatId('')
+    }
+  }
+
   function handleReserveWorkshop(event) {
     event.preventDefault()
     if (!activeWorkshop) return
+    setSeatCheckoutRef(createBookingReference(undefined, 'PMX-WS'))
     setWorkshopCheckoutOpen(true)
   }
 
+  // Seat payments still waiting for their SMS are re-checked on open / focus; the Clinical Log event
+  // then refreshes the seat badges.
   useEffect(() => {
-    if (typeof window === 'undefined') return
-    const url = new URL(window.location.href)
-    const returnedSessionId = url.searchParams.get('pmx_session')
-    if (!returnedSessionId) return
-    const pending = consumePendingCheckoutContext()
-    if (pending?.returnView !== 'blueprint') return
-    url.searchParams.delete('pmx_session')
-    window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`)
-
-    pollGatewayPaymentSession({
-      sessionId: returnedSessionId,
-      isLocalFallback: Boolean(pending?.isLocalFallback),
-    }).then((poll) => {
-      if (poll.ok && poll.status === 'COMPLETED' && poll.receipt) {
-        setView('workshop')
-        const matchedWs = workshops.find((ws) => ws.id === pending.workshopId) || workshops[0]
-        if (matchedWs) {
-          savePaymentLog({ ...poll.receipt, status: 'Completed' })
-          setWorkshopReceipt(poll.receipt)
-          setWorkshopReceiptOpen(true)
-        }
-      }
-    })
-  }, [workshops])
+    const refresh = () => setSeatPayments(readWorkshopSeatPayments())
+    const sync = () => { syncPendingMfsPayments().then(refresh) }
+    sync()
+    window.addEventListener(CLINICAL_LOGS_UPDATED_EVENT, refresh)
+    window.addEventListener('focus', sync)
+    return () => {
+      window.removeEventListener(CLINICAL_LOGS_UPDATED_EVENT, refresh)
+      window.removeEventListener('focus', sync)
+    }
+  }, [])
 
   function openView(next) {
     setView(next)
@@ -339,7 +473,7 @@ export default function FarmBlueprint() {
               { id: 'fcr', Icon: Calculator, title: t('bpFcr'), subtitle: t('bpFcrSub', { cost: Math.round(Number(costEstimate.breakEvenCostPerKg) || 0) }), onClick: () => openView('fcr') },
               { id: 'chicks', Icon: CheckCircle2, title: t('bpChicks'), subtitle: t('bpChicksSub'), onClick: () => openView('chicks'), badge: `${checkedChicks.size}/${GRADE_A_CHICK_CHECKLIST.length}` },
               { id: 'dls', Icon: ClipboardCheck, title: t('bpDls'), subtitle: t('bpDlsSub'), onClick: () => openView('dls'), badge: `${checkedDocs.size}/${DLS_REGISTRATION_CHECKLIST.length}` },
-              { id: 'workshop', Icon: Users, title: t('bpWorkshop'), subtitle: t('bpWorkshopSub'), onClick: () => openView('workshop'), badge: reservedWorkshopIds.size ? String(reservedWorkshopIds.size) : null },
+              { id: 'workshop', Icon: Users, title: t('bpWorkshop'), subtitle: t('bpWorkshopSub'), onClick: () => openView('workshop'), badge: reservedSeatCount ? String(reservedSeatCount) : null },
             ]}
           />
         </>
@@ -789,7 +923,9 @@ export default function FarmBlueprint() {
 
         <div className="blueprint-workshop-grid">
           {workshops.map((ws) => {
-            const isReserved = reservedWorkshopIds.has(ws.id)
+            const seat = seatPayments[ws.id]
+            const seatPending = seat?.status === PAYMENT_STATUS_PENDING
+            const isReserved = reservedWorkshopIds.has(ws.id) || Boolean(seat && isPaymentSettled(seat.status))
             const isBookingOpen = activeWorkshopId === ws.id
             return (
               <article key={ws.id} className="blueprint-workshop-card dark:bg-gray-900/70 dark:border-gray-700">
@@ -816,7 +952,19 @@ export default function FarmBlueprint() {
                   <span className="blueprint-seats-left">
                     {isBn ? `খালি আসন: ${ws.seatsLeft}টি` : `${ws.seatsLeft} seats left`}
                   </span>
-                  {isReserved || role === 'REGISTERED_VET' ? (
+                  {seatPending && !isReserved ? (
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                      <span className="pmx-mfs-status-pill is-pending">{t('mfsStatusPending')}</span>
+                      <button
+                        type="button"
+                        className="blueprint-reserve-btn"
+                        disabled={recheckingSeatId === ws.id}
+                        onClick={() => handleRecheckSeat(ws)}
+                      >
+                        {recheckingSeatId === ws.id ? t('mfsVerifying') : t('mfsRecheckBtn')}
+                      </button>
+                    </div>
+                  ) : isReserved || role === 'REGISTERED_VET' ? (
                     <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
                       {isReserved && (
                         <span className="blueprint-reserved-badge">✓ {isBn ? 'আসন নিশ্চিত' : 'Seat Reserved'}</span>
@@ -900,11 +1048,7 @@ export default function FarmBlueprint() {
                 {isBn ? 'ওয়ার্কশপ আসন বুকিং: ' : 'Reserve Seat For: '}
                 {isBn ? activeWorkshop.titleBn : activeWorkshop.titleEn} (৳ {activeWorkshop.feeBdt})
               </strong>
-              <small>
-                {isBn
-                  ? 'প্রোটোটাইপ বুকিং — কোনো বাস্তব অর্থ কাটা হবে না; বুকিং ক্লিনিক্যাল লগে সংরক্ষিত হবে।'
-                  : 'Prototype workshop booking — no real charge is collected; reservation logs to Clinical Log.'}
-              </small>
+              <small>{t('mfsSeatFormNote')}</small>
             </div>
 
             <div className="blueprint-reserve-fields">
@@ -981,29 +1125,22 @@ export default function FarmBlueprint() {
       </section>
       )}
 
-      {workshopCheckoutOpen && activeWorkshop && (
-        <PaymentCheckoutModal
-          booking={{
-            farmer: bookingForm.name.trim() || (isBn ? 'নবীন উদ্যোক্তা' : 'New Entrepreneur'),
-            farm: `${farmType} (${flockSize} ${isBn ? 'টি' : 'birds'})`,
-            district: bookingForm.district || selectedDistrict || 'Rajshahi',
-            date: activeWorkshop.scheduleDate,
-            time: activeWorkshop.scheduleTime,
-            concern: `[Workshop Seat] ${isBn ? activeWorkshop.titleBn : activeWorkshop.titleEn}`,
-            payment: bookingForm.payment,
-            returnView: 'blueprint',
-            workshopId: activeWorkshop.id,
-          }}
-          doctor={{
-            id: activeWorkshop.id,
-            name: activeWorkshop.vetName,
-            regNo: activeWorkshop.bvcRegNo,
-            clinic: `${activeWorkshop.clinicDetails} — Pro Mentorship Workshop`,
-          }}
-          districtLabel={t(`districts.${bookingForm.district || selectedDistrict || 'Rajshahi'}`, bookingForm.district || selectedDistrict || 'Rajshahi')}
+      {workshopCheckoutOpen && activeWorkshop && seatCheckoutRef && (
+        <MfsCheckoutModal
+          title={t('mfsSeatCheckoutTitle')}
+          purpose="workshop"
+          bookingId={workshopSeatBookingId(activeWorkshop.id, seatCheckoutRef)}
           amountBdt={activeWorkshop.feeBdt}
+          preferredMethod={toMfsMethodId(bookingForm.payment)}
+          summaryRows={[
+            { label: t('mfsSeatLabel'), value: isBn ? activeWorkshop.titleBn : activeWorkshop.titleEn },
+            { label: t('checkoutDoctorLabel'), value: activeWorkshop.vetName },
+            { label: t('checkoutSlotLabel'), value: isBn ? activeWorkshop.displayTimeBn : activeWorkshop.displayTimeEn },
+            { label: t('mfsBookingRefLabel'), value: seatCheckoutRef },
+          ]}
           onClose={() => setWorkshopCheckoutOpen(false)}
-          onSuccess={(receipt) => finalizeWorkshopBooking(receipt, activeWorkshop)}
+          onPending={handleSeatPending}
+          onVerified={handleSeatVerified}
         />
       )}
 
