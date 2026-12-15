@@ -1,5 +1,5 @@
 /* On-screen document watermark (prescription preview, digital receipt). Same look as the printable
-   documents in src/lib/docWatermark.js: transparent emblem, centred, 8% opacity. */
+   documents in src/lib/docWatermark.js: the launch card's logo lockup, centred, 8% opacity. */
 .pmx-doc-watermark-screen {
   position: absolute;
   inset: 0;
@@ -17,14 +17,21 @@
   print-color-adjust: exact;
 }
 
-.pmx-doc-watermark-screen img {
-  width: min(62%, 300px);
-  height: auto;
-  aspect-ratio: 1;
-  object-fit: contain;
+.pmx-doc-watermark-screen .pmx-lockup {
+  width: min(66%, 320px);
 }
 
-.pmx-doc-watermark-screen span {
+/* Logo lockup of the launch card (index.html): the emblem above the PoultryMedix title in the
+   original logo's proportions, as fractions of a square box (same as src/lib/docWatermark.js). */
+.pmx-lockup { position: relative; display: block; flex: none; aspect-ratio: 1; container-type: inline-size; }
+.pmx-lockup img { position: absolute; left: 10.78%; top: 7.03%; width: 80.64%; height: 80.64%; max-width: none; }
+.pmx-lockup b {
+  position: absolute; left: 0; right: 0; top: 77.2%; margin: 0; text-align: center; white-space: nowrap;
+  font: 800 11.5cqw/1.1 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; letter-spacing: .01em; text-transform: none; color: #274c35;
+}
+.pmx-lockup b i { font-style: normal; color: #c38155; }
+
+.pmx-doc-watermark-screen > span {
   font-size: 12px;
   font-weight: 900;
   letter-spacing: 0.08em;
@@ -41,7 +48,7 @@
 
 /* Dark surfaces: a touch stronger, and a light caption, so it stays just visible. */
 .dark .pmx-doc-watermark-screen { opacity: 0.1; mix-blend-mode: screen; }
-.dark .pmx-doc-watermark-screen span { color: #d1fae5; }
+.dark .pmx-doc-watermark-screen > span { color: #d1fae5; }
 
 @media print {
   .pmx-doc-watermark-screen { opacity: 0.08 !important; }

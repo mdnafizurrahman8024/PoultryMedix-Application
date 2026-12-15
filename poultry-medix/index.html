@@ -14,7 +14,7 @@
          a rounded-square logo card, a progress bar beneath it, then a soft hand-over to Home. -->
     <style>
       #pm-splash {
-        --pm-card: clamp(216px, 56vmin, 340px);
+        --pm-card: max(120px, min(clamp(216px, 56vmin, 340px), calc(100vw - 48px)));
         position: fixed; inset: 0; z-index: 2147483600;
         display: flex; flex-direction: column; align-items: center; justify-content: center;
         padding: 24px; box-sizing: border-box;
@@ -24,9 +24,8 @@
       }
       #pm-splash.pm-splash--out { opacity: 0; transform: scale(1.04); visibility: hidden; }
       #pm-splash .pm-splash__card {
-        position: relative; width: var(--pm-card); height: var(--pm-card); box-sizing: border-box;
-        display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
-        padding-top: calc(var(--pm-card) * .09); border-radius: calc(var(--pm-card) * .16);
+        position: relative; flex: none; width: var(--pm-card); height: var(--pm-card); box-sizing: border-box;
+        border-radius: calc(var(--pm-card) * .16);
         border: 1.6px solid transparent;
         background:
           linear-gradient(180deg, #ffffff, #f7fcf9) padding-box,
@@ -34,9 +33,18 @@
         box-shadow: 0 16px 36px -8px rgba(20, 83, 45, .12), 0 2px 8px rgba(20, 83, 45, .06);
         animation: pm-splash-card 680ms cubic-bezier(.34, 1.3, .64, 1) 100ms both;
       }
-      #pm-splash img { display: block; flex: none; width: calc(var(--pm-card) * .56); height: calc(var(--pm-card) * .56); animation: pm-splash-emblem 680ms cubic-bezier(.2, .8, .2, 1) both; }
+      /* Lockup of the original logo, in fractions of the card (as brand_intro.dart, sized for this
+         wider system font: the title is 0.778 of the card): the bird is 0.828 × the title's width,
+         4.5 % of its height above it, the title's centre at 47.5 % of the bird, even margins. The
+         emblem image is padded (drawing at 10.7–90.6 % across, 2.0–86.5 % down); -1.6px = border. */
+      #pm-splash img {
+        position: absolute; display: block; left: calc(var(--pm-card) * .1078 - 1.6px); top: calc(var(--pm-card) * .0703 - 1.6px);
+        width: calc(var(--pm-card) * .8064); height: calc(var(--pm-card) * .8064);
+        animation: pm-splash-emblem 680ms cubic-bezier(.2, .8, .2, 1) both;
+      }
       #pm-splash .pm-splash__name {
-        margin: calc(var(--pm-card) * .035) 0 0; font-size: calc(var(--pm-card) * .115); line-height: 1.1;
+        position: absolute; left: 0; right: 0; top: calc(var(--pm-card) * .772 - 1.6px); text-align: center;
+        margin: 0; font-size: calc(var(--pm-card) * .115); line-height: 1.1;
         font-weight: 800; letter-spacing: .01em; color: #274c35; white-space: nowrap;
         animation: pm-splash-rise 600ms cubic-bezier(.2, .8, .2, 1) 300ms both;
       }
@@ -53,7 +61,7 @@
       #pm-splash .pm-splash__tag { margin: 14px 0 0; font-size: 14.5px; line-height: 1.4; font-weight: 600; color: #41644d; text-align: center; animation: pm-splash-rise 600ms ease 360ms both; }
       #root.pm-root-enter { animation: pm-root-in 520ms cubic-bezier(.2, .8, .2, 1) both; }
       @keyframes pm-splash-card { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: none; } }
-      @keyframes pm-splash-emblem { from { transform: translateY(calc(var(--pm-card) * .13)) scale(1.12); } to { transform: none; } }
+      @keyframes pm-splash-emblem { from { opacity: 0; transform: translateY(calc(var(--pm-card) * .03)) scale(1.05); } to { opacity: 1; transform: none; } }
       @keyframes pm-splash-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
       @keyframes pm-splash-fill { from { transform: scaleX(0); } to { transform: scaleX(.92); } }
       @keyframes pm-root-in { from { opacity: 0; transform: translateY(14px) scale(.995); } to { opacity: 1; transform: none; } }

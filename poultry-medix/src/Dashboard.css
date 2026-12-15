@@ -1185,10 +1185,29 @@ html {
 }
 
 .header-star-trigger {
+  /* Points badge: star + short balance for the role in use, on every screen size. */
+  display: inline-flex;
+  width: auto;
+  min-width: 40px;
+  gap: 3px;
+  padding: 0 10px 0 8px;
+  border-radius: 999px;
+  align-items: center;
+  justify-content: center;
   border: 1px solid #eee2c6;
   color: #80642d;
   background: #fff9e9;
 }
+
+.header-star-count {
+  font-size: 13.5px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.dark .header-star-count { color: inherit; }
 
 .header-star-trigger:hover {
   border-color: #dec998;
@@ -1249,7 +1268,9 @@ html {
   line-height: 1;
 }
 
-@media (max-width: 640px) {
+/* Phones and tablets: icon-only Handbook / Vet Circle buttons (labels in their tooltips), so the
+   points badge, language and profile controls all stay on screen. */
+@media (max-width: 1023px) {
   .header-book-trigger,
   .header-vet-circle-trigger {
     width: 40px;
@@ -1258,6 +1279,12 @@ html {
 
   .header-book-label {
     display: none;
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .dashboard-header .dashboard-header-actions {
+    gap: 8px;
   }
 }
 
@@ -1750,7 +1777,13 @@ html {
 }
 
 @media (max-width: 440px) {
-  .header-star-trigger,
+  .header-star-trigger {
+    width: auto;
+    height: 34px;
+    min-width: 34px;
+    padding: 0 7px 0 6px;
+  }
+
   .header-book-trigger,
   .header-vet-circle-trigger,
   .header-bell-trigger {
@@ -5878,6 +5911,22 @@ html[data-theme="dark"] .mobile-profile-control {
   }
 }
 
+/* Phones: the brand takes the room the actions leave. If the title would not fit there (a 4-digit
+   points balance, the Vet Circle button), only the logo shows, so nothing is ever clipped. */
+@media (max-width: 767px) {
+  .dashboard-header > .dashboard-brand {
+    flex: 1 1 0;
+    min-width: 32px;
+    container: pm-brand / inline-size;
+  }
+
+  @container pm-brand (max-width: 157px) {
+    .dashboard-brand > span:last-child {
+      display: none;
+    }
+  }
+}
+
 @media (max-width: 767px) {
   .dashboard-header {
     width: 100%;
@@ -5950,8 +5999,13 @@ html[data-theme="dark"] .mobile-profile-control {
     gap: 4px;
   }
 
+  /* Room for the points badge without clipping the brand on 360 px phones. */
+  .dashboard-header-actions .header-star-trigger {
+    padding: 0 5px 0 4px;
+  }
+
   .dashboard-header-actions .theme-toggle-option {
-    width: 20px;
+    width: 18px;
     height: 28px;
   }
 
