@@ -24,9 +24,28 @@ All of these must be true at the same time:
 3. **Web:** `LOCAL_TEST_BYPASS = true` in `src/lib/devAccess.js`, and the page is served by the Vite
    dev server from localhost / LAN (`import.meta.env.DEV`, which is `false` in production builds).
 4. **Android:** `DevAccess.localTestBypass = true` in `lib/core/dev_access.dart`, a **debug** build
-   (`kDebugMode`, which is `false` in release builds), and `API_BASE_URL` pointing at this PC / LAN.
+   or **profile** build (`kReleaseMode` is `false`; it is `true` only in release builds), and `API_BASE_URL` pointing at this PC / LAN.
 
 Signed-in users always use their own session; the bypass only applies to people who are not signed in.
+
+### Android: every feature without sign-in (Dev Guest sandbox)
+
+In the Android app a Dev Guest is never asked to sign in while the bypass is on. Features that save to
+the database (add a clinic, Contribute / Data Hub, handbook contributions, profile, Clinical Log, Vet
+Circle posts, prescriptions, notices, points, seminars) save to an **in-memory sandbox on the phone**
+(`lib/core/dev_sandbox.dart`) instead: nothing is sent to the server or the database, a toast says
+"Dev Mode test: saved on this phone only", and it is gone when the app restarts. Sandbox payments go
+through the local gateway's sandbox checkout as before. The code paths are marked
+`TEMPORARY LOCAL-TEST BYPASS`.
+
+**Fast daily test build.** Dev Guest works in debug **and profile** builds (never in release). A profile
+build is compiled ahead of time, so it starts as fast as the store app and shows the launch animation
+smoothly; a debug build takes several seconds to start:
+
+```
+flutter build apk --profile --dart-define-from-file=<env copy with API_BASE_URL=http://127.0.0.1:8787>
+adb install -r build/app/outputs/flutter-apk/app-profile.apk
+```
 
 ## What is protected
 
@@ -131,7 +150,7 @@ The second part must print nothing (no bypass code in the production bundle).
 
 - Start the server with `npm run dev`: the line `TEMPORARY LOCAL-TEST BYPASS is ON` must **not** appear.
 - On Android, `flutter build apk --release --dart-define-from-file=env.json` (release builds never use
-  the bypass because `kDebugMode` is false).
+  the bypass or the Dev Guest sandbox because `kReleaseMode` is true).
 - Open the app signed out: the request form shows "Sign in to request data", and "Mark as reported" shows
   no "recorded" note.
 

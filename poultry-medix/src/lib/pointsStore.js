@@ -281,7 +281,7 @@ export function formatPointsValue(value) {
 export function formatPointsCompact(value) {
   const numeric = Math.max(0, Math.round(Number(value) || 0))
   if (numeric < 1000) return String(numeric)
-  if (numeric < 10000) return `${(numeric / 1000).toFixed(1)}k`
+  if (numeric < 10000) return `${(numeric / 1000).toFixed(1).replace(/\.0$/, '')}k`
   return `${Math.floor(numeric / 1000)}k`
 }
 
