@@ -17,6 +17,14 @@ test('watermark is the transparent emblem at 6–10% opacity', () => {
   assert.equal(docWatermarkUrl('https://app.example'), `https://app.example${DOC_WATERMARK_SRC}`)
 })
 
+test('watermark is the launch card lockup: fixed emblem above the PoultryMedix title', () => {
+  const html = docWatermarkHtml({ origin: 'https://app.example' })
+  assert.match(html, /class="pmx-lockup"><img src="https:\/\/app\.example\/images\/logo-emblem-512\.png" alt="" \/><b>Poultry<i>Medix<\/i><\/b>/)
+  // Same geometry as the splash card in index.html.
+  assert.match(DOC_WATERMARK_CSS, /left: 10\.78%; top: 7\.03%; width: 80\.64%/)
+  assert.match(DOC_WATERMARK_CSS, /color: #c38155/)
+})
+
 test('watermark markup escapes its caption', () => {
   const html = docWatermarkHtml({ caption: '<b>x</b>', origin: 'https://app.example' })
   assert.match(html, /data-pmx-watermark="logo"/)

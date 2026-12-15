@@ -277,6 +277,14 @@ export function formatPointsValue(value) {
   return Number.isInteger(numeric) ? String(numeric) : numeric.toFixed(0)
 }
 
+/** Short balance for the header badge (1.3k, 48k), so it never clips on a narrow phone. */
+export function formatPointsCompact(value) {
+  const numeric = Math.max(0, Math.round(Number(value) || 0))
+  if (numeric < 1000) return String(numeric)
+  if (numeric < 10000) return `${(numeric / 1000).toFixed(1)}k`
+  return `${Math.floor(numeric / 1000)}k`
+}
+
 export function getPointsWalletState({ userId = '', role = '' } = {}) {
   const key = resolvePointsWalletKey({ userId, role })
   memoryActiveWalletKey = key

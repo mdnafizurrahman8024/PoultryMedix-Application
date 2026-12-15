@@ -39,6 +39,7 @@ import {
 } from './lib/notificationsEngine.js'
 import {
   POULTRYMEDIX_POINTS_UPDATED_EVENT,
+  formatPointsCompact,
   formatPointsValue,
   getPointsWalletState,
 } from './lib/pointsStore.js'
@@ -1091,13 +1092,14 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
             <button
               className="header-star-trigger"
               type="button"
-              title={`${formatPointsValue(points)} ${t('points')}`}
-              aria-label={`${t('points')}: ${formatPointsValue(points)}`}
+              title={`${t(`roleOptions.${role}`)} · ${formatPointsValue(points)} ${t('points')}`}
+              aria-label={`${t(`roleOptions.${role}`)} · ${t('points')}: ${formatPointsValue(points)}`}
               aria-expanded={showPointsPopup}
               aria-haspopup="dialog"
               onClick={() => { setIsMobileMenuOpen(false); setLanguageMenuOpen(false); setDesktopProfileMenuOpen(false); setShowNotificationsPopup(false); setShowPointsPopup((current) => !current) }}
             >
               <Icon name="star" size={18} />
+              <span className="header-star-count">{formatPointsCompact(points)}</span>
             </button>
             {showPointsPopup && (
               <div className="points-popover dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700" role="dialog" aria-label={t('pointsSummaryTitle')}>
