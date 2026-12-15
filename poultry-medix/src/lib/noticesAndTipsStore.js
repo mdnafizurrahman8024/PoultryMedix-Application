@@ -32,19 +32,9 @@ export const SEED_DAILY_TIPS = [
   { id: 'tip-gen-4', tag: 'general', title_en: 'Dry Friable Litter Moisture Check', title_bn: 'লিটারের আর্দ্রতা পরীক্ষা', body_en: 'Squeeze a handful of litter: good dry bedding should hold loosely and crumble when dropped rather than sticking into a wet clump.', body_bn: 'হাতে এক মুঠো লিটার চেপে ছেড়ে দিন; ভালো লিটার ঝুরঝুরে হয়ে ভেঙে যাবে, দলা পাকিয়ে থাকলে তা দ্রুত শুকান বা পাল্টান।' },
 ]
 
+// Only genuine regulatory notices ship with the app (the DGDA colistin ban for animal use).
+// Everything else comes from the govt_notices table. No invented issue dates.
 export const SEED_GOVT_NOTICES = [
-  {
-    id: 'govt-dls-hpai-advisory',
-    title_en: 'High-Risk Notifiable Disease (HPAI / ND) Rapid ULO Reporting Advisory',
-    title_bn: 'উচ্চ ঝুঁকিপূর্ণ রোগ (বার্ড ফ্লু / রানীক্ষেত) দ্রুত ULO অবহিতকরণ',
-    body_en: 'Sudden >3% flock mortality, cyanotic comb/wattles, or nervous signs must be reported immediately to the local Upazila Livestock Officer (ULO) / FDIL before moving carcasses or birds off-farm.',
-    body_bn: 'খামারে হঠাৎ ৩%-এর বেশি মৃত্যু বা বার্ড ফ্লু/রানীক্ষেতের লক্ষণ দেখা দিলে মুরগি বা মৃতদেহ স্থানান্তর না করে অবিলম্বে স্থানীয় উপজেলা প্রাণিসম্পদ কর্মকর্তাকে (ULO) জানান।',
-    severity: 'critical',
-    authority: 'DLS Surveillance Wing',
-    circular_url: 'https://dls.gov.bd',
-    is_active: true,
-    created_at: '2026-11-29T08:00:00.000Z',
-  },
   {
     id: 'govt-dgda-colistin-ban',
     title_en: 'Colistin Sulfate Complete Prohibition in Poultry Feed & Medicine',
@@ -55,7 +45,7 @@ export const SEED_GOVT_NOTICES = [
     authority: 'DGDA / DLS Bangladesh',
     circular_url: 'https://dls.gov.bd',
     is_active: true,
-    created_at: '2026-11-25T08:00:00.000Z',
+    created_at: null,
   },
 ]
 

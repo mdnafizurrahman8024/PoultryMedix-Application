@@ -211,7 +211,7 @@ export default function VetCircle({ onOpenHandbookChapter, onOpenSeminars, initi
     setComposerError('')
 
     const authorDisplay = profile?.full_name
-      || (dbRole === 'reg_vet' ? 'Dr. Md Nafizur Rahman' : dbRole === 'intern_vet' ? 'Intern Veterinarian' : 'DVM Student')
+      || (dbRole === 'reg_vet' ? 'Registered Veterinarian' : dbRole === 'intern_vet' ? 'Intern Veterinarian' : 'DVM Student')
     const authorMeta = profile?.bvc_reg_no || profile?.university_name || (dbRole === 'reg_vet' ? 'BVC Registered Vet' : 'Veterinary Member')
 
     try {
@@ -256,7 +256,7 @@ export default function VetCircle({ onOpenHandbookChapter, onOpenSeminars, initi
     const draft = String(commentDrafts[postId] || '').trim()
     if (!draft) return
     const authorDisplay = profile?.full_name
-      || (dbRole === 'reg_vet' ? 'Dr. Md Nafizur Rahman' : dbRole === 'intern_vet' ? 'Intern Veterinarian' : 'DVM Student')
+      || (dbRole === 'reg_vet' ? 'Registered Veterinarian' : dbRole === 'intern_vet' ? 'Intern Veterinarian' : 'DVM Student')
     const authorMeta = profile?.bvc_reg_no || profile?.university_name || ''
 
     const res = await addVetCircleComment({

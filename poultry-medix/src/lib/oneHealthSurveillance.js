@@ -311,47 +311,8 @@ export const SURVEILLANCE_ANTIBIOTICS = [
   },
 ]
 
-export const BASELINE_SURVEILLANCE_RECORDS = [
-  // Rajshahi (18 cases - Critical, Zoonotic Active)
-  { id: 'base-raj-ulo', district: 'Rajshahi', upazila: 'Paba', reporterRole: 'ulo_hospital', reporterName: 'Paba ULO Hospital', species: 'Layer', disease: 'Avian Influenza', antibioticPrescribed: 'None / Supportive Only', mortalityCount: 64, cases: 7, timestamp: '2026-11-24T09:15:00Z' },
-  { id: 'base-raj-vet', district: 'Rajshahi', upazila: 'Mohonpur', reporterRole: 'bvc_vet', reporterName: 'Dr. Sarah Ahmed (BVC-10492)', species: 'Broiler', disease: 'Salmonellosis', antibioticPrescribed: 'Amoxicillin', mortalityCount: 28, cases: 6, timestamp: '2026-11-24T11:30:00Z' },
-  { id: 'base-raj-ai', district: 'Rajshahi', upazila: 'Charghat', reporterRole: 'farmer_ai', reporterName: 'AI Field Screening', species: 'Sonali', disease: 'Newcastle / Ranikhet', antibioticPrescribed: 'None / Supportive Only', mortalityCount: 35, cases: 5, timestamp: '2026-11-24T14:10:00Z' },
-
-  // Mymensingh (16 cases - Critical, Non-zoonotic)
-  { id: 'base-mym-ulo', district: 'Mymensingh', upazila: 'Trishal', reporterRole: 'ulo_hospital', reporterName: 'Trishal ULO Livestock Office', species: 'Broiler', disease: 'Coccidiosis', antibioticPrescribed: 'Sulfadiazine + Trimethoprim', mortalityCount: 18, cases: 6, timestamp: '2026-11-24T08:40:00Z' },
-  { id: 'base-mym-vet', district: 'Mymensingh', upazila: 'Bhaluka', reporterRole: 'bvc_vet', reporterName: 'BAU Alumni Vet Clinic', species: 'Layer', disease: 'Coccidiosis', antibioticPrescribed: 'Sulfadiazine + Trimethoprim', mortalityCount: 14, cases: 5, timestamp: '2026-11-24T10:20:00Z' },
-  { id: 'base-mym-ai', district: 'Mymensingh', upazila: 'Fulbaria', reporterRole: 'farmer_ai', reporterName: 'AI Field Screening', species: 'Sonali', disease: 'Infectious Coryza', antibioticPrescribed: 'Doxycycline', mortalityCount: 9, cases: 5, timestamp: '2026-11-24T13:05:00Z' },
-
-  // Bogura (14 cases - High, Zoonotic Active)
-  { id: 'base-bog-ulo', district: 'Bogura', upazila: 'Sherpur', reporterRole: 'ulo_hospital', reporterName: 'Sherpur ULO Vet Unit', species: 'Sonali', disease: 'Newcastle / Ranikhet', antibioticPrescribed: 'None / Supportive Only', mortalityCount: 30, cases: 5, timestamp: '2026-11-24T09:00:00Z' },
-  { id: 'base-bog-vet', district: 'Bogura', upazila: 'Shajahanpur', reporterRole: 'bvc_vet', reporterName: 'Dr. Tariqul Islam (BVC-11284)', species: 'Broiler', disease: 'Colibacillosis', antibioticPrescribed: 'Ciprofloxacin', mortalityCount: 19, cases: 5, timestamp: '2026-11-24T12:15:00Z' },
-  { id: 'base-bog-ai', district: 'Bogura', upazila: 'Bogura Sadar', reporterRole: 'farmer_ai', reporterName: 'AI Field Screening', species: 'Sonali', disease: 'Newcastle / Ranikhet', antibioticPrescribed: 'Doxycycline', mortalityCount: 22, cases: 4, timestamp: '2026-11-24T15:00:00Z' },
-
-  // Chattogram (14 cases - High, Zoonotic Active)
-  { id: 'base-ctg-ulo', district: 'Chattogram', upazila: 'Sitakunda', reporterRole: 'ulo_hospital', reporterName: 'Sitakunda ULO Hospital', species: 'Layer', disease: 'Salmonellosis', antibioticPrescribed: 'Enrofloxacin', mortalityCount: 24, cases: 6, timestamp: '2026-11-23T16:30:00Z' },
-  { id: 'base-ctg-vet', district: 'Chattogram', upazila: 'Hathazari', reporterRole: 'bvc_vet', reporterName: 'CVASU Field Extension Vet', species: 'Broiler', disease: 'Avian Influenza', antibioticPrescribed: 'None / Supportive Only', mortalityCount: 48, cases: 4, timestamp: '2026-11-24T08:10:00Z' },
-  { id: 'base-ctg-ai', district: 'Chattogram', upazila: 'Mirsharai', reporterRole: 'farmer_ai', reporterName: 'AI Field Screening', species: 'Broiler', disease: 'Colibacillosis', antibioticPrescribed: 'Doxycycline', mortalityCount: 15, cases: 4, timestamp: '2026-11-24T11:45:00Z' },
-
-  // Gazipur (13 cases - High, Non-zoonotic)
-  { id: 'base-gaz-ulo', district: 'Gazipur', upazila: 'Sreepur', reporterRole: 'ulo_hospital', reporterName: 'Sreepur ULO Poultry Desk', species: 'Broiler', disease: 'Gumboro', antibioticPrescribed: 'None / Supportive Only', mortalityCount: 27, cases: 5, timestamp: '2026-11-23T15:20:00Z' },
-  { id: 'base-gaz-vet', district: 'Gazipur', upazila: 'Kapasia', reporterRole: 'bvc_vet', reporterName: 'Dr. Farhana Rahman (BVC-09871)', species: 'Layer', disease: 'CRD', antibioticPrescribed: 'Tylosin', mortalityCount: 8, cases: 4, timestamp: '2026-11-24T09:50:00Z' },
-  { id: 'base-gaz-ai', district: 'Gazipur', upazila: 'Kaliakoir', reporterRole: 'farmer_ai', reporterName: 'AI Field Screening', species: 'Broiler', disease: 'Gumboro', antibioticPrescribed: 'Doxycycline', mortalityCount: 19, cases: 4, timestamp: '2026-11-24T13:40:00Z' },
-
-  // Pabna (11 cases - High, Non-zoonotic)
-  { id: 'base-pab-ulo', district: 'Pabna', upazila: 'Ishwardi', reporterRole: 'ulo_hospital', reporterName: 'Ishwardi ULO Livestock Complex', species: 'Layer', disease: 'Infectious Coryza', antibioticPrescribed: 'Oxytetracycline', mortalityCount: 10, cases: 4, timestamp: '2026-11-23T14:15:00Z' },
-  { id: 'base-pab-vet', district: 'Pabna', upazila: 'Santhia', reporterRole: 'bvc_vet', reporterName: 'Pabna BVC Poultry Consultant', species: 'Broiler', disease: 'CRD', antibioticPrescribed: 'Tylosin', mortalityCount: 9, cases: 4, timestamp: '2026-11-24T10:05:00Z' },
-  { id: 'base-pab-ai', district: 'Pabna', upazila: 'Atghoria', reporterRole: 'farmer_ai', reporterName: 'AI Field Screening', species: 'Desi / Native', disease: 'Fowl Pox', antibioticPrescribed: 'None / Supportive Only', mortalityCount: 4, cases: 3, timestamp: '2026-11-24T12:55:00Z' },
-
-  // Cumilla (10 cases - High, Non-zoonotic)
-  { id: 'base-cum-ulo', district: 'Cumilla', upazila: 'Daudkandi', reporterRole: 'ulo_hospital', reporterName: 'Daudkandi ULO Hospital', species: 'Duck', disease: 'Fowl Cholera', antibioticPrescribed: 'Enrofloxacin', mortalityCount: 16, cases: 4, timestamp: '2026-11-23T11:20:00Z' },
-  { id: 'base-cum-vet', district: 'Cumilla', upazila: 'Chandina', reporterRole: 'bvc_vet', reporterName: 'Cumilla Registered Vet Desk', species: 'Broiler', disease: 'Gumboro', antibioticPrescribed: 'None / Supportive Only', mortalityCount: 15, cases: 3, timestamp: '2026-11-24T08:50:00Z' },
-  { id: 'base-cum-ai', district: 'Cumilla', upazila: 'Laksam', reporterRole: 'farmer_ai', reporterName: 'AI Field Screening', species: 'Sonali', disease: 'Coccidiosis', antibioticPrescribed: 'Sulfadiazine + Trimethoprim', mortalityCount: 9, cases: 3, timestamp: '2026-11-24T14:25:00Z' },
-
-  // Rangpur (9 cases - High, Zoonotic Active)
-  { id: 'base-rng-ulo', district: 'Rangpur', upazila: 'Rangpur Sadar', reporterRole: 'ulo_hospital', reporterName: 'Rangpur Sadar ULO Hospital', species: 'Broiler', disease: 'Campylobacteriosis', antibioticPrescribed: 'Tylosin', mortalityCount: 11, cases: 3, timestamp: '2026-11-23T13:10:00Z' },
-  { id: 'base-rng-vet', district: 'Rangpur', upazila: 'Pirganj', reporterRole: 'bvc_vet', reporterName: 'Rangpur BVC Field Vet', species: 'Layer', disease: 'Colibacillosis', antibioticPrescribed: 'Amoxicillin', mortalityCount: 14, cases: 3, timestamp: '2026-11-24T09:30:00Z' },
-  { id: 'base-rng-ai', district: 'Rangpur', upazila: 'Mithapukur', reporterRole: 'farmer_ai', reporterName: 'AI Field Screening', species: 'Desi / Native', disease: 'Salmonellosis', antibioticPrescribed: 'Oxytetracycline', mortalityCount: 12, cases: 3, timestamp: '2026-11-24T13:50:00Z' },
-]
+// No seeded / baseline surveillance cases: the outbreak map and summaries use real reports only.
+export const BASELINE_SURVEILLANCE_RECORDS = Object.freeze([])
 
 export function getDiseaseDisplayLabel(diseaseName, language, t) {
   if (!diseaseName) return ''

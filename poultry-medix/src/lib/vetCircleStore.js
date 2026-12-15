@@ -29,110 +29,18 @@ export function canAccessVetCircle(role = 'FARMER') {
   return ACADEMIC_DB_ROLES.has(toDbUserRole(role))
 }
 
-function makeCasePlateDataUri({ title, tag, bg, accent, callouts = [] }) {
-  const safe = (str) => String(str || '').replace(/[<>&"']/g, '')
-  const rows = callouts.slice(0, 3).map((txt, idx) => (
-    `<text x="24" y="${120 + idx * 30}" font-family="system-ui,sans-serif" font-size="13" font-weight="600" fill="#1e293b">• ${safe(txt)}</text>`
-  )).join('')
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="520" height="230" viewBox="0 0 520 230">`
-    + `<rect width="520" height="230" rx="14" fill="${bg}"/>`
-    + `<rect x="12" y="12" width="496" height="206" rx="10" fill="#ffffff" stroke="${accent}" stroke-width="1.5" stroke-opacity="0.35"/>`
-    + `<rect x="24" y="24" width="180" height="22" rx="11" fill="${accent}"/>`
-    + `<text x="114" y="39" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10" font-weight="800" fill="#ffffff">${safe(tag)}</text>`
-    + `<text x="24" y="74" font-family="system-ui,sans-serif" font-size="17" font-weight="800" fill="#0f172a">${safe(title)}</text>`
-    + `<line x1="24" y1="92" x2="496" y2="92" stroke="#e2e8f0" stroke-width="1"/>`
-    + rows
-    + `</svg>`
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
-}
+// No sample posts: the feed shows only what members post (Supabase vet_circle_posts, or posts made
+// in this browser). IDs of the old demo posts are stripped from saved browser data.
+export const BASELINE_VET_CIRCLE_POSTS = Object.freeze([])
+const LEGACY_DEMO_POST_IDS = new Set([
+  'vc-post-pm-colibacillosis-1',
+  'vc-post-pharm-withdrawal-2',
+  'vc-post-case-coccidiosis-3',
+])
 
-export const BASELINE_VET_CIRCLE_POSTS = [
-  {
-    id: 'vc-post-pm-colibacillosis-1',
-    author_id: 'intern-baseline-1',
-    author_name: 'Dr. Rafiqul Hasan',
-    author_role: 'intern_vet',
-    author_meta: 'SAU Intern Rotation · Upazila Vet Hospital',
-    category: 'Necropsy & Pathology',
-    title: 'Fibrinous Pericarditis & Perihepatitis in 24-Day Cobb-500 Broilers',
-    content: 'Performed necropsy on 6 birds submitted from a 2,200-bird commercial shed experiencing 1.8% daily mortality after high ammonia buildup. Classic whitish-yellow fibrinous pseudomembrane covering heart and liver capsule observed alongside cloudy air sacs. Looking for peer feedback on AST specimen transport prior to selecting Florfenicol vs Doxycycline.',
-    image_urls: [
-      makeCasePlateDataUri({
-        tag: 'NECROPSY SLIDE',
-        title: 'Classic Tri-Serositis (E. coli + MG)',
-        bg: '#f0fdf4',
-        accent: '#15803d',
-        callouts: ['Pericardial fibrinous pseudomembrane', 'Glisson capsule fibrin film (perihepatitis)', 'Caseous thoracic airsacculitis'],
-      }),
-    ],
-    linked_disease_id: 'a1000001-0001-4000-8000-000000000002',
-    pinned_comment_id: 'vc-cmt-expert-1',
-    created_at: '2026-11-29T10:15:00.000Z',
-    comments: [
-      {
-        id: 'vc-cmt-student-1',
-        post_id: 'vc-post-pm-colibacillosis-1',
-        author_id: 'student-baseline-1',
-        author_name: 'Nusrat Jahan',
-        author_role: 'vet_student',
-        author_meta: 'DVM Level 4 · BAU',
-        content: 'Great gross PM correlation! Did the owner report early omphalitis during brooding week 1 or recent ND live booster reaction?',
-        created_at: '2026-11-29T10:42:00.000Z',
-      },
-      {
-        id: 'vc-cmt-expert-1',
-        post_id: 'vc-post-pm-colibacillosis-1',
-        author_id: 'dr-sarah',
-        author_name: 'Dr. Sarah Ahmed, DVM',
-        author_role: 'reg_vet',
-        author_meta: 'BVC-REG-10492 · Avian Pathologist',
-        content: 'Classic secondary Colibacillosis following respiratory barrier compromise. Collect sterile heart-blood and liver swabs in nutrient broth before starting antimicrobials for FDIL Culture/AST. Avoid empirical broad cocktails—if sensitivity confirms susceptibility, targeted Florfenicol 20 mg/kg with ventilation correction resolves outbreaks effectively.',
-        created_at: '2026-11-29T11:20:00.000Z',
-      },
-    ],
-  },
-  {
-    id: 'vc-post-pharm-withdrawal-2',
-    author_id: 'student-baseline-2',
-    author_name: 'Tanvir Mahmud',
-    author_role: 'vet_student',
-    author_meta: 'DVM Level 5 · CVASU',
-    category: 'Pharmacology & Drug Mechanism',
-    title: 'PK/PD Breakpoints: Why Time-Dependent Amoxicillin Needs Pulse Water Dosing',
-    content: 'Reviewing pharmacology notes for poultry exams: beta-lactams like Amoxicillin Trihydrate rely on T > MIC rather than peak Cmax. In hot weather when birds drink mostly in early morning and dusk, should we split drinking water administration across two 4-hour medicated pulses instead of continuous 24h stability loss in alkaline water?',
-    image_urls: [],
-    linked_disease_id: 'a1000001-0001-4000-8000-000000000003',
-    pinned_comment_id: null,
-    created_at: '2026-11-28T15:30:00.000Z',
-    comments: [
-      {
-        id: 'vc-cmt-reg-2',
-        post_id: 'vc-post-pharm-withdrawal-2',
-        author_id: 'dr-tariqul',
-        author_name: 'Dr. Tariqul Islam, DVM',
-        author_role: 'reg_vet',
-        author_meta: 'BVC-REG-11284 · Veterinary Microbiologist',
-        content: 'Spot on regarding T > MIC. In tropical Bangladesh sheds with water pH > 7.5, Amoxicillin hydrolyzes quickly inside overhead tanks. Preparing fresh twice-daily 3–4 hour medicated water runs preserves potency and maintains therapeutic plasma concentration safely.',
-        created_at: '2026-11-28T17:05:00.000Z',
-      },
-    ],
-  },
-  {
-    id: 'vc-post-case-coccidiosis-3',
-    author_id: 'intern-baseline-2',
-    author_name: 'Dr. Mehedi Hasan',
-    author_role: 'intern_vet',
-    author_meta: 'Intern Doctor · Gazipur',
-    category: 'Case Discussion',
-    title: 'Differentiating Cecal Eimeria tenella vs Necrotic Enteritis on Day 21 Sonali Flock',
-    content: 'Saw bloody mucoid droppings and ballooned ceca filled with dark clotted blood cores in Day-21 Sonali grower birds after rainy season roof leakage dampened litter around bell drinkers. Litter hygiene + Toltrazuril 2-day pulse planned—sharing quick wet-smear note check.',
-    image_urls: [],
-    linked_disease_id: 'a1000001-0001-4000-8000-000000000007',
-    pinned_comment_id: null,
-    created_at: '2026-11-27T09:10:00.000Z',
-    comments: [],
-  },
-]
+function withoutDemoPosts(list) {
+  return (Array.isArray(list) ? list : []).filter((post) => post && !LEGACY_DEMO_POST_IDS.has(post.id))
+}
 
 let memoryPosts = null
 
@@ -162,20 +70,15 @@ function broadcastUpdate(detail = {}) {
 export function loadLocalVetCirclePosts() {
   const storage = getStorage()
   if (!storage) {
-    if (!memoryPosts) memoryPosts = BASELINE_VET_CIRCLE_POSTS.map((p) => structuredClone(p))
+    if (!memoryPosts) memoryPosts = []
     return memoryPosts
   }
   try {
     const raw = storage.getItem(VET_CIRCLE_POSTS_STORAGE_KEY)
-    if (!raw) {
-      const seeded = BASELINE_VET_CIRCLE_POSTS.map((p) => structuredClone(p))
-      storage.setItem(VET_CIRCLE_POSTS_STORAGE_KEY, JSON.stringify(seeded))
-      return seeded
-    }
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : BASELINE_VET_CIRCLE_POSTS.map((p) => structuredClone(p))
+    if (!raw) return []
+    return withoutDemoPosts(JSON.parse(raw))
   } catch {
-    return BASELINE_VET_CIRCLE_POSTS.map((p) => structuredClone(p))
+    return []
   }
 }
 
@@ -545,6 +448,6 @@ export function filterVetCirclePosts({
 }
 
 export function clearMemoryVetCircleForTests() {
-  memoryPosts = BASELINE_VET_CIRCLE_POSTS.map((p) => structuredClone(p))
+  memoryPosts = []
   memoryBookmarks.clear()
 }

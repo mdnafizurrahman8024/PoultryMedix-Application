@@ -11,7 +11,7 @@ import {
 } from 'lucide-react'
 import { useLanguage } from '../context/useLanguage.js'
 import { useUser } from '../context/user-context.js'
-import { BASELINE_DOCTORS, findDoctorProfile, getDoctorsDirectory } from '../lib/doctorsStore.js'
+import { findDoctorProfile, getDoctorsDirectory, resolveSelfDoctor } from '../lib/doctorsStore.js'
 import { toDbUserRole } from '../lib/roleAccessControl.js'
 import {
   INTERNSHIP_RESEARCH_MENTOR_CARDS,
@@ -25,7 +25,7 @@ import {
 
 export default function VetCircleMentorship({ flashToast }) {
   const { t, language } = useLanguage()
-  const { role, profile } = useUser()
+  const { role, profile, isDevGuest } = useUser()
   const isBn = language === 'bn'
   const dbRole = toDbUserRole(role)
   const isRegVet = dbRole === 'reg_vet'
@@ -80,7 +80,7 @@ export default function VetCircleMentorship({ flashToast }) {
     const doc = findDoctorProfile(
       { name: profile?.full_name, regNo: profile?.bvc_reg_no },
       getDoctorsDirectory()
-    ) || BASELINE_DOCTORS[0]
+    ) || resolveSelfDoctor(profile, { isDevGuest }) || { id: '', name: '', regNo: '' }
     try {
       const res = createFieldShadowingVisit({
         role: dbRole,
@@ -162,6 +162,7 @@ export default function VetCircleMentorship({ flashToast }) {
       </div>
 
       <div className="pmx-vc-workshops-grid">
+        {filteredVisits.length === 0 && <p className="pm-empty-state">{t('emptyShadowingVisits')}</p>}
         {filteredVisits.map((visit) => {
           const myReq = (visit.requests || []).find((r) => r.studentId === userId)
           return (
@@ -250,7 +251,7 @@ export default function VetCircleMentorship({ flashToast }) {
               <h3>{isBn ? card.titleBn : card.titleEn}</h3>
               <p>{isBn ? card.bodyBn : card.bodyEn}</p>
               <div className="pmx-vc-workshop-meta">
-                <span><ShieldCheck size={13} aria-hidden="true" /> {card.mentorName} ({card.mentorRegNo})</span>
+                <span><ShieldCheck size={13} aria-hidden="true" /> {card.mentorName}{card.mentorRegNo ? ` (${card.mentorRegNo})` : ''}</span>
               </div>
             </article>
           ))}

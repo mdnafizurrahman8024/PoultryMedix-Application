@@ -38,7 +38,12 @@ import {
   lockDoctorTimeSlot,
   markSlotSessionStarted,
   releaseDoctorTimeSlot,
+  resolveSelfDoctor,
+  setAuthenticatedDoctorSession,
+  syncVerifiedDoctorsDirectory,
   toLocaleDigits,
+  upsertDoctorsDirectory,
+  DEV_GUEST_DOCTOR,
 } from '../lib/doctorsStore.js'
 import {
   POULTRYMEDIX_POINTS_UPDATED_EVENT,
@@ -260,6 +265,7 @@ function loadConsultationBookings() {
 async function notifyDoctorForMfsBooking(record) {
   try {
     const doc = findDoctorProfile({ id: record.doctorId, name: record.doctorName || record.vetName, regNo: record.bvcRegNo }, getDoctorsDirectory())
+      || { id: record.doctorId || '', name: record.doctorName || record.vetName || '', regNo: record.bvcRegNo || '' }
     await dispatchDoctorBookingNotifications({
       receipt: record,
       doctor: doc,
@@ -287,7 +293,7 @@ function getOrCreateFarmerClientId() {
 }
 
 export default function Telemedicine() {
-  const { role, profile, isGuestPreview } = useUser()
+  const { role, profile, isGuestPreview, isDevGuest } = useUser()
   const { t, language } = useLanguage()
   const [rxStep, setRxStep] = useState(0)
   const rxSteps = [
@@ -304,6 +310,11 @@ export default function Telemedicine() {
   const isRegisteredVet = role === 'REGISTERED_VET'
   const isInternVet = role === 'INTERN_VET'
   const canAccessRxBuilder = isRegisteredVet || isInternVet
+  // The vet acting here is the signed-in vet (or the Dev Guest test identity), never a sample doctor.
+  const selfDoctor = useMemo(
+    () => (isRegisteredVet ? resolveSelfDoctor(profile, { isDevGuest }) : null),
+    [isRegisteredVet, profile, isDevGuest]
+  )
   const [initialPrefill] = useState(() => consumeTelemedicinePrefill())
   const [initialHandbookSync] = useState(() => consumeHandbookRxSync())
   const [importedGuideTitle, setImportedGuideTitle] = useState(() => initialHandbookSync?.importedFromTitle || '')
@@ -399,10 +410,7 @@ export default function Telemedicine() {
   const splitWorkspaceRef = useRef(null)
   const pipPaneRef = useRef(null)
   const [prescription, setPrescription] = useState(() => {
-    const authSess = getAuthenticatedDoctorSession(role)
-    const activeDoc = authSess.isAuthenticatedDoctor
-      ? findDoctorProfile({ id: authSess.doctorId, regNo: authSess.regNo })
-      : VETERINARY_DOCTORS[0]
+    const activeDoc = selfDoctor || VETERINARY_DOCTORS[0]
     const isInternManualInit = role === 'INTERN_VET' && Boolean(profile?.manual_supervisor)
     return {
       ...emptyPrescription,
@@ -452,16 +460,26 @@ export default function Telemedicine() {
   const [rxDeliveredRecord, setRxDeliveredRecord] = useState(null)
   const [rxSubmitting, setRxSubmitting] = useState(false)
 
-  const selectedVet = findDoctorProfile({ id: booking.vetId }, doctorsList) || doctorsList[0]
+  const selectedVet = findDoctorProfile({ id: booking.vetId }, doctorsList) || doctorsList[0] || VETERINARY_DOCTORS[0]
+  const hasBookableVet = Boolean(selectedVet?.id)
   const detailsModalDoctor = detailsModalDoctorId
     ? findDoctorProfile({ id: detailsModalDoctorId }, doctorsList)
     : null
 
   // RBAC: Logged-in doctor strictly scoped to their own identity, schedule & queue
-  const doctorSession = useMemo(() => getAuthenticatedDoctorSession(role), [role])
+  const doctorSession = useMemo(() => (isRegisteredVet
+    ? Object.freeze({
+        isAuthenticatedDoctor: Boolean(selfDoctor),
+        role: 'REGISTERED_VET',
+        doctorId: selfDoctor?.id || null,
+        regNo: selfDoctor?.regNo || '',
+      })
+    : getAuthenticatedDoctorSession(role)), [isRegisteredVet, selfDoctor, role])
   const myDoctorProfile = useMemo(
-    () => (isRegisteredVet ? findDoctorProfile({ id: doctorSession.doctorId, regNo: doctorSession.regNo }, doctorsList) : null),
-    [isRegisteredVet, doctorSession, doctorsList]
+    () => (isRegisteredVet
+      ? (findDoctorProfile({ id: doctorSession.doctorId, regNo: doctorSession.regNo }, doctorsList) || selfDoctor)
+      : null),
+    [isRegisteredVet, doctorSession, doctorsList, selfDoctor]
   )
   const myPersonalBookings = useMemo(
     () => (isRegisteredVet ? filterBookingsForDoctorSession(recentBookings, doctorSession) : []),
@@ -601,6 +619,27 @@ export default function Telemedicine() {
     const timer = window.setInterval(() => setClockMs(Date.now()), 10000)
     return () => window.clearInterval(timer)
   }, [])
+
+  // Real doctor directory: verified registered vets from Supabase, plus the signed-in vet's own
+  // row (or the Dev Guest test vet on the local dev server). No sample doctors.
+  useEffect(() => {
+    let active = true
+    const localDoctor = selfDoctor || (isDevGuest ? DEV_GUEST_DOCTOR : null)
+    if (localDoctor) {
+      upsertDoctorsDirectory([localDoctor])
+      if (selfDoctor) {
+        try {
+          setAuthenticatedDoctorSession({ doctorId: selfDoctor.id, regNo: selfDoctor.regNo })
+        } catch {
+          // Session stays unset; this screen uses selfDoctor directly
+        }
+      }
+    }
+    syncVerifiedDoctorsDirectory(supabase).then((list) => {
+      if (active) setDoctorsList(list)
+    })
+    return () => { active = false }
+  }, [selfDoctor, isDevGuest])
 
   useEffect(() => {
     function syncDoctorsOnly() {
@@ -1004,7 +1043,7 @@ export default function Telemedicine() {
     const matchedDoc = myDoctorProfile || findDoctorProfile(
       { id: doctorSession.doctorId, regNo: doctorSession.regNo },
       doctorsList
-    )
+    ) || VETERINARY_DOCTORS[0]
     assertDoctorOwnership(doctorSession, matchedDoc.id)
 
     const parsedShed = parseShedSnapshot(appt.shedSummary)
@@ -1059,6 +1098,10 @@ export default function Telemedicine() {
   }
 
   function validateBookingFormReady({ skipConsent = false, skipManualRequired = false } = {}) {
+    if (!hasBookableVet) {
+      setSlotError(t('emptyVetDirectory'))
+      return false
+    }
     if (!skipConsent && !consentAccepted) {
       setSlotError(t('telemedicineConsentRequiredError'))
       return false
@@ -1246,7 +1289,7 @@ export default function Telemedicine() {
       attachedPrescriptions,
       uploadedAttachments: snapAttachments,
     } = flockSnap
-    const matchedDoc = findDoctorProfile({ id: selectedVet.id, name: receipt.doctorName, regNo: receipt.bvcRegNo }, doctorsList)
+    const matchedDoc = findDoctorProfile({ id: selectedVet.id, name: receipt.doctorName, regNo: receipt.bvcRegNo }, doctorsList) || selectedVet
     const farmerClientId = getOrCreateFarmerClientId()
 
     const lockResult = lockDoctorTimeSlot({
@@ -1454,7 +1497,7 @@ export default function Telemedicine() {
   function handleFarmerCancelBooking(item) {
     const roomSignal = activeRooms[item.roomCode]
     const sessionStarted = Boolean(roomSignal?.status === 'DOCTOR_CALLING' || roomSignal?.status === 'COMPLETED')
-    const docMatch = findDoctorProfile({ id: item.doctorId, name: item.doctorName || item.vetName, regNo: item.bvcRegNo }, doctorsList)
+    const docMatch = findDoctorProfile({ id: item.doctorId, name: item.doctorName || item.vetName, regNo: item.bvcRegNo }, doctorsList) || { id: item.doctorId || '' }
     const release = releaseDoctorTimeSlot({
       doctorId: docMatch.id,
       date: item.bookingDate,
@@ -1487,7 +1530,7 @@ export default function Telemedicine() {
     const matchedDoc = myDoctorProfile || findDoctorProfile(
       { id: doctorSession.doctorId, regNo: doctorSession.regNo },
       doctorsList
-    )
+    ) || VETERINARY_DOCTORS[0]
     assertDoctorOwnership(doctorSession, matchedDoc.id)
 
     const targetRoom = vetRoomCode || targetAppt.roomCode || 'PMX-ROOM-LIVE'
@@ -1769,7 +1812,7 @@ export default function Telemedicine() {
     const matchedDoc = findDoctorProfile(
       { id: prescription.vetId, name: structuredPrescription.vetName, regNo: structuredPrescription.bvcRegNo },
       doctorsList
-    )
+    ) || { ...VETERINARY_DOCTORS[0], id: prescription.vetId || '' }
     savePrescriptionLog(structuredPrescription)
     broadcastLivePrescription({ roomCode: activeRoom, prescription: structuredPrescription })
     setDoctorsList(incrementDoctorServiceCounter({
@@ -1893,7 +1936,7 @@ export default function Telemedicine() {
       const matchedDoc = findDoctorProfile(
         { id: prescription.vetId, name: prescription.vetName, regNo: prescription.bvcRegNo || prescription.registrationNumber },
         doctorsList
-      )
+      ) || { ...VETERINARY_DOCTORS[0], id: prescription.vetId || '' }
       const baseRecord = {
         id: recordId,
         rxCode: recordId,
@@ -2002,6 +2045,7 @@ export default function Telemedicine() {
             <strong>{t('doctorDirectoryTitle')}</strong>
             <small>{t('doctorDirectorySubtitle')}</small>
           </div>
+          {doctorsByDistance.length === 0 && <p className="pm-empty-state">{t('emptyVetDirectory')}</p>}
           <div className="pmx-specialist-grid">
             {doctorsByDistance.map(({ doc, distanceKm }) => {
               const isSelectedDoc = doc.id === selectedVet.id
@@ -2616,7 +2660,7 @@ export default function Telemedicine() {
 
         {/* Supervisor Pending Intern Prescriptions Queue */}
         {myPendingInternRxList.length > 0 && (
-          <section className="pmx-supervisor-review-queue dark:bg-gray-900 dark:border-gray-700" aria-label={t('rxPendingInternQueueTitle')}>
+          <section id="pmx-cosign-queue" className="pmx-supervisor-review-queue dark:bg-gray-900 dark:border-gray-700" aria-label={t('rxPendingInternQueueTitle')}>
             <div className="pmx-supervisor-queue-head">
               <strong>{t('rxPendingInternQueueTitle')} ({myPendingInternRxList.length})</strong>
               <small>{t('rxPendingInternQueueSubtitle')}</small>
@@ -2850,6 +2894,7 @@ export default function Telemedicine() {
                     }
                   }}
                 >
+                  {doctorsList.length === 0 && <option value="">{t('emptyVetDirectory')}</option>}
                   {doctorsList.map((doc) => (
                     <option key={doc.id} value={doc.id}>
                       {doc.name} ({doc.regNo})
@@ -3193,7 +3238,7 @@ export default function Telemedicine() {
             <div className="telemedicine-preview-topline"><span><Icon name="file" size={16} />{t('rxLivePreview')}</span><span>{t('rxPreviewBadge')}</span></div>
             <article className="prescription-preview dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700">
               {/* Centred PoultryMedix emblem watermark (8% opacity, kept in print) */}
-              <DocWatermark className="pmx-rx-watermark-bg" caption="PoultryMedix • Verified Digital Veterinary Rx" />
+              <DocWatermark className="pmx-rx-watermark-bg" layout="stacked" caption="PoultryMedix • Verified Digital Veterinary Rx" />
               {/* Diagonal Banner for Unverified Intern Drafts */}
               {((isInternVet && rxDeliveredRecord?.status !== 'approved') || (editingPendingInternRx && !rxDeliveredRecord?.isImmutable)) && (
                 <div className="pmx-rx-draft-diagonal-overlay" aria-label={t('rxDraftPendingDiagBanner')}>

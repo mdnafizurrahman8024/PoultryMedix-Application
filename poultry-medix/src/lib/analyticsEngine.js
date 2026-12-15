@@ -8,7 +8,6 @@
 
 import { getClinicalLogs } from './clinicalLogsStore.js'
 import {
-  BASELINE_SURVEILLANCE_RECORDS,
   SURVEILLANCE_ANTIBIOTICS,
   getZoonoticInfo,
   normalizeReporterSource,
@@ -55,36 +54,6 @@ export const BANGLADESH_DISTRICT_COORDINATES = {
   Kushtia: [23.9013, 89.1205],
 }
 
-export const BASELINE_OUTBREAK_SEEDS = [
-  { name: 'Rajshahi', coordinates: [24.3745, 88.6042], disease: 'Avian Influenza', baselineCases: 18, risk: 'High AMR risk' },
-  { name: 'Mymensingh', coordinates: [24.7471, 90.4203], disease: 'Coccidiosis', baselineCases: 16, risk: 'Elevated AMR risk' },
-  { name: 'Bogura', coordinates: [24.8481, 89.372], disease: 'Newcastle / Ranikhet', baselineCases: 14, risk: 'Elevated AMR risk' },
-  { name: 'Chattogram', coordinates: [22.3569, 91.7832], disease: 'Salmonellosis', baselineCases: 14, risk: 'High AMR risk' },
-  { name: 'Gazipur', coordinates: [24.0958, 90.4125], disease: 'Gumboro', baselineCases: 13, risk: 'Elevated AMR risk' },
-  { name: 'Pabna', coordinates: [24.0064, 89.2372], disease: 'Infectious Coryza', baselineCases: 11, risk: 'Elevated AMR risk' },
-  { name: 'Cumilla', coordinates: [23.4607, 91.1809], disease: 'Fowl Cholera', baselineCases: 10, risk: 'Elevated AMR risk' },
-  { name: 'Rangpur', coordinates: [25.7439, 89.2752], disease: 'Campylobacteriosis', baselineCases: 9, risk: 'High AMR risk' },
-]
-
-// Baseline Prescription Seeds across verified sources
-const homeSeed = [
-  ['Gazipur', 'Tetracyclines', 'Doxycycline', 'Doxy-A Vet', 'ACME Laboratories Ltd.', '3rd Gen', 'Watch', 'Elevated AMR risk', '7 days', '5 days', 5],
-  ['Bogura', 'Tetracyclines', 'Doxycycline', 'Respiron Vet', 'Eskayef / SK+F', '3rd Gen', 'Watch', 'Elevated AMR risk', '7 days', '5 days', 4],
-  ['Chattogram', 'Tetracyclines', 'Doxycycline', 'Doxyvet', 'Square Pharmaceuticals PLC', '3rd Gen', 'Watch', 'Elevated AMR risk', '7 days', '5 days', 4],
-  ['Mymensingh', 'Tetracyclines', 'Doxycycline', 'Doxy-A Vet', 'ACME Laboratories Ltd.', '2nd Gen', 'Watch', 'Moderate AMR risk', '7 days', '5 days', 5],
-  ['Rangpur', 'Tetracyclines', 'Oxytetracycline', 'Renamycin Vet', 'Renata PLC', '2nd Gen', 'Access', 'Moderate AMR risk', '5 days', '3 days', 3],
-  ['Cumilla', 'Sulfonamides', 'Sulfadiazine + Trimethoprim', 'Cosumix Plus', 'Elanco / Renata', '2nd Gen', 'Access', 'Moderate AMR risk', '7 days', 'Not for layers', 3],
-]
-
-const consultSeed = [
-  ['Rajshahi', 'Beta-lactams / Cephalosporins', 'Amoxicillin', 'Moxacil Vet', 'Square Pharmaceuticals PLC', '2nd Gen', 'Access', 'Low / Monitored AMR risk', '3 days', '1 day', 6],
-  ['Bogura', 'Fluoroquinolones', 'Ciprofloxacin', 'Ciprocin Vet', 'Square Pharmaceuticals PLC', '2nd Gen', 'Watch', 'High AMR risk', '10 days', '7 days', 5],
-  ['Gazipur', 'Macrolides', 'Tylosin', 'Tylovet', 'ACME Laboratories Ltd.', '2nd Gen', 'Watch', 'Moderate AMR risk', '5 days', '3 days', 4],
-  ['Mymensingh', 'Sulfonamides', 'Sulfadiazine + Trimethoprim', 'Sulpha-3 Vet', 'Eon Animal Health', '2nd Gen', 'Access', 'Moderate AMR risk', '7 days', 'Not for layers', 5],
-  ['Pabna', 'Macrolides', 'Tylosin', 'Tylo-Vet', 'Renata PLC', '2nd Gen', 'Watch', 'Moderate AMR risk', '5 days', '3 days', 4],
-  ['Rangpur', 'Beta-lactams / Cephalosporins', 'Amoxicillin', 'Renamox', 'Renata PLC', '2nd Gen', 'Access', 'Low / Monitored AMR risk', '3 days', '1 day', 3],
-]
-
 const ULO_TRADE_MAP = {
   'Sulfadiazine + Trimethoprim': { tradeName: 'Cotrim-Vet (Govt. Formulary)', company: 'DLS Approved Supply' },
   Enrofloxacin: { tradeName: 'Enrocin / Enrovet (AST Guided)', company: 'Techno Drugs Ltd.' },
@@ -97,57 +66,8 @@ const ULO_TRADE_MAP = {
 
 const antibioticMetaMap = new Map(SURVEILLANCE_ANTIBIOTICS.map((item) => [item.name.toLowerCase(), item]))
 
-function buildUloSeed() {
-  return BASELINE_SURVEILLANCE_RECORDS
-    .filter((rec) => rec.reporterRole === 'ulo_hospital' && rec.antibioticPrescribed !== 'None / Supportive Only')
-    .map((rec) => {
-      const meta = antibioticMetaMap.get(rec.antibioticPrescribed.toLowerCase()) || {}
-      const tradeMeta = ULO_TRADE_MAP[rec.antibioticPrescribed] || {
-        tradeName: rec.antibioticPrescribed,
-        company: 'DLS Veterinary Formulary',
-      }
-      const { aware, risk } = inferWhoAwareCategory(rec.antibioticPrescribed, meta.generation || '2nd Gen')
-      return {
-        id: `seed-ulo-${rec.id}`,
-        source: 'ulo_hospital',
-        district: rec.district,
-        className: meta.className || inferAntibioticClass(rec.antibioticPrescribed),
-        generic: rec.antibioticPrescribed,
-        tradeName: tradeMeta.tradeName,
-        company: tradeMeta.company,
-        generation: meta.generation || '2nd Gen',
-        aware: meta.aware || aware,
-        risk: meta.restricted ? 'Critical AMR risk' : risk,
-        meatDays: meta.meatDays || '7 days',
-        eggDays: meta.eggDays || '5 days',
-        quantity: rec.cases || 1,
-      }
-    })
-}
-
-function formatSeed(source, [district, className, generic, tradeName, company, generation, aware, risk, meatDays, eggDays, quantity]) {
-  return {
-    id: `seed-${source}-${district}-${generic}-${tradeName}`,
-    source,
-    district,
-    className,
-    generic,
-    tradeName,
-    company,
-    generation: generation || '2nd Gen',
-    aware: aware || (generation === '3rd Gen' ? 'Watch' : 'Access'),
-    risk: risk || (generation === '3rd Gen' ? 'High AMR risk' : 'Moderate AMR risk'),
-    meatDays: meatDays || '7 days',
-    eggDays: eggDays || '5 days',
-    quantity: Number(quantity) || 1,
-  }
-}
-
-export const defaultPrescriptionSeeds = {
-  home: homeSeed.map((row) => formatSeed('farmer_ai', row)),
-  consult: consultSeed.map((row) => formatSeed('bvc_vet', row)),
-  ulo: buildUloSeed(),
-}
+// No seeded prescription rows: AMR / prescription statistics are built only from real logs.
+export const defaultPrescriptionSeeds = Object.freeze({ home: [], consult: [], ulo: [] })
 
 function resolveCoordinates(rawDistrict) {
   const cleaned = String(rawDistrict || 'Rajshahi').trim()
@@ -195,11 +115,8 @@ export function inferWhoAwareCategory(genericName, generation = '') {
 }
 
 function getAllSurveillanceAndDiagnosticEvents() {
-  const events = BASELINE_SURVEILLANCE_RECORDS.map((seed) => ({
-    ...seed,
-    isLive: false,
-    zoonotic: getZoonoticInfo(seed.disease),
-  }))
+  // Real reports only (diagnosis + surveillance logs); no seeded / baseline outbreak cases.
+  const events = []
 
   const diagnosisLogs = getClinicalLogs('diagnosis')
   diagnosisLogs.forEach((log) => {
@@ -245,7 +162,7 @@ function getAllSurveillanceAndDiagnosticEvents() {
 }
 
 /**
- * Aggregates baseline + live multi-source outbreak data by district, including
+ * Aggregates live multi-source outbreak data by district, including
  * top circulating diseases, source counts, mortality, and One-Health zoonotic flags.
  */
 export function getLiveOutbreakDistricts() {
@@ -423,7 +340,7 @@ export function getOneHealthSurveillanceSummary(districtFilter = '', zoonoticOnl
     }))
     .sort((a, b) => b.count - a.count)
 
-  // Put user-submitted live reports at the top, followed by baseline surveillance feed
+  // Newest real reports first
   const liveFeed = filteredEvents
     .filter((ev) => ev.isLive)
     .sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0))
@@ -463,16 +380,6 @@ export function getLiveAntibioticAnalytics(source = 'all', district = '') {
         : source
 
   const records = []
-
-  if (normalizedFilter === 'all' || normalizedFilter === 'farmer_ai') {
-    records.push(...defaultPrescriptionSeeds.home)
-  }
-  if (normalizedFilter === 'all' || normalizedFilter === 'bvc_vet') {
-    records.push(...defaultPrescriptionSeeds.consult)
-  }
-  if (normalizedFilter === 'all' || normalizedFilter === 'ulo_hospital') {
-    records.push(...defaultPrescriptionSeeds.ulo)
-  }
 
   // Live Prescription logs (image scans & doctor-issued Rx)
   const prescriptionLogs = getClinicalLogs('prescription')

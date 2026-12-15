@@ -36,7 +36,7 @@ export function DxImageRejection({ reason, t, onRemovePhoto }) {
  * support it), biosecurity alerts, AI notes, the vet disclaimer and one-tap escalation. Phase 6 adds a
  * grounded reference with numbered sources under each differential.
  */
-export default function DxResultPanel({ result, t, language, onEscalate, symptoms = '', userRole = 'farmer' }) {
+export default function DxResultPanel({ result, t, language, onEscalate, symptoms = '', userRole = 'farmer', hideConsult = false }) {
   const [reported, setReported] = useState('')
   // One-tap escalation is recorded against the owner's de-identified log (feeds the outbreak map).
   // The note only shows once the server has really recorded it (signed-in users with a saved log).
@@ -124,13 +124,14 @@ export default function DxResultPanel({ result, t, language, onEscalate, symptom
       )}
 
       <p className="dx-disclaimer"><Icon name="stethoscope" size={15} /> <span>{t('dxDisclaimer')}</span></p>
-      <div className={`dx-escalate${result.escalate ? ' is-urgent' : ''}`}>
+      {/* A registered vet is the one being consulted: no "Consult a vet" button for them. */}
+      {!hideConsult && <div className={`dx-escalate${result.escalate ? ' is-urgent' : ''}`}>
         <span>{t(result.escalate ? 'dxEscalateUrgent' : 'dxEscalateHint')}</span>
         <button type="button" className="diagnosis-submit" onClick={() => { record('telemedicine'); onEscalate?.() }}>
           <Icon name="video" size={16} />
           <span>{t('dxEscalateBtn')}</span>
         </button>
-      </div>
+      </div>}
       <DxReportBar result={result} t={t} language={language} record={record} reported={reported} />
       {result.sources?.length > 0 && <p className="dx-sources">{result.sources.join(' • ')}</p>}
     </section>

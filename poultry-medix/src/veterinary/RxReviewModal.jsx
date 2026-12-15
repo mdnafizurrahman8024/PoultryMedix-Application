@@ -8,6 +8,7 @@ import {
   isWithdrawalRequiredMedication,
 } from '../lib/rxSecurityHelper.js'
 import { useLanguage } from '../context/useLanguage.js'
+import DocWatermark from '../components/DocWatermark.jsx'
 
 export default function RxReviewModal({
   prescription,
@@ -77,6 +78,9 @@ export default function RxReviewModal({
         </header>
 
         <div className="pmx-modal-body">
+          {/* Prescription preview: summary + medicines carry the logo watermark, like the printed Rx. */}
+          <div className="pmx-receipt-sheet--watermarked" style={{ display: 'grid', gap: '14px' }}>
+          <DocWatermark caption={isBn ? 'পোল্ট্রিমেডিক্স • ডিজিটাল ভেটেরিনারি প্রেসক্রিপশন' : 'PoultryMedix • Verified Digital Veterinary Rx'} />
           <div className="pmx-rx-review-summary dark:bg-gray-800 dark:border-gray-700">
             <div>
               <small>{t('veterinarianInformation')}</small>
@@ -115,6 +119,7 @@ export default function RxReviewModal({
                 </li>
               ))}
             </ul>
+          </div>
           </div>
 
           {withdrawalCount > 0 && (

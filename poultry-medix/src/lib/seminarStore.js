@@ -37,28 +37,20 @@ const SEEDED_FREE_SEMINARS = [
     category: 'amr_stewardship',
     isFree: true,
     feeBdt: 0,
-    status: 'live',
+    status: 'upcoming',
     titleEn: 'AMR Stewardship: Safe Withdrawal Periods & Avoiding Unnecessary Antibiotics',
     titleBn: 'এএমআর প্রতিরোধ: নিরাপদ উইথড্রয়াল সময় এবং অযথা অ্যান্টিবায়োটিক বর্জন',
-    hostName: 'Dr. Md Nafizur Rahman',
-    hostRoleEn: 'BVC-REG-11842 · Avian Health & AMR Lead',
-    hostRoleBn: 'BVC-REG-11842 · এভিয়ান স্বাস্থ্য ও এএমআর বিশেষজ্ঞ',
+    hostName: 'PoultryMedix Vet Panel',
+    hostRoleEn: 'PoultryMedix team',
+    hostRoleBn: 'পোল্ট্রিমেডিক্স টিম',
     date: '2026-11-26',
     time: '21:00',
     durationMinutes: 45,
     agendaEn: 'Why blind antibiotics fail in viral outbreaks, reading WHO AWaRe tiers, honoring 7-day meat/egg withdrawal periods, and when to request AST lab testing.',
     agendaBn: 'ভাইরাসজনিত রোগে অ্যান্টিবায়োটিক কেন কাজ করে না, WHO AWaRe শ্রেণিবিন্যাস, মাংস-ডিমের ৭ দিনের উইথড্রয়াল নীতি ও কালচার/AST পরীক্ষার গুরুত্ব।',
-    registeredCount: 48,
+    registeredCount: 0,
     isRegistered: false,
-    questions: [
-      {
-        id: 'sq-seed-1',
-        author: 'Rahim Poultry (Bogura)',
-        text: 'What if birds still cough 3 days after Doxivet? Can we switch antibiotics without culture?',
-        createdAt: '2026-11-26T14:55:00.000Z',
-        answered: true,
-      },
-    ],
+    questions: [],
   },
   {
     id: 'sem-farm-biosecurity',
@@ -69,15 +61,15 @@ const SEEDED_FREE_SEMINARS = [
     status: 'upcoming',
     titleEn: 'New Farmer Workshop: 3-Zone Biosecurity, Footbaths & Summer Heat Stress Control',
     titleBn: 'নতুন খামারি সেমিনার: ৩-স্তর জৈব-নিরাপত্তা, ফুটবাথ ও হিট-স্ট্রেস নিয়ন্ত্রণ',
-    hostName: 'Dr. Sarah Ahmed, DVM',
-    hostRoleEn: 'BVC-REG-10492 · Avian Pathology Specialist',
-    hostRoleBn: 'BVC-REG-10492 · এভিয়ান প্যাথলজি বিশেষজ্ঞ',
+    hostName: 'PoultryMedix Vet Panel',
+    hostRoleEn: 'PoultryMedix team',
+    hostRoleBn: 'পোল্ট্রিমেডিক্স টিম',
     date: '2026-11-27',
     time: '19:30',
     durationMinutes: 60,
     agendaEn: 'Designing Red/Amber/Green farm perimeters, disinfecting vehicles & visitors, stir fan positioning in East-West sheds, and Vitamin C/electrolyte heat protocols.',
     agendaBn: 'লাল-হলুদ-সবুজ বায়োসিকিউরিটি জোন, শেডের প্রবেশমুখে ফুটবাথের সঠিক মাত্রা, পূর্ব-পশ্চিম শেডে বাতাস চলাচল ও গরমে ইলেক্ট্রোলাইট প্রয়োগ।',
-    registeredCount: 62,
+    registeredCount: 0,
     isRegistered: false,
     questions: [],
   },
@@ -90,15 +82,15 @@ const SEEDED_FREE_SEMINARS = [
     status: 'upcoming',
     titleEn: 'Basic Poultry Guidelines: Day-Old Chick Grading, Vaccine Cold-Chain & Early Triage',
     titleBn: 'মৌলিক খামার নির্দেশিকা: গ্রেড-এ বাচ্চা চেনা, টিকার কোল্ড-চেইন ও প্রাথমিক রোগ নির্ণয়',
-    hostName: 'Dr. Tariqul Islam, DVM',
-    hostRoleEn: 'BVC-REG-11284 · Poultry Microbiology & Hatchery Specialist',
-    hostRoleBn: 'BVC-REG-11284 · পোল্ট্রি মাইক্রোবায়োলজি বিশেষজ্ঞ',
+    hostName: 'PoultryMedix Vet Panel',
+    hostRoleEn: 'PoultryMedix team',
+    hostRoleBn: 'পোল্ট্রিমেডিক্স টিম',
     date: '2026-11-29',
     time: '20:00',
     durationMinutes: 50,
     agendaEn: 'Checking 38-42g Grade-A chicks on arrival, 2-hour chlorine-free water fasting before BCRDV/IBD vaccines, and recognizing early respiratory/dropping signs.',
     agendaBn: '৩৮-৪২ গ্রাম গ্রেড-এ বাচ্চা যাচাই, বিসিআরডিভি/গামবোরো টিকার ২ ঘণ্টা আগে ক্লোরিনমুক্ত পানি ব্যবস্থাপনা ও রোগের প্রাথমিক লক্ষণ শনাক্তকরণ।',
-    registeredCount: 39,
+    registeredCount: 0,
     isRegistered: false,
     questions: [],
   },
@@ -111,15 +103,15 @@ const SEEDED_FREE_SEMINARS = [
     status: 'upcoming',
     titleEn: 'Community Farmer Open Q&A: Marginal Farm Profits Without Irrational Drug Cost',
     titleBn: 'খামারি উন্মুক্ত প্রশ্নোত্তর: অযথা ওষুধের খরচ কমিয়ে নিরাপদ খামার পরিচালনা',
-    hostName: 'PoultryMedix Research & Vet Panel',
-    hostRoleEn: 'One-Health Stewardship Team · BVC Guidance',
-    hostRoleBn: 'ওয়ান-হেলথ গবেষণা ও পশুচিকিৎসক প্যানেল',
+    hostName: 'PoultryMedix Vet Panel',
+    hostRoleEn: 'PoultryMedix team',
+    hostRoleBn: 'পোল্ট্রিমেডিক্স টিম',
     date: '2026-12-01',
     time: '20:30',
     durationMinutes: 60,
     agendaEn: 'Open microphone & live question board for rural poultry farmers — discuss real flock challenges, dry litter checks, and local Upazila Livestock Office (ULO) support.',
     agendaBn: 'প্রান্তিক খামারিদের সরাসরি সমস্যা সমাধান, লিটার ব্যবস্থাপনা এবং জরুরি অবস্থায় সরকারি ULO হাসপাতালের সহায়তা পাওয়ার সহজ উপায়।',
-    registeredCount: 31,
+    registeredCount: 0,
     isRegistered: false,
     questions: [],
   },
@@ -172,7 +164,27 @@ function saveFreeSeminars(list) {
   broadcastSeminarSync(list)
 }
 
-export function getFreeSeminars() {
+function todayKey(nowMs = Date.now()) {
+  const d = new Date(nowMs)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/**
+ * Status from the calendar, not from a stored flag: a seminar whose date has passed is 'ended'
+ * (never shown as upcoming or live). A host's own "go live" stays live on its day.
+ */
+export function withEffectiveSeminarStatus(list, nowMs = Date.now()) {
+  const today = todayKey(nowMs)
+  return (Array.isArray(list) ? list : []).map((sem) => {
+    const date = String(sem?.date || '')
+    if (sem?.status !== 'ended' && /^\d{4}-\d{2}-\d{2}$/.test(date) && date < today) {
+      return { ...sem, status: 'ended' }
+    }
+    return sem
+  })
+}
+
+function readFreeSeminars() {
   const storage = getStorage()
   if (!storage) return memorySeminars
   try {
@@ -186,6 +198,10 @@ export function getFreeSeminars() {
   } catch {
     return SEEDED_FREE_SEMINARS.map((item) => ({ ...item }))
   }
+}
+
+export function getFreeSeminars() {
+  return withEffectiveSeminarStatus(readFreeSeminars())
 }
 
 export function toggleSeminarRegistration(seminarId) {
@@ -275,7 +291,7 @@ export function createFreeSeminar({
     durationMinutes: Math.max(15, Math.min(180, Number(durationMinutes) || 45)),
     agendaEn: sanitizeText(agendaEn || cleanTitleEn, 400),
     agendaBn: sanitizeText(agendaBn || cleanTitleBn, 400),
-    registeredCount: 1,
+    registeredCount: 0,
     isRegistered: true,
     questions: [],
   }

@@ -304,9 +304,9 @@ export async function saveInternPendingPrescription({
   const nowIso = new Date().toISOString()
   const rxCode = buildRxVerificationId(prescription?.rxCode)
   const resolvedInternName = String(internName || prescription?.vetName || 'Intern Veterinarian').trim()
-  const resolvedSupName = isManual ? manualName : (supervisorDoctor?.name || 'Dr. Md Nafizur Rahman')
-  const resolvedSupReg = isManual ? (manualBvc || 'PHYSICAL-SIGNATURE-REQUIRED') : String(supervisorDoctor?.regNo || 'BVC-REG-11842').trim().toUpperCase()
-  const resolvedClinic = isManual ? (manualDesig || 'Manual Supervisor Practice') : (supervisorDoctor?.clinic || 'PoultryMedix National Avian Telehealth Hub')
+  const resolvedSupName = isManual ? manualName : (supervisorDoctor?.name || 'Registered Veterinarian')
+  const resolvedSupReg = isManual ? (manualBvc || 'PHYSICAL-SIGNATURE-REQUIRED') : String(supervisorDoctor?.regNo || '').trim().toUpperCase()
+  const resolvedClinic = isManual ? (manualDesig || 'Manual Supervisor Practice') : (supervisorDoctor?.clinic || '')
 
   const record = {
     id: rxCode,
@@ -406,7 +406,7 @@ export async function approveAndCoSignInternRx({
     throw new Error('Immutable record: this prescription has already been approved and locked.')
   }
 
-  const supName = supervisorProfile?.full_name || editedPrescription?.vetName || target.supervisorName || 'Dr. Md Nafizur Rahman'
+  const supName = supervisorProfile?.full_name || editedPrescription?.vetName || target.supervisorName || 'Registered Veterinarian'
   const supDegrees = editedPrescription?.vetDegrees || target.supervisorDegrees || 'DVM'
   const supRegNo = String(supervisorProfile?.bvc_reg_no || editedPrescription?.bvcRegNo || target.supervisorRegNo || doctorSession?.regNo || '').trim().toUpperCase()
 

@@ -3,6 +3,7 @@ import { USER_ROLES, UserContext } from './user-context.js'
 import { toAppUserRole, toDbUserRole } from '../lib/roleAccessControl.js'
 import { isDevRoleSwitcherAllowed, isLocalDevGuestAllowed } from '../lib/devAccess.js'
 import { supabase } from '../lib/supabase.js'
+import { setPointsSession } from '../lib/pointsStore.js'
 
 const roleStorageKey = 'poultry-medix-user-role'
 
@@ -113,6 +114,15 @@ export function UserProvider({ children }) {
   }, [])
 
   const effectiveRole = canSwitchDevRole && userContext.isLoggedIn && devRoleOverride ? devRoleOverride : userContext.role
+
+  // Points have one source for every screen: tell the points store who is signed in (or that this is
+  // the Dev Guest sandbox) before any screen reads a balance.
+  const pointsUserId = userContext.profile?.id || ''
+  const pointsInitialTotal = userContext.profile?.total_points ?? null
+  const pointsDevGuest = userContext.guestMode === 'dev'
+  useMemo(() => {
+    setPointsSession({ userId: pointsUserId, isDevGuest: pointsDevGuest, initialTotal: pointsInitialTotal })
+  }, [pointsUserId, pointsDevGuest, pointsInitialTotal])
 
   const value = useMemo(() => ({
     ...userContext,

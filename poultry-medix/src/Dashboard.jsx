@@ -1,7 +1,8 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { Brain, CalendarCheck, Calculator, ChevronDown, ChevronLeft, DraftingCompass, ExternalLink, FilePen, FlaskConical, Flame, Globe, GraduationCap, HeartHandshake, ListOrdered, Megaphone, Menu, Microscope, Pill, ScanLine, Share2, ShieldAlert, Stethoscope, Syringe, Users, Warehouse, X } from 'lucide-react'
+import { Brain, CalendarCheck, Calculator, Camera, ChevronDown, ChevronLeft, DraftingCompass, ExternalLink, FilePen, FlaskConical, Flame, Globe, GraduationCap, HeartHandshake, Megaphone, Menu, Microscope, Pill, ScanLine, Share2, ShieldAlert, Syringe, Users, Warehouse, X } from 'lucide-react'
 import ToolGrid from './components/ToolGrid.jsx'
-import { HOME_TOOL_TARGETS, TOOL_ACCENTS, TOOL_PILLS, TOOL_TITLES, getHomeToolOrder } from './lib/homeTools.js'
+import { HOME_TOOL_TARGETS, TOOL_ACCENTS, TOOL_PILLS, TOOL_TITLES, getFooterTabs, getHomeToolOrder, getRoleViews } from './lib/homeTools.js'
+import DoseWithdrawalCalculator from './veterinary/DoseWithdrawalCalculator.jsx'
 import AIChat from './AIChat.jsx'
 import { ENABLE_AI_DIAGNOSTIC } from './config/features.js'
 import { SIGN_IN_REQUIRED_EVENT } from './lib/devAccess.js'
@@ -43,6 +44,7 @@ import {
   formatPointsCompact,
   formatPointsValue,
   getPointsWalletState,
+  refreshPointsFromServer,
 } from './lib/pointsStore.js'
 import ThemeToggle from './components/ThemeToggle.jsx'
 import { USER_ROLES, useUser } from './context/user-context.js'
@@ -106,12 +108,12 @@ function resolveWeatherTheme(weather) {
 const openWeatherApiKey = import.meta.env.VITE_OPENWEATHER_API_KEY
 
 // Home tool grid: card ids, per-role order, accents and targets live in lib/homeTools.js (shared
-// with the Android home). Map, Handbook, Contribute, Vet Circle and Clinical Log are not Home cards:
-// they are in the header or the bottom bar.
+// with the Android home), and so do the 4 footer tabs per role. Every tool lives in exactly one place:
+// header, footer or Home (docs/ROLE_NAVIGATION_SPEC.md).
 const TOOL_ICONS = {
   diagnosis: Microscope, rxscan: ScanLine, vaccines: Syringe, sheds: Warehouse, withdrawal: CalendarCheck,
-  consult: Stethoscope, planner: DraftingCompass, quiz: Brain, formulary: Pill, errata: FlaskConical,
-  seminars: GraduationCap, queue: ListOrdered, cosign: FilePen, dosecalc: Calculator, sponsor: HeartHandshake,
+  planner: DraftingCompass, contribute: Camera, quiz: Brain, formulary: Pill, errata: FlaskConical,
+  seminars: GraduationCap, cosign: FilePen, dosecalc: Calculator, sponsor: HeartHandshake,
 }
 
 function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) {
@@ -221,10 +223,12 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
   const [pointsWalletOpen, setPointsWalletOpen] = useState(false)
   const [pointsWalletInitialTab, setPointsWalletInitialTab] = useState('redeem')
   const [pointsToast, setPointsToast] = useState(false)
+  // One points source for the header pill, the wallet and every other screen (lib/pointsStore.js):
+  // signed-in = profiles.total_points + point_transactions; Dev Guest = local sandbox from 0.
   const walletState = useMemo(() => {
     void pointsRevision
-    return getPointsWalletState({ userId: profile?.id || '', role })
-  }, [pointsRevision, profile?.id, role])
+    return getPointsWalletState({ userId: profile?.id || '' })
+  }, [pointsRevision, profile?.id])
   const points = walletState.total
   const pointsHistory = walletState.transactions
   const [fontSize, setFontSize] = useState(() => {
@@ -290,6 +294,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
   const [shareMessage, setShareMessage] = useState('')
   // Home tool grid (UI/UX audit §4): null shows the grid; a tool id shows that tool on its own page.
   const [homeTool, setHomeTool] = useState(null)
+  const showHeaderPoints = activeView === 'home' && !homeTool
   const [weatherDetailsOpen, setWeatherDetailsOpen] = useState(false)
   const [sheds, setSheds] = useState(() => getSheds())
 
@@ -314,6 +319,24 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
     setHomeTool(null)
     setActiveView(view)
     requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'smooth' }))
+    // A card can point at a section inside the view (e.g. the co-sign queue in Telemedicine).
+    if (opts.section) {
+      window.setTimeout(() => document.getElementById(opts.section)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 350)
+    }
+  }
+
+  // Role switch (dev switcher / guest mode): drop everything tied to the previous role. The
+  // role-dependent subtrees are also keyed by role below, so no view keeps the old role's state.
+  const [shellRole, setShellRole] = useState(role)
+  if (shellRole !== role) {
+    setShellRole(role)
+    if (!getRoleViews(role).has(activeView)) setActiveView('home')
+    setHomeTool(null)
+    setShowPointsPopup(false)
+    setShowNotificationsPopup(false)
+    setPointsWalletOpen(false)
+    setVetCircleTargetTab('feed')
+    setProfileAction((current) => (current === 'manual' ? current : ''))
   }
 
   function openHomeCard(id) {
@@ -513,6 +536,22 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
     const timeout = window.setTimeout(() => setPointsToast(false), 3000)
     return () => window.clearTimeout(timeout)
   }, [pointsToast])
+
+  // Signed-in balance and ledger from the server: on sign-in and whenever the app comes back to the
+  // foreground (points are added by database triggers after verification).
+  useEffect(() => {
+    if (!profile?.id) return undefined
+    refreshPointsFromServer(supabase, { userId: profile.id, language })
+    function onFocus() {
+      if (document.visibilityState === 'visible') refreshPointsFromServer(supabase, { userId: profile.id, language })
+    }
+    document.addEventListener('visibilitychange', onFocus)
+    window.addEventListener('focus', onFocus)
+    return () => {
+      document.removeEventListener('visibilitychange', onFocus)
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [profile?.id, language])
 
   useEffect(() => {
     function handlePointsUpdate(event) {
@@ -1101,6 +1140,8 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
           <span>Poultry<span>Medix</span></span>
         </a>
         <div className="dashboard-header-actions flex items-center gap-4">
+          {/* Points pill: Home only (docs/ROLE_NAVIGATION_SPEC.md); inner pages keep a clean header. */}
+          {showHeaderPoints && (
           <div className="header-points-wrap" ref={pointsPopupRef}>
             <button
               className="header-star-trigger"
@@ -1178,8 +1219,9 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
               </div>
             )}
           </div>
+          )}
 
-          {/* Right-side cluster, same order on every view and width: points · Vet Circle · Handbook ·
+          {/* Right-side cluster, same order on every view and width: points (Home only) · Vet Circle · Handbook ·
               theme · notifications · menu/profile. Vet Circle shows for every role; farmers and guests
               see a short note there that points to Free Seminars. */}
           <button
@@ -1384,7 +1426,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
         )}
       </header>
 
-      <div className="dashboard-content w-full min-w-0 max-w-full md:max-w-7xl mx-auto px-4 md:px-8 bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-white" style={isWideDesktop ? { width: 'min(calc(100% - 96px), 1280px)', maxWidth: '1280px', marginInline: 'auto', paddingInline: '32px' } : undefined}>
+      <div key={`content-${role}`} className="dashboard-content w-full min-w-0 max-w-full md:max-w-7xl mx-auto px-4 md:px-8 bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-white" style={isWideDesktop ? { width: 'min(calc(100% - 96px), 1280px)', maxWidth: '1280px', marginInline: 'auto', paddingInline: '32px' } : undefined}>
         {ENABLE_AI_DIAGNOSTIC && <AIChat />}
         {(isDevGuest || isGuestPreview) && (
           <div className={`guest-mode-banner${isDevGuest ? ' guest-mode-banner--dev' : ''}`} role="status">
@@ -1416,7 +1458,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
             </button>
             {homeTool === 'diagnosis' && <DiagnosisHub weatherCity={weather?.city || ''} only="smart" smartOpen />}
             {homeTool === 'rxscan' && <DiagnosisHub weatherCity={weather?.city || ''} only="prescription" prescriptionOpen />}
-            {HOME_TOOL_TARGETS[homeTool]?.tool === 'rxsearch' && <DiagnosisHub key={homeTool} weatherCity={weather?.city || ''} only="prescription" prescriptionOpen initialRxMode="search" />}
+            {HOME_TOOL_TARGETS[homeTool]?.tool === 'dosecalc' && <DoseWithdrawalCalculator />}
             {homeTool === 'sheds' && <ShedFlockManager weather={weather} isOpen onToggle={() => setHomeTool(null)} />}
             {homeTool === 'vaccines' && <VaccineScheduleTracker isOpen onToggle={() => setHomeTool(null)} />}
           </section>
@@ -1622,9 +1664,9 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
           </Suspense>
         ) : activeView === 'data' ? <DataHub /> : activeView === 'history' ? <ClinicalLog /> : activeView === 'team' ? <TeamPage /> : activeView === 'privacy' ? <PrivacyPolicy /> : activeView === 'telemedicine' || activeView === 'hospitals' ? (
           <>
-            <div className="pmx-care-tabs" role="tablist" aria-label={t('consultVetNav')}>
+            <div className="pmx-care-tabs" role="tablist" aria-label={t(role === 'REGISTERED_VET' ? 'patientQueueNav' : 'consultVetNav')}>
               <button type="button" role="tab" aria-selected={activeView === 'telemedicine'} className={activeView === 'telemedicine' ? 'is-active' : ''} onClick={() => setActiveView('telemedicine')}>
-                <Icon name="stethoscope" size={16} /> {t('careTabTelemedicine')}
+                <Icon name="stethoscope" size={16} /> {t(role === 'REGISTERED_VET' ? 'patientQueueNav' : 'careTabTelemedicine')}
               </button>
               <button type="button" role="tab" aria-selected={activeView === 'hospitals'} className={activeView === 'hospitals' ? 'is-active' : ''} onClick={() => setActiveView('hospitals')}>
                 <Icon name="pin" size={16} /> {t('careTabHospitals')}
@@ -1681,27 +1723,21 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
       {shareMessage && <div className="points-toast" role="status">{shareMessage}</div>}
 
       <nav className="bottom-navigation" aria-label={t('featureNavigation')}>
-        <div className="bottom-navigation-items">
-          {[
-            ['home', 'home', 'bottomHome'],
-            ['map', 'map', 'bottomMap'],
-            ['history', 'clipboard', 'clinicalHistoryNav'],
-            ['data', 'brain', 'bottomContribute'],
-            ['telemedicine', 'stethoscope', 'consultVetNav'],
-            ['blueprint', 'blueprint', 'blueprintNav'],
-            ...(showVetCircle ? [] : [['seminars', 'graduationCap', 'seminarsNav']]),
-          ].map(([view, icon, label]) => {
+        {/* Exactly 4 tabs per role (lib/homeTools.js FOOTER_TABS, same as Android). */}
+        <div className="bottom-navigation-items" key={`nav-${role}`} data-role={role}>
+          {getFooterTabs(role).map(({ view, icon, labelKey }) => {
             const isActiveNav = activeView === view || (view === 'telemedicine' && activeView === 'hospitals')
             return (
             <button
               type="button"
               key={view}
+              data-view={view}
               aria-current={isActiveNav ? 'page' : undefined}
               className={isActiveNav ? 'active' : undefined}
-              onClick={() => { setActiveView(view); if (view === 'home') setHomeTool(null) }}
+              onClick={() => navigateToView(view)}
             >
               <Icon name={icon} size={19} />
-              <span>{t(label)}</span>
+              <span>{t(labelKey)}</span>
             </button>
             )
           })}
