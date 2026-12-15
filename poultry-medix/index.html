@@ -26,7 +26,7 @@
       #pm-splash .pm-splash__card {
         position: relative; width: var(--pm-card); height: var(--pm-card); box-sizing: border-box;
         display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
-        padding-top: calc(var(--pm-card) * .11); border-radius: calc(var(--pm-card) * .16);
+        padding-top: calc(var(--pm-card) * .09); border-radius: calc(var(--pm-card) * .16);
         border: 1.6px solid transparent;
         background:
           linear-gradient(180deg, #ffffff, #f7fcf9) padding-box,
@@ -34,9 +34,9 @@
         box-shadow: 0 16px 36px -8px rgba(20, 83, 45, .12), 0 2px 8px rgba(20, 83, 45, .06);
         animation: pm-splash-card 680ms cubic-bezier(.34, 1.3, .64, 1) 100ms both;
       }
-      #pm-splash img { width: calc(var(--pm-card) * .5); height: calc(var(--pm-card) * .5); animation: pm-splash-emblem 680ms cubic-bezier(.2, .8, .2, 1) both; }
+      #pm-splash img { display: block; flex: none; width: calc(var(--pm-card) * .56); height: calc(var(--pm-card) * .56); animation: pm-splash-emblem 680ms cubic-bezier(.2, .8, .2, 1) both; }
       #pm-splash .pm-splash__name {
-        margin: calc(var(--pm-card) * .075) 0 0; font-size: calc(var(--pm-card) * .115); line-height: 1.1;
+        margin: calc(var(--pm-card) * .035) 0 0; font-size: calc(var(--pm-card) * .115); line-height: 1.1;
         font-weight: 800; letter-spacing: .01em; color: #274c35; white-space: nowrap;
         animation: pm-splash-rise 600ms cubic-bezier(.2, .8, .2, 1) 300ms both;
       }
@@ -53,7 +53,7 @@
       #pm-splash .pm-splash__tag { margin: 14px 0 0; font-size: 14.5px; line-height: 1.4; font-weight: 600; color: #41644d; text-align: center; animation: pm-splash-rise 600ms ease 360ms both; }
       #root.pm-root-enter { animation: pm-root-in 520ms cubic-bezier(.2, .8, .2, 1) both; }
       @keyframes pm-splash-card { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: none; } }
-      @keyframes pm-splash-emblem { from { transform: translateY(calc(var(--pm-card) * .14)) scale(1.12); } to { transform: none; } }
+      @keyframes pm-splash-emblem { from { transform: translateY(calc(var(--pm-card) * .13)) scale(1.12); } to { transform: none; } }
       @keyframes pm-splash-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
       @keyframes pm-splash-fill { from { transform: scaleX(0); } to { transform: scaleX(.92); } }
       @keyframes pm-root-in { from { opacity: 0; transform: translateY(14px) scale(.995); } to { opacity: 1; transform: none; } }

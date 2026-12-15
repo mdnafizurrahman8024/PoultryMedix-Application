@@ -239,7 +239,7 @@ export default function AuthScreen({
               </div>
             </div>
 
-            <img src="/images/logo.png" alt="PoultryMedix" className="h-14 w-auto mx-auto mb-4 drop-shadow-md" />
+            <img src="/images/logo.png" alt="PoultryMedix" className="block h-14 w-auto mx-auto mb-4 drop-shadow-md" />
 
             <div className="card-heading">
               <div className="welcome-kicker">{heading.kicker}</div>
