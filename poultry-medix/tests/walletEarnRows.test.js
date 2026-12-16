@@ -24,10 +24,11 @@ test('rows follow the role\'s earning reasons, in order', () => {
 
 test('each earning row opens the screen where the action happens', () => {
   const expected = {
-    verified_outbreak_report: { view: 'map' },
+    verified_outbreak_report: { view: 'data' },
+    clinical_submission_verified: { view: 'data' },
     weekly_clinical_log: { view: 'history' },
     handbook_contribution_approved: { view: 'handbook' },
-    case_challenge_completed: { walletTab: 'challenges' },
+    case_challenge_completed: { view: 'vet-circle', vetCircleTab: 'rounds' },
     intern_rx_cosigned: { view: 'telemedicine' },
     telemedicine_consultation_completed: { view: 'telemedicine' },
     reg_vet_rx_cosign: { view: 'telemedicine' },
@@ -49,7 +50,7 @@ test('every row label exists in English and Bangla', () => {
     for (const k of ['walletTabWaysToEarn', 'walletWaysToEarnIntro']) assert.equal(typeof strings[k], 'string', `${lang}: ${k}`)
   }
   const en = JSON.parse(fs.readFileSync(new URL('../src/locales/en/translation.json', import.meta.url), 'utf8'))
-  assert.equal(en.earnRowOutbreakReport, 'Outbreak / surveillance report')
+  assert.equal(en.earnRowOutbreakReport, 'Verified outbreak / surveillance report')
   assert.equal(en.earnRowGrandRound, 'Grand round session')
 })
 

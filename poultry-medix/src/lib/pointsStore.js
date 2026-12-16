@@ -21,13 +21,14 @@ export const DEFAULT_CONSULTATION_FEE_BDT = 500
 
 export const VALID_POINT_REASONS_BY_ROLE = Object.freeze({
   farmer: ['verified_outbreak_report', 'weekly_clinical_log'],
-  vet_student: ['handbook_contribution_approved', 'case_challenge_completed'],
-  intern_vet: ['intern_rx_cosigned', 'case_challenge_completed', 'handbook_contribution_approved'],
+  vet_student: ['handbook_contribution_approved', 'case_challenge_completed', 'clinical_submission_verified'],
+  intern_vet: ['intern_rx_cosigned', 'case_challenge_completed', 'handbook_contribution_approved', 'clinical_submission_verified'],
   reg_vet: [
     'telemedicine_consultation_completed',
     'reg_vet_rx_cosign',
     'handbook_review_approved',
     'grand_round_session',
+    'clinical_submission_verified',
   ],
 })
 
@@ -37,10 +38,14 @@ export const VALID_POINT_REASONS_BY_ROLE = Object.freeze({
  * a tab of the wallet itself. Same ids and targets in the Android wallet.
  */
 export const POINT_EARN_TARGETS = Object.freeze({
-  verified_outbreak_report: { view: 'map', labelKey: 'earnRowOutbreakReport' },
+  // Awarded by the database when a DLS / veterinary officer verifies the Contribute submission
+  // (supabase/migrations/202612210001_points_awarded_on_verification.sql).
+  verified_outbreak_report: { view: 'data', labelKey: 'earnRowOutbreakReport' },
+  clinical_submission_verified: { view: 'data', labelKey: 'earnRowClinicalSubmission' },
   weekly_clinical_log: { view: 'history', labelKey: 'earnRowWeeklyLog' },
   handbook_contribution_approved: { view: 'handbook', labelKey: 'earnRowBookReferenceFix' },
-  case_challenge_completed: { walletTab: 'challenges', labelKey: 'earnRowCaseChallenge' },
+  // Answering a registered vet's weekly case challenge (Vet Circle → Grand Rounds).
+  case_challenge_completed: { view: 'vet-circle', vetCircleTab: 'rounds', labelKey: 'earnRowCaseChallenge' },
   intern_rx_cosigned: { view: 'telemedicine', labelKey: 'earnRowInternRxCosigned' },
   telemedicine_consultation_completed: { view: 'telemedicine', labelKey: 'earnRowTelemedicineConsult' },
   reg_vet_rx_cosign: { view: 'telemedicine', labelKey: 'earnRowRxCosign' },
@@ -446,6 +451,7 @@ function getReasonDisplayLabel(reason, language = 'en') {
   const labels = {
     verified_outbreak_report: isBn ? 'যাচাইকৃত প্রাদুর্ভাব রিপোর্ট (+৫)' : 'Verified Outbreak Report (+5)',
     weekly_clinical_log: isBn ? 'সাপ্তাহিক ক্লিনিক্যাল লগ (+৫)' : 'Weekly Clinical Log Entry (+5)',
+    clinical_submission_verified: isBn ? 'যাচাইকৃত ক্লিনিক্যাল তথ্য (+৫)' : 'Verified Clinical Submission (+5)',
     handbook_contribution_approved: isBn ? 'হ্যান্ডবুক অবদান অনুমোদিত (+৫)' : 'Handbook Contribution Approved (+5)',
     case_challenge_completed: isBn ? 'অফিশিয়াল কেস চ্যালেঞ্জ সম্পন্ন (+৫)' : 'Official Case Challenge Completed (+5)',
     intern_rx_cosigned: isBn ? 'ইন্টার্ন প্রেসক্রিপশন কো-সাইন (+৫)' : 'Intern Rx Co-Signed by Vet (+5)',
