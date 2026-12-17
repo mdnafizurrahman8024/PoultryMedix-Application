@@ -247,6 +247,27 @@
 
 .pm-dwc-note { margin: 0; color: #5b6b5f; font-size: 0.78rem; }
 
+/* "Save as batch log" → History · Flock & Health. */
+.pm-dwc-save { display: grid; gap: 4px; }
+.pm-dwc-save small { color: #4b6354; font-size: 0.8rem; }
+.pm-dwc-save-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid #1e7e53;
+  border-radius: 12px;
+  background: #fff;
+  color: #1e7e53;
+  font-weight: 800;
+  cursor: pointer;
+}
+.pm-dwc-save-btn:disabled { border-color: #cfe5d7; background: #f2f8f4; cursor: default; }
+.dark .pm-dwc-save-btn { border-color: #3b6a4d; background: #16251d; color: #9fe0bd; }
+.dark .pm-dwc-save small { color: #a9c2b2; }
+
 .dark .pm-dwc-head p,
 .dark .pm-dwc-hint,
 .dark .pm-dwc-note,

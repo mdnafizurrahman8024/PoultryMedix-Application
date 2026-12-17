@@ -412,20 +412,6 @@ html[data-theme="dark"] .data-hub-field select {
   background: #17231b;
 }
 
-html[data-theme="dark"] .bottom-navigation {
-  border-color: #2c3d30;
-  background: rgba(20, 31, 23, 0.96);
-}
-
-html[data-theme="dark"] .bottom-navigation button {
-  color: #a3b3a2;
-}
-
-html[data-theme="dark"] .bottom-navigation button.active {
-  color: #c9e2c5;
-  background: #293b2c;
-}
-
 html[data-theme="dark"] .ai-safety-banner {
   border-color: #9c514a;
   border-left-color: #f07869;

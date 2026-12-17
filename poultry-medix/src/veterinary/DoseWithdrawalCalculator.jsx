@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { AlertTriangle, Calculator, CalendarCheck, Droplets, Search, X } from 'lucide-react'
+import { AlertTriangle, Calculator, CalendarCheck, CheckCircle2, ClipboardPlus, Droplets, Search, X } from 'lucide-react'
 import { useLanguage } from '../context/useLanguage.js'
 import { loadKnowledgeBaseSnapshot } from '../lib/knowledgeBase.js'
+import { recordActivity } from '../lib/activityStore.js'
+import { withdrawalBatchItem } from '../lib/activityHistory.js'
 import {
   DEFAULT_WATER_PER_BIRD_L,
   calculateDose,
@@ -33,6 +35,7 @@ export default function DoseWithdrawalCalculator() {
   const [start, setStart] = useState(() => isoDay(new Date()))
   const [daysInput, setDaysInput] = useState('')
   const [production, setProduction] = useState('meat')
+  const [savedBatchKey, setSavedBatchKey] = useState('')
 
   useEffect(() => {
     let active = true
@@ -74,6 +77,22 @@ export default function DoseWithdrawalCalculator() {
     if (w.status === 'prohibited') return t('dwcProhibited')
     if (w.status === 'not_recommended') return tissue === 'egg' ? t('dwcNotForLayers') : t('dwcNotRecommended')
     return t('dwcNoData')
+  }
+
+  // "Save as batch log": one Flock & Health entry in History per distinct calculation.
+  const batchKey = picked && result ? [picked.key, birds, start, days, production, result.safeFrom?.getTime?.() || ''].join('|') : ''
+  const batchSaved = Boolean(batchKey) && batchKey === savedBatchKey
+  function saveBatchLog() {
+    if (!picked || !result || batchSaved) return
+    recordActivity(withdrawalBatchItem({
+      medicine: picked.label,
+      birds: Number(birds) || 0,
+      start,
+      lastDay: result.lastDay,
+      safeFrom: result.safeFrom || null,
+      production,
+    }))
+    setSavedBatchKey(batchKey)
   }
 
   const banned = Boolean(result?.banned)
@@ -219,6 +238,15 @@ export default function DoseWithdrawalCalculator() {
                 </div>
               )}
             </>
+          )}
+          {picked && ready && !banned && (
+            <div className="pm-dwc-save">
+              <button type="button" className="pm-dwc-save-btn" onClick={saveBatchLog} disabled={batchSaved}>
+                {batchSaved ? <CheckCircle2 size={16} aria-hidden="true" /> : <ClipboardPlus size={16} aria-hidden="true" />}
+                <span>{batchSaved ? t('dwcBatchSaved') : t('dwcSaveBatch')}</span>
+              </button>
+              {batchSaved && <small role="status">{t('dwcBatchSavedHint')}</small>}
+            </div>
           )}
           <p className="pm-dwc-note">{t('dwcFooterNote')}</p>
         </aside>

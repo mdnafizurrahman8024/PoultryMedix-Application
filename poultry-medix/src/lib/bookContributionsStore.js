@@ -6,6 +6,8 @@
  * with local status tracking cache so "My Contributions" always stays responsive.
  */
 
+import { activityFromBookContribution, recordActivity } from './activityStore.js'
+
 export const BOOK_CONTRIBUTIONS_STORAGE_KEY = 'poultrymedix_book_contributions_v1'
 export const BOOK_CONTRIBUTIONS_UPDATED_EVENT = 'poultrymedix:book-contributions-updated'
 export const CONTRIBUTION_REWARD_POINTS = 5
@@ -251,6 +253,7 @@ export async function submitBookContribution({
   }
 
   writeLocalCache([localRecord, ...readLocalCache().filter((item) => item.id !== localRecord.id)])
+  recordActivity(activityFromBookContribution(localRecord))
 
   return { ok: true, record: localRecord, syncedToSupabase: remoteSaved }
 }

@@ -5911,28 +5911,37 @@ html[data-theme="dark"] .mobile-profile-control {
   }
 }
 
-/* Phones: the brand takes the room the actions leave. If the title would not fit there (a 4-digit
-   points balance, the Vet Circle button), only the logo shows, so nothing is ever clipped. */
+/* Phones: the brand takes the room the actions leave. On Home the "PoultryMedix" wordmark is never
+   hidden (docs/ROLE_NAVIGATION_SPEC.md "Header"): with less room it shrinks, step by step, down to a
+   small but readable size; the brand keeps the width that needs. */
 @media (max-width: 767px) {
   .dashboard-header > .dashboard-brand {
     flex: 1 1 0;
-    min-width: 32px;
+    min-width: 116px;
     container: pm-brand / inline-size;
   }
 
-  /* Logo + "PoultryMedix" need ~172px at the phone size (~137px at 16px): less room shrinks the name,
-     only a very narrow space hides it (measured at 390px with the Home points pill). */
+  /* Beats the phone clamp in theme.css (#root .dashboard-brand > span … !important). */
   @container pm-brand (max-width: 175px) {
-    /* Beats the phone clamp in theme.css (#root .dashboard-brand > span … !important). */
     #root .dashboard-brand > span:last-child,
     #root .dashboard-brand > span:last-child > span {
       font-size: 16px !important;
     }
   }
 
-  @container pm-brand (max-width: 138px) {
-    .dashboard-brand > span:last-child {
-      display: none;
+  @container pm-brand (max-width: 150px) {
+    #root .dashboard-brand > span:last-child,
+    #root .dashboard-brand > span:last-child > span {
+      font-size: 14px !important;
+      letter-spacing: -0.4px;
+    }
+  }
+
+  @container pm-brand (max-width: 132px) {
+    #root .dashboard-brand > span:last-child,
+    #root .dashboard-brand > span:last-child > span {
+      font-size: 13px !important;
+      letter-spacing: -0.3px;
     }
   }
 }
@@ -8057,3 +8066,24 @@ html[data-theme="dark"] .pmx-wallet-earn-chevron { color: #9ca3af; }
 }
 
 html[data-theme="dark"] .pmx-wallet-source-note { border-color: #374151; color: #9ca3af; }
+
+/* "Live" weather is an alert-style pill: warm amber, the only orange on Home besides due vaccines,
+   heat stress and a live seminar (docs/ROLE_NAVIGATION_SPEC.md "Card look"). */
+.weather-card .live-chip,
+.weather-card.weather-card--night .live-chip {
+  border-color: #f6d58b;
+  background: #fef3c7;
+  color: #b45309;
+}
+
+.weather-card .live-chip > span {
+  background: #d97706;
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.16);
+}
+
+html.dark .weather-card .live-chip,
+html[data-theme="dark"] .weather-card .live-chip {
+  border-color: #7a5a12;
+  background: #3a2c0c;
+  color: #fcd34d;
+}

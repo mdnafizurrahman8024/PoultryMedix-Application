@@ -5,6 +5,7 @@ import { supabase } from './lib/supabase.js'
 import { runSmartDiagnosisPipeline, findLocalClinicalMatches, scanPrescription, confirmPrescriptionMedicines, searchMedicineWithdrawal, canonicalDiseaseName } from './lib/ai.js'
 import { auditMedicineOffline } from './lib/knowledgeBase.js'
 import { saveDiagnosisLog, savePrescriptionLog } from './lib/clinicalLogsStore.js'
+import { recordActivity } from './lib/activityStore.js'
 import { isLocalDevGuestAllowed, requestSignIn } from './lib/devAccess.js'
 import { getSheds, POULTRYMEDIX_SHEDS_UPDATED_EVENT } from './lib/shedManager.js'
 import { getReportAiFallbackNote, toAiAccessRole } from './lib/aiServiceAdapter.js'
@@ -252,6 +253,20 @@ export default function DiagnosisHub({
     return false
   }
 
+  /** History hub (Disease & Rx): the medicine check the user was just shown. */
+  function recordDrugCheck(query, result) {
+    if (!result) return
+    const generics = Array.isArray(result.genericNames) ? result.genericNames.join(', ') : ''
+    recordActivity({
+      id: `rxcheck-${crypto.randomUUID()}`,
+      kind: 'rxscan',
+      title: result.inputName || result.tradeName || query,
+      detail: [generics, result.withdrawalStatus === 'banned_bd' ? 'BANNED (DGDA)' : (result.withdrawalSummary?.en || result.withdrawalPeriod || '')].filter(Boolean).join(' · '),
+      status: 'saved',
+      data: { mode: 'search', query, withdrawalStatus: result.withdrawalStatus || '', detailBn: result.withdrawalSummary?.bn || '', offline: Boolean(result.offline) },
+    })
+  }
+
   async function runDrugSearch(event) {
     event?.preventDefault()
     const query = drugQuery.trim()
@@ -266,10 +281,13 @@ export default function DiagnosisHub({
     try {
       const response = await searchMedicineWithdrawal(query, { context: toRxContextPayload(rxContext, language) })
       setDrugSearchResult(response.result)
+      recordDrugCheck(query, response.result)
     } catch (searchError) {
       // No connection to the gateway: answer from the offline Bangladesh baseline instead.
       if (searchError instanceof TypeError) {
-        setDrugSearchResult(await auditMedicineOffline(query, { productionType: rxContext.productionType }))
+        const offline = await auditMedicineOffline(query, { productionType: rxContext.productionType })
+        setDrugSearchResult(offline)
+        recordDrugCheck(query, offline)
       } else {
         setDrugSearchError(searchError?.message || t('rxSearchFailed'))
       }

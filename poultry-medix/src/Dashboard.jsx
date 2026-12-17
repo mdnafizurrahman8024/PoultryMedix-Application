@@ -1,7 +1,8 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Brain, CalendarCheck, Calculator, Camera, ChevronDown, ChevronLeft, DraftingCompass, ExternalLink, FilePen, FlaskConical, Flame, Globe, GraduationCap, HeartHandshake, Megaphone, Menu, Microscope, Pill, ScanLine, Share2, ShieldAlert, Syringe, Users, Warehouse, X } from 'lucide-react'
 import ToolGrid from './components/ToolGrid.jsx'
-import { HOME_TOOL_TARGETS, TOOL_ACCENTS, TOOL_PILLS, TOOL_TITLES, getFooterTabs, getHomeToolOrder, getRoleViews } from './lib/homeTools.js'
+import { HOME_TOOL_TARGETS, TOOL_PILLS, TOOL_TITLES, getActiveFooterIndex, getFooterTabs, getHomeToolOrder, getRoleViews, showsHeaderVetCircle, showsMenuHistory } from './lib/homeTools.js'
+import BottomDock from './components/BottomDock.jsx'
 import DoseWithdrawalCalculator from './veterinary/DoseWithdrawalCalculator.jsx'
 import AIChat from './AIChat.jsx'
 import { ENABLE_AI_DIAGNOSTIC } from './config/features.js'
@@ -14,7 +15,7 @@ import Icon from './components/Icon.jsx'
 import DataHub from './veterinary/DataHub.jsx'
 import TeamPage from './veterinary/TeamPage.jsx'
 import PrivacyPolicy from './veterinary/PrivacyPolicy.jsx'
-import ClinicalLog from './veterinary/ClinicalLog.jsx'
+import ActivityHistory from './veterinary/ActivityHistory.jsx'
 import Telemedicine from './veterinary/Telemedicine.jsx'
 import ShedFlockManager from './veterinary/ShedFlockManager.jsx'
 import VaccineScheduleTracker from './veterinary/VaccineScheduleTracker.jsx'
@@ -711,7 +712,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
   // the Android home). Cards either open a tool page above or switch the footer view.
   const topShed = shedThermalSummary?.activeAlerts?.length ? shedThermalSummary.highestReport : null
   const shedHeatBadge = topShed
-    ? { badge: language === 'bn' ? topShed.severityLabelBn : topShed.severityLabelEn, tone: topShed.severity === 'high' ? 'danger' : 'warning' }
+    ? { badge: language === 'bn' ? topShed.severityLabelBn : topShed.severityLabelEn, tone: 'alert' }
     : {}
   const vaccineDue = useMemo(() => {
     void notifRevision
@@ -723,13 +724,14 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
   const homeToolExtras = {
     sheds: { subtitle: sheds.length ? t('toolShedsSub', { count: localDigits(sheds.length) }) : t('toolShedsEmpty'), ...shedHeatBadge },
     vaccines: vaccineDue.count > 0
-      ? { badge: t('toolVaccinesDue', { count: localDigits(vaccineDue.count) }), tone: vaccineDue.overdue ? 'danger' : 'warning' }
+      ? { badge: t('toolVaccinesDue', { count: localDigits(vaccineDue.count) }), tone: 'alert' }
       : {},
+    // "Live" only while a seminar is actually live (amber: an alert, like due vaccines).
+    seminars: freeSeminars.some((sem) => sem?.status === 'live') ? { badge: toolPillText.live, tone: 'alert' } : {},
   }
   const homeTools = getHomeToolOrder(role).map((id) => ({
     id,
     Icon: TOOL_ICONS[id],
-    accent: TOOL_ACCENTS[id],
     title: t(TOOL_TITLES[id]),
     subtitle: t(`${TOOL_TITLES[id]}Sub`),
     badge: TOOL_PILLS[id] ? toolPillText[TOOL_PILLS[id]] : undefined,
@@ -1091,6 +1093,13 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
     </button>
   )
 
+  const renderMenuHistoryControl = () => (showsMenuHistory(role) ? (
+    <button className="header-menu-item" type="button" onClick={() => { setIsMobileMenuOpen(false); setDesktopProfileMenuOpen(false); setActiveView('history') }}>
+      <Icon name="history" size={18} />
+      <span>{t('historyHubKicker')}</span>
+    </button>
+  ) : null)
+
   const renderPrivacyControl = () => (
     <button className="header-menu-item" type="button" onClick={() => { setIsMobileMenuOpen(false); setDesktopProfileMenuOpen(false); setActiveView('privacy') }}>
       <Icon name="shield" size={18} />
@@ -1221,9 +1230,10 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
           </div>
           )}
 
-          {/* Right-side cluster, same order on every view and width: points (Home only) · Vet Circle · Handbook ·
-              theme · notifications · menu/profile. Vet Circle shows for every role; farmers and guests
-              see a short note there that points to Free Seminars. */}
+          {/* Right-side cluster, same order on every view and width: points (Home only) · Vet Circle ·
+              Handbook · theme · notifications · menu/profile (lib/homeTools.js getHeaderActions).
+              Vet Circle: non-farmer roles only; farmers and guests have Free Seminars as a Home card. */}
+          {showsHeaderVetCircle(role) && (
           <button
             className={`header-vet-circle-trigger${activeView === 'vet-circle' ? ' is-active' : ''}`}
             type="button"
@@ -1235,6 +1245,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
             <Users size={18} aria-hidden="true" />
             <span className="header-book-label">{t('vetCircleNavLabel')}</span>
           </button>
+          )}
 
           <button
             className={`header-book-trigger${activeView === 'handbook' ? ' is-active' : ''}`}
@@ -1405,6 +1416,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
                   <Icon name="settings" size={18} />
                   <span>{t('settings')}</span>
                 </button>
+                {renderMenuHistoryControl()}
                 {renderAboutUsControl()}
                 {renderPrivacyControl()}
                 {renderProfileActions()}
@@ -1419,6 +1431,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
             {renderThemeSetting()}
             {renderRoleControl()}
             {renderProfileControl()}
+            {renderMenuHistoryControl()}
             {renderAboutUsControl()}
             {renderPrivacyControl()}
             {renderProfileActions()}
@@ -1662,7 +1675,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
           <Suspense fallback={<div className="p-4 text-center">{t('loadingMap')}</div>}>
             <EpidemiologyMap />
           </Suspense>
-        ) : activeView === 'data' ? <DataHub /> : activeView === 'history' ? <ClinicalLog /> : activeView === 'team' ? <TeamPage /> : activeView === 'privacy' ? <PrivacyPolicy /> : activeView === 'telemedicine' || activeView === 'hospitals' ? (
+        ) : activeView === 'data' ? <DataHub /> : activeView === 'history' ? <ActivityHistory /> : activeView === 'team' ? <TeamPage /> : activeView === 'privacy' ? <PrivacyPolicy /> : activeView === 'telemedicine' || activeView === 'hospitals' ? (
           <>
             <div className="pmx-care-tabs" role="tablist" aria-label={t(role === 'REGISTERED_VET' ? 'patientQueueNav' : 'consultVetNav')}>
               <button type="button" role="tab" aria-selected={activeView === 'telemedicine'} className={activeView === 'telemedicine' ? 'is-active' : ''} onClick={() => setActiveView('telemedicine')}>
@@ -1722,27 +1735,14 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
       {pointsToast && <div className="points-toast" role="status">{t('pointsEarnedToast')}</div>}
       {shareMessage && <div className="points-toast" role="status">{shareMessage}</div>}
 
-      <nav className="bottom-navigation" aria-label={t('featureNavigation')}>
-        {/* Exactly 4 tabs per role (lib/homeTools.js FOOTER_TABS, same as Android). */}
-        <div className="bottom-navigation-items" key={`nav-${role}`} data-role={role}>
-          {getFooterTabs(role).map(({ view, icon, labelKey }) => {
-            const isActiveNav = activeView === view || (view === 'telemedicine' && activeView === 'hospitals')
-            return (
-            <button
-              type="button"
-              key={view}
-              data-view={view}
-              aria-current={isActiveNav ? 'page' : undefined}
-              className={isActiveNav ? 'active' : undefined}
-              onClick={() => navigateToView(view)}
-            >
-              <Icon name={icon} size={19} />
-              <span>{t(labelKey)}</span>
-            </button>
-            )
-          })}
-        </div>
-      </nav>
+      {/* Exactly 4 tabs per role (lib/homeTools.js FOOTER_TABS, same as Android), animated dock. */}
+      <BottomDock
+        key={`dock-${role}`}
+        label={t('featureNavigation')}
+        tabs={getFooterTabs(role).map(({ view, icon, labelKey }) => ({ view, icon, label: t(labelKey) }))}
+        activeIndex={getActiveFooterIndex(role, activeView)}
+        onSelect={(view) => navigateToView(view)}
+      />
 
       {settingsOpen && (
         <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSettingsOpen(false) }}>

@@ -1749,73 +1749,6 @@
   padding-bottom: calc(79px + env(safe-area-inset-bottom));
 }
 
-.bottom-navigation {
-  position: fixed;
-  z-index: 40;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: calc(64px + env(safe-area-inset-bottom));
-  padding: 6px max(12px, env(safe-area-inset-left)) calc(6px + env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-right));
-  border-top: 1px solid #e3e9df;
-  background: rgba(251, 252, 249, 0.97);
-  box-shadow: 0 -6px 22px rgba(42, 66, 44, 0.08);
-  backdrop-filter: blur(14px);
-  box-sizing: border-box;
-}
-
-.bottom-navigation button {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 50px;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 5px 6px;
-  border: 0;
-  border-radius: 10px;
-  color: #5f6d60;
-  background: transparent;
-  cursor: pointer;
-  text-align: center;
-  transition: color 150ms ease, background 150ms ease;
-}
-
-.bottom-navigation button.active {
-  color: #397347;
-  background: #eff6ec;
-}
-
-.bottom-navigation button span {
-  display: block;
-  max-width: 100%;
-  overflow: hidden;
-  font-size: clamp(11px, 1.35vw, 15px);
-  font-weight: 600;
-  line-height: 1.2;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.bottom-navigation-items {
-  display: flex;
-  width: 100%;
-  max-width: 1280px;
-  margin: 0 auto;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
-.bottom-navigation-items > button {
-  flex: 1 1 0;
-}
-
 .team-lead-card {
   overflow: hidden;
   border: 1px solid #dce8d8;
@@ -2571,15 +2504,6 @@
     padding-bottom: calc(76px + env(safe-area-inset-bottom));
   }
 
-  .bottom-navigation {
-    min-height: calc(64px + env(safe-area-inset-bottom));
-    padding-top: 5px;
-  }
-
-  .bottom-navigation button span {
-    font-size: 11px;
-  }
-
   .team-lead-profile {
     grid-template-columns: 1fr;
     justify-items: center;
@@ -2710,24 +2634,6 @@
     flex: 1;
     padding: 0 5px;
     font-size: 7px;
-  }
-
-  .bottom-navigation button {
-    gap: 3px;
-    transition: color 150ms ease, background 150ms ease, transform 150ms ease;
-  }
-
-  .bottom-navigation button:hover {
-    transform: translateY(-2px);
-  }
-
-  .bottom-navigation button svg {
-    width: 18px;
-    height: 18px;
-  }
-
-  .bottom-navigation button span {
-    font-size: 10.5px;
   }
 
   .team-roles-section p,
@@ -3711,53 +3617,6 @@ html[data-theme="dark"] .history-medication-detail {
   }
 }
 
-@media (max-width: 560px) {
-  .bottom-navigation {
-    justify-content: flex-start;
-    overflow-x: auto;
-    overflow-y: hidden;
-    flex-wrap: nowrap;
-    white-space: nowrap;
-    padding-right: 12px;
-    padding-left: 12px;
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-    overscroll-behavior-x: contain;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .bottom-navigation-items {
-    width: max-content;
-    min-width: 100%;
-    flex: 0 0 auto;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  .bottom-navigation::-webkit-scrollbar {
-    display: none;
-  }
-
-  .bottom-navigation button {
-    flex: 0 0 auto;
-    width: max-content;
-    min-width: max-content;
-    padding: 5px 10px;
-  }
-
-  .bottom-navigation button span {
-    max-width: none;
-    overflow: visible;
-    font-size: 11px;
-  }
-}
-
-@media (min-width: 1024px) {
-  .bottom-navigation {
-    padding-inline: 24px;
-  }
-}
-
 @media (min-width: 1024px) {
   .weather-metrics > div > span {
     font-size: 18px;
@@ -4607,47 +4466,6 @@ html[data-theme="dark"] .surveillance-zoonotic-preview {
   .surveillance-role-grid,
   .surveillance-form-grid {
     grid-template-columns: 1fr;
-  }
-}
-
-/* Prompt-12: Farm Blueprint & Startup Guide */
-@media (max-width: 720px) {
-  .bottom-navigation {
-    justify-content: flex-start;
-    overflow-x: auto;
-    overflow-y: hidden;
-    flex-wrap: nowrap;
-    white-space: nowrap;
-    padding-right: 12px;
-    padding-left: 12px;
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-    -webkit-overflow-scrolling: touch;
-  }
-
-  .bottom-navigation-items {
-    width: max-content;
-    min-width: 100%;
-    flex: 0 0 auto;
-    justify-content: space-between;
-    gap: 8px;
-  }
-
-  .bottom-navigation::-webkit-scrollbar {
-    display: none;
-  }
-
-  .bottom-navigation button {
-    flex: 0 0 auto;
-    width: max-content;
-    min-width: max-content;
-    padding: 5px 10px;
-  }
-
-  .bottom-navigation button span {
-    max-width: none;
-    overflow: visible;
-    font-size: 11px;
   }
 }
 
@@ -6196,34 +6014,3 @@ html[data-theme="dark"] .pm-ctb-location.is-set { border-color: #2f9e44; }
 html[data-theme="dark"] .pm-ctb-chip { border-color: #3a4c3e; background: #111a15; color: #e2e9e1; }
 html[data-theme="dark"] .pm-ctb-hint,
 html[data-theme="dark"] .pm-ctb-optional { color: #a9b8ad; }
-
-/* Footer has exactly 4 tabs per role now: share the width evenly on phones instead of scrolling;
-   long Bangla labels wrap to two lines. */
-@media (max-width: 720px) {
-  .bottom-navigation {
-    justify-content: center;
-    overflow-x: hidden;
-    padding-inline: 6px;
-  }
-
-  .bottom-navigation-items {
-    width: 100%;
-    min-width: 0;
-    gap: 2px;
-  }
-
-  .bottom-navigation button {
-    flex: 1 1 0;
-    width: auto;
-    min-width: 0;
-    padding: 5px 2px;
-  }
-
-  .bottom-navigation button span {
-    max-width: 100%;
-    overflow: hidden;
-    font-size: 11px;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-}
