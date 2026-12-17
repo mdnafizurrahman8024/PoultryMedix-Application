@@ -5916,7 +5916,7 @@ html[data-theme="dark"] .pm-empty-state {
   color: #9ca3af;
 }
 
-/* Contribute: book reference & errata, optional description, mandatory location. */
+/* Contribute: media cards, optional description, mandatory location. */
 .pm-ctb-book {
   margin: 0 0 1rem;
   padding: 0.9rem 1rem;
@@ -6048,6 +6048,43 @@ html[data-theme="dark"] .pm-empty-state {
 .pm-ctb-audio-item audio { flex: 1 1 auto; min-width: 0; height: 36px; }
 .pm-ctb-audio-item button { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: transparent; color: #b42318; cursor: pointer; }
 .voice-recorder-preview { width: 100%; min-width: 200px; max-width: 320px; height: 36px; }
+/* Contribute: per-card counters, clip rows (Clip n · mm:ss · MB, play / pause, delete), totals. */
+.pm-ctb-counter {
+  margin: 0 0 6px;
+  color: #36503c;
+  font-size: 0.8rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.pm-ctb-clips { display: grid; gap: 0; margin: 6px 0 4px; padding: 0; list-style: none; }
+.pm-ctb-clip .pm-ctb-clip__meta { display: grid; flex: 1 1 auto; min-width: 0; gap: 1px; }
+.pm-ctb-clip .pm-ctb-clip__meta strong { color: #1f3a2a; font-size: 0.85rem; }
+.pm-ctb-clip .pm-ctb-clip__meta small { color: #5b6b5f; font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+.pm-ctb-audio-item .pm-ctb-clip__play { background: #1e7e53; color: #fff; }
+.pm-ctb-audio-item .pm-ctb-clip__play[aria-pressed="true"] { background: #14532d; }
+.pm-ctb-shed select { width: 100%; }
+.pm-ctb-shed .pm-ctb-hint { display: block; margin: 4px 0 0; font-weight: 500; }
+.pm-ctb-attached {
+  margin: 12px 0 4px;
+  color: #5b6b5f;
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+.pm-ctb-points {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 2px 0 0;
+  color: #15803d;
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.pm-ctb-status-group { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 5px; }
+html[data-theme="dark"] .pm-ctb-counter,
+html[data-theme="dark"] .pm-ctb-clip .pm-ctb-clip__meta strong { color: #e2e9e1; }
+html[data-theme="dark"] .pm-ctb-clip .pm-ctb-clip__meta small,
+html[data-theme="dark"] .pm-ctb-attached { color: #a9b8ad; }
+html[data-theme="dark"] .pm-ctb-points { color: #86efac; }
 html[data-theme="dark"] .pm-ctb-audio-item { border-color: #2b5a40; background: #16251d; }
 html[data-theme="dark"] .pm-ctb-audio-item button { color: #fca5a5; }
 html[data-theme="dark"] .pm-ctb-thumbs img { border-color: #374151; }

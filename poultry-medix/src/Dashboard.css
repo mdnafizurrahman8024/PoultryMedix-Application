@@ -6576,6 +6576,55 @@ html[data-theme="dark"] .pmx-contrib-meta {
   color: #cbd5e1;
 }
 
+/* Review status chips shared by Contribute, Handbook My Contributions and History:
+   Pending review / Accepted / Rejected / Needs revision, plus the +5 points chip. */
+.pm-status-chip.is-pending { background: #fef3c7; color: #92400e; }
+.pm-status-chip.is-accepted { background: #dcfce7; color: #14532d; }
+.pm-status-chip.is-rejected { background: #fee2e2; color: #991b1b; }
+.pm-status-chip.is-revision { background: #ffedd5; color: #9a3412; }
+
+.pm-points-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #15803d;
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.pmx-contrib-passage {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  color: #374151;
+  font-size: 12px;
+  font-style: italic;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.pmx-contrib-desc-label {
+  color: #15803d;
+  font-weight: 800;
+}
+
+.pmx-contrib-points-muted {
+  color: #6b7280;
+  font-style: italic;
+}
+
+html[data-theme="dark"] .pm-status-chip.is-pending { background: rgba(180, 83, 9, 0.28); color: #fde68a; }
+html[data-theme="dark"] .pm-status-chip.is-accepted { background: rgba(21, 128, 61, 0.32); color: #bbf7d0; }
+html[data-theme="dark"] .pm-status-chip.is-rejected { background: rgba(185, 28, 28, 0.3); color: #fecaca; }
+html[data-theme="dark"] .pm-status-chip.is-revision { background: rgba(194, 65, 12, 0.3); color: #fed7aa; }
+html[data-theme="dark"] .pmx-contrib-passage { color: #d1d5db; }
+html[data-theme="dark"] .pmx-contrib-desc-label { color: #86efac; }
+html[data-theme="dark"] .pmx-contrib-points-muted { color: #9ca3af; }
+
 /* Urgent ULO + Telemedicine Clinical Action Card & Compact Govt Notices / Daily Tips */
 .pmx-diag-quick-flock-grid {
   display: grid;

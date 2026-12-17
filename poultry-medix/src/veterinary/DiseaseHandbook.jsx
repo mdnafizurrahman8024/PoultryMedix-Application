@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   Award,
@@ -6,8 +6,10 @@ import {
   Bookmark,
   ChevronDown,
   ChevronRight,
+  ClipboardList,
+  Copy,
   Download,
-  FileEdit,
+  FilePenLine,
   Globe,
   Highlighter,
   ImagePlus,
@@ -15,16 +17,36 @@ import {
   ListTree,
   Lock,
   Printer,
+  Redo2,
   Search,
   ShieldCheck,
   StickyNote,
   Stethoscope,
   Trash2,
+  Undo2,
   Upload,
   X,
   ZoomIn,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase.js'
+import {
+  annotationChangeToApply,
+  annotationScope,
+  canRedo,
+  canUndo,
+  createAnnotationHistory,
+  recordAnnotationChange,
+  takeRedo,
+  takeUndo,
+} from '../lib/annotationHistory.js'
+import {
+  appendItem,
+  itemFromSelection,
+  readSuggestEditDraft,
+  writeSuggestEditDraft,
+} from '../lib/suggestEditDraft.js'
+import SuggestEditForm from './SuggestEditForm.jsx'
+import MyContributionsPanel from './MyContributionsPanel.jsx'
 import {
   BASELINE_DISEASE_CHAPTERS,
   HANDBOOK_CATEGORIES,
@@ -38,8 +60,10 @@ import {
   buildStudyNotesMarkdown,
   buildStudyNotesPrintHtml,
   deleteHighlightAnnotation,
+  findHighlightAnnotation,
   loadHandbookAnnotations,
   resolveAnnotationUserId,
+  restoreHighlightAnnotation,
   splitTextWithAnnotations,
   toggleChapterBookmark,
   upsertHighlightAnnotation,
@@ -59,6 +83,23 @@ import { useUser } from '../context/user-context.js'
 import './DiseaseHandbook.css'
 
 const FONT_SCALES = [0.92, 1, 1.12, 1.24]
+const IMAGE_ENTRY_TYPES = CONTRIBUTION_ENTRY_TYPES.filter((type) => type.id !== 'correction')
+const toBnDigits = (value) => String(value).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d])
+
+// The Suggest Edit draft lives in localStorage; an in-memory copy keeps it when storage is unavailable.
+const memoryDraftStorage = (() => {
+  const data = new Map()
+  return { getItem: (key) => (data.has(key) ? data.get(key) : null), setItem: (key, value) => data.set(key, String(value)) }
+})()
+function draftStorage() {
+  try {
+    const storage = window.localStorage
+    storage.getItem('poultrymedix_storage_probe')
+    return storage
+  } catch {
+    return memoryDraftStorage
+  }
+}
 
 function AnnotatedTextBlock({
   chapterId,
@@ -124,7 +165,7 @@ function AnnotatedTextBlock({
 
 export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initialChapterId = '' }) {
   const { t, language, setLanguage } = useLanguage()
-  const { role, profile } = useUser()
+  const { role, profile, isDevGuest } = useUser()
   const isBn = language === 'bn'
   const clinicalUnlocked = isClinicalHandbookUnlocked(role)
   const canSyncToRx = canSyncHandbookToRx(role)
@@ -149,9 +190,19 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
   const [toolbarUnderline, setToolbarUnderline] = useState(false)
   const [toolbarColor, setToolbarColor] = useState('yellow')
 
-  // Community contribution modal (+5 Points)
+  // Undo / Redo of highlight changes in this reader (lib/annotationHistory.js).
+  const [annotationHistory, setAnnotationHistory] = useState(createAnnotationHistory)
+
+  // Suggest Edit: the batch draft (persisted per user), its in-memory proof photos, the form and lists.
+  const [draftRev, setDraftRev] = useState(0)
+  const [proofFiles, setProofFiles] = useState({})
+  const [suggestEdit, setSuggestEdit] = useState(null)
+  const [contribListOpen, setContribListOpen] = useState(false)
+  const [bookmarkedOnly, setBookmarkedOnly] = useState(false)
+
+  // Case image contribution modal (+5 Points on verification)
   const [contribTargetDisease, setContribTargetDisease] = useState(null)
-  const [contribEntryType, setContribEntryType] = useState('correction')
+  const [contribEntryType, setContribEntryType] = useState('clinical_image')
   const [contribDescription, setContribDescription] = useState('')
   const [contribReference, setContribReference] = useState('')
   const [contribFile, setContribFile] = useState(null)
@@ -171,6 +222,23 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
     void annotationsRev
     return loadHandbookAnnotations(annotationUserId)
   }, [annotationUserId, annotationsRev])
+
+  const suggestDraft = useMemo(() => {
+    void draftRev
+    return readSuggestEditDraft(draftStorage(), annotationUserId)
+  }, [annotationUserId, draftRev])
+  const draftCount = suggestDraft.items.length
+
+  function changeSuggestDraft(next) {
+    writeSuggestEditDraft(draftStorage(), annotationUserId, next)
+    setDraftRev((rev) => rev + 1)
+  }
+
+  function showToast(message, ms = 3200) {
+    setContribToast(message)
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
+    toastTimerRef.current = setTimeout(() => setContribToast(''), ms)
+  }
 
   useEffect(() => {
     function onUpdated(event) {
@@ -207,9 +275,14 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
     return () => window.clearTimeout(timer)
   }, [initialChapterId])
 
-  const visibleChapters = useMemo(
+  const searchedChapters = useMemo(
     () => filterHandbookChapters(chaptersRaw, searchQuery, role),
     [chaptersRaw, searchQuery, role]
+  )
+  // Header Bookmark: show bookmarked chapters only.
+  const visibleChapters = useMemo(
+    () => (bookmarkedOnly ? searchedChapters.filter((ch) => annotationsState.bookmarks?.[ch.id]) : searchedChapters),
+    [bookmarkedOnly, searchedChapters, annotationsState]
   )
 
   const effectiveActiveChapterId = visibleChapters.some((ch) => ch.id === activeChapterId)
@@ -250,23 +323,24 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
   }, [visibleChapters])
 
   useEffect(() => {
-    if (!lightboxImage && !mobileTocOpen && !notesDrawerOpen && !contribTargetDisease) return undefined
+    if (!lightboxImage && !mobileTocOpen && !notesDrawerOpen && !contribTargetDisease && !contribListOpen) return undefined
     function handleEsc(event) {
       if (event.key === 'Escape') {
         setLightboxImage(null)
         setMobileTocOpen(false)
         setNotesDrawerOpen(false)
         setContribTargetDisease(null)
+        setContribListOpen(false)
       }
     }
     document.addEventListener('keydown', handleEsc)
     return () => document.removeEventListener('keydown', handleEsc)
-  }, [lightboxImage, mobileTocOpen, notesDrawerOpen, contribTargetDisease])
+  }, [lightboxImage, mobileTocOpen, notesDrawerOpen, contribTargetDisease, contribListOpen])
 
   // Detect mouse or touch text selections inside annotatable chapter paragraphs
   useEffect(() => {
     function evaluateSelection() {
-      if (contribTargetDisease || lightboxImage) return
+      if (contribTargetDisease || lightboxImage || suggestEdit) return
       const sel = window.getSelection?.()
       if (!sel || sel.isCollapsed || sel.rangeCount === 0) return
       const range = sel.getRangeAt(0)
@@ -297,9 +371,6 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
 
       const diseaseId = startBlock.dataset.annDisease
       const matchedChapter = chaptersRaw.find((c) => c.id === diseaseId)
-      const top = Math.max(12, rect.top - 58)
-      const centerX = rect.left + rect.width / 2
-      const left = Math.max(155, Math.min(window.innerWidth - 155, centerX))
 
       setFloatingToolbar({
         mode: 'create',
@@ -312,8 +383,9 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
         startOffset,
         endOffset,
         text: selectedText,
-        top,
-        left,
+        anchorTop: rect.top,
+        anchorBottom: rect.bottom,
+        anchorX: rect.left + rect.width / 2,
       })
       setToolbarBold(false)
       setToolbarUnderline(false)
@@ -346,7 +418,26 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
       if (selectionDebounceRef.current) clearTimeout(selectionDebounceRef.current)
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
     }
-  }, [chaptersRaw, contribTargetDisease, language, lightboxImage])
+  }, [chaptersRaw, contribTargetDisease, language, lightboxImage, suggestEdit])
+
+  // Keeps the selection toolbar inside the viewport: above the selection, or below it when there is
+  // no room; it wraps onto more rows on narrow screens (≤ 360 px) instead of being clipped.
+  useLayoutEffect(() => {
+    const el = floatingToolbarRef.current
+    if (!el || !floatingToolbar) return
+    const margin = 8
+    el.style.left = `${margin}px`
+    el.style.top = '0px'
+    const width = el.offsetWidth
+    const height = el.offsetHeight
+    const viewportW = window.innerWidth
+    const viewportH = window.innerHeight
+    const left = Math.max(margin, Math.min(viewportW - width - margin, floatingToolbar.anchorX - width / 2))
+    let top = floatingToolbar.anchorTop - height - margin
+    if (top < margin) top = Math.min(viewportH - height - margin, floatingToolbar.anchorBottom + margin)
+    el.style.left = `${left}px`
+    el.style.top = `${Math.max(margin, top)}px`
+  }, [floatingToolbar, toolbarNoteOpen])
 
   function handleJumpToChapter(chapterId) {
     setActiveChapterId(chapterId)
@@ -386,9 +477,6 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
   }
 
   function handleOpenExistingHighlight(ann, rect) {
-    const top = Math.max(12, rect.top - 58)
-    const centerX = rect.left + rect.width / 2
-    const left = Math.max(155, Math.min(window.innerWidth - 155, centerX))
     setFloatingToolbar({
       mode: 'edit',
       id: ann.id,
@@ -401,8 +489,9 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
       startOffset: ann.startOffset,
       endOffset: ann.endOffset,
       text: ann.text,
-      top,
-      left,
+      anchorTop: rect.top,
+      anchorBottom: rect.bottom,
+      anchorX: rect.left + rect.width / 2,
     })
     setToolbarColor(ann.color || 'yellow')
     setToolbarBold(Boolean(ann.bold))
@@ -411,15 +500,28 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
     setToolbarNoteOpen(Boolean(ann.note))
   }
 
+  function sameSpanAs(target) {
+    return (h) =>
+      h.diseaseId === target.diseaseId &&
+      h.sectionKey === target.sectionKey &&
+      h.startOffset === target.startOffset &&
+      h.endOffset === target.endOffset
+  }
+
   function commitToolbarHighlight(overrides = {}, closeAfter = false) {
     if (!floatingToolbar) return
     const nextColor = overrides.color ?? toolbarColor
     const nextBold = overrides.bold ?? toolbarBold
     const nextUnderline = overrides.underline ?? toolbarUnderline
     const nextNote = overrides.note ?? toolbarNoteText
+    const editingId = floatingToolbar.mode === 'edit' ? floatingToolbar.id : undefined
+    // The record as it was (null when this creates it), for Undo.
+    const before = editingId
+      ? findHighlightAnnotation(annotationUserId, editingId)
+      : (loadHandbookAnnotations(annotationUserId).highlights.find(sameSpanAs(floatingToolbar)) || null)
 
     const updated = upsertHighlightAnnotation(annotationUserId, {
-      id: floatingToolbar.mode === 'edit' ? floatingToolbar.id : undefined,
+      id: editingId,
       diseaseId: floatingToolbar.diseaseId,
       diseaseTitleEn: floatingToolbar.diseaseTitleEn,
       diseaseTitleBn: floatingToolbar.diseaseTitleBn,
@@ -435,13 +537,9 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
       lang: floatingToolbar.lang,
     })
 
-    const savedMatch = updated.highlights.find(
-      (h) =>
-        h.diseaseId === floatingToolbar.diseaseId &&
-        h.sectionKey === floatingToolbar.sectionKey &&
-        h.startOffset === floatingToolbar.startOffset &&
-        h.endOffset === floatingToolbar.endOffset
-    )
+    const savedMatch = (editingId && updated.highlights.find((h) => h.id === editingId))
+      || updated.highlights.find(sameSpanAs(floatingToolbar))
+    if (savedMatch) setAnnotationHistory((history) => recordAnnotationChange(history, { before, after: savedMatch }))
     if (savedMatch && !closeAfter) {
       setFloatingToolbar((prev) => (prev ? { ...prev, mode: 'edit', id: savedMatch.id } : null))
     }
@@ -453,13 +551,104 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
     }
   }
 
+  function deleteHighlightWithHistory(annotationId) {
+    const before = findHighlightAnnotation(annotationUserId, annotationId)
+    deleteHighlightAnnotation(annotationUserId, annotationId)
+    if (before) setAnnotationHistory((history) => recordAnnotationChange(history, { before, after: null }))
+  }
+
   function handleDeleteFloatingHighlight() {
     if (floatingToolbar?.id) {
-      deleteHighlightAnnotation(annotationUserId, floatingToolbar.id)
+      deleteHighlightWithHistory(floatingToolbar.id)
     }
     window.getSelection?.()?.removeAllRanges?.()
     setFloatingToolbar(null)
     setToolbarNoteOpen(false)
+  }
+
+  // Undo / Redo touch only the one highlight record of that change (bookmarks, other notes and the
+  // Suggest Edit draft stay as they are). scope = '' for the reader buttons, a section for the toolbar.
+  function applyHistoryStep(direction, scope = '') {
+    const taken = direction === 'redo' ? takeRedo(annotationHistory, scope) : takeUndo(annotationHistory, scope)
+    if (!taken) return
+    const change = annotationChangeToApply(taken.entry, direction)
+    if (change?.type === 'delete') deleteHighlightAnnotation(annotationUserId, change.id)
+    else if (change?.type === 'restore') restoreHighlightAnnotation(annotationUserId, change.record)
+    setAnnotationHistory(taken.history)
+    // Keep an open toolbar in step with the record it sits on.
+    if (floatingToolbar && change) {
+      const record = change.type === 'restore' ? change.record : null
+      const sameRecord = record && (floatingToolbar.id === record.id || sameSpanAs(floatingToolbar)(record))
+      if (sameRecord) {
+        setFloatingToolbar((prev) => (prev ? { ...prev, mode: 'edit', id: record.id } : null))
+        setToolbarColor(record.color || 'yellow')
+        setToolbarBold(Boolean(record.bold))
+        setToolbarUnderline(Boolean(record.underline))
+        setToolbarNoteText(record.note || '')
+      } else if (change.type === 'delete' && floatingToolbar.id === change.id) {
+        setFloatingToolbar((prev) => (prev ? { ...prev, mode: 'create', id: undefined } : null))
+        setToolbarColor('yellow')
+        setToolbarBold(false)
+        setToolbarUnderline(false)
+        setToolbarNoteText('')
+      }
+    }
+    showToast(t(direction === 'redo' ? 'handbookRedone' : 'handbookUndone'), 2200)
+  }
+
+  async function handleCopySelection() {
+    const text = floatingToolbar?.text || ''
+    if (!text) return
+    try {
+      await navigator.clipboard.writeText(text)
+      showToast(t('handbookCopied'), 1800)
+    } catch {
+      const area = document.createElement('textarea')
+      area.value = text
+      area.setAttribute('readonly', '')
+      area.style.position = 'fixed'
+      area.style.opacity = '0'
+      document.body.appendChild(area)
+      area.select()
+      const copied = document.execCommand?.('copy')
+      area.remove()
+      showToast(t(copied ? 'handbookCopied' : 'handbookCopyFailed'), 2200)
+    }
+  }
+
+  function openSuggestEdit({ focusItemId = '', chapterId = '' } = {}) {
+    setFloatingToolbar(null)
+    setToolbarNoteOpen(false)
+    setSuggestEdit({ focusItemId, chapterId: chapterId || effectiveActiveChapterId })
+  }
+
+  // Selection → Suggest Edit: appends a passage (chapter, section, offsets, language) to the draft.
+  function handleSuggestEditFromSelection() {
+    if (!floatingToolbar) return
+    const chapter = chaptersRaw.find((c) => c.id === floatingToolbar.diseaseId)
+    const titleEn = chapter?.title_en || floatingToolbar.diseaseTitleEn
+    const titleBn = chapter?.title_bn || floatingToolbar.diseaseTitleBn
+    const item = itemFromSelection({
+      chapterId: floatingToolbar.diseaseId,
+      chapterTitle: isBn ? (titleBn || titleEn) : titleEn,
+      sectionKey: floatingToolbar.sectionKey,
+      sectionLabel: floatingToolbar.sectionLabel,
+      startOffset: floatingToolbar.startOffset,
+      endOffset: floatingToolbar.endOffset,
+      text: floatingToolbar.text,
+      lang: floatingToolbar.lang,
+    })
+    changeSuggestDraft(appendItem(suggestDraft, item))
+    window.getSelection?.()?.removeAllRanges?.()
+    openSuggestEdit({ focusItemId: item.id, chapterId: floatingToolbar.diseaseId })
+  }
+
+  function handleSuggestEditSubmitted(result) {
+    changeSuggestDraft({ items: [], sharedRef: null, shared: { refTitle: '', refAuthor: '' } })
+    setProofFiles({})
+    setSuggestEdit(null)
+    const count = result.records?.length || 0
+    showToast(t(result.local ? 'suggestEditSavedLocal' : 'suggestEditSubmitted', { n: isBn ? toBnDigits(count) : count }), 6500)
   }
 
   function handleExportStudyNotes(mode = 'print') {
@@ -488,7 +677,7 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
     setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
-  function openContributionModal(chapter, defaultType = 'correction') {
+  function openContributionModal(chapter, defaultType = 'clinical_image') {
     setContribTargetDisease(chapter)
     setContribEntryType(defaultType)
     setContribDescription('')
@@ -546,14 +735,19 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
     }
 
     setContribTargetDisease(null)
-    setContribToast(t('handbookContribSuccessToast'))
-    if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
-    toastTimerRef.current = setTimeout(() => setContribToast(''), 6500)
+    showToast(t('handbookContribSuccessToast'), 6500)
   }
 
   const fontScale = FONT_SCALES[fontScaleIdx] || 1
   const bookmarkList = Object.values(annotationsState.bookmarks || {})
   const totalNotesCount = bookmarkList.length + (annotationsState.highlights?.length || 0)
+  const num = (value) => (isBn ? toBnDigits(value) : String(value))
+  const readerCanUndo = canUndo(annotationHistory)
+  const readerCanRedo = canRedo(annotationHistory)
+  const toolbarScope = floatingToolbar ? annotationScope({ diseaseId: floatingToolbar.diseaseId, sectionKey: floatingToolbar.sectionKey }) : ''
+  const toolbarCanUndo = canUndo(annotationHistory, toolbarScope)
+  const toolbarCanRedo = canRedo(annotationHistory, toolbarScope)
+  const currentChapter = chaptersRaw.find((ch) => ch.id === (suggestEdit?.chapterId || effectiveActiveChapterId)) || null
 
   const renderTocList = () => (
     <nav className="pmx-hb-toc-nav" aria-label={t('handbookTocHeading')}>
@@ -603,65 +797,124 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
   return (
     <section className="pmx-handbook-shell dark:text-gray-100" aria-labelledby="handbook-page-title">
       <header className="pmx-hb-toolbar dark:bg-gray-800 dark:border-gray-700">
-        <div className="pmx-hb-hero-row">
-          <div className="pmx-hb-title-wrap">
-            <span className="pmx-hb-icon-badge" aria-hidden="true">
-              <BookOpen size={20} />
-            </span>
-            <div>
-              <div className="pmx-hb-kicker-row">
-                <span className="veterinary-kicker">{t('handbookEyebrow')}</span>
-                <span className={`pmx-hb-role-badge ${clinicalUnlocked ? 'is-clinical' : 'is-farmer'}`}>
-                  {clinicalUnlocked ? <Stethoscope size={12} /> : <ShieldCheck size={12} />}
-                  <span>{clinicalUnlocked ? t('handbookClinicalRoleBadge') : t('handbookFarmerSafeBadge')}</span>
-                </span>
-              </div>
-              <h1 id="handbook-page-title">{t('guidelinesTitle')}</h1>
-              <p>{t('handbookSubtitle')}</p>
-            </div>
-          </div>
+        <div className="pmx-hb-kicker-row">
+          <span className="veterinary-kicker">{t('handbookEyebrow')}</span>
+          <span className={`pmx-hb-role-badge ${clinicalUnlocked ? 'is-clinical' : 'is-farmer'}`}>
+            {clinicalUnlocked ? <Stethoscope size={12} /> : <ShieldCheck size={12} />}
+            <span>{clinicalUnlocked ? t('handbookClinicalRoleBadge') : t('handbookFarmerSafeBadge')}</span>
+          </span>
+        </div>
 
-          <div className="pmx-hb-utility-controls">
+        {/* Title → Suggest Edit (draft badge) → Bookmark → My Contributions; never overlaps at 360 px. */}
+        <div className="pmx-hb-title-line">
+          <span className="pmx-hb-icon-badge" aria-hidden="true">
+            <BookOpen size={20} />
+          </span>
+          <h1 id="handbook-page-title" className="pmx-hb-title" title={t('guidelinesTitle')}>{t('guidelinesTitle')}</h1>
+          <div className="pmx-hb-header-actions" role="group" aria-label={t('handbookHeaderActionsLabel')}>
             <button
               type="button"
-              className="pmx-hb-tool-btn is-notes-trigger"
-              onClick={() => setNotesDrawerOpen(true)}
+              className="pmx-hb-icon-btn"
+              data-hb-action="suggest-edit"
+              aria-label={draftCount > 0 ? `${t('suggestEditTitle')} — ${t('suggestEditBadgeLabel', { n: num(draftCount) })}` : t('suggestEditTitle')}
+              title={t('suggestEditTitle')}
+              onClick={() => openSuggestEdit()}
             >
-              <Highlighter size={15} aria-hidden="true" />
-              <span>{t('handbookMyHighlightsBtn')}</span>
-              {totalNotesCount > 0 && <strong className="pmx-hb-mini-count">{totalNotesCount}</strong>}
+              <FilePenLine size={18} aria-hidden="true" />
+              {draftCount > 0 && <span className="pmx-hb-icon-badge-count" data-hb="suggest-edit-badge" aria-hidden="true">{num(draftCount)}</span>}
             </button>
+            <button
+              type="button"
+              className={`pmx-hb-icon-btn${bookmarkedOnly ? ' is-on' : ''}`}
+              data-hb-action="bookmark-filter"
+              aria-pressed={bookmarkedOnly}
+              aria-label={t('handbookBookmarkedOnly')}
+              title={t('handbookBookmarkedOnly')}
+              onClick={() => setBookmarkedOnly((on) => !on)}
+            >
+              <Bookmark size={18} fill={bookmarkedOnly ? 'currentColor' : 'none'} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="pmx-hb-icon-btn"
+              data-hb-action="my-contributions"
+              aria-label={t('handbookMyContributionsHeading')}
+              title={t('handbookMyContributionsHeading')}
+              onClick={() => setContribListOpen(true)}
+            >
+              <ClipboardList size={18} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+        <p className="pmx-hb-subtitle">{t('handbookSubtitle')}</p>
 
+        <div className="pmx-hb-utility-controls">
+          <button
+            type="button"
+            className="pmx-hb-tool-btn is-notes-trigger"
+            onClick={() => setNotesDrawerOpen(true)}
+          >
+            <Highlighter size={15} aria-hidden="true" />
+            <span>{t('handbookMyHighlightsBtn')}</span>
+            {totalNotesCount > 0 && <strong className="pmx-hb-mini-count">{totalNotesCount}</strong>}
+          </button>
+
+          <div className="pmx-hb-font-group" role="group" aria-label={t('handbookUndoRedoLabel')}>
             <button
               type="button"
               className="pmx-hb-tool-btn"
-              onClick={() => setLanguage(isBn ? 'en' : 'bn')}
-              aria-label={t('language')}
+              data-hb-action="undo"
+              disabled={!readerCanUndo}
+              aria-disabled={!readerCanUndo}
+              aria-label={t('handbookUndo')}
+              title={t('handbookUndo')}
+              onClick={() => applyHistoryStep('undo')}
             >
-              <Globe size={15} aria-hidden="true" />
-              <span>EN / বাংলা · {language.toUpperCase()}</span>
+              <Undo2 size={15} aria-hidden="true" />
             </button>
+            <button
+              type="button"
+              className="pmx-hb-tool-btn"
+              data-hb-action="redo"
+              disabled={!readerCanRedo}
+              aria-disabled={!readerCanRedo}
+              aria-label={t('handbookRedo')}
+              title={t('handbookRedo')}
+              onClick={() => applyHistoryStep('redo')}
+            >
+              <Redo2 size={15} aria-hidden="true" />
+            </button>
+          </div>
 
-            <div className="pmx-hb-font-group" role="group" aria-label={t('handbookFontSizeLabel')}>
-              <button
-                type="button"
-                className="pmx-hb-tool-btn"
-                disabled={fontScaleIdx === 0}
-                onClick={() => setFontScaleIdx((idx) => Math.max(0, idx - 1))}
-                aria-label={t('handbookFontDecrease')}
-              >
-                A-
-              </button>
-              <button
-                type="button"
-                className="pmx-hb-tool-btn"
-                disabled={fontScaleIdx === FONT_SCALES.length - 1}
-                onClick={() => setFontScaleIdx((idx) => Math.min(FONT_SCALES.length - 1, idx + 1))}
-                aria-label={t('handbookFontIncrease')}
-              >
-                A+
-              </button>
-            </div>
+          <button
+            type="button"
+            className="pmx-hb-tool-btn"
+            onClick={() => setLanguage(isBn ? 'en' : 'bn')}
+            aria-label={t('language')}
+          >
+            <Globe size={15} aria-hidden="true" />
+            <span>EN / বাংলা · {language.toUpperCase()}</span>
+          </button>
+
+          <div className="pmx-hb-font-group" role="group" aria-label={t('handbookFontSizeLabel')}>
+            <button
+              type="button"
+              className="pmx-hb-tool-btn"
+              disabled={fontScaleIdx === 0}
+              onClick={() => setFontScaleIdx((idx) => Math.max(0, idx - 1))}
+              aria-label={t('handbookFontDecrease')}
+            >
+              A-
+            </button>
+            <button
+              type="button"
+              className="pmx-hb-tool-btn"
+              disabled={fontScaleIdx === FONT_SCALES.length - 1}
+              onClick={() => setFontScaleIdx((idx) => Math.min(FONT_SCALES.length - 1, idx + 1))}
+              aria-label={t('handbookFontIncrease')}
+            >
+              A+
+            </button>
           </div>
         </div>
 
@@ -708,7 +961,7 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
         >
           {visibleChapters.length === 0 ? (
             <div className="pmx-hb-empty-card dark:bg-gray-800 dark:border-gray-700">
-              <p>{t('handbookNoMatches')}</p>
+              <p>{bookmarkedOnly && !searchQuery ? t('handbookNoBookmarksYet') : t('handbookNoMatches')}</p>
             </div>
           ) : (
             visibleChapters.map((chapter) => {
@@ -748,23 +1001,47 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
                   className="pmx-hb-chapter-card dark:bg-gray-800 dark:border-gray-700"
                 >
                   <header className="pmx-hb-chapter-head">
+                    <span className="pmx-hb-cat-chip">
+                      {isBn ? catMeta?.labelBn : catMeta?.labelEn}
+                    </span>
+                    {/* Reader header: chapter title → Suggest Edit → Bookmark → My Contributions. */}
                     <div className="pmx-hb-chapter-title-row">
-                      <div>
-                        <span className="pmx-hb-cat-chip">
-                          {isBn ? catMeta?.labelBn : catMeta?.labelEn}
-                        </span>
-                        <h2>{isBn ? chapter.title_bn : chapter.title_en}</h2>
+                      <h2 className="pmx-hb-chapter-title" title={isBn ? chapter.title_bn : chapter.title_en}>{isBn ? chapter.title_bn : chapter.title_en}</h2>
+                      <div className="pmx-hb-header-actions" role="group" aria-label={t('handbookHeaderActionsLabel')}>
+                        <button
+                          type="button"
+                          className="pmx-hb-icon-btn"
+                          data-hb-action="chapter-suggest-edit"
+                          aria-label={draftCount > 0 ? `${t('suggestEditTitle')} — ${t('suggestEditBadgeLabel', { n: num(draftCount) })}` : t('suggestEditTitle')}
+                          title={t('suggestEditTitle')}
+                          onClick={() => openSuggestEdit({ chapterId: chapter.id })}
+                        >
+                          <FilePenLine size={17} aria-hidden="true" />
+                          {draftCount > 0 && <span className="pmx-hb-icon-badge-count" aria-hidden="true">{num(draftCount)}</span>}
+                        </button>
+                        <button
+                          type="button"
+                          className={`pmx-hb-bookmark-btn${isBookmarked ? ' is-saved' : ''}`}
+                          data-hb-action="chapter-bookmark"
+                          aria-pressed={isBookmarked}
+                          aria-label={t('handbookBookmarkChapter')}
+                          title={t('handbookBookmarkChapter')}
+                          onClick={() => toggleChapterBookmark(annotationUserId, chapter)}
+                        >
+                          <Bookmark size={16} fill={isBookmarked ? 'currentColor' : 'none'} aria-hidden="true" />
+                          <span>{isBookmarked ? t('handbookBookmarkedLabel') : t('handbookBookmarkSaveLabel')}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="pmx-hb-icon-btn"
+                          data-hb-action="chapter-my-contributions"
+                          aria-label={t('handbookMyContributionsHeading')}
+                          title={t('handbookMyContributionsHeading')}
+                          onClick={() => setContribListOpen(true)}
+                        >
+                          <ClipboardList size={17} aria-hidden="true" />
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        className={`pmx-hb-bookmark-btn${isBookmarked ? ' is-saved' : ''}`}
-                        aria-pressed={isBookmarked}
-                        aria-label={t('handbookBookmarkChapter')}
-                        onClick={() => toggleChapterBookmark(annotationUserId, chapter)}
-                      >
-                        <Bookmark size={16} fill={isBookmarked ? 'currentColor' : 'none'} aria-hidden="true" />
-                        <span>{isBookmarked ? t('handbookBookmarkedLabel') : t('handbookBookmarkSaveLabel')}</span>
-                      </button>
                     </div>
 
                     <div className="pmx-hb-chapter-tabs" role="tablist" aria-label={chapter.title_en}>
@@ -984,21 +1261,14 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
                       </section>
                     )}
 
-                    {/* Community Contribution Action Bar (+5 Points on verification) */}
+                    {/* Case image contribution (+5 Points on verification). Text corrections go through
+                        Suggest Edit (header button or the selection toolbar). */}
                     <footer className="pmx-hb-contrib-bar dark:border-gray-700">
                       <span className="pmx-hb-contrib-reward">
                         <Award size={14} aria-hidden="true" />
                         <span>{t('handbookContribRewardHint')}</span>
                       </span>
                       <div className="pmx-hb-contrib-actions">
-                        <button
-                          type="button"
-                          className="pmx-hb-contrib-btn"
-                          onClick={() => openContributionModal(chapter, 'correction')}
-                        >
-                          <FileEdit size={14} aria-hidden="true" />
-                          <span>{t('handbookSuggestCorrectionBtn')}</span>
-                        </button>
                         <button
                           type="button"
                           className="pmx-hb-contrib-btn"
@@ -1022,9 +1292,9 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
         <div
           ref={floatingToolbarRef}
           className="pmx-hb-float-toolbar dark:bg-gray-900 dark:border-gray-700"
-          style={{ top: `${floatingToolbar.top}px`, left: `${floatingToolbar.left}px` }}
           role="dialog"
           aria-label={t('handbookHighlighterToolbarLabel')}
+          data-hb="selection-toolbar"
         >
           <div className="pmx-hb-float-row">
             <div className="pmx-hb-color-dots" role="group" aria-label={t('handbookHighlightColorsLabel')}>
@@ -1050,6 +1320,7 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
               type="button"
               className={`pmx-hb-fmt-btn${toolbarBold ? ' is-on' : ''}`}
               aria-pressed={toolbarBold}
+              aria-label={t('handbookBoldToggle')}
               title={t('handbookBoldToggle')}
               onClick={() => {
                 const next = !toolbarBold
@@ -1063,6 +1334,7 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
               type="button"
               className={`pmx-hb-fmt-btn${toolbarUnderline ? ' is-on' : ''}`}
               aria-pressed={toolbarUnderline}
+              aria-label={t('handbookUnderlineToggle')}
               title={t('handbookUnderlineToggle')}
               onClick={() => {
                 const next = !toolbarUnderline
@@ -1086,6 +1358,56 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
             >
               <StickyNote size={13} aria-hidden="true" />
               <span>{t('handbookAddStickyNoteBtn')}</span>
+            </button>
+
+            <span className="pmx-hb-float-sep" aria-hidden="true" />
+
+            <button
+              type="button"
+              className="pmx-hb-fmt-btn"
+              data-hb-action="copy"
+              onClick={handleCopySelection}
+              aria-label={t('handbookCopy')}
+              title={t('handbookCopy')}
+            >
+              <Copy size={13} aria-hidden="true" />
+            </button>
+
+            <button
+              type="button"
+              className="pmx-hb-fmt-btn is-suggest"
+              data-hb-action="selection-suggest-edit"
+              onClick={handleSuggestEditFromSelection}
+              aria-label={t('suggestEditTitle')}
+              title={t('suggestEditTitle')}
+            >
+              <FilePenLine size={13} aria-hidden="true" />
+              <span>{t('suggestEditTitle')}</span>
+            </button>
+
+            <button
+              type="button"
+              className="pmx-hb-fmt-btn"
+              data-hb-action="selection-undo"
+              disabled={!toolbarCanUndo}
+              aria-disabled={!toolbarCanUndo}
+              onClick={() => applyHistoryStep('undo', toolbarScope)}
+              aria-label={t('handbookUndo')}
+              title={t('handbookUndo')}
+            >
+              <Undo2 size={13} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="pmx-hb-fmt-btn"
+              data-hb-action="selection-redo"
+              disabled={!toolbarCanRedo}
+              aria-disabled={!toolbarCanRedo}
+              onClick={() => applyHistoryStep('redo', toolbarScope)}
+              aria-label={t('handbookRedo')}
+              title={t('handbookRedo')}
+            >
+              <Redo2 size={13} aria-hidden="true" />
             </button>
 
             {floatingToolbar.mode === 'edit' && (
@@ -1233,7 +1555,7 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
                               type="button"
                               className="pmx-hb-drawer-del"
                               aria-label={t('handbookDeleteHighlightBtn')}
-                              onClick={() => deleteHighlightAnnotation(annotationUserId, hl.id)}
+                              onClick={() => deleteHighlightWithHistory(hl.id)}
                             >
                               <Trash2 size={14} />
                             </button>
@@ -1301,13 +1623,9 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
                   value={contribEntryType}
                   onChange={(e) => setContribEntryType(e.target.value)}
                 >
-                  {CONTRIBUTION_ENTRY_TYPES.map((opt) => (
+                  {IMAGE_ENTRY_TYPES.map((opt) => (
                     <option key={opt.id} value={opt.id}>
-                      {opt.id === 'correction'
-                        ? t('handbookContribTypeCorrection')
-                        : opt.id === 'pm_image'
-                          ? t('handbookContribTypePmImg')
-                          : t('handbookContribTypeClinicalImg')}
+                      {opt.id === 'pm_image' ? t('handbookContribTypePmImg') : t('handbookContribTypeClinicalImg')}
                     </option>
                   ))}
                 </select>
@@ -1325,10 +1643,7 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
               </label>
 
               <div className="pmx-hb-field-label">
-                <span>
-                  {t('handbookContribUploadLabel')}
-                  {contribEntryType !== 'correction' && ' *'}
-                </span>
+                <span>{t('handbookContribUploadLabel')} *</span>
                 <label className="pmx-hb-upload-drop dark:bg-gray-800 dark:border-gray-700">
                   <Upload size={16} aria-hidden="true" />
                   <span>{contribFile ? contribFile.name : t('handbookContribUploadHint')}</span>
@@ -1388,9 +1703,59 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
         document.body
       )}
 
-      {/* Confirmation Toast on Contribution Submit */}
+      {/* Suggest Edit form (batch draft of passages) */}
+      {suggestEdit && (
+        <SuggestEditForm
+          t={t}
+          language={language}
+          draft={suggestDraft}
+          onDraftChange={changeSuggestDraft}
+          proofFiles={proofFiles}
+          onProofFilesChange={setProofFiles}
+          chapters={chaptersRaw}
+          clinicalUnlocked={clinicalUnlocked}
+          currentChapter={currentChapter}
+          focusItemId={suggestEdit.focusItemId}
+          profile={profile}
+          isDevGuest={isDevGuest}
+          onClose={() => setSuggestEdit(null)}
+          onSubmitted={handleSuggestEditSubmitted}
+        />
+      )}
+
+      {/* Handbook → My Contributions (submitted passages and case images, with review status) */}
+      {contribListOpen && createPortal(
+        <div
+          className="pmx-hb-drawer-backdrop is-right"
+          role="presentation"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget) setContribListOpen(false)
+          }}
+        >
+          <aside className="pmx-hb-notes-drawer dark:bg-gray-900 dark:text-gray-100" role="dialog" aria-modal="true" aria-label={t('handbookMyContributionsHeading')} data-hb="my-contributions">
+            <header className="pmx-hb-drawer-head">
+              <strong>{t('handbookMyContributionsHeading')}</strong>
+              <button
+                type="button"
+                className="pmx-modal-close"
+                onClick={() => setContribListOpen(false)}
+                aria-label={t('close')}
+              >
+                <X size={18} />
+              </button>
+            </header>
+            <p className="pmx-hb-drawer-empty">{t('handbookMyContributionsSub')}</p>
+            <div className="pmx-hb-drawer-scroll">
+              <MyContributionsPanel />
+            </div>
+          </aside>
+        </div>,
+        document.body
+      )}
+
+      {/* Toasts: contribution sent, Undone / Redone, Copied */}
       {contribToast && (
-        <div className="points-toast" role="status">
+        <div className="points-toast pmx-hb-toast" role="status">
           {contribToast}
         </div>
       )}

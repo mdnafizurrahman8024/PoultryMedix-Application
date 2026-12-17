@@ -364,11 +364,11 @@ export function buildAppNotifications({
         severity: approved ? 'info' : 'action',
         priority: approved ? 1 : 2,
         title: approved
-          ? (isBn ? `হ্যান্ডবুক অবদান অনুমোদিত (+৫ পয়েন্ট): ${c.disease_title_bn || c.disease_title_en || ''}` : `Contribution Approved (+5 pts): ${c.disease_title_en || 'Reference Handbook'}`)
-          : (isBn ? `হ্যান্ডবুক অবদানে সংশোধন প্রয়োজন: ${c.disease_title_bn || c.disease_title_en || ''}` : `Contribution Needs Revision: ${c.disease_title_en || 'Reference Handbook'}`),
+          ? (isBn ? `হ্যান্ডবুক অবদান অনুমোদিত (+৫ পয়েন্ট): ${c.chapter_title || c.disease_title_bn || c.disease_title_en || 'পোল্ট্রিমেডিক্স হ্যান্ডবুক'}` : `Contribution Approved (+5 pts): ${c.chapter_title || c.disease_title_en || 'PoultryMedix Handbook'}`)
+          : (isBn ? `হ্যান্ডবুক অবদানে সংশোধন প্রয়োজন: ${c.chapter_title || c.disease_title_bn || c.disease_title_en || 'পোল্ট্রিমেডিক্স হ্যান্ডবুক'}` : `Contribution Needs Revision: ${c.chapter_title || c.disease_title_en || 'PoultryMedix Handbook'}`),
         body: c.admin_feedback || (approved
           ? (isBn ? 'আপনার তথ্য যাচাই সম্পন্ন হয়ে প্রোফাইলে +৫ পয়েন্ট যোগ হয়েছে।' : 'PoultryMedix team verified your submission and awarded +5 Points.')
-          : (isBn ? 'বিস্তারিত মতামত দেখতে "আমার অবদানসমূহ" দেখুন।' : 'Check reviewer feedback in My Contributions.')),
+          : (isBn ? 'বিস্তারিত মতামত দেখতে "আমার অবদান" দেখুন।' : 'Check reviewer feedback in My Contributions.')),
         meta: approved ? '+5 pts' : (isBn ? 'রিভিউ' : 'Review'),
         targetView: 'home',
         targetSection: 'contributions',

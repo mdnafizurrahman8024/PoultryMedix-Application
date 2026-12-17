@@ -1,12 +1,21 @@
 /**
  * Community Handbook Contribution Store (+5 Points Moderation Queue)
  *
- * Connects the PoultryMedix Reference Handbook's `Suggest Correction / Update`
- * and `Contribute Case Image` workflows to Supabase Storage + `public.book_contributions`,
- * with local status tracking cache so "My Contributions" always stays responsive.
+ * Connects the PoultryMedix Handbook's "Suggest Edit" batches (one row per passage, see
+ * lib/suggestEditDraft.js) and the "Contribute Case Image" flow to Supabase Storage +
+ * `public.book_contributions`, with a local status cache so "My Contributions" stays responsive.
+ * Points are never added here: the database trigger awards +5 when a reviewer accepts an item.
  */
 
-import { activityFromBookContribution, recordActivity } from './activityStore.js'
+import { activityFromBookContribution, recordActivities, recordActivity } from './activityStore.js'
+import {
+  buildContributionRows,
+  isSuggestEditSchemaError,
+  normalizeDraft,
+  proofObjectPath,
+  uuidV4,
+  validateDraft,
+} from './suggestEditDraft.js'
 
 export const BOOK_CONTRIBUTIONS_STORAGE_KEY = 'poultrymedix_book_contributions_v1'
 export const BOOK_CONTRIBUTIONS_UPDATED_EVENT = 'poultrymedix:book-contributions-updated'
@@ -258,47 +267,165 @@ export async function submitBookContribution({
   return { ok: true, record: localRecord, syncedToSupabase: remoteSaved }
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+const LEGACY_SELECT = 'id, user_id, disease_id, contribution_type, image_category, description, reference_source, image_url, status, admin_feedback, points_awarded, created_at'
+export const SUGGEST_EDIT_SELECT = `${LEGACY_SELECT}, chapter_key, chapter_title, section_key, section_label, passage_text, start_offset, end_offset, suggested_text, ref_title, ref_author_edition, ref_page, ref_para, ref_line, notes, batch_id, lang`
+
+/** Server / inserted row → the record shape the lists use (chapter title from the row or the baseline). */
+export function normalizeBookContributionRow(row, chapterById = new Map()) {
+  const chapterKey = row?.chapter_key || row?.disease_id || ''
+  const ch = chapterById.get(chapterKey) || chapterById.get(row?.disease_id)
+  const rowTitle = String(row?.chapter_title || '').trim()
+  return {
+    ...row,
+    chapter_key: chapterKey,
+    disease_title_en: rowTitle || ch?.title_en || 'Disease Chapter',
+    disease_title_bn: (row?.lang === 'bn' && rowTitle) || ch?.title_bn || rowTitle || ch?.title_en || 'রোগের অধ্যায়',
+    disease_category: ch?.category || '',
+    entry_type:
+      row?.contribution_type === 'image'
+        ? (row?.image_category === 'pm' ? 'pm_image' : 'clinical_image')
+        : 'correction',
+    syncedToSupabase: true,
+  }
+}
+
+/**
+ * The user's own rows, newest first. Signed in: Supabase (new Suggest Edit columns; falls back to the
+ * old columns while the migration isn't live) merged with unsynced local items. Otherwise (Dev Guest,
+ * guests): this device's cache.
+ */
 export async function fetchMyBookContributions(supabaseClient, userId = '', baselineChapters = []) {
   const localItems = getLocalUserContributions(userId)
   const chapterById = new Map((baselineChapters || []).map((ch) => [ch.id, ch]))
 
   const cleanUserId = String(userId || '').trim()
-  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(cleanUserId)
-
-  if (!supabaseClient || !isUuid) {
+  if (!supabaseClient || !UUID_RE.test(cleanUserId)) {
     return localItems
   }
 
-  try {
-    const { data, error } = await supabaseClient
-      .from('book_contributions')
-      .select('id, user_id, disease_id, contribution_type, image_category, description, reference_source, image_url, status, admin_feedback, points_awarded, created_at')
-      .eq('user_id', cleanUserId)
-      .order('created_at', { ascending: false })
+  const query = (columns) => supabaseClient
+    .from('book_contributions')
+    .select(columns)
+    .eq('user_id', cleanUserId)
+    .order('created_at', { ascending: false })
 
+  try {
+    let { data, error } = await query(SUGGEST_EDIT_SELECT)
+    if (error && isSuggestEditSchemaError(error)) {
+      ;({ data, error } = await query(LEGACY_SELECT))
+    }
     if (error || !Array.isArray(data)) return localItems
 
-    const remoteNormalized = data.map((row) => {
-      const ch = chapterById.get(row.disease_id)
-      return {
-        ...row,
-        disease_title_en: ch?.title_en || 'Disease Chapter',
-        disease_title_bn: ch?.title_bn || ch?.title_en || 'রোগের অধ্যায়',
-        disease_category: ch?.category || '',
-        entry_type:
-          row.contribution_type === 'image'
-            ? (row.image_category === 'pm' ? 'pm_image' : 'clinical_image')
-            : 'correction',
-        syncedToSupabase: true,
-      }
-    })
-
+    const remoteNormalized = data.map((row) => normalizeBookContributionRow(row, chapterById))
     const remoteIds = new Set(remoteNormalized.map((r) => r.id))
     const merged = [...remoteNormalized, ...localItems.filter((l) => !remoteIds.has(l.id) && !l.syncedToSupabase)]
     writeLocalCache(merged)
     return merged
   } catch {
     return localItems
+  }
+}
+
+/**
+ * Sends a Suggest Edit draft: proof photos first (private bucket, owner folder), then ONE insert with
+ * one row per passage sharing a client batch_id. Any failure removes the uploaded photos and keeps the
+ * draft (the caller clears it only on { ok: true }).
+ *
+ * Dev Guest (local-test bypass) saves the passages on this device instead of Supabase.
+ * Returns { ok: true, records, batchId, local } or { ok: false, code, error?, errors? } with
+ * code 'invalid' | 'signin' | 'schema' | 'upload' | 'insert'.
+ */
+export async function submitSuggestEditBatch({
+  supabaseClient,
+  userId = '',
+  isDevGuest = false,
+  draft,
+  proofFiles = {},
+  language = 'en',
+  now = () => Date.now(),
+} = {}) {
+  const current = normalizeDraft(draft)
+  const errors = validateDraft(current)
+  if (errors.length) return { ok: false, code: 'invalid', errors }
+
+  const batchId = uuidV4()
+  const nowIso = new Date(now()).toISOString()
+  const toLocalRecord = (row, index, extra = {}) => ({
+    ...normalizeBookContributionRow({
+      ...row,
+      id: extra.id || `local-sei-${now().toString(36)}-${index}-${Math.random().toString(36).slice(2, 6)}`,
+      created_at: extra.created_at || nowIso,
+      admin_feedback: extra.admin_feedback || '',
+    }),
+    syncedToSupabase: Boolean(extra.synced),
+    language,
+  })
+
+  if (isDevGuest) {
+    const rows = buildContributionRows(current, { userId: String(userId || 'dev-guest'), batchId })
+    const records = rows.map((row, index) => toLocalRecord(row, index))
+    writeLocalCache([...records, ...readLocalCache()])
+    recordActivities(records.map(activityFromBookContribution))
+    return { ok: true, records, batchId, local: true }
+  }
+
+  if (!supabaseClient) return { ok: false, code: 'signin' }
+  const authUserId = await supabaseClient.auth.getSession()
+    .then(({ data }) => data?.session?.user?.id || '')
+    .catch(() => '')
+  if (!authUserId) return { ok: false, code: 'signin' }
+
+  const uploaded = []
+  const proofPaths = {}
+  const removeUploaded = async () => {
+    if (!uploaded.length) return
+    try {
+      await supabaseClient.storage.from(CONTRIBUTION_BUCKET).remove(uploaded)
+    } catch {
+      // Best effort: the owner can still delete them; the draft is kept either way.
+    }
+  }
+
+  try {
+    let n = 0
+    for (const item of current.items) {
+      const file = proofFiles[item.id]
+      if (!file) continue
+      n += 1
+      const objectPath = proofObjectPath({ userId: authUserId, chapterKey: item.chapterId, timestamp: now(), n, fileName: file.name, fileType: file.type })
+      const { error: uploadErr } = await supabaseClient.storage
+        .from(CONTRIBUTION_BUCKET)
+        .upload(objectPath, file, { contentType: file.type, upsert: false })
+      if (uploadErr) throw Object.assign(new Error(uploadErr.message || 'upload failed'), { stage: 'upload' })
+      uploaded.push(objectPath)
+      proofPaths[item.id] = `${CONTRIBUTION_BUCKET}/${objectPath}`
+    }
+
+    const rows = buildContributionRows(current, { userId: authUserId, batchId, proofPaths })
+    const { data: inserted, error: insertErr } = await supabaseClient
+      .from('book_contributions')
+      .insert(rows)
+      .select('*')
+    if (insertErr) {
+      await removeUploaded()
+      return { ok: false, code: isSuggestEditSchemaError(insertErr) ? 'schema' : 'insert', error: insertErr.message || '' }
+    }
+
+    const insertedRows = Array.isArray(inserted) && inserted.length === rows.length ? inserted : rows
+    const records = insertedRows.map((row, index) => toLocalRecord({ ...rows[index], ...row }, index, {
+      id: row.id,
+      created_at: row.created_at,
+      admin_feedback: row.admin_feedback,
+      synced: Boolean(row.id),
+    }))
+    writeLocalCache([...records, ...readLocalCache().filter((item) => !records.some((r) => r.id === item.id))])
+    recordActivities(records.map(activityFromBookContribution))
+    return { ok: true, records, batchId, local: false }
+  } catch (err) {
+    await removeUploaded()
+    return { ok: false, code: err?.stage === 'upload' ? 'upload' : 'insert', error: err?.message || '' }
   }
 }
 
