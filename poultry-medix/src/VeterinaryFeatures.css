@@ -6008,6 +6008,50 @@ html[data-theme="dark"] .pm-empty-state {
 .pm-ctb-status.is-missing { color: #b45309; }
 .pm-ctb-warning { margin: 6px 0 0; color: #c92a2a; font-size: 0.82rem; }
 
+/* Contribute step 1: photo thumbnails with remove, sound players. */
+.pm-ctb-media .upload-type-category-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pm-ctb-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 10px;
+  padding: 0;
+  list-style: none;
+}
+.pm-ctb-thumbs li { position: relative; width: 84px; height: 84px; }
+.pm-ctb-thumbs img { width: 100%; height: 100%; object-fit: cover; border-radius: 10px; border: 1px solid #d9e6dc; }
+.pm-ctb-thumbs button {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(17, 24, 39, 0.68);
+  color: #fff;
+  cursor: pointer;
+}
+.pm-ctb-audio-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 6px 6px 6px 8px;
+  border: 1px solid #b7dcc6;
+  border-radius: 12px;
+  background: #eef8f1;
+}
+.pm-ctb-audio-item audio { flex: 1 1 auto; min-width: 0; height: 36px; }
+.pm-ctb-audio-item button { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: transparent; color: #b42318; cursor: pointer; }
+.voice-recorder-preview { width: 100%; min-width: 200px; max-width: 320px; height: 36px; }
+html[data-theme="dark"] .pm-ctb-audio-item { border-color: #2b5a40; background: #16251d; }
+html[data-theme="dark"] .pm-ctb-audio-item button { color: #fca5a5; }
+html[data-theme="dark"] .pm-ctb-thumbs img { border-color: #374151; }
+
 html[data-theme="dark"] .pm-ctb-book,
 html[data-theme="dark"] .pm-ctb-location { border-color: #374151; background: #1f2937; }
 html[data-theme="dark"] .pm-ctb-location.is-set { border-color: #2f9e44; }

@@ -47,3 +47,31 @@ export function approximatePoint(location, centroid = null) {
   }
   return { latitude: null, longitude: null }
 }
+
+/** A book fix with some fields filled but not both the book title and the corrected text. */
+export function isBookReferenceIncomplete(book) {
+  const ref = normalizeBookReference(book)
+  return Boolean(ref) && !(ref.title && ref.correctedText)
+}
+
+/**
+ * A clinical-signs report needs a flock name only when it is text-only: a photo, a sound or a
+ * complete book fix stands in for it (same rule as the Android contributeBlocker).
+ */
+export function needsFlockLabel({ clinicalSignsTopic = false, flockLabel = '', files = [], book = null } = {}) {
+  if (!clinicalSignsTopic || String(flockLabel || '').trim()) return false
+  if (files.length > 0) return false
+  const ref = normalizeBookReference(book)
+  return !(ref?.title && ref?.correctedText)
+}
+
+/** Splits picked files into photos, sounds and other files (PDF / video), keeping each file's index. */
+export function groupContributionFiles(files = []) {
+  const groups = { photos: [], sounds: [], others: [] }
+  files.forEach((file, index) => {
+    const type = String(file?.type || '')
+    const group = type.startsWith('image/') ? 'photos' : type.startsWith('audio/') ? 'sounds' : 'others'
+    groups[group].push({ file, index })
+  })
+  return groups
+}

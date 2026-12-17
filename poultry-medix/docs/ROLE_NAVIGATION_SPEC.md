@@ -130,10 +130,25 @@ documents the stacked lockup.
 
 ## Contribute (all roles)
 
-Photo (camera + gallery), audio / flock-sound recording + upload, book reference & errata fields (book
-title, edition, page, corrected text — shown first for Vet Student / Intern / Registered Vet), an
-**optional** description / clinical notes field, and a **mandatory location** (District + Upazila, or
-a GPS / map pin) before submit.
+Three steps, same on web and Android:
+
+1. **Photo, sound or book fix** — any one, or all three in one report.
+   - Photos: camera or gallery (several at once), shown as thumbnails with × to remove (max 4 files,
+     8 MB each, 15 MB total).
+   - Flock sound: in-app recorder (record / pause / resume / stop, max 3 min on Android), playback
+     preview, delete or record again; or upload an audio file. The microphone permission
+     (`RECORD_AUDIO` on Android, `getUserMedia` / `MediaRecorder` on web) is asked only when Record
+     is tapped.
+   - Book reference & errata (book title + corrected text required together; edition, page). Shown
+     first for Vet Student / Intern / Registered Vet. Web also has an "Other files" fold (PDF, video).
+2. **Flock & signs** — topic, flock details, signs, antimicrobial fields (required for antibiotic
+   topics). A flock name is needed only for a text-only report (no photo, sound or book fix).
+3. **Location & submit** — **optional** description / clinical notes, and a **mandatory location**
+   (District + Upazila, or a GPS / map pin); Submit stays off until it is set.
+
+Files go to the private `clinical-submissions` Supabase bucket under `<user id>/…` (owner-folder
+insert / read / delete policies; DLS and vet officers can read), with the row in
+`clinical_submissions` (status pending → verified). Coordinates are rounded to 2 decimals.
 
 ## Vaccine schedule
 
