@@ -9,6 +9,7 @@ import { OptionalFold, StepHeader, StepNav } from '../components/StepFlow.jsx'
 import { refreshPointsFromServer } from '../lib/pointsStore.js'
 import { resolveAdminCentroid } from '../lib/geoLocation.js'
 import { SHED_SPECIES, getSheds } from '../lib/shedManager.js'
+import { localDigits, pluralKey } from '../lib/plural.js'
 import { readActivity, recordActivity } from '../lib/activityStore.js'
 import { contributionStatusInfo } from '../lib/suggestEditDraft.js'
 import {
@@ -111,6 +112,7 @@ function safeExtension(file) {
 
 export default function DataHub() {
   const { t, language } = useLanguage()
+  const num = (value) => localDigits(value, language)
   const { role, profile, isDevGuest } = useUser()
   const fileInput = useRef(null)
   const imageCameraInput = useRef(null)
@@ -495,7 +497,7 @@ export default function DataHub() {
   const photoSection = (
     <section className="pm-ctb-book pm-ctb-media" aria-labelledby="ctb-photo-heading" data-ctb="photos">
       <h2 id="ctb-photo-heading"><Icon name="image" size={16} /> {t('ctbPhotoHeading')} <em>{t('ctbOptionalTag')}</em></h2>
-      <p className="pm-ctb-counter" data-ctb="photo-counter">{t('ctbPhotoCounter', { count: media.photos.count, max: CONTRIBUTE_LIMITS.maxPhotos, mb: bytesToMb(media.photos.bytes) })}</p>
+      <p className="pm-ctb-counter" data-ctb="photo-counter">{t(pluralKey('ctbPhotoCounter', media.photos.count, language), { count: num(media.photos.count), max: num(CONTRIBUTE_LIMITS.maxPhotos), mb: num(bytesToMb(media.photos.bytes)) })}</p>
       {fileGroups.photos.length > 0 && (
         <ul className="pm-ctb-thumbs">
           {fileGroups.photos.map(({ file, index }) => (
@@ -515,14 +517,14 @@ export default function DataHub() {
   const audioSection = (
     <section className="pm-ctb-book pm-ctb-media" aria-labelledby="ctb-audio-heading" data-ctb="sound">
       <h2 id="ctb-audio-heading"><Icon name="mic" size={16} /> {t('ctbAudioHeading')} <em>{t('ctbOptionalTag')}</em></h2>
-      <p className="pm-ctb-counter" data-ctb="clip-counter">{t('ctbClipCounter', { count: media.clips.count, max: CONTRIBUTE_LIMITS.maxClips, mb: bytesToMb(media.clips.bytes) })}</p>
+      <p className="pm-ctb-counter" data-ctb="clip-counter">{t(pluralKey('ctbClipCounter', media.clips.count, language), { count: num(media.clips.count), max: num(CONTRIBUTE_LIMITS.maxClips), mb: num(bytesToMb(media.clips.bytes)) })}</p>
       <p className="pm-ctb-hint">{t('ctbSoundHint')}</p>
       {fileGroups.sounds.length > 0 && (
         <ul className="pm-ctb-clips" data-ctb="clips">
           {fileGroups.sounds.map(({ file, index }, clipIndex) => {
             const key = fileKey(file)
             const playing = playingKey === key
-            const label = t('ctbClipLabel', { n: clipIndex + 1 })
+            const label = t('ctbClipLabel', { n: num(clipIndex + 1) })
             return (
               <li className="pm-ctb-audio-item pm-ctb-clip" key={key} data-ctb-clip={clipIndex + 1}>
                 <button type="button" className="pm-ctb-clip__play" aria-pressed={playing} aria-label={`${playing ? t('pauseRecording') : t('ctbPlayRecording')}: ${label}`} title={playing ? t('pauseRecording') : t('ctbPlayRecording')} onClick={() => toggleClip(key)}>
@@ -567,9 +569,11 @@ export default function DataHub() {
     </section>
   )
   const limitMb = bytesToMb(CONTRIBUTE_LIMITS.maxTotalBytes).replace(/\.0$/, '')
+  // '1 photo' / '2 photos' in English; one form and Bengali digits in Bangla.
+  const countText = (baseKey, n) => t(pluralKey(baseKey, n, language), { n: num(n) })
   const attachedLine = media.others.count > 0
-    ? t('ctbAttachedTotalOthers', { photos: media.photos.count, clips: media.clips.count, others: media.others.count, mb: bytesToMb(media.totalBytes), limit: limitMb })
-    : t('ctbAttachedTotal', { photos: media.photos.count, clips: media.clips.count, mb: bytesToMb(media.totalBytes), limit: limitMb })
+    ? t('ctbAttachedLineOthers', { photos: countText('ctbNPhotos', media.photos.count), clips: countText('ctbNClips', media.clips.count), others: countText('ctbNOtherFiles', media.others.count), mb: num(bytesToMb(media.totalBytes)), limit: num(limitMb) })
+    : t('ctbAttachedLine', { photos: countText('ctbNPhotos', media.photos.count), clips: countText('ctbNClips', media.clips.count), mb: num(bytesToMb(media.totalBytes)), limit: num(limitMb) })
 
   return (
     <div className="veterinary-page data-hub-page bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-white">

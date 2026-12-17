@@ -1,0 +1,998 @@
+/* PoultryMedix contributor credit (Handbook icon, sheet, footer, Public credit form) and the
+   Points Wallet → Leaderboard tab. Emerald brand, mint cards; dark mode via html[data-theme="dark"]. */
+
+/* ---- Inline credit icon in the reader (no text nodes; count drawn from data-count) ---- */
+.pmx-hb-credit-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  /* The app-wide 44 px touch minimum would stretch the line; the ::before area gives 32 px instead. */
+  min-width: 0;
+  min-height: 0;
+  margin: 0 1px 0 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #15803d;
+  vertical-align: -3px;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  line-height: 1;
+}
+
+/* Beats the phone-wide "#root button { min-height: 44px }" rule, which would stretch the line. */
+#root .pmx-hb-annotatable-p button.pmx-hb-credit-icon {
+  min-width: 0;
+  min-height: 0;
+}
+
+/* 32 px tap target without changing the line height. */
+.pmx-hb-credit-icon::before {
+  content: '';
+  position: absolute;
+  inset: -7px;
+}
+
+.pmx-hb-credit-icon[data-count]::after {
+  content: attr(data-count);
+  position: absolute;
+  top: -6px;
+  right: -7px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: #166534;
+  color: #ffffff;
+  font-size: 9px;
+  font-weight: 800;
+  line-height: 14px;
+  text-align: center;
+}
+
+.pmx-hb-credit-icon:hover,
+.pmx-hb-credit-icon:focus-visible {
+  background: #bbf7d0;
+  outline: 2px solid #15803d;
+  outline-offset: 1px;
+}
+
+/* ---- Sheet / form modal shell ---- */
+.pmx-credit-backdrop {
+  z-index: 1300;
+}
+
+.pmx-credit-sheet,
+.pmx-credit-form-modal {
+  width: min(520px, calc(100vw - 24px));
+  max-height: 90vh;
+  overflow-y: auto;
+  border: 1px solid #d5e2d8;
+  border-radius: 16px;
+  background: #ffffff;
+  color: #14281b;
+  box-shadow: 0 25px 80px rgba(18, 43, 25, 0.23);
+}
+
+.pmx-credit-sheet-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid #e2ece4;
+  background: inherit;
+}
+
+.pmx-credit-sheet-head h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 800;
+  color: #14532d;
+}
+
+.pmx-credit-intro {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #4b5f51;
+}
+
+.pmx-credit-sheet-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 16px 16px;
+  list-style: none;
+}
+
+.pmx-credit-sheet-item {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #d5e7da;
+  border-radius: 12px;
+  background: #f3fbf5;
+}
+
+.pmx-credit-person {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.pmx-credit-avatar {
+  display: inline-grid;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.pmx-credit-person-text {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.pmx-credit-person-text strong {
+  font-size: 14.5px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.pmx-credit-person-text strong.is-anonymous {
+  font-style: italic;
+  font-weight: 700;
+  color: #5b6b60;
+}
+
+.pmx-credit-line {
+  font-size: 12.5px;
+  color: #3f5446;
+  overflow-wrap: anywhere;
+}
+
+.pmx-credit-line.is-role {
+  justify-self: start;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #14532d;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.pmx-credit-about {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #334a3a;
+  overflow-wrap: anywhere;
+}
+
+.pmx-credit-item-details {
+  display: grid;
+  gap: 3px;
+  padding-top: 8px;
+  border-top: 1px dashed #cfe1d4;
+  font-size: 12px;
+  color: #4b5f51;
+}
+
+.pmx-credit-change {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #1f3d2a;
+  overflow-wrap: anywhere;
+}
+
+/* ---- Chapter footer ---- */
+.pmx-credit-footer {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid #d5e7da;
+  border-radius: 12px;
+  background: #f3fbf5;
+}
+
+.pmx-credit-footer .pmx-credit-subhead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.35;
+  letter-spacing: 0;
+  font-weight: 800;
+  color: #14532d;
+}
+
+.pmx-credit-footer ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pmx-credit-footer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #1f3d2a;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pmx-credit-footer-row:hover {
+  background: #e3f6e8;
+}
+
+.pmx-credit-footer-row .is-anonymous {
+  font-style: italic;
+  font-weight: 600;
+  color: #5b6b60;
+}
+
+.pmx-credit-footer-row small {
+  font-size: 12px;
+  font-weight: 500;
+  color: #5b6b60;
+}
+
+/* ---- Buttons (self-contained: these screens also open outside the Handbook) ---- */
+.pmx-credit-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 7px 14px;
+  border: 1px solid #cbd9cd;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #1f3d2a;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.pmx-credit-btn:hover:not(:disabled) {
+  border-color: #15803d;
+  background: #ecfdf3;
+}
+
+.pmx-credit-btn:focus-visible {
+  outline: 2px solid #15803d;
+  outline-offset: 2px;
+}
+
+.pmx-credit-btn:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.pmx-credit-btn.is-primary {
+  border-color: #166534;
+  background: #166534;
+  color: #ffffff;
+}
+
+.pmx-credit-btn.is-primary:hover:not(:disabled) {
+  background: #14532d;
+}
+
+.pmx-credit-btn.is-icon {
+  flex: 0 0 auto;
+  width: 36px;
+  padding: 0;
+}
+
+/* ---- Public credit form ---- */
+.pmx-credit-form {
+  display: grid;
+  gap: 12px;
+  padding: 12px 16px 16px;
+}
+
+.pmx-credit-dev-note {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #fef3c7;
+  color: #78350f;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pmx-credit-fill {
+  justify-self: start;
+}
+
+.pmx-credit-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 10px;
+}
+
+.pmx-credit-field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.pmx-credit-field.is-wide {
+  grid-column: 1 / -1;
+}
+
+.pmx-credit-field-label {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #1f3d2a;
+}
+
+.pmx-credit-field-label em {
+  font-style: normal;
+  font-weight: 500;
+  color: #6b7c70;
+}
+
+.pmx-credit-field input,
+.pmx-credit-field textarea {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 10px;
+  border: 1px solid #cbd9cd;
+  border-radius: 10px;
+  background: #ffffff;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  box-sizing: border-box;
+}
+
+.pmx-credit-field textarea {
+  resize: vertical;
+}
+
+.pmx-credit-field input:focus,
+.pmx-credit-field textarea:focus {
+  border-color: #15803d;
+  outline: 2px solid rgba(21, 128, 61, 0.2);
+}
+
+.pmx-credit-count {
+  justify-self: end;
+  font-size: 11px;
+  color: #6b7c70;
+}
+
+.pmx-credit-switches {
+  display: grid;
+  gap: 6px;
+}
+
+.pmx-credit-switch {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.pmx-credit-switch input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  accent-color: #15803d;
+}
+
+.pmx-credit-preview {
+  display: grid;
+  gap: 6px;
+}
+
+.pmx-credit-preview .pmx-credit-subhead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #14532d;
+}
+
+.pmx-credit-preview-sheet {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #d5e7da;
+  border-radius: 12px;
+  background: #f3fbf5;
+}
+
+.pmx-credit-preview-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #14532d;
+}
+
+.pmx-credit-muted {
+  font-size: 12px;
+  color: #6b7c70;
+}
+
+.pmx-credit-privacy {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.pmx-credit-privacy svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.pmx-credit-message {
+  margin: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.pmx-credit-message.is-ok,
+.pmx-credit-message.is-info {
+  background: #dcfce7;
+  color: #14532d;
+}
+
+.pmx-credit-message.is-warn {
+  background: #fef3c7;
+  color: #78350f;
+}
+
+.pmx-credit-message.is-error {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.pmx-credit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Suggest Edit → "How your credit appears →" */
+.pmx-se-credit-link,
+.pmx-lb-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #15803d;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.pmx-se-credit-link {
+  display: flex;
+  min-height: 28px;
+}
+
+/* ---- Points Wallet: My points | Leaderboard ---- */
+.pmx-wallet-toptabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 10px 20px 0;
+  padding: 4px;
+  border-radius: 12px;
+  background: #edf7f0;
+}
+
+.pmx-wallet-toptab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #3f5446;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.pmx-wallet-toptab.is-active {
+  background: #ffffff;
+  color: #166534;
+  box-shadow: 0 1px 4px rgba(18, 43, 25, 0.12);
+}
+
+/* ---- Leaderboard ---- */
+.pmx-lb-filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pmx-lb-chip-row {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 6px;
+  min-width: 0;
+  padding-bottom: 2px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.pmx-lb-chip {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 5px 12px;
+  border: 1px solid #cbd9cd;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #1f3d2a;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pmx-lb-chip.is-active {
+  border-color: #15803d;
+  background: #166534;
+  color: #ffffff;
+}
+
+.pmx-lb-chip:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.pmx-lb-chip-sep {
+  flex: 0 0 1px;
+  margin: 4px 2px;
+  background: #cbd9cd;
+}
+
+.pmx-lb-refresh .is-spinning {
+  animation: pmx-lb-spin 900ms linear infinite;
+}
+
+@keyframes pmx-lb-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pmx-lb-refresh .is-spinning {
+    animation: none;
+  }
+}
+
+.pmx-lb-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pmx-lb-list.is-loading {
+  opacity: 0.6;
+}
+
+.pmx-lb-row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid #d5e2d8;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.pmx-lb-row.is-me {
+  border-color: #15803d;
+  background: #ecfdf3;
+}
+
+.pmx-lb-rank {
+  display: inline-grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 800;
+  color: #3f5446;
+}
+
+.pmx-lb-rank.is-medal-1 { color: #b7791f; }
+.pmx-lb-rank.is-medal-2 { color: #64748b; }
+.pmx-lb-rank.is-medal-3 { color: #a0522d; }
+
+.pmx-lb-who {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+
+.pmx-lb-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pmx-lb-name strong {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pmx-lb-row.is-anonymous .pmx-lb-name strong {
+  font-style: italic;
+  font-weight: 600;
+  color: #6b7c70;
+}
+
+.pmx-lb-who small {
+  overflow: hidden;
+  font-size: 11.5px;
+  color: #5b6b60;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pmx-lb-you-chip {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #166534;
+  color: #ffffff;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+.pmx-lb-points {
+  font-size: 14px;
+  font-weight: 800;
+  color: #166534;
+  white-space: nowrap;
+}
+
+.pmx-lb-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #5b6b60;
+}
+
+.pmx-lb-divider::before,
+.pmx-lb-divider::after {
+  content: '';
+  flex: 1 1 auto;
+  border-top: 1px dashed #cbd9cd;
+}
+
+.pmx-lb-note,
+.pmx-lb-empty {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f3fbf5;
+  color: #3f5446;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.pmx-lb-note.is-warn {
+  background: #fef3c7;
+  color: #78350f;
+}
+
+.pmx-lb-note svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.pmx-lb-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding-top: 4px;
+  font-size: 12px;
+  color: #5b6b60;
+}
+
+/* Dev Guest: "Mark accepted (Dev test)" in My Contributions */
+.pmx-dev-accept-btn {
+  justify-self: start;
+  margin-top: 6px;
+  border-style: dashed;
+}
+
+/* ---- Narrow phones (360 / 375 px) ---- */
+@media (max-width: 480px) {
+  .pmx-credit-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .pmx-wallet-toptabs {
+    margin: 8px 12px 0;
+  }
+
+  .pmx-lb-row {
+    grid-template-columns: 32px minmax(0, 1fr) auto;
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .pmx-credit-sheet,
+  .pmx-credit-form-modal {
+    width: calc(100vw - 16px);
+  }
+}
+
+/* ---- Dark mode ---- */
+html[data-theme="dark"] .pmx-hb-credit-icon {
+  background: #14532d;
+  color: #86efac;
+}
+
+html[data-theme="dark"] .pmx-hb-credit-icon[data-count]::after {
+  background: #22c55e;
+  color: #052e16;
+}
+
+html[data-theme="dark"] .pmx-credit-sheet,
+html[data-theme="dark"] .pmx-credit-form-modal {
+  border-color: #2f4536;
+  background: #111c15;
+  color: #e5efe7;
+}
+
+html[data-theme="dark"] .pmx-credit-sheet-head {
+  border-bottom-color: #2a3d30;
+}
+
+html[data-theme="dark"] .pmx-credit-sheet-head h3,
+html[data-theme="dark"] .pmx-credit-subhead,
+html[data-theme="dark"] .pmx-credit-preview-title {
+  color: #86efac;
+}
+
+html[data-theme="dark"] .pmx-credit-intro,
+html[data-theme="dark"] .pmx-credit-line,
+html[data-theme="dark"] .pmx-credit-item-details,
+html[data-theme="dark"] .pmx-credit-muted,
+html[data-theme="dark"] .pmx-credit-field-label em,
+html[data-theme="dark"] .pmx-credit-count,
+html[data-theme="dark"] .pmx-credit-footer-row small,
+html[data-theme="dark"] .pmx-lb-who small,
+html[data-theme="dark"] .pmx-lb-footer,
+html[data-theme="dark"] .pmx-lb-divider {
+  color: #a7b9ad;
+}
+
+html[data-theme="dark"] .pmx-credit-sheet-item,
+html[data-theme="dark"] .pmx-credit-footer,
+html[data-theme="dark"] .pmx-credit-preview-sheet,
+html[data-theme="dark"] .pmx-lb-note,
+html[data-theme="dark"] .pmx-lb-empty {
+  border-color: #2f4536;
+  background: #16241b;
+  color: #d6e4da;
+}
+
+html[data-theme="dark"] .pmx-credit-avatar,
+html[data-theme="dark"] .pmx-credit-line.is-role {
+  background: #14532d;
+  color: #bbf7d0;
+}
+
+html[data-theme="dark"] .pmx-credit-person-text strong.is-anonymous,
+html[data-theme="dark"] .pmx-credit-footer-row .is-anonymous,
+html[data-theme="dark"] .pmx-lb-row.is-anonymous .pmx-lb-name strong {
+  color: #9fb3a6;
+}
+
+html[data-theme="dark"] .pmx-credit-about,
+html[data-theme="dark"] .pmx-credit-change,
+html[data-theme="dark"] .pmx-credit-field-label,
+html[data-theme="dark"] .pmx-credit-footer-row {
+  color: #e5efe7;
+}
+
+html[data-theme="dark"] .pmx-credit-footer-row:hover {
+  background: #1d3024;
+}
+
+html[data-theme="dark"] .pmx-credit-field input,
+html[data-theme="dark"] .pmx-credit-field textarea {
+  border-color: #354c3b;
+  background: #0d1611;
+  color: #e5efe7;
+}
+
+html[data-theme="dark"] .pmx-credit-privacy {
+  background: #1b2530;
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .pmx-credit-message.is-ok,
+html[data-theme="dark"] .pmx-credit-message.is-info {
+  background: #14532d;
+  color: #dcfce7;
+}
+
+html[data-theme="dark"] .pmx-credit-message.is-warn,
+html[data-theme="dark"] .pmx-lb-note.is-warn,
+html[data-theme="dark"] .pmx-credit-dev-note {
+  background: #422006;
+  color: #fde68a;
+}
+
+html[data-theme="dark"] .pmx-credit-message.is-error {
+  background: #450a0a;
+  color: #fecaca;
+}
+
+html[data-theme="dark"] .pmx-credit-btn {
+  border-color: #354c3b;
+  background: #111c15;
+  color: #e5efe7;
+}
+
+html[data-theme="dark"] .pmx-credit-btn:hover:not(:disabled) {
+  border-color: #22c55e;
+  background: #1d3024;
+}
+
+html[data-theme="dark"] .pmx-credit-btn.is-primary {
+  border-color: #22c55e;
+  background: #166534;
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .pmx-se-credit-link,
+html[data-theme="dark"] .pmx-lb-link {
+  color: #86efac;
+}
+
+html[data-theme="dark"] .pmx-wallet-toptabs {
+  background: #16241b;
+}
+
+html[data-theme="dark"] .pmx-wallet-toptab {
+  color: #a7b9ad;
+}
+
+html[data-theme="dark"] .pmx-wallet-toptab.is-active {
+  background: #1f3326;
+  color: #86efac;
+}
+
+html[data-theme="dark"] .pmx-lb-chip {
+  border-color: #354c3b;
+  background: #111c15;
+  color: #d6e4da;
+}
+
+html[data-theme="dark"] .pmx-lb-chip.is-active {
+  border-color: #22c55e;
+  background: #166534;
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .pmx-lb-row {
+  border-color: #2f4536;
+  background: #111c15;
+}
+
+html[data-theme="dark"] .pmx-lb-row.is-me {
+  border-color: #22c55e;
+  background: #14301e;
+}
+
+html[data-theme="dark"] .pmx-lb-rank {
+  color: #c8d6cc;
+}
+
+html[data-theme="dark"] .pmx-lb-rank.is-medal-1 { color: #facc15; }
+html[data-theme="dark"] .pmx-lb-rank.is-medal-2 { color: #cbd5e1; }
+html[data-theme="dark"] .pmx-lb-rank.is-medal-3 { color: #f4a460; }
+
+html[data-theme="dark"] .pmx-lb-points {
+  color: #86efac;
+}
+
+html[data-theme="dark"] .pmx-lb-you-chip {
+  background: #22c55e;
+  color: #052e16;
+}
+
+.pmx-credit-subhead > svg {
+  flex: 0 0 auto;
+}
+
+/* The wallet shell stays light in dark mode, while its strip and tabs go dark. The Leaderboard gets
+   its own dark surface so its text never inherits the shell's dark ink. */
+html[data-theme="dark"] .pmx-lb {
+  padding: 10px;
+  border-radius: 12px;
+  background: #0f1a13;
+  color: #e5efe7;
+}
+
+html[data-theme="dark"] .pmx-lb-name strong,
+html[data-theme="dark"] .pmx-lb-name {
+  color: #e5efe7;
+}

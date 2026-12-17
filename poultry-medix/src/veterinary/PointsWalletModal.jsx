@@ -26,6 +26,7 @@ import { supabase } from '../lib/supabase.js'
 import { useLanguage } from '../context/useLanguage.js'
 import { useUser } from '../context/user-context.js'
 import { toDbUserRole } from '../lib/roleAccessControl.js'
+import LeaderboardPanel from './LeaderboardPanel.jsx'
 import { findDoctorProfile, getDoctorsDirectory, resolveSelfDoctor } from '../lib/doctorsStore.js'
 import {
   OFFICIAL_CASE_CHALLENGES,
@@ -104,8 +105,13 @@ export default function PointsWalletModal({
   const dbRole = toDbUserRole(role || 'FARMER')
   const userId = profile?.id || ''
 
+  // Two top tabs: My points (redeem / earn / challenges / ledger) | Leaderboard (every role).
+  const [topTab, setTopTab] = useState(initialTab === 'leaderboard' ? 'leaderboard' : 'points')
   // Farmers have no case challenges: their earning list is the "Ways to earn" tab.
-  const [tab, setTab] = useState(dbRole === 'farmer' && initialTab === 'challenges' ? 'earn' : initialTab)
+  const [tab, setTab] = useState(() => {
+    if (initialTab === 'leaderboard') return 'redeem'
+    return dbRole === 'farmer' && initialTab === 'challenges' ? 'earn' : initialTab
+  })
   const earnRows = useMemo(() => getPointEarnRows(dbRole), [dbRole])
   const [walletRev, setWalletRev] = useState(0)
   const [challengeAnswers, setChallengeAnswers] = useState({})
@@ -295,6 +301,36 @@ export default function PointsWalletModal({
           {wallet.mode === 'remote' && wallet.error && <> {t('walletSourceOffline')}</>}
         </p>
 
+        <div className="pmx-wallet-toptabs" role="tablist" aria-label={t('walletModalTitle')}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={topTab === 'points'}
+            className={`pmx-wallet-toptab${topTab === 'points' ? ' is-active' : ''}`}
+            data-pw-tab="points"
+            onClick={() => setTopTab('points')}
+          >
+            <Coins size={15} aria-hidden="true" />
+            <span>{t('walletTopPoints')}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={topTab === 'leaderboard'}
+            className={`pmx-wallet-toptab${topTab === 'leaderboard' ? ' is-active' : ''}`}
+            data-pw-tab="leaderboard"
+            onClick={() => setTopTab('leaderboard')}
+          >
+            <Trophy size={15} aria-hidden="true" />
+            <span>{t('walletTopLeaderboard')}</span>
+          </button>
+        </div>
+
+        {topTab === 'leaderboard' ? (
+          <div className="pmx-wallet-body">
+            <LeaderboardPanel wallet={wallet} userId={userId} />
+          </div>
+        ) : (<>
         <nav className="pmx-wallet-tabs" role="tablist" aria-label={t('walletModalTitle')}>
           <button
             type="button"
@@ -583,6 +619,7 @@ export default function PointsWalletModal({
             </div>
           )}
         </div>
+        </>)}
       </section>
     </div>,
     document.body

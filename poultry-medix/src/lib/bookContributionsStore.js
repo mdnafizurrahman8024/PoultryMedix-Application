@@ -8,6 +8,8 @@
  */
 
 import { activityFromBookContribution, recordActivities, recordActivity } from './activityStore.js'
+import { applyDevAccept, isLocalContribution } from './contributorCredit.js'
+import { awardDevTestAcceptancePoints } from './pointsStore.js'
 import {
   buildContributionRows,
   isSuggestEditSchemaError,
@@ -427,6 +429,28 @@ export async function submitSuggestEditBatch({
     await removeUploaded()
     return { ok: false, code: err?.stage === 'upload' ? 'upload' : 'insert', error: err?.message || '' }
   }
+}
+
+/**
+ * TEMPORARY LOCAL-TEST BYPASS (Dev Guest only; the caller shows the button only while
+ * isLocalTestBypassActive()): marks a local item accepted (accepted_at = now) and adds +5 to the
+ * Dev Guest test wallet exactly once per item. Returns { ok, changed, awarded, record }.
+ */
+export function devAcceptLocalContribution(id, { role = 'farmer', language = 'en', now = () => Date.now() } = {}) {
+  const result = applyDevAccept(readLocalCache(), id, new Date(now()).toISOString())
+  if (!result.record || !isLocalContribution(result.record)) return { ok: false, changed: false, awarded: false, record: result.record }
+  if (result.changed) writeLocalCache(result.records)
+  let awarded = false
+  if (result.record.dev_accepted) {
+    const award = awardDevTestAcceptancePoints({
+      referenceId: `dev-accept:${result.record.id}`,
+      role,
+      title: language === 'bn' ? 'হ্যান্ডবুক সংশোধন গৃহীত (ডেভ টেস্ট)' : 'Handbook edit accepted (Dev test)',
+      language,
+    })
+    awarded = Boolean(award.ok && !award.deduplicated && award.entry)
+  }
+  return { ok: true, changed: result.changed, awarded, record: result.record }
 }
 
 export function clearMemoryContributionsForTests() {

@@ -1,5 +1,5 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { Brain, CalendarCheck, Calculator, Camera, ChevronDown, ChevronLeft, DraftingCompass, ExternalLink, FilePen, FlaskConical, Flame, Globe, GraduationCap, HeartHandshake, Megaphone, Menu, Microscope, Pill, ScanLine, Share2, ShieldAlert, Syringe, Users, Warehouse, X } from 'lucide-react'
+import { Brain, CalendarCheck, Calculator, Camera, ChevronDown, ChevronLeft, DraftingCompass, ExternalLink, FilePen, FlaskConical, Flame, Globe, GraduationCap, HeartHandshake, Megaphone, Menu, Trophy, UserRoundPen, Microscope, Pill, ScanLine, Share2, ShieldAlert, Syringe, Users, Warehouse, X } from 'lucide-react'
 import ToolGrid from './components/ToolGrid.jsx'
 import { HOME_TOOL_TARGETS, TOOL_PILLS, TOOL_TITLES, getActiveFooterIndex, getFooterTabs, getHomeToolOrder, getRoleViews, showsHeaderVetCircle, showsMenuHistory } from './lib/homeTools.js'
 import BottomDock from './components/BottomDock.jsx'
@@ -77,6 +77,8 @@ import {
 } from './lib/vetCircleModulesStore.js'
 import MyContributionsPanel from './veterinary/MyContributionsPanel.jsx'
 import PointsWalletModal from './veterinary/PointsWalletModal.jsx'
+import PublicCreditForm from './veterinary/PublicCreditForm.jsx'
+import { OPEN_PUBLIC_CREDIT_EVENT } from './lib/contributorCreditStore.js'
 import AuthRoleFields from './components/AuthRoleFields.jsx'
 import {
   fetchVerifiedSupervisors,
@@ -223,6 +225,18 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
   const [pointsRevision, setPointsRevision] = useState(0)
   const [pointsWalletOpen, setPointsWalletOpen] = useState(false)
   const [pointsWalletInitialTab, setPointsWalletInitialTab] = useState('redeem')
+  // Public credit & Leaderboard name (menu, Suggest Edit and the Leaderboard open it).
+  const [publicCreditOpen, setPublicCreditOpen] = useState(false)
+  useEffect(() => {
+    const open = () => setPublicCreditOpen(true)
+    window.addEventListener(OPEN_PUBLIC_CREDIT_EVENT, open)
+    return () => window.removeEventListener(OPEN_PUBLIC_CREDIT_EVENT, open)
+  }, [])
+  function openLeaderboard() {
+    setShowPointsPopup(false)
+    setPointsWalletInitialTab('leaderboard')
+    setPointsWalletOpen(true)
+  }
   const [pointsToast, setPointsToast] = useState(false)
   // One points source for the header pill, the wallet and every other screen (lib/pointsStore.js):
   // signed-in = profiles.total_points + point_transactions; Dev Guest = local sandbox from 0.
@@ -1123,6 +1137,14 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
       <Icon name="book" size={18} />
       <span>{t('handbookMyContributionsHeading')}</span>
     </button>
+    <button className="header-menu-item" type="button" role="menuitem" data-menu="public-credit" onClick={() => { closeProfileMenus(); setPublicCreditOpen(true) }}>
+      <UserRoundPen size={18} />
+      <span>{t('creditMenuItem')}</span>
+    </button>
+    <button className="header-menu-item" type="button" role="menuitem" data-menu="leaderboard" onClick={() => { closeProfileMenus(); openLeaderboard() }}>
+      <Trophy size={18} />
+      <span>{t('walletTopLeaderboard')}</span>
+    </button>
     <button className="header-menu-item" type="button" role="menuitem" onClick={() => { closeProfileMenus(); openProfileActionModal('manual') }}>
       <Icon name="book" size={18} />
       <span>{t('userManual')}</span>
@@ -1223,6 +1245,15 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
                   >
                     <Icon name="brain" size={14} />
                     <span>{showVetCircle ? t('walletTabChallenges') : t('walletTabWaysToEarn')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="points-action-secondary"
+                    data-points="leaderboard"
+                    onClick={openLeaderboard}
+                  >
+                    <Trophy size={14} aria-hidden="true" />
+                    <span>{t('walletTopLeaderboard')}</span>
                   </button>
                 </div>
               </div>
@@ -1884,6 +1915,8 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
           onClose={() => setPointsWalletOpen(false)}
         />
       )}
+
+      {publicCreditOpen && <PublicCreditForm onClose={() => setPublicCreditOpen(false)} />}
     </main>
   )
 }
