@@ -4,13 +4,18 @@ import { supabase } from '../lib/supabase.js'
 import { BASELINE_DISEASE_CHAPTERS } from '../lib/handbookChaptersStore.js'
 import {
   BOOK_CONTRIBUTIONS_UPDATED_EVENT,
+  devAcceptLocalContribution,
   fetchMyBookContributions,
   getLocalUserContributions,
 } from '../lib/bookContributionsStore.js'
 import { contributionStatusInfo, formatCitation } from '../lib/suggestEditDraft.js'
 import { refreshPointsFromServer } from '../lib/pointsStore.js'
+import { isLocalContribution } from '../lib/contributorCredit.js'
+import { isLocalTestBypassActive } from '../lib/devAccess.js'
+import { localDigits } from '../lib/plural.js'
 import { useLanguage } from '../context/useLanguage.js'
 import { useUser } from '../context/user-context.js'
+import './ContributorCredit.css'
 
 const STATUS_ICONS = { accepted: CheckCircle2, pending: Clock, rejected: XCircle, needs_revision: AlertCircle }
 const timeOf = (item) => Date.parse(item?.created_at || '') || 0
@@ -22,7 +27,10 @@ const timeOf = (item) => Date.parse(item?.created_at || '') || 0
  */
 export default function MyContributionsPanel() {
   const { t, language } = useLanguage()
-  const { profile, isDevGuest } = useUser()
+  const { profile, role, isDevGuest } = useUser()
+  // TEMPORARY LOCAL-TEST BYPASS: Dev Guest can simulate a reviewer accepting a local item.
+  const canDevAccept = Boolean(isDevGuest) && isLocalTestBypassActive()
+  const [devAcceptMsg, setDevAcceptMsg] = useState('')
   const isBn = language === 'bn'
   const userId = profile?.id || ''
 
@@ -59,16 +67,18 @@ export default function MyContributionsPanel() {
     <section className="pmx-contrib-tracker" aria-label={t('handbookMyContributionsHeading')} data-hb="my-contributions-list">
       <div className="pmx-contrib-summary-bar">
         <span>
-          <strong>{sorted.length}</strong> {t('handbookContribTotalLabel')}
+          <strong>{localDigits(sorted.length, language)}</strong> {t('handbookContribTotalLabel')}
         </span>
         <span>
-          <strong>{pendingCount}</strong> {t('contribStatusPending')}
+          <strong>{localDigits(pendingCount, language)}</strong> {t('contribStatusPending')}
         </span>
         <span className="is-approved-metric">
           <Award size={14} aria-hidden="true" />
-          <strong>+{earnedPts}</strong> {t('handbookContribPointsEarnedLabel')}
+          <strong>+{localDigits(earnedPts, language)}</strong> {t('handbookContribPointsEarnedLabel')}
         </span>
       </div>
+
+      {devAcceptMsg && <p className="pmx-contrib-empty" role="status">{devAcceptMsg}</p>}
 
       {loading ? (
         <p className="pmx-contrib-empty">{t('pleaseWait')}</p>
@@ -121,6 +131,21 @@ export default function MyContributionsPanel() {
                     ? <span className="pm-points-chip">+{status.points}</span>
                     : status.key === 'pending' && <span className="pmx-contrib-points-muted">{t('contribPointsOnAcceptance')}</span>}
                 </div>
+
+                {canDevAccept && isLocalContribution(item) && status.key === 'pending' && item.contribution_type !== 'image' && (
+                  <button
+                    type="button"
+                    className="pmx-credit-btn pmx-dev-accept-btn"
+                    data-dev-accept={item.id}
+                    onClick={() => {
+                      const res = devAcceptLocalContribution(item.id, { role, language })
+                      if (res.ok) setDevAcceptMsg(t('devAcceptDone'))
+                    }}
+                  >
+                    <CheckCircle2 size={13} aria-hidden="true" />
+                    <span>{t('devAcceptBtn')}</span>
+                  </button>
+                )}
 
                 {item.admin_feedback && (
                   <div className="pmx-contrib-feedback dark:bg-gray-800 dark:border-gray-700">

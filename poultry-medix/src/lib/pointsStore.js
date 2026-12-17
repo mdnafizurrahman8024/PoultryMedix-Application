@@ -503,6 +503,24 @@ function awardSandboxPoints({ role, reason, referenceId, title, detail, source =
   return { ok: true, deduplicated: false, total: nextWallet.total, entry, wallet: nextWallet }
 }
 
+/**
+ * Dev Guest test only (Handbook → My Contributions → "Mark accepted (Dev test)"): +5 into the
+ * sandbox wallet for an accepted local item, at most once per referenceId. Does nothing for a
+ * signed-in user or a guest (real points come only from the database).
+ */
+export function awardDevTestAcceptancePoints({ referenceId = '', role = 'farmer', title = '', language = 'en' } = {}) {
+  const cleanRef = String(referenceId || '').trim()
+  if (!cleanRef || resolvePointsMode() !== 'sandbox') return { ok: false, skipped: true, total: getPointsTotal() }
+  return awardSandboxPoints({
+    role: toDbUserRole(role),
+    reason: 'handbook_contribution_approved',
+    referenceId: cleanRef,
+    title,
+    source: 'dev-test-accept',
+    language,
+  })
+}
+
 /** What an award request returns for a signed-in user or a guest: nothing is credited by the client. */
 function noClientAward(userId) {
   const wallet = getPointsWalletState({ userId })

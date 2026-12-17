@@ -5,6 +5,8 @@ import { supabase } from '../lib/supabase.js'
 import { requestSignIn } from '../lib/devAccess.js'
 import { submitSuggestEditBatch } from '../lib/bookContributionsStore.js'
 import { refreshPointsFromServer } from '../lib/pointsStore.js'
+import { requestOpenPublicCredit } from '../lib/contributorCreditStore.js'
+import { pluralKey } from '../lib/plural.js'
 import {
   appendItem,
   checkProofPhoto,
@@ -195,6 +197,9 @@ export default function SuggestEditForm({
               <Award size={12} aria-hidden="true" />
               <span>{t('suggestEditPointsNote')}</span>
             </span>
+            <button type="button" className="pmx-se-credit-link" data-se="credit-link" onClick={requestOpenPublicCredit}>
+              {t('creditHowAppearsLink')}
+            </button>
             <h3 id="pmx-se-title"><FilePenLine size={17} aria-hidden="true" /> {t('suggestEditTitle')}</h3>
             <p className="pmx-se-intro">{t('suggestEditIntro')}</p>
           </div>
@@ -460,7 +465,7 @@ export default function SuggestEditForm({
                 <span>{t('suggestEditDiscard')}</span>
               </button>
               <button type="submit" className="pmx-primary-submit-btn" data-se="submit" disabled={submitting || items.length === 0}>
-                {submitting ? t('pleaseWait') : t('suggestEditSubmit', { n: num(items.length) })}
+                {submitting ? t('pleaseWait') : t(pluralKey('suggestEditSubmit', items.length, language), { n: num(items.length) })}
               </button>
             </div>
           )}

@@ -47,6 +47,15 @@ import {
 } from '../lib/suggestEditDraft.js'
 import SuggestEditForm from './SuggestEditForm.jsx'
 import MyContributionsPanel from './MyContributionsPanel.jsx'
+import { CreditFooter, CreditIcon, CreditSheet } from './ContributorCredit.jsx'
+import {
+  placeCredits,
+  plainTextWithin,
+  splitSegmentsAtAnchors,
+  textOffsetWithin,
+} from '../lib/contributorCredit.js'
+import { PUBLIC_CREDIT_UPDATED_EVENT, fetchHandbookCredits } from '../lib/contributorCreditStore.js'
+import { pluralKey } from '../lib/plural.js'
 import {
   BASELINE_DISEASE_CHAPTERS,
   HANDBOOK_CATEGORIES,
@@ -69,7 +78,9 @@ import {
   upsertHighlightAnnotation,
 } from '../lib/handbookAnnotationsStore.js'
 import {
+  BOOK_CONTRIBUTIONS_UPDATED_EVENT,
   CONTRIBUTION_ENTRY_TYPES,
+  getLocalUserContributions,
   submitBookContribution,
   validateBookContributionImageFile,
 } from '../lib/bookContributionsStore.js'
@@ -83,6 +94,7 @@ import { useUser } from '../context/user-context.js'
 import './DiseaseHandbook.css'
 
 const FONT_SCALES = [0.92, 1, 1.12, 1.24]
+const NO_CREDITS = []
 const IMAGE_ENTRY_TYPES = CONTRIBUTION_ENTRY_TYPES.filter((type) => type.id !== 'correction')
 const toBnDigits = (value) => String(value).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d])
 
@@ -110,6 +122,9 @@ function AnnotatedTextBlock({
   highlights,
   onSelectExistingHighlight,
   noteLabel,
+  credits,
+  onOpenCredit,
+  t,
 }) {
   const scopedHighlights = useMemo(
     () => (highlights || []).filter(
@@ -118,10 +133,15 @@ function AnnotatedTextBlock({
     [highlights, chapterId, sectionKey, lang]
   )
 
+  // Highlight segments, split at the community-credit anchors. The icon holds no text and is skipped
+  // by the selection offsets, so highlights / bold / notes / Undo / Suggest Edit keep their offsets.
   const segments = useMemo(
-    () => splitTextWithAnnotations(text, scopedHighlights),
-    [text, scopedHighlights]
+    () => splitSegmentsAtAnchors(splitTextWithAnnotations(text, scopedHighlights), credits || []),
+    [text, scopedHighlights, credits]
   )
+  const renderParts = (seg) => seg.parts.map((part) => (part.type === 'credit'
+    ? <CreditIcon key={`credit-${part.anchor.offset}`} t={t} language={lang} anchor={part.anchor} onOpen={onOpenCredit} />
+    : part.text))
 
   return (
     <p
@@ -133,7 +153,7 @@ function AnnotatedTextBlock({
     >
       {segments.map((seg, idx) => {
         const ann = seg.annotation
-        if (!ann) return <span key={idx}>{seg.text}</span>
+        if (!ann) return <span key={idx}>{renderParts(seg)}</span>
         return (
           <mark
             key={`${ann.id}-${idx}`}
@@ -146,7 +166,7 @@ function AnnotatedTextBlock({
             }}
             title={ann.note || undefined}
           >
-            {seg.text}
+            {renderParts(seg)}
             {ann.note && (
               <span
                 className="pmx-hb-mark-note-pip"
@@ -199,6 +219,12 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
   const [suggestEdit, setSuggestEdit] = useState(null)
   const [contribListOpen, setContribListOpen] = useState(false)
   const [bookmarkedOnly, setBookmarkedOnly] = useState(false)
+
+  // Community credit: accepted Handbook edits per chapter (RPC handbook_credits), fetched when a
+  // chapter opens and kept for the session; the sheet lists the items of one icon / footer row.
+  const [creditsByChapter, setCreditsByChapter] = useState({})
+  const [creditsRev, setCreditsRev] = useState(0)
+  const [creditSheetItems, setCreditSheetItems] = useState(null)
 
   // Case image contribution modal (+5 Points on verification)
   const [contribTargetDisease, setContribTargetDisease] = useState(null)
@@ -289,6 +315,38 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
     ? activeChapterId
     : (visibleChapters[0]?.id || '')
 
+  // Credits of the open chapter: refetched each time it opens (and after a Dev test acceptance or a
+  // credit profile change); the last result stays on screen meanwhile. Dev Guest: local items only.
+  const creditUserId = profile?.id || ''
+  useEffect(() => {
+    const chapterKey = effectiveActiveChapterId
+    if (!chapterKey) return undefined
+    let active = true
+    fetchHandbookCredits(supabase, chapterKey, {
+      isDevGuest,
+      userId: creditUserId,
+      role,
+      localRecords: isDevGuest ? getLocalUserContributions(creditUserId) : [],
+    }).then((res) => {
+      if (!active || (res.error && !res.items.length)) return
+      setCreditsByChapter((prev) => ({ ...prev, [chapterKey]: res.items }))
+    })
+    return () => {
+      active = false
+    }
+  }, [effectiveActiveChapterId, creditsRev, isDevGuest, creditUserId, role])
+
+  useEffect(() => {
+    const bump = () => setCreditsRev((rev) => rev + 1)
+    window.addEventListener(PUBLIC_CREDIT_UPDATED_EVENT, bump)
+    // Dev Guest credits come from the local list ("Mark accepted (Dev test)" updates it).
+    if (isDevGuest) window.addEventListener(BOOK_CONTRIBUTIONS_UPDATED_EVENT, bump)
+    return () => {
+      window.removeEventListener(PUBLIC_CREDIT_UPDATED_EVENT, bump)
+      window.removeEventListener(BOOK_CONTRIBUTIONS_UPDATED_EVENT, bump)
+    }
+  }, [isDevGuest])
+
   const chaptersByCategory = useMemo(() => {
     return HANDBOOK_CATEGORIES.map((cat) => ({
       ...cat,
@@ -344,8 +402,7 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
       const sel = window.getSelection?.()
       if (!sel || sel.isCollapsed || sel.rangeCount === 0) return
       const range = sel.getRangeAt(0)
-      const selectedText = sel.toString()
-      if (!selectedText || selectedText.trim().length < 2) return
+      if (!sel.toString() || sel.toString().trim().length < 2) return
 
       const startEl = range.startContainer.nodeType === 1
         ? range.startContainer
@@ -359,12 +416,12 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
       if (!startBlock || startBlock !== endBlock) return
       if (!streamContainerRef.current?.contains(startBlock)) return
 
-      const preRange = document.createRange()
-      preRange.selectNodeContents(startBlock)
-      preRange.setEnd(range.startContainer, range.startOffset)
-      const startOffset = preRange.toString().length
-      const endOffset = startOffset + selectedText.length
+      // Offsets in the book text only: the community-credit icons ([data-hb-credit]) are skipped.
+      const startOffset = textOffsetWithin(startBlock, range.startContainer, range.startOffset)
+      const endOffset = textOffsetWithin(startBlock, range.endContainer, range.endOffset)
       if (endOffset <= startOffset) return
+      const selectedText = plainTextWithin(startBlock).slice(startOffset, endOffset)
+      if (selectedText.trim().length < 2) return
 
       const rect = range.getBoundingClientRect()
       if (!rect || (rect.width === 0 && rect.height === 0)) return
@@ -648,7 +705,7 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
     setProofFiles({})
     setSuggestEdit(null)
     const count = result.records?.length || 0
-    showToast(t(result.local ? 'suggestEditSavedLocal' : 'suggestEditSubmitted', { n: isBn ? toBnDigits(count) : count }), 6500)
+    showToast(t(pluralKey(result.local ? 'suggestEditSavedLocal' : 'suggestEditSubmitted', count, language), { n: isBn ? toBnDigits(count) : count }), 6500)
   }
 
   function handleExportStudyNotes(mode = 'print') {
@@ -816,7 +873,7 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
               type="button"
               className="pmx-hb-icon-btn"
               data-hb-action="suggest-edit"
-              aria-label={draftCount > 0 ? `${t('suggestEditTitle')} — ${t('suggestEditBadgeLabel', { n: num(draftCount) })}` : t('suggestEditTitle')}
+              aria-label={draftCount > 0 ? `${t('suggestEditTitle')} — ${t(pluralKey('suggestEditBadgeLabel', draftCount, language), { n: num(draftCount) })}` : t('suggestEditTitle')}
               title={t('suggestEditTitle')}
               onClick={() => openSuggestEdit()}
             >
@@ -993,6 +1050,20 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
                     ['biosecurity', 'handbookTabFarmerBiosecurity'],
                   ]
 
+              // Community credit icons: placed in the sections on screen, in the reader language.
+              const chapterCredits = creditsByChapter[chapter.id] || NO_CREDITS
+              const creditPlacement = chapterCredits.length
+                ? placeCredits(chapterCredits, [
+                    showOverview && { key: 'overview', text: isBn ? chapter.overview_bn : chapter.overview_en },
+                    showOverview && clinicalUnlocked && (chapter.pathogenesis_en || chapter.pathogenesis_bn) && { key: 'pathogenesis', text: isBn ? chapter.pathogenesis_bn : chapter.pathogenesis_en },
+                    showSigns && { key: 'clinical_signs', text: isBn ? chapter.clinical_signs_bn : chapter.clinical_signs_en },
+                    showGallery && clinicalUnlocked && (chapter.pm_lesions_en || chapter.pm_lesions_bn) && { key: 'pm_lesions', text: isBn ? chapter.pm_lesions_bn : chapter.pm_lesions_en },
+                    showTreatment && { key: 'farmer_guidelines', text: isBn ? chapter.farmer_guidelines_bn : chapter.farmer_guidelines_en },
+                    showTreatment && clinicalUnlocked && (chapter.example_rx_en || chapter.example_rx_bn) && { key: 'example_rx', text: isBn ? chapter.example_rx_bn : chapter.example_rx_en },
+                  ].filter(Boolean), language)
+                : null
+              const creditsFor = (_chapterId, key) => creditPlacement?.bySection[key] || NO_CREDITS
+
               return (
                 <article
                   key={chapter.id}
@@ -1012,7 +1083,7 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
                           type="button"
                           className="pmx-hb-icon-btn"
                           data-hb-action="chapter-suggest-edit"
-                          aria-label={draftCount > 0 ? `${t('suggestEditTitle')} — ${t('suggestEditBadgeLabel', { n: num(draftCount) })}` : t('suggestEditTitle')}
+                          aria-label={draftCount > 0 ? `${t('suggestEditTitle')} — ${t(pluralKey('suggestEditBadgeLabel', draftCount, language), { n: num(draftCount) })}` : t('suggestEditTitle')}
                           title={t('suggestEditTitle')}
                           onClick={() => openSuggestEdit({ chapterId: chapter.id })}
                         >
@@ -1073,6 +1144,9 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
                           highlights={annotationsState.highlights}
                           onSelectExistingHighlight={handleOpenExistingHighlight}
                           noteLabel={t('handbookStickyNoteLabel')}
+                          credits={creditsFor(chapter.id, 'overview')}
+                          onOpenCredit={setCreditSheetItems}
+                          t={t}
                         />
                         {clinicalUnlocked && (chapter.pathogenesis_en || chapter.pathogenesis_bn) && (
                           <div className="pmx-hb-pathogenesis-box dark:bg-gray-900 dark:border-gray-700">
@@ -1086,6 +1160,9 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
                               highlights={annotationsState.highlights}
                               onSelectExistingHighlight={handleOpenExistingHighlight}
                               noteLabel={t('handbookStickyNoteLabel')}
+                              credits={creditsFor(chapter.id, 'pathogenesis')}
+                              onOpenCredit={setCreditSheetItems}
+                              t={t}
                             />
                           </div>
                         )}
@@ -1104,6 +1181,9 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
                           highlights={annotationsState.highlights}
                           onSelectExistingHighlight={handleOpenExistingHighlight}
                           noteLabel={t('handbookStickyNoteLabel')}
+                          credits={creditsFor(chapter.id, 'clinical_signs')}
+                          onOpenCredit={setCreditSheetItems}
+                          t={t}
                         />
                       </section>
                     )}
@@ -1122,6 +1202,9 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
                               highlights={annotationsState.highlights}
                               onSelectExistingHighlight={handleOpenExistingHighlight}
                               noteLabel={t('handbookStickyNoteLabel')}
+                              credits={creditsFor(chapter.id, 'pm_lesions')}
+                              onOpenCredit={setCreditSheetItems}
+                              t={t}
                             />
                           </div>
                         )}
@@ -1181,6 +1264,9 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
                             highlights={annotationsState.highlights}
                             onSelectExistingHighlight={handleOpenExistingHighlight}
                             noteLabel={t('handbookStickyNoteLabel')}
+                            credits={creditsFor(chapter.id, 'farmer_guidelines')}
+                            onOpenCredit={setCreditSheetItems}
+                            t={t}
                           />
                         </div>
 
@@ -1235,6 +1321,9 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
                                   highlights={annotationsState.highlights}
                                   onSelectExistingHighlight={handleOpenExistingHighlight}
                                   noteLabel={t('handbookStickyNoteLabel')}
+                                  credits={creditsFor(chapter.id, 'example_rx')}
+                                  onOpenCredit={setCreditSheetItems}
+                                  t={t}
                                 />
                               </div>
                             )}
@@ -1263,6 +1352,8 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
 
                     {/* Case image contribution (+5 Points on verification). Text corrections go through
                         Suggest Edit (header button or the selection toolbar). */}
+                    <CreditFooter t={t} language={language} items={chapterCredits} onOpen={setCreditSheetItems} />
+
                     <footer className="pmx-hb-contrib-bar dark:border-gray-700">
                       <span className="pmx-hb-contrib-reward">
                         <Award size={14} aria-hidden="true" />
@@ -1721,6 +1812,11 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
           onClose={() => setSuggestEdit(null)}
           onSubmitted={handleSuggestEditSubmitted}
         />
+      )}
+
+      {/* Community credit: "Contributed by" for one icon (all its items) or one footer row */}
+      {creditSheetItems && (
+        <CreditSheet t={t} language={language} items={creditSheetItems} onClose={() => setCreditSheetItems(null)} />
       )}
 
       {/* Handbook → My Contributions (submitted passages and case images, with review status) */}
