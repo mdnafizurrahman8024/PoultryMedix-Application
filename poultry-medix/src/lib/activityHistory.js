@@ -89,6 +89,7 @@ export function batchStatus(data, nowMs = Date.now()) {
   return safe > nowMs ? 'withdrawal' : 'safe'
 }
 
+const BOOK_COLUMNS = 'id, contribution_type, description, reference_source, status, admin_feedback, created_at'
 const BOOK_STATUS = { pending: 'pending', approved: 'approved', needs_revision: 'needs_revision', rejected: 'rejected' }
 
 // ---------------------------------------------------------------------------------------------------
@@ -124,8 +125,8 @@ export function rowsFromBookContributions(list, { source = 'server' } = {}) {
   return (Array.isArray(list) ? list : []).filter((r) => r?.id).map((r) => ({
     id: `book-${r.id}`,
     kind: 'bookFix',
-    title: String(r.disease_title_en || r.reference_source || ''),
-    detail: String(r.description || ''),
+    title: String(r.chapter_title || r.disease_title_en || r.reference_source || ''),
+    detail: String(r.suggested_text || r.description || ''),
     at: r.created_at || r.createdAt,
     status: BOOK_STATUS[r.status] || 'pending',
     source,
@@ -134,6 +135,9 @@ export function rowsFromBookContributions(list, { source = 'server' } = {}) {
       titleBn: r.disease_title_bn || '',
       entryType: r.entry_type || r.contribution_type || 'correction',
       feedback: r.admin_feedback || '',
+      sectionLabel: r.section_label || '',
+      passage: r.passage_text || '',
+      citation: r.reference_source || '',
     },
   }))
 }
@@ -275,12 +279,17 @@ export async function fetchServerActivity(client, userId, { limit = 60 } = {}) {
   const queries = [
     ['clinical_flock_logs', 'id, flock_label, species, bird_count, observed_on, signs, outcome, veterinarian_notes, created_at', rowsFromFlockLogs],
     ['clinical_submissions', 'id, topic, notes, attachment_paths, status, created_at', rowsFromSubmissions],
-    ['book_contributions', 'id, contribution_type, description, reference_source, status, admin_feedback, created_at', rowsFromBookContributions],
+    // Suggest Edit columns (migration 202612220001); the old columns while it isn't live.
+    ['book_contributions', `${BOOK_COLUMNS}, chapter_title, section_label, passage_text, suggested_text`, rowsFromBookContributions, BOOK_COLUMNS],
     ['point_transactions', 'id, amount, reason, reference_id, created_at', rowsFromPointTransactions],
   ]
-  const results = await Promise.all(queries.map(async ([table, columns, toRows]) => {
+  const run = (table, columns) => client.from(table).select(columns).eq('user_id', userId).order('created_at', { ascending: false }).limit(limit)
+  const results = await Promise.all(queries.map(async ([table, columns, toRows, fallbackColumns]) => {
     try {
-      const { data, error } = await client.from(table).select(columns).eq('user_id', userId).order('created_at', { ascending: false }).limit(limit)
+      let { data, error } = await run(table, columns)
+      if (error && fallbackColumns && ['PGRST204', '42703'].includes(String(error.code || ''))) {
+        ;({ data, error } = await run(table, fallbackColumns))
+      }
       if (error) throw error
       return { table, rows: toRows(data || []) }
     } catch {

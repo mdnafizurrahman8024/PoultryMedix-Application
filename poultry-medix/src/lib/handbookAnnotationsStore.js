@@ -1,5 +1,5 @@
 /**
- * Local-First Study Annotations & Bookmarks Store for PoultryMedix Reference Handbook
+ * Local-First Study Annotations & Bookmarks Store for the PoultryMedix Handbook
  *
  * Persists user-scoped highlights (Yellow, Mint, Sky Blue, Rose Pink),
  * Bold/Underline formatting, sticky notes, and disease chapter bookmarks
@@ -182,6 +182,26 @@ export function deleteHighlightAnnotation(userId, annotationId) {
   if (!annotationId) return loadHandbookAnnotations(userId)
   const current = loadHandbookAnnotations(userId)
   const highlights = current.highlights.filter((item) => item.id !== annotationId)
+  return saveHandbookAnnotations(userId, { ...current, highlights })
+}
+
+/** The highlight record with this id (or null). */
+export function findHighlightAnnotation(userId, annotationId) {
+  if (!annotationId) return null
+  return loadHandbookAnnotations(userId).highlights.find((item) => item.id === annotationId) || null
+}
+
+/**
+ * Undo / Redo (lib/annotationHistory.js): puts back one highlight record exactly as it was, with its
+ * own id, replacing the record with that id (or adding it). Nothing else in the store changes.
+ */
+export function restoreHighlightAnnotation(userId, record) {
+  if (!record?.id || !record.diseaseId || !record.sectionKey) return loadHandbookAnnotations(userId)
+  const current = loadHandbookAnnotations(userId)
+  const exists = current.highlights.some((item) => item.id === record.id)
+  const highlights = exists
+    ? current.highlights.map((item) => (item.id === record.id ? { ...record } : item))
+    : [{ ...record }, ...current.highlights]
   return saveHandbookAnnotations(userId, { ...current, highlights })
 }
 

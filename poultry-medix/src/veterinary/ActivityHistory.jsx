@@ -25,7 +25,8 @@ import { CLINICAL_LOGS_UPDATED_EVENT, getClinicalLogs } from '../lib/clinicalLog
 import { getVaccineActivityItems } from '../lib/vaccineManager.js'
 import { getLocalUserContributions } from '../lib/bookContributionsStore.js'
 import { getSheds, SHED_SPECIES } from '../lib/shedManager.js'
-import { POULTRYMEDIX_POINTS_UPDATED_EVENT, getPointsWalletState, getReasonDisplayLabel } from '../lib/pointsStore.js'
+import { POULTRYMEDIX_POINTS_UPDATED_EVENT, getPointsWalletState, getReasonDisplayLabel, refreshPointsFromServer } from '../lib/pointsStore.js'
+import { contributionStatusInfo, SUGGEST_EDIT_REWARD_POINTS } from '../lib/suggestEditDraft.js'
 import { ACTIVITY_UPDATED_EVENT, importExistingActivityOnce, readActivity, recordActivity } from '../lib/activityStore.js'
 import {
   HISTORY_CHIPS,
@@ -177,9 +178,30 @@ export default function ActivityHistory() {
     return row.detail
   }
 
+  // Reviewed submissions (Contribute reports, Handbook Suggest Edit passages) show the review status:
+  // Pending review / Accepted · +5 / Rejected / Needs revision. Field reports kept only on this device
+  // (status 'saved') are not reviewed and keep their plain label.
+  function isReviewedRow(row) {
+    return row.kind === 'bookFix' || (row.kind === 'contribution' && row.status !== 'saved')
+  }
+
   function statusLabel(row) {
     if (row.kind === 'points') return `+${num(Math.abs(row.data?.amount || 0))}`
+    if (isReviewedRow(row)) {
+      const info = contributionStatusInfo(row.status)
+      const label = t(info.labelKey)
+      return info.key === 'accepted' ? `${label} · +${num(SUGGEST_EDIT_REWARD_POINTS)}` : label
+    }
     return t(`historyStatus_${row.status || 'saved'}`)
+  }
+
+  // History → Contributions: pull fresh review statuses and the server points balance (no polling).
+  function selectChip(id) {
+    setChip(id)
+    if (id === 'contrib' && userId) {
+      loadServer()
+      refreshPointsFromServer(supabase, { userId, language })
+    }
   }
 
   function openRow(row) {
@@ -231,7 +253,7 @@ export default function ActivityHistory() {
             type="button"
             className={`pm-history-chip${chip === id ? ' is-active' : ''}`}
             aria-pressed={chip === id}
-            onClick={() => setChip(id)}
+            onClick={() => selectChip(id)}
           >
             <span>{t(HISTORY_CHIP_LABEL_KEYS[id])}</span>
             <small>{num(counts[id] || 0)}</small>

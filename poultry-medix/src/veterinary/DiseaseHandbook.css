@@ -1,4 +1,4 @@
-/* Interactive Poultry Reference & Treatment Handbook Styles */
+/* PoultryMedix Handbook styles */
 .pmx-handbook-shell {
   display: grid;
   gap: 16px;
@@ -12,20 +12,6 @@
   border: 1px solid #d5e2d8;
   border-radius: 18px;
   background: #ffffff;
-}
-
-.pmx-hb-hero-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.pmx-hb-title-wrap {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
 }
 
 .pmx-hb-icon-badge {
@@ -70,17 +56,89 @@
   color: #166534;
 }
 
-.pmx-hb-title-wrap h1 {
-  margin: 0;
-  font-size: clamp(20px, 2.8vw, 27px);
-  font-weight: 800;
-  line-height: 1.2;
+/* Header: title (one line, ellipsis) → Suggest Edit → Bookmark → My Contributions. */
+.pmx-hb-title-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 
-.pmx-hb-title-wrap p {
-  margin: 4px 0 0;
+.pmx-hb-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: clamp(18px, 2.6vw, 26px);
+  font-weight: 800;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pmx-hb-subtitle {
+  margin: 0;
   font-size: 12.5px;
   color: #5b7163;
+}
+
+.pmx-hb-header-actions {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.pmx-hb-icon-btn {
+  position: relative;
+  display: inline-grid;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  place-items: center;
+  padding: 0;
+  border: 1px solid #cbd9cd;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #1f3d2a;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.pmx-hb-icon-btn:hover {
+  border-color: #15803d;
+  background: #ecfdf3;
+}
+
+.pmx-hb-icon-btn.is-on {
+  border-color: #15803d;
+  background: #dcfce7;
+  color: #14532d;
+}
+
+.pmx-hb-icon-btn:focus-visible,
+.pmx-hb-tool-btn:focus-visible,
+.pmx-hb-fmt-btn:focus-visible {
+  outline: 2px solid #15803d;
+  outline-offset: 2px;
+}
+
+.pmx-hb-icon-badge-count {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  display: inline-grid;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  place-items: center;
+  border: 2px solid #ffffff;
+  border-radius: 999px;
+  background: #15803d;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
 }
 
 .pmx-hb-utility-controls {
@@ -119,6 +177,12 @@
 .pmx-hb-tool-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
+}
+
+.pmx-hb-tool-btn.is-danger {
+  border-color: #fecaca;
+  background: #fef2f2;
+  color: #b91c1c;
 }
 
 .pmx-hb-search-row {
@@ -284,6 +348,11 @@
   gap: 10px;
   padding-bottom: 12px;
   border-bottom: 1px solid #e4ece6;
+}
+
+.pmx-hb-chapter-head > .pmx-hb-cat-chip {
+  justify-self: start;
+  margin-bottom: -4px;
 }
 
 .pmx-hb-cat-chip {
@@ -640,11 +709,19 @@ html[data-theme="dark"] .pmx-hb-toc-link.is-active {
 
 .pmx-hb-chapter-title-row {
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 10px 14px;
+  gap: 10px;
   width: 100%;
+  min-width: 0;
+}
+
+.pmx-hb-chapter-head h2.pmx-hb-chapter-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pmx-hb-bookmark-btn {
@@ -707,12 +784,13 @@ html[data-theme="dark"] .pmx-hb-toc-link.is-active {
   color: #854d0e;
 }
 
-/* Floating selection mini-toolbar */
+/* Floating selection mini-toolbar (placed by DiseaseHandbook's layout effect; wraps on narrow screens) */
 .pmx-hb-float-toolbar {
   position: fixed;
   z-index: 1500;
-  transform: translateX(-50%);
-  max-width: calc(100vw - 24px);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(600px, calc(100vw - 16px));
   padding: 6px 8px;
   border: 1px solid #cbd9ce;
   border-radius: 12px;
@@ -784,6 +862,24 @@ html[data-theme="dark"] .pmx-hb-toc-link.is-active {
   background: #fef2f2;
 }
 
+.pmx-hb-float-sep {
+  width: 1px;
+  align-self: stretch;
+  background: #d5e2d8;
+}
+
+.pmx-hb-fmt-btn.is-suggest {
+  border-color: #86c79d;
+  background: #ecfdf3;
+  color: #14532d;
+  font-weight: 700;
+}
+
+.pmx-hb-fmt-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 .pmx-hb-float-note-box {
   margin-top: 8px;
   padding-top: 8px;
@@ -793,8 +889,9 @@ html[data-theme="dark"] .pmx-hb-toc-link.is-active {
 }
 
 .pmx-hb-float-note-box textarea {
+  box-sizing: border-box;
   width: 100%;
-  min-width: 230px;
+  min-width: min(230px, 100%);
   padding: 6px 8px;
   border: 1px solid #cbd5e1;
   border-radius: 8px;
@@ -1191,4 +1288,367 @@ html[data-theme="dark"] .pmx-hb-drawer-jump-inline { color: #86efac; }
 .pmx-hb-send-rx-btn:hover {
   background: #166534;
   transform: translateY(-1px);
+}
+
+/* Header + selection toolbar on narrow screens (≤ 420 px: phones down to 360 px) */
+@media (max-width: 640px) {
+  .pmx-hb-chapter-title-row .pmx-hb-bookmark-btn {
+    position: relative;
+    width: 36px;
+    height: 36px;
+    justify-content: center;
+    padding: 0;
+    border-radius: 10px;
+  }
+
+  .pmx-hb-chapter-title-row .pmx-hb-bookmark-btn span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 420px) {
+  .pmx-hb-toolbar {
+    padding: 14px 12px;
+  }
+
+  .pmx-hb-title-line > .pmx-hb-icon-badge {
+    display: none;
+  }
+
+  .pmx-hb-header-actions {
+    gap: 5px;
+  }
+
+  .pmx-hb-float-toolbar {
+    padding: 6px;
+  }
+
+  .pmx-hb-float-row {
+    gap: 5px;
+  }
+
+  .pmx-hb-float-row > .pmx-hb-float-sep {
+    display: none;
+  }
+}
+
+html[data-theme="dark"] .pmx-hb-icon-btn {
+  border-color: #354c3b;
+  background: #1f2f24;
+  color: #e2eee5;
+}
+
+html[data-theme="dark"] .pmx-hb-icon-btn.is-on,
+html[data-theme="dark"] .pmx-hb-fmt-btn.is-suggest {
+  border-color: #22c55e;
+  background: rgba(20, 83, 45, 0.55);
+  color: #dcfce7;
+}
+
+html[data-theme="dark"] .pmx-hb-icon-badge-count {
+  border-color: #17231b;
+}
+
+html[data-theme="dark"] .pmx-hb-subtitle {
+  color: #a9bdae;
+}
+
+html[data-theme="dark"] .pmx-hb-float-toolbar {
+  border-color: #354c3b;
+  background: #111a14;
+}
+
+html[data-theme="dark"] .pmx-hb-fmt-btn {
+  border-color: #354c3b;
+  background: #1f2f24;
+  color: #e2eee5;
+}
+
+html[data-theme="dark"] .pmx-hb-tool-btn.is-danger,
+html[data-theme="dark"] .pmx-hb-fmt-btn.is-danger {
+  border-color: #7f1d1d;
+  background: rgba(127, 29, 29, 0.35);
+  color: #fecaca;
+}
+
+.pmx-hb-toast {
+  z-index: 1600;
+}
+
+/* Suggest Edit form: modal on desktop / tablet, bottom sheet on phones */
+.pmx-se-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(700px, calc(100vw - 24px));
+  overflow: hidden;
+}
+
+.pmx-se-header h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 4px 0 0;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.pmx-se-intro {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #4b5f51;
+}
+
+.pmx-se-form {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.pmx-se-shared {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #cfe5d7;
+  border-radius: 12px;
+  background: #f2f8f4;
+}
+
+.pmx-se-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pmx-se-toggle input {
+  width: 18px;
+  height: 18px;
+  accent-color: #15803d;
+}
+
+.pmx-se-shared-fields {
+  display: grid;
+  gap: 10px;
+}
+
+.pmx-se-muted {
+  color: #64748b;
+  font-size: 11.5px;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.pmx-se-empty {
+  margin: 0;
+  padding: 12px;
+  border: 1px dashed #cbd9cd;
+  border-radius: 12px;
+  color: #4b5f51;
+  font-size: 12.5px;
+}
+
+.pmx-se-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pmx-se-item {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #d5e2d8;
+  border-radius: 12px;
+  background: #ffffff;
+  scroll-margin-top: 12px;
+}
+
+.pmx-se-item.has-error {
+  border-color: #f87171;
+}
+
+.pmx-se-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pmx-se-item-head strong {
+  font-size: 13.5px;
+  color: #14532d;
+}
+
+.pmx-se-location {
+  display: grid;
+  gap: 6px;
+}
+
+.pmx-se-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #36503c;
+}
+
+.pmx-se-location-line {
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: #f2f8f4;
+  color: #1f3d2a;
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.pmx-se-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 10px;
+}
+
+.pmx-se-row.is-short {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.pmx-se-form .pmx-hb-field-label input,
+.pmx-se-form .pmx-hb-field-label select,
+.pmx-se-form .pmx-hb-field-label textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid #cbd5e1;
+  border-radius: 9px;
+  background: #ffffff;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.pmx-se-form [aria-invalid="true"] {
+  border-color: #dc2626 !important;
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.15);
+}
+
+.pmx-se-add {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+
+.pmx-se-confirm {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid #fecaca;
+  border-radius: 12px;
+  background: #fef2f2;
+}
+
+.pmx-se-confirm p {
+  margin: 0;
+  color: #991b1b;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.pmx-se-footer {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.pmx-se-form .pmx-hb-upload-preview small {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .pmx-se-backdrop {
+    place-items: end stretch;
+    padding: 0;
+  }
+
+  .pmx-se-modal {
+    width: 100%;
+    max-height: 92vh;
+    border-radius: 16px 16px 0 0;
+  }
+
+  .pmx-se-footer .pmx-primary-submit-btn {
+    flex: 1 1 auto;
+  }
+}
+
+@media (max-width: 380px) {
+  .pmx-se-row.is-short {
+    gap: 6px;
+  }
+
+  .pmx-se-form {
+    padding: 12px;
+  }
+}
+
+html[data-theme="dark"] .pmx-se-modal,
+html[data-theme="dark"] .pmx-se-item {
+  border-color: #2f4334;
+  background: #17231b;
+  color: #e2eee5;
+}
+
+html[data-theme="dark"] .pmx-se-header {
+  border-color: #2f4334;
+  background: #111a14;
+}
+
+html[data-theme="dark"] .pmx-se-intro,
+html[data-theme="dark"] .pmx-se-muted,
+html[data-theme="dark"] .pmx-se-empty {
+  color: #a9bdae;
+}
+
+html[data-theme="dark"] .pmx-se-shared,
+html[data-theme="dark"] .pmx-se-location-line {
+  border-color: #2f4334;
+  background: #1f2f24;
+  color: #e2eee5;
+}
+
+html[data-theme="dark"] .pmx-se-item-head strong,
+html[data-theme="dark"] .pmx-se-label {
+  color: #86efac;
+}
+
+html[data-theme="dark"] .pmx-se-form .pmx-hb-field-label input,
+html[data-theme="dark"] .pmx-se-form .pmx-hb-field-label select,
+html[data-theme="dark"] .pmx-se-form .pmx-hb-field-label textarea,
+html[data-theme="dark"] .pmx-se-form .pmx-hb-upload-drop {
+  border-color: #354c3b;
+  background: #111a14;
+  color: #e2eee5;
+}
+
+html[data-theme="dark"] .pmx-se-confirm {
+  border-color: #7f1d1d;
+  background: rgba(127, 29, 29, 0.3);
+}
+
+html[data-theme="dark"] .pmx-se-confirm p {
+  color: #fecaca;
 }

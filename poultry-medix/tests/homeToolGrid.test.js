@@ -145,8 +145,8 @@ test('every card has an English and a Bangla title and subtitle', () => {
   const bn = JSON.parse(read('../src/locales/bn/translation.json'))
   assert.equal(en.toolContribute, 'Contribute Data')
   assert.equal(bn.toolContribute, 'তথ্য দিন')
-  assert.equal(en.toolContributeSub, 'Photo, sound, book fix, location')
-  assert.equal(bn.toolContributeSub, 'ছবি, শব্দ, বইয়ের সংশোধন, অবস্থান')
+  assert.equal(en.toolContributeSub, 'Flock, photos, sound, location')
+  assert.equal(bn.toolContributeSub, 'ফ্লক, ছবি, শব্দ, অবস্থান')
 })
 
 test('the History tab: "History" / "ইতিহাস", the Activity & History hub', () => {

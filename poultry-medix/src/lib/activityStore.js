@@ -215,17 +215,25 @@ export function activityFromClinicalLog(record) {
   }
 }
 
-/** Handbook book fix (lib/bookContributionsStore.js record) → activity item. */
+/** Handbook Suggest Edit passage / case image (lib/bookContributionsStore.js record) → activity item. */
 export function activityFromBookContribution(record) {
   if (!record?.id) return null
   return {
     id: `book-${record.id}`,
     kind: 'bookFix',
-    title: record.disease_title_en || record.reference_source || 'Handbook fix',
-    detail: record.description || '',
+    title: record.chapter_title || record.disease_title_en || record.reference_source || 'PoultryMedix Handbook',
+    detail: record.suggested_text || record.description || '',
     at: record.created_at || undefined,
     status: record.status === 'approved' || record.status === 'rejected' || record.status === 'needs_revision' ? record.status : 'pending',
-    data: { contributionId: String(record.id), titleBn: record.disease_title_bn || '', entryType: record.entry_type || record.contribution_type || 'correction' },
+    data: {
+      contributionId: String(record.id),
+      titleBn: record.disease_title_bn || '',
+      entryType: record.entry_type || record.contribution_type || 'correction',
+      sectionLabel: record.section_label || '',
+      passage: record.passage_text || '',
+      citation: record.reference_source || '',
+      feedback: record.admin_feedback || '',
+    },
   }
 }
 

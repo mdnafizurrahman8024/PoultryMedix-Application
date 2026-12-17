@@ -20,12 +20,18 @@ export default function VoiceRecorder({ onAudioReady, compact = false, disabled 
   const confirmAfterStopRef = useRef(false)
   const discardAfterStopRef = useRef(false)
   const mountedRef = useRef(false)
+  const elapsedRef = useRef(0)
   const [phase, setPhase] = useState('idle')
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
   const [recordedBlob, setRecordedBlob] = useState(null)
   const [error, setError] = useState('')
   const previewUrl = useMemo(() => (showPreview && recordedBlob ? URL.createObjectURL(recordedBlob) : ''), [showPreview, recordedBlob])
   useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl) }, [previewUrl])
+
+  // onAudioReady(blob, { seconds }) also gets the recorded length (Contribute shows it per clip).
+  useEffect(() => {
+    elapsedRef.current = elapsedSeconds
+  }, [elapsedSeconds])
 
   useEffect(() => {
     if (phase !== 'recording') return undefined
@@ -82,7 +88,7 @@ export default function VoiceRecorder({ onAudioReady, compact = false, disabled 
           setError(t('audioTooLarge'))
         } else if (blob.size && confirmAfterStopRef.current) {
           confirmAfterStopRef.current = false
-          onAudioReady?.(blob)
+          onAudioReady?.(blob, { seconds: elapsedRef.current })
           setElapsedSeconds(0)
           setRecordedBlob(null)
           setPhase('idle')
@@ -133,7 +139,7 @@ export default function VoiceRecorder({ onAudioReady, compact = false, disabled 
 
   function confirmRecording() {
     if (!recordedBlob) return
-    onAudioReady?.(recordedBlob)
+    onAudioReady?.(recordedBlob, { seconds: elapsedRef.current })
     setRecordedBlob(null)
     setElapsedSeconds(0)
     setPhase('idle')

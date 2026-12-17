@@ -6,24 +6,56 @@ import { useUser } from '../context/user-context.js'
 import Icon from '../components/Icon.jsx'
 import VoiceRecorder from '../components/VoiceRecorder.jsx'
 import { OptionalFold, StepHeader, StepNav } from '../components/StepFlow.jsx'
-import { awardContributionPoints } from '../lib/pointsStore.js'
+import { refreshPointsFromServer } from '../lib/pointsStore.js'
 import { resolveAdminCentroid } from '../lib/geoLocation.js'
+import { SHED_SPECIES, getSheds } from '../lib/shedManager.js'
+import { readActivity, recordActivity } from '../lib/activityStore.js'
+import { contributionStatusInfo } from '../lib/suggestEditDraft.js'
 import {
-  EMPTY_BOOK_REFERENCE,
+  CONTRIBUTE_LIMITS,
   approximatePoint,
+  bytesToMb,
+  checkContributionFile,
+  contributionFingerprint,
+  formatClipDuration,
   groupContributionFiles,
-  hasContributionContent,
   hasContributionLocation,
-  isBookReferenceIncomplete,
+  isDuplicateFingerprint,
   needsFlockLabel,
-  normalizeBookReference,
-  showBookFieldsFirst,
+  readContributeFingerprints,
+  saveContributeFingerprint,
+  shedToFlockFields,
+  summarizeContributionMedia,
 } from '../lib/contributeForm.js'
 import ContributeLocationField from '../components/ContributeLocationField.jsx'
 import { dataHubTopics, supportedUploadTypes } from './dataHubTopics.js'
 
-const maxFileBytes = 8 * 1024 * 1024
-const maxTotalBytes = 15 * 1024 * 1024
+const FILE_ERROR_KEYS = {
+  unsupported: 'dataHubUnsupportedFile',
+  fileTooLarge: 'dataHubFileTooLarge',
+  maxPhotos: 'ctbMaxPhotos',
+  maxClips: 'ctbMaxClips',
+  maxFiles: 'dataHubMaxFiles',
+  totalTooLarge: 'dataHubTotalTooLarge',
+}
+const fileKey = (file) => `${file.name}-${file.size}-${file.lastModified || 0}`
+const isSupportedUpload = (file) => supportedUploadTypes.has(String(file?.type || '').split(';')[0])
+
+function browserStorage() {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage : null
+  } catch {
+    return null
+  }
+}
+
+/** Dev Guest (local-test bypass) reports saved on this device instead of Supabase. */
+function readLocalContributeSubmissions() {
+  return readActivity()
+    .filter((item) => item.kind === 'contribution' && item.data?.localContribute)
+    .slice(0, 5)
+    .map((item) => ({ id: item.id, topic: item.data.topic || item.title, created_at: item.at, status: item.status || 'pending' }))
+}
 const antimicrobialTopicSet = new Set(['Antibiotic Prescribing Patterns', 'Bacterial Culture & AST Results'])
 const clinicalSignsTopic = 'Clinical Signs & Symptoms'
 const generationOptions = ['Not recorded', '1st Gen', '2nd Gen', '3rd Gen', '4th Gen', '5th Gen']
@@ -77,14 +109,15 @@ function safeExtension(file) {
   return extension || 'bin'
 }
 
-export default function DataHub({ onContributionSubmitted }) {
+export default function DataHub() {
   const { t, language } = useLanguage()
-  const { role, profile } = useUser()
+  const { role, profile, isDevGuest } = useUser()
   const fileInput = useRef(null)
   const imageCameraInput = useRef(null)
   const imageGalleryInput = useRef(null)
   const audioFileInput = useRef(null)
   const videoCameraInput = useRef(null)
+  const audioRefs = useRef(new Map())
   const [topic, setTopic] = useState(dataHubTopics[0])
   const [notes, setNotes] = useState('')
   const [birdInformation, setBirdInformation] = useState(initialBirdInformation)
@@ -94,43 +127,58 @@ export default function DataHub({ onContributionSubmitted }) {
   const [outcome, setOutcome] = useState('')
   const [veterinarianNotes, setVeterinarianNotes] = useState('')
   const [files, setFiles] = useState([])
+  // Clip lengths in seconds by file key (recorder time, or read from the file when the browser can).
+  const [clipSeconds, setClipSeconds] = useState({})
+  const [playingKey, setPlayingKey] = useState('')
+  const [sheds] = useState(() => getSheds())
+  const [shedId, setShedId] = useState('')
   // Mandatory location (District + Upazila, or GPS / map pin); starts from the profile's area.
-  const [contribLocation, setContribLocation] = useState(() => ({
+  const initialLocation = () => ({
     district: profile?.district || '',
     upazila: profile?.upazila || '',
     latitude: null,
     longitude: null,
     source: profile?.district && profile?.upazila ? 'profile' : '',
-  }))
-  const [book, setBook] = useState(EMPTY_BOOK_REFERENCE)
+  })
+  const [contribLocation, setContribLocation] = useState(initialLocation)
   const locationReady = hasContributionLocation(contribLocation)
-  const bookFirst = showBookFieldsFirst(role)
   const [antibioticClass, setAntibioticClass] = useState('')
   const [antibioticName, setAntibioticName] = useState('')
   const [generation, setGeneration] = useState('Not recorded')
   const [submissions, setSubmissions] = useState([])
+  const [localRevision, setLocalRevision] = useState(0)
   const [loading, setLoading] = useState(false)
-  const [loadingHistory, setLoadingHistory] = useState(true)
+  const [loadingHistory, setLoadingHistory] = useState(!isDevGuest)
   const [historyError, setHistoryError] = useState('')
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [toastError, setToastError] = useState('')
 
   const contributeSteps = [
-    { id: 'evidence', label: t('contributeStep1') },
-    { id: 'flock', label: t('contributeStep2') },
+    { id: 'flock', label: t('contributeStep1') },
+    { id: 'media', label: t('contributeStep2') },
     { id: 'location', label: t('contributeStep3') },
   ]
   // Interns and registered vets see the optional details open; others open them with a tap.
   const expandOptional = role === 'INTERN_VET' || role === 'REGISTERED_VET'
   const showAntimicrobialFields = antimicrobialTopicSet.has(topic)
   const isClinicalSignsTopic = topic === clinicalSignsTopic
-  const totalBytes = useMemo(() => files.reduce((sum, file) => sum + file.size, 0), [files])
+  const media = useMemo(() => summarizeContributionMedia(files), [files])
   const fileGroups = useMemo(() => groupContributionFiles(files), [files])
   // Local preview URLs for photo thumbnails and sound players; released when the list changes.
   const previewUrls = useMemo(() => files.map((file) => (/^(image|audio)\//.test(file.type) ? URL.createObjectURL(file) : '')), [files])
   useEffect(() => () => previewUrls.forEach((url) => url && URL.revokeObjectURL(url)), [previewUrls])
-  const flockNeeded = needsFlockLabel({ clinicalSignsTopic: isClinicalSignsTopic, flockLabel: birdInformation.flockLabel, files, book })
+  const flockNeeded = needsFlockLabel({ flockLabel: birdInformation.flockLabel, files })
+  const ownerId = profile?.id || (isDevGuest ? 'dev-guest' : '')
+  const localSubmissions = useMemo(() => {
+    void localRevision
+    return isDevGuest ? readLocalContributeSubmissions() : []
+  }, [isDevGuest, localRevision])
+  const historyItems = isDevGuest ? localSubmissions : submissions
+  const speciesLabel = (species) => {
+    const match = SHED_SPECIES.find((item) => item.id === species)
+    return match ? (language === 'bn' ? match.labelBn : match.labelEn) : String(species || '')
+  }
 
   useEffect(() => {
     if (!toastError) return undefined
@@ -151,7 +199,20 @@ export default function DataHub({ onContributionSubmitted }) {
     }))
   }
 
+  // "Other / Manual entry" leaves the current values alone; a shed fills only fields this form has.
+  function pickShed(id) {
+    setShedId(id)
+    const shed = sheds.find((item) => item.id === id)
+    if (!shed) return
+    const fields = shedToFlockFields(shed, { speciesLabel: speciesLabel(shed.species), dayWord: t('ctbShedDay') })
+    setBirdInformation((current) => ({ ...current, ...fields }))
+  }
+
   async function refreshSubmissions() {
+    if (isDevGuest) {
+      setLocalRevision((rev) => rev + 1)
+      return
+    }
     setLoadingHistory(true)
     const { data, error: historyError } = await supabase
       .from('clinical_submissions')
@@ -168,9 +229,9 @@ export default function DataHub({ onContributionSubmitted }) {
   }
 
   useEffect(() => {
+    if (isDevGuest) return undefined
     let active = true
     async function loadHistory() {
-      setLoadingHistory(true)
       const { data, error: historyError } = await supabase
         .from('clinical_submissions')
         .select('id, topic, created_at, status')
@@ -183,59 +244,70 @@ export default function DataHub({ onContributionSubmitted }) {
     }
     loadHistory()
     return () => { active = false }
-  }, [t])
+  }, [t, isDevGuest])
 
-  function selectFiles(selectedFiles) {
+  // Photos and clips are appended; each kind has its own cap and every attachment shares 15 MB.
+  function selectFiles(selectedFiles, { seconds = {} } = {}) {
     setError('')
     setSuccess('')
-    const incoming = Array.from(selectedFiles || [])
     const combined = [...files]
-    for (const file of incoming) {
-      if (!supportedUploadTypes.has(file.type)) {
-        setError(t('dataHubUnsupportedFile'))
+    let blocked = ''
+    for (const file of Array.from(selectedFiles || [])) {
+      const reason = checkContributionFile(combined, file, { isSupported: isSupportedUpload })
+      if (reason === 'duplicate') continue
+      if (reason) {
+        blocked = blocked || t(FILE_ERROR_KEYS[reason])
         continue
       }
-      if (file.size > maxFileBytes) {
-        setError(t('dataHubFileTooLarge'))
-        continue
-      }
-      if (combined.length >= 4) {
-        setError(t('dataHubMaxFiles'))
-        continue
-      }
-      if (combined.some((item) => item.name === file.name && item.size === file.size)) continue
       combined.push(file)
     }
-    if (combined.reduce((sum, file) => sum + file.size, 0) > maxTotalBytes) {
-      setError(t('dataHubTotalTooLarge'))
-      return
-    }
-    setFiles(combined)
+    if (blocked) setToastError(blocked)
     if (fileInput.current) fileInput.current.value = ''
+    if (combined.length === files.length) return
+    setFiles(combined)
+    const known = Object.entries(seconds).filter(([, value]) => Number.isFinite(value) && value > 0)
+    if (known.length) setClipSeconds((current) => ({ ...current, ...Object.fromEntries(known) }))
   }
 
   function removeFile(index) {
+    const key = files[index] ? fileKey(files[index]) : ''
+    if (key) audioRefs.current.get(key)?.pause()
     setFiles((current) => current.filter((_, fileIndex) => fileIndex !== index))
   }
 
-  // Checks only what the current step asks for.
-  function stepError(index) {
-    if (index === 0 && isBookReferenceIncomplete(book)) return t('contributeBookIncomplete')
-    if (index === 1 && flockNeeded) return t('clinicalFlockRequired')
-    if (index === 1 && showAntimicrobialFields && (!antibioticClass.trim() || !antibioticName.trim())) return t('dataHubAntimicrobialRequired')
-    return ''
+  // One clip plays at a time.
+  function toggleClip(key) {
+    audioRefs.current.forEach((element, elementKey) => {
+      if (elementKey !== key && !element.paused) element.pause()
+    })
+    const element = audioRefs.current.get(key)
+    if (!element) return
+    if (playingKey === key && !element.paused) {
+      element.pause()
+      setPlayingKey('')
+      return
+    }
+    element.play().then(() => setPlayingKey(key)).catch(() => setPlayingKey(''))
   }
 
-  function goToStep(index) {
+  // Step 1 checks its own fields; leaving step 2 checks the flock rule (identifier OR a photo / clip).
+  function stepError(index) {
+    if (index === 0 && showAntimicrobialFields && (!antibioticClass.trim() || !antibioticName.trim())) return { step: 0, message: t('dataHubAntimicrobialRequired') }
+    if (index === 1 && flockNeeded) return { step: 0, message: t('clinicalFlockRequired') }
+    return null
+  }
+
+  function goToStep(index, message = '') {
     setStep(Math.max(0, Math.min(contributeSteps.length - 1, index)))
-    setError('')
+    setError(message)
     formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
   function goNext() {
-    const message = stepError(step)
-    if (message) {
-      setError(message)
+    const problem = stepError(step)
+    if (problem) {
+      if (problem.step !== step) goToStep(problem.step, problem.message)
+      else setError(problem.message)
       return
     }
     setSuccess('')
@@ -252,6 +324,24 @@ export default function DataHub({ onContributionSubmitted }) {
     submitContribution(event)
   }
 
+  function resetForm() {
+    audioRefs.current.forEach((element) => element.pause())
+    setTopic(dataHubTopics[0])
+    setNotes('')
+    setBirdInformation({ ...initialBirdInformation, observedOn: todayISODate() })
+    setClinicalSigns('')
+    setOutcome('')
+    setVeterinarianNotes('')
+    setFiles([])
+    setClipSeconds({})
+    setPlayingKey('')
+    setShedId('')
+    setAntibioticClass('')
+    setAntibioticName('')
+    setGeneration('Not recorded')
+    setContribLocation(initialLocation())
+  }
+
   async function submitContribution(event) {
     event.preventDefault()
     setError('')
@@ -261,7 +351,14 @@ export default function DataHub({ onContributionSubmitted }) {
       setToastError(t('ctbLocationMissing'))
       return
     }
-    const bookReference = normalizeBookReference(book)
+    if (showAntimicrobialFields && (!antibioticClass.trim() || !antibioticName.trim())) {
+      goToStep(0, t('dataHubAntimicrobialRequired'))
+      return
+    }
+    if (flockNeeded) {
+      goToStep(0, t('clinicalFlockRequired'))
+      return
+    }
     const normalizedBirdInformation = {
       ...birdInformation,
       flockLabel: birdInformation.flockLabel.trim(),
@@ -279,37 +376,55 @@ export default function DataHub({ onContributionSubmitted }) {
       poultryBirdInformation: normalizedBirdInformation,
       clinicalObservation,
       notes: notes.trim(),
-      bookReference,
       location: {
         district: contribLocation.district || '',
         upazila: contribLocation.upazila || '',
         source: contribLocation.source || (contribLocation.latitude != null ? 'map_pin' : 'admin_select'),
       },
     })
-    if (isBookReferenceIncomplete(book)) {
-      setStep(0)
-      setError(t('contributeBookIncomplete'))
-      return
-    }
-    if (!hasContributionContent({ files, book: bookReference, description: `${isClinicalSignsTopic ? clinicalSigns : ''} ${notes}` })) {
-      setStep(0)
-      setError(t('ctbContentRequired'))
-      return
-    }
-    if (flockNeeded) {
-      setStep(1)
-      setError(t('clinicalFlockRequired'))
-      return
-    }
     if (submissionNotes.length > 5000) {
       setError(t('dataHubNotesTooLong'))
       return
     }
-    if (showAntimicrobialFields && (!antibioticClass.trim() || !antibioticName.trim())) {
-      setStep(1)
-      setError(t('dataHubAntimicrobialRequired'))
+    // Only an identical repeat is blocked (last 20 sent reports of this user, on this device).
+    const storage = browserStorage()
+    const fingerprint = contributionFingerprint({
+      topic,
+      fields: {
+        ...normalizedBirdInformation,
+        ...(clinicalObservation || {}),
+        notes,
+        antibioticClass: showAntimicrobialFields ? antibioticClass : '',
+        antibioticName: showAntimicrobialFields ? antibioticName : '',
+        generation: showAntimicrobialFields ? generation : '',
+      },
+      location: contribLocation,
+      files,
+    })
+    if (isDuplicateFingerprint(readContributeFingerprints(storage, ownerId), fingerprint)) {
+      setError(t('ctbDuplicateReport'))
       return
     }
+
+    // TEMPORARY LOCAL-TEST BYPASS: the Dev Guest saves the report on this device, never to Supabase,
+    // and no points are added (points come only from the database trigger on verification).
+    if (isDevGuest) {
+      recordActivity({
+        id: `ctb-local-${Date.now().toString(36)}`,
+        kind: 'contribution',
+        title: t(`dataHubTopicsMap.${topic}`, topic),
+        detail: normalizedBirdInformation.flockLabel,
+        status: 'pending',
+        data: { localContribute: true, topic, attachments: files.length },
+      })
+      saveContributeFingerprint(storage, ownerId, fingerprint)
+      resetForm()
+      setLocalRevision((rev) => rev + 1)
+      goToStep(0)
+      setSuccess(t('ctbSubmittedPending'))
+      return
+    }
+
     setLoading(true)
     const uploadedPaths = []
     let submissionSaved = false
@@ -347,31 +462,12 @@ export default function DataHub({ onContributionSubmitted }) {
         })
       if (insertError) throw insertError
       submissionSaved = true
-      const award = awardContributionPoints({
-        userId: profile?.id || '',
-        role,
-        reason: role === 'FARMER' ? 'verified_outbreak_report' : (role === 'REGISTERED_VET' ? 'grand_round_session' : 'case_challenge_completed'),
-        referenceId: `dh-${topic}-${Date.now()}`,
-        source: 'research-hub',
-        title: topic,
-        detail: [antibioticName.trim() || birdInformation.birdType, birdInformation.speciesBreed]
-          .filter(Boolean)
-          .join(' · '),
-      })
-      onContributionSubmitted?.(award)
-
-      setNotes('')
-      setBirdInformation({ ...initialBirdInformation, observedOn: todayISODate() })
-      setStep(0)
-      setClinicalSigns('')
-      setOutcome('')
-      setVeterinarianNotes('')
-      setFiles([])
-      setAntibioticClass('')
-      setAntibioticName('')
-      setGeneration('Not recorded')
-      setBook(EMPTY_BOOK_REFERENCE)
-      setSuccess(t('dataHubSubmitted'))
+      saveContributeFingerprint(storage, ownerId, fingerprint)
+      resetForm()
+      goToStep(0)
+      setSuccess(t('ctbSubmittedPending'))
+      // Points arrive only when a reviewer verifies the report (database trigger): sync the real balance.
+      if (profile?.id) refreshPointsFromServer(supabase, { userId: profile.id, language })
       await refreshSubmissions()
     } catch (submitError) {
       if (submissionSaved) {
@@ -396,27 +492,14 @@ export default function DataHub({ onContributionSubmitted }) {
     }
   }
 
-  const updateBook = (field, value) => setBook((current) => ({ ...current, [field]: value }))
-  const bookFields = (
-    <section className="pm-ctb-book" aria-labelledby="ctb-book-heading">
-      <h2 id="ctb-book-heading"><Icon name="book" size={16} /> {t('ctbBookHeading')} <em>{t('ctbOptionalTag')}</em></h2>
-      <p className="pm-ctb-hint">{t('ctbBookHint')}</p>
-      <div className="data-hub-field-grid">
-        <label className="veterinary-field"><span>{t('ctbBookTitle')}</span><input maxLength={200} value={book.title} onChange={(event) => updateBook('title', event.target.value)} /></label>
-        <label className="veterinary-field"><span>{t('ctbBookEdition')}</span><input maxLength={60} value={book.edition} onChange={(event) => updateBook('edition', event.target.value)} /></label>
-        <label className="veterinary-field"><span>{t('ctbBookPage')}</span><input maxLength={20} inputMode="numeric" value={book.page} onChange={(event) => updateBook('page', event.target.value)} /></label>
-      </div>
-      <label className="veterinary-field"><span>{t('ctbBookCorrected')}</span><textarea maxLength={1500} rows="3" value={book.correctedText} onChange={(event) => updateBook('correctedText', event.target.value)} placeholder={t('ctbBookCorrectedPlaceholder')} /></label>
-    </section>
-  )
-
   const photoSection = (
     <section className="pm-ctb-book pm-ctb-media" aria-labelledby="ctb-photo-heading" data-ctb="photos">
       <h2 id="ctb-photo-heading"><Icon name="image" size={16} /> {t('ctbPhotoHeading')} <em>{t('ctbOptionalTag')}</em></h2>
+      <p className="pm-ctb-counter" data-ctb="photo-counter">{t('ctbPhotoCounter', { count: media.photos.count, max: CONTRIBUTE_LIMITS.maxPhotos, mb: bytesToMb(media.photos.bytes) })}</p>
       {fileGroups.photos.length > 0 && (
         <ul className="pm-ctb-thumbs">
           {fileGroups.photos.map(({ file, index }) => (
-            <li key={`${file.name}-${file.size}`}>
+            <li key={fileKey(file)}>
               <img src={previewUrls[index]} alt={file.name} />
               <button type="button" aria-label={t('removeFile', { name: file.name })} title={t('removeFile', { name: file.name })} onClick={() => removeFile(index)}><Icon name="close" size={14} /></button>
             </li>
@@ -432,24 +515,61 @@ export default function DataHub({ onContributionSubmitted }) {
   const audioSection = (
     <section className="pm-ctb-book pm-ctb-media" aria-labelledby="ctb-audio-heading" data-ctb="sound">
       <h2 id="ctb-audio-heading"><Icon name="mic" size={16} /> {t('ctbAudioHeading')} <em>{t('ctbOptionalTag')}</em></h2>
+      <p className="pm-ctb-counter" data-ctb="clip-counter">{t('ctbClipCounter', { count: media.clips.count, max: CONTRIBUTE_LIMITS.maxClips, mb: bytesToMb(media.clips.bytes) })}</p>
       <p className="pm-ctb-hint">{t('ctbSoundHint')}</p>
-      {fileGroups.sounds.map(({ file, index }) => (
-        <div className="pm-ctb-audio-item" key={`${file.name}-${file.size}`}>
-          <audio controls preload="metadata" src={previewUrls[index]} aria-label={file.name} />
-          <button type="button" aria-label={t('removeFile', { name: file.name })} title={t('removeFile', { name: file.name })} onClick={() => removeFile(index)}><Icon name="remove" size={16} /></button>
-        </div>
-      ))}
+      {fileGroups.sounds.length > 0 && (
+        <ul className="pm-ctb-clips" data-ctb="clips">
+          {fileGroups.sounds.map(({ file, index }, clipIndex) => {
+            const key = fileKey(file)
+            const playing = playingKey === key
+            const label = t('ctbClipLabel', { n: clipIndex + 1 })
+            return (
+              <li className="pm-ctb-audio-item pm-ctb-clip" key={key} data-ctb-clip={clipIndex + 1}>
+                <button type="button" className="pm-ctb-clip__play" aria-pressed={playing} aria-label={`${playing ? t('pauseRecording') : t('ctbPlayRecording')}: ${label}`} title={playing ? t('pauseRecording') : t('ctbPlayRecording')} onClick={() => toggleClip(key)}>
+                  <Icon name={playing ? 'pause' : 'play'} size={16} />
+                </button>
+                <span className="pm-ctb-clip__meta">
+                  <strong>{label}</strong>
+                  <small data-ctb="clip-meta">{formatClipDuration(clipSeconds[key])} · {bytesToMb(file.size)} MB</small>
+                </span>
+                <audio
+                  ref={(element) => {
+                    if (element) audioRefs.current.set(key, element)
+                    else audioRefs.current.delete(key)
+                  }}
+                  src={previewUrls[index]}
+                  preload="metadata"
+                  onLoadedMetadata={(event) => {
+                    const seconds = event.currentTarget.duration
+                    if (Number.isFinite(seconds) && seconds > 0) setClipSeconds((current) => (current[key] ? current : { ...current, [key]: seconds }))
+                  }}
+                  onEnded={() => setPlayingKey((current) => (current === key ? '' : current))}
+                  onPause={() => setPlayingKey((current) => (current === key ? '' : current))}
+                  hidden
+                />
+                <button type="button" className="pm-ctb-clip__remove" aria-label={t('removeFile', { name: label })} title={t('removeFile', { name: label })} onClick={() => removeFile(index)}><Icon name="remove" size={16} /></button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
       <div className="upload-type-category-actions">
-        {/* MediaRecorder: the browser asks for the microphone only when Record is tapped. */}
-        <VoiceRecorder compact showPreview hideSendNow confirmLabel={t('ctbUseRecording')} buttonLabel={t('ctbRecord')} buttonAriaLabel={t('recordLiveAudio')} onAudioReady={(blob) => {
+        {/* MediaRecorder: the browser asks for the microphone only when Record is tapped. Each kept
+            recording is appended as a new clip (max 3). */}
+        <VoiceRecorder compact showPreview hideSendNow confirmLabel={t('ctbUseRecording')} buttonLabel={t('ctbRecord')} buttonAriaLabel={t('recordLiveAudio')} onAudioReady={(blob, info) => {
           const type = (blob.type || 'audio/webm').split(';')[0]
           const extension = type.includes('mp4') ? 'm4a' : type.includes('mpeg') ? 'mp3' : 'webm'
-          selectFiles([new File([blob], `contribution-audio-${Date.now()}.${extension}`, { type })])
+          const file = new File([blob], `contribution-audio-${Date.now()}.${extension}`, { type })
+          selectFiles([file], { seconds: { [fileKey(file)]: info?.seconds } })
         }} />
         <button className="upload-type-action upload-type-action--upload" type="button" onClick={() => audioFileInput.current?.click()}><Icon name="upload" size={15} /><span>{t('ctbAudioFile')}</span></button>
       </div>
     </section>
   )
+  const limitMb = bytesToMb(CONTRIBUTE_LIMITS.maxTotalBytes).replace(/\.0$/, '')
+  const attachedLine = media.others.count > 0
+    ? t('ctbAttachedTotalOthers', { photos: media.photos.count, clips: media.clips.count, others: media.others.count, mb: bytesToMb(media.totalBytes), limit: limitMb })
+    : t('ctbAttachedTotal', { photos: media.photos.count, clips: media.clips.count, mb: bytesToMb(media.totalBytes), limit: limitMb })
 
   return (
     <div className="veterinary-page data-hub-page bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-white">
@@ -461,60 +581,37 @@ export default function DataHub({ onContributionSubmitted }) {
       </section>
 
       <form ref={formRef} className="data-hub-form bg-white dark:bg-gray-800 text-gray-900 dark:text-white dark:border-gray-700" onSubmit={handleFormSubmit} noValidate>
-        {/* Three short steps instead of one long form (UI/UX redesign step 5); state lives here, so
-            nothing typed is lost when moving between steps. */}
+        {/* Three short steps: Flock & signs → Photos & audio → Location. State lives here, so nothing
+            typed is lost when moving between steps. */}
         <StepHeader steps={contributeSteps} current={step} onSelect={goToStep} language={language} ariaLabel={t('contributeStepsLabel')} />
+        <input ref={fileInput} className="visually-hidden-input" type="file" multiple accept="image/jpeg,image/png,image/webp,audio/*,application/pdf,video/mp4,video/webm,video/quicktime" onChange={(event) => selectFiles(event.target.files)} aria-label={t('multimodalUploadTitle')} />
+        <input ref={imageCameraInput} className="visually-hidden-input" type="file" accept="image/*" capture="environment" onChange={(event) => { selectFiles(event.target.files); event.target.value = '' }} aria-label={t('useLiveCamera')} />
+        <input ref={imageGalleryInput} className="visually-hidden-input" type="file" accept="image/*" multiple onChange={(event) => { selectFiles(event.target.files); event.target.value = '' }} aria-label={t('ctbGallery')} />
+        <input ref={audioFileInput} className="visually-hidden-input" type="file" accept="audio/*" multiple onChange={(event) => { selectFiles(event.target.files); event.target.value = '' }} aria-label={t('ctbAudioFile')} />
+        <input ref={videoCameraInput} className="visually-hidden-input" type="file" accept="video/*" capture="environment" onChange={(event) => { selectFiles(event.target.files); event.target.value = '' }} aria-label={t('useLiveCamera')} />
 
         {step === 0 && (
           <section aria-labelledby="contribute-step-title">
             <h2 className="pm-step-title" id="contribute-step-title">{contributeSteps[0].label}</h2>
-            <p className="pm-ctb-hint">{t('ctbEvidenceIntro')}</p>
-            <input ref={fileInput} className="visually-hidden-input" type="file" multiple accept="image/jpeg,image/png,image/webp,audio/*,application/pdf,video/mp4,video/webm,video/quicktime" onChange={(event) => selectFiles(event.target.files)} aria-label={t('multimodalUploadTitle')} />
-            <input ref={imageCameraInput} className="visually-hidden-input" type="file" accept="image/*" capture="environment" onChange={(event) => { selectFiles(event.target.files); event.target.value = '' }} aria-label={t('useLiveCamera')} />
-            <input ref={imageGalleryInput} className="visually-hidden-input" type="file" accept="image/*" multiple onChange={(event) => { selectFiles(event.target.files); event.target.value = '' }} aria-label={t('ctbGallery')} />
-            <input ref={audioFileInput} className="visually-hidden-input" type="file" accept="audio/*" multiple onChange={(event) => { selectFiles(event.target.files); event.target.value = '' }} aria-label={t('ctbAudioFile')} />
-            <input ref={videoCameraInput} className="visually-hidden-input" type="file" accept="video/*" capture="environment" onChange={(event) => { selectFiles(event.target.files); event.target.value = '' }} aria-label={t('useLiveCamera')} />
-            {/* Vet Student / Intern / Registered Vet: book reference & errata first. */}
-            {bookFirst && bookFields}
-            {photoSection}
-            {audioSection}
-            {!bookFirst && bookFields}
-            <OptionalFold title={t('ctbOtherFiles')} hint={t('ctbOtherFilesHint')} open={fileGroups.others.length > 0}>
-              <div className="upload-type-grid">
-                <div className="upload-type-category upload-type-category--documents">
-                  <div className="upload-type-category-heading"><Icon name="pdf" size={17} /><strong>{t('uploadDocuments')}</strong></div>
-                  <div className="upload-type-category-actions">
-                    <button className="upload-type-action upload-type-action--upload" type="button" onClick={() => fileInput.current?.click()}><Icon name="upload" size={15} /><span>{t('uploadShort')}</span></button>
-                    <button className="upload-type-action upload-type-action--live" type="button" aria-label={t('useLiveCamera')} onClick={() => imageCameraInput.current?.click()}><Icon name="camera" size={15} /><span>{t('liveShort')}</span></button>
-                  </div>
-                </div>
-                <div className="upload-type-category upload-type-category--video">
-                  <div className="upload-type-category-heading"><Icon name="video" size={17} /><strong>{t('uploadVideos')}</strong></div>
-                  <div className="upload-type-category-actions">
-                    <button className="upload-type-action upload-type-action--upload" type="button" onClick={() => fileInput.current?.click()}><Icon name="upload" size={15} /><span>{t('uploadShort')}</span></button>
-                    <button className="upload-type-action upload-type-action--live" type="button" aria-label={t('useLiveCamera')} onClick={() => videoCameraInput.current?.click()}><Icon name="camera" size={15} /><span>{t('liveShort')}</span></button>
-                  </div>
-                </div>
-              </div>
-              {fileGroups.others.length > 0 && <ul className="data-hub-file-list">{fileGroups.others.map(({ file, index }) => <li key={`${file.name}-${file.size}`}><span><Icon name={file.type.startsWith('video/') ? 'video' : 'pdf'} size={15} />{file.name}</span><button type="button" aria-label={t('removeFile', { name: file.name })} onClick={() => removeFile(index)}><Icon name="remove" size={16} /></button></li>)}</ul>}
-            </OptionalFold>
-            <p className="upload-size-note">{t('dataHubFileLimits', { count: files.length, size: (totalBytes / (1024 * 1024)).toFixed(1) })}</p>
-          </section>
-        )}
-
-        {step === 1 && (
-          <section aria-labelledby="contribute-step-title">
-            <h2 className="pm-step-title" id="contribute-step-title">{contributeSteps[1].label}</h2>
+            {/* Saved shed: fills the flock identifier and matching flock fields; everything stays editable. */}
+            <label className="veterinary-field pm-ctb-shed" data-ctb="shed">
+              <span>{t('ctbSelectShed')}</span>
+              <select data-ctb="shed-select" value={shedId} onChange={(event) => pickShed(event.target.value)}>
+                <option value="">{t('ctbShedManual')}</option>
+                {sheds.map((shed) => <option key={shed.id} value={shed.id}>{`${shed.name} - ${speciesLabel(shed.species)}`}</option>)}
+              </select>
+              <small className="pm-ctb-hint" data-ctb="shed-hint">{sheds.length ? t('ctbShedHelper') : t('ctbShedNone')}</small>
+            </label>
+            <div className="data-hub-field-grid">
+              <label className="veterinary-field"><span>{t('clinicalFlockLabel')}</span><input data-ctb="flock-label" maxLength={120} value={birdInformation.flockLabel} onChange={(event) => updateBirdInformation('flockLabel', event.target.value)} placeholder={t('clinicalFlockPlaceholder')} /></label>
+              <label className="veterinary-field"><span>{t('clinicalDate')}</span><input type="date" value={birdInformation.observedOn} onChange={(event) => updateBirdInformation('observedOn', event.target.value)} /></label>
+            </div>
             <label className="veterinary-field">
               <span>{t('dataHubTopic')}</span>
-              <select value={topic} onChange={(event) => setTopic(event.target.value)}>
+              <select data-ctb="topic" value={topic} onChange={(event) => setTopic(event.target.value)}>
                 {dataHubTopics.map((value) => <option value={value} key={value}>{t(`dataHubTopicsMap.${value}`, value)}</option>)}
               </select>
             </label>
-            <div className="data-hub-field-grid">
-              <label className="veterinary-field"><span>{t('clinicalFlockLabel')}</span><input maxLength={120} value={birdInformation.flockLabel} onChange={(event) => updateBirdInformation('flockLabel', event.target.value)} placeholder={t('clinicalFlockPlaceholder')} /></label>
-              <label className="veterinary-field"><span>{t('clinicalDate')}</span><input type="date" value={birdInformation.observedOn} onChange={(event) => updateBirdInformation('observedOn', event.target.value)} /></label>
-            </div>
             <ChoiceField
               legend={t('birdType')}
               name="bird-type"
@@ -527,9 +624,9 @@ export default function DataHub({ onContributionSubmitted }) {
               ]}
             />
             <div className="data-hub-field-grid bird-age-grid">
-              <label className="veterinary-field"><span>{t('birdAge')}</span><input type="number" min="0" max="10000" step="1" value={birdInformation.age} onChange={(event) => updateBirdInformation('age', event.target.value)} /></label>
+              <label className="veterinary-field"><span>{t('birdAge')}</span><input data-ctb="age" type="number" min="0" max="10000" step="1" value={birdInformation.age} onChange={(event) => updateBirdInformation('age', event.target.value)} /></label>
               <label className="veterinary-field"><span>{t('birdAgeUnit')}</span><select value={birdInformation.ageUnit} onChange={(event) => updateBirdInformation('ageUnit', event.target.value)}><option value="days">{t('days')}</option><option value="weeks">{t('weeks')}</option></select></label>
-              <label className="veterinary-field"><span>{t('speciesBreed')}</span><input maxLength={160} value={birdInformation.speciesBreed} onChange={(event) => updateBirdInformation('speciesBreed', event.target.value)} /></label>
+              <label className="veterinary-field"><span>{t('speciesBreed')}</span><input data-ctb="species" maxLength={160} value={birdInformation.speciesBreed} onChange={(event) => updateBirdInformation('speciesBreed', event.target.value)} /></label>
             </div>
             <ChoiceField
               legend={t('farmType')}
@@ -542,7 +639,7 @@ export default function DataHub({ onContributionSubmitted }) {
               ]}
             />
             <div className="data-hub-field-grid">
-              <label className="veterinary-field"><span>{t('flockSize')}</span><input type="number" min="0" step="1" value={birdInformation.flockSize} onChange={(event) => updateBirdInformation('flockSize', event.target.value)} /></label>
+              <label className="veterinary-field"><span>{t('flockSize')}</span><input data-ctb="flock-size" type="number" min="0" step="1" value={birdInformation.flockSize} onChange={(event) => updateBirdInformation('flockSize', event.target.value)} /></label>
             </div>
             <OptionalFold title={t('contributeMoreOptional')} hint={t('contributeMoreHint1')} open={expandOptional}>
               <ChoiceField
@@ -626,6 +723,34 @@ export default function DataHub({ onContributionSubmitted }) {
           </section>
         )}
 
+        {step === 1 && (
+          <section aria-labelledby="contribute-step-title">
+            <h2 className="pm-step-title" id="contribute-step-title">{contributeSteps[1].label}</h2>
+            <p className="pm-ctb-hint">{t('ctbMediaIntro')}</p>
+            {photoSection}
+            {audioSection}
+            <OptionalFold title={t('ctbOtherFiles')} hint={t('ctbOtherFilesHint')} open={fileGroups.others.length > 0}>
+              <div className="upload-type-grid">
+                <div className="upload-type-category upload-type-category--documents">
+                  <div className="upload-type-category-heading"><Icon name="pdf" size={17} /><strong>{t('uploadDocuments')}</strong></div>
+                  <div className="upload-type-category-actions">
+                    <button className="upload-type-action upload-type-action--upload" type="button" onClick={() => fileInput.current?.click()}><Icon name="upload" size={15} /><span>{t('uploadShort')}</span></button>
+                    <button className="upload-type-action upload-type-action--live" type="button" aria-label={t('useLiveCamera')} onClick={() => imageCameraInput.current?.click()}><Icon name="camera" size={15} /><span>{t('liveShort')}</span></button>
+                  </div>
+                </div>
+                <div className="upload-type-category upload-type-category--video">
+                  <div className="upload-type-category-heading"><Icon name="video" size={17} /><strong>{t('uploadVideos')}</strong></div>
+                  <div className="upload-type-category-actions">
+                    <button className="upload-type-action upload-type-action--upload" type="button" onClick={() => fileInput.current?.click()}><Icon name="upload" size={15} /><span>{t('uploadShort')}</span></button>
+                    <button className="upload-type-action upload-type-action--live" type="button" aria-label={t('useLiveCamera')} onClick={() => videoCameraInput.current?.click()}><Icon name="camera" size={15} /><span>{t('liveShort')}</span></button>
+                  </div>
+                </div>
+              </div>
+              {fileGroups.others.length > 0 && <ul className="data-hub-file-list">{fileGroups.others.map(({ file, index }) => <li key={fileKey(file)}><span><Icon name={file.type.startsWith('video/') ? 'video' : 'pdf'} size={15} />{file.name}</span><button type="button" aria-label={t('removeFile', { name: file.name })} onClick={() => removeFile(index)}><Icon name="remove" size={16} /></button></li>)}</ul>}
+            </OptionalFold>
+          </section>
+        )}
+
         {step === 2 && (
           <section aria-labelledby="contribute-step-title">
             <h2 className="pm-step-title" id="contribute-step-title">{contributeSteps[2].label}</h2>
@@ -635,10 +760,12 @@ export default function DataHub({ onContributionSubmitted }) {
             </label>
             <ContributeLocationField value={contribLocation} onChange={(next) => { setContribLocation(next); setToastError('') }} t={t} language={language} />
             <p className="pm-ctb-hint">{t('approximateLocationPrivacy')}</p>
+            <p className="pm-ctb-attached" data-ctb="attached-total">{attachedLine}</p>
+            <p className="pm-ctb-points" data-ctb="points-note"><Icon name="check" size={14} /> {t('ctbPointsNote')}</p>
           </section>
         )}
         {error && <p className="veterinary-error" role="alert">{error}</p>}
-        {success && <p className="veterinary-success" role="status">{success}</p>}
+        {success && <p className="veterinary-success" role="status" data-ctb="success">{success}</p>}
         <StepNav
           current={step}
           total={contributeSteps.length}
@@ -656,11 +783,20 @@ export default function DataHub({ onContributionSubmitted }) {
       </form>
 
       <section className="recent-contributions dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700" aria-labelledby="recent-contributions-title">
-        <div className="veterinary-section-heading"><span className="veterinary-section-icon"><Icon name="chart" size={18} /></span><div><h2 id="recent-contributions-title">{t('recentContributions')}</h2><p>{t('recentContributionsPrivacy')}</p></div></div>
-        {loadingHistory ? <p className="veterinary-hint">{t('dataHubHistoryLoading')}</p> : historyError ? <p className="veterinary-error" role="alert">{historyError}</p> : submissions.length === 0 ? <p className="veterinary-hint">{t('dataHubHistoryEmpty')}</p> : (
-          <ul className="contribution-list">{submissions.map((submission) => (
-            <li key={submission.id}><span><strong>{t(`dataHubTopicsMap.${submission.topic}`, submission.topic)}</strong><small>{new Date(submission.created_at).toLocaleDateString()}</small></span><span className={`submission-status submission-status--${submission.status}`}>{t(`submission_${submission.status}`)}</span></li>
-          ))}</ul>
+        <div className="veterinary-section-heading"><span className="veterinary-section-icon"><Icon name="chart" size={18} /></span><div><h2 id="recent-contributions-title">{t('recentContributions')}</h2><p>{t('recentContributionsPrivacy')}</p><p className="pm-ctb-points">{t('ctbPointsNote')}</p></div></div>
+        {loadingHistory ? <p className="veterinary-hint">{t('dataHubHistoryLoading')}</p> : historyError ? <p className="veterinary-error" role="alert">{historyError}</p> : historyItems.length === 0 ? <p className="veterinary-hint">{t('dataHubHistoryEmpty')}</p> : (
+          <ul className="contribution-list">{historyItems.map((submission) => {
+            const status = contributionStatusInfo(submission.status)
+            return (
+              <li key={submission.id} data-ctb-status={status.key}>
+                <span><strong>{t(`dataHubTopicsMap.${submission.topic}`, submission.topic)}</strong><small>{new Date(submission.created_at).toLocaleDateString()}</small></span>
+                <span className="pm-ctb-status-group">
+                  <span className={`submission-status pm-status-chip is-${status.tone}`}>{t(status.labelKey)}</span>
+                  {status.points > 0 && <span className="pm-points-chip">+{status.points}</span>}
+                </span>
+              </li>
+            )
+          })}</ul>
         )}
       </section>
     </div>
