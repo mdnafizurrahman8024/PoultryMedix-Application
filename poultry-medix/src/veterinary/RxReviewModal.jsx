@@ -8,6 +8,7 @@ import {
   isWithdrawalRequiredMedication,
 } from '../lib/rxSecurityHelper.js'
 import { useLanguage } from '../context/useLanguage.js'
+import { formatDoctorName } from '../lib/vetDirectory.js'
 import DocWatermark from '../components/DocWatermark.jsx'
 
 export default function RxReviewModal({
@@ -84,7 +85,7 @@ export default function RxReviewModal({
           <div className="pmx-rx-review-summary dark:bg-gray-800 dark:border-gray-700">
             <div>
               <small>{t('veterinarianInformation')}</small>
-              <strong>{prescription.vetName}</strong>
+              <strong>{formatDoctorName(prescription.vetName) || prescription.vetName}</strong>
               <span>{prescription.registrationNumber || prescription.bvcRegNo}</span>
             </div>
             <div>

@@ -7,6 +7,7 @@
  */
 
 import { formatVetHeaderDisplay } from './doctorsStore.js'
+import { formatDoctorName } from './vetDirectory.js'
 import { DOC_WATERMARK_CSS, docWatermarkHtml } from './docWatermark.js'
 import { isPaymentSettled } from './mfsPayments.js'
 
@@ -868,7 +869,7 @@ ${DOC_WATERMARK_CSS}
     </div>
   </div>
   <div class="grid">
-    <div class="cell"><span>${isBn ? 'নিবন্ধিত পশুচিকিৎসক' : 'Veterinarian'}</span><strong>${escape(receipt.doctorName || receipt.vetName || DEMO_VETERINARIAN.name)}</strong><div style="font-size:11px;color:#047857">${escape(receipt.bvcRegNo || DEMO_VETERINARIAN.regNo)}</div></div>
+    <div class="cell"><span>${isBn ? 'নিবন্ধিত পশুচিকিৎসক' : 'Veterinarian'}</span><strong>${escape(formatDoctorName(receipt.doctorName || receipt.vetName) || DEMO_VETERINARIAN.name)}</strong><div style="font-size:11px;color:#047857">${escape(receipt.bvcRegNo || DEMO_VETERINARIAN.regNo)}</div></div>
     <div class="cell"><span>${isBn ? 'খামারি ও খামার' : 'Farmer & Farm'}</span><strong>${escape(receipt.farmerName || 'Registered Farmer')}</strong><div style="font-size:11px;color:#475569">${escape([receipt.farmName, receipt.district].filter(Boolean).join(' · '))}</div></div>
     <div class="cell"><span>${isBn ? 'নির্ধারিত তারিখ ও সময়' : 'Scheduled Slot'}</span><strong>${escape(receipt.bookingDate || '—')} · ${escape(receipt.bookingTime || '—')}</strong></div>
     <div class="cell"><span>${isBn ? 'পেমেন্ট মাধ্যম ও হিসাব' : 'Payment Method & Account'}</span><strong>${escape(receipt.paymentMethodLabel || receipt.method || 'bKash')} (${escape(receipt.accountMask || 'Verified')})</strong>${receipt.mfsTransactionId ? `<div style="font-size:11px;color:#475569">TrxID: ${escape(receipt.mfsTransactionId)}</div>` : ''}${receipt.gatewayTrxRef ? `<div style="font-size:11px;color:#475569">Gateway Ref: ${escape(receipt.gatewayTrxRef)}</div>` : ''}</div>

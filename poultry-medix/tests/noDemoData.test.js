@@ -85,3 +85,32 @@ test('the same government circular from the bundle and the table is listed once'
   const notes = buildAppNotifications({ freeSeminars: [], govtNotices: [{ ...row, id: 'seed' }, { ...row, id: 'db-1' }], language: 'en' })
   assert.equal(notes.filter((n) => n.category === 'govt_notice').length, 1)
 })
+
+test('doctor directory: exactly the three real BVC doctors, no demo doctor names or ids anywhere', async () => {
+  const { REAL_VETS } = await import('../src/lib/vetDirectory.js')
+  const { readdirSync, readFileSync, statSync } = await import('node:fs')
+  const { join, dirname } = await import('node:path')
+  const { fileURLToPath } = await import('node:url')
+  assert.deepEqual(REAL_VETS.map((v) => v.bvc_reg_no), ['10809', '10033', '10036'])
+
+  const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+  const DEMO = /Dr\.? Md\.? Nafizur|ডাঃ? মোঃ? নাফিজুর|ডা\. মো\. নাফিজুর|BVC-REG-11842|dr-nafizur|dr-sarah|dr-tariqul|dr-farhana|Sarah Ahmed|Tariqul Islam|Rafiqul Islam|রফিকুল ইসলাম|Kamrul Hasan|কামরুল হাসান/
+  // Allowed: the legacy-id filter in doctorsStore and the Team page / team strings (the real author).
+  const allowedLine = (line) => /LEGACY_DEMO_DOCTOR_IDS/.test(line) || /^\s*"?team[A-Z]\w*"?\s*:/.test(line)
+  const files = []
+  const walk = (dir) => {
+    for (const name of readdirSync(dir)) {
+      const full = join(dir, name)
+      if (statSync(full).isDirectory()) walk(full)
+      else if (/\.(js|jsx|json)$/.test(name) && name !== 'TeamPage.jsx') files.push(full)
+    }
+  }
+  for (const dir of ['src', 'server']) walk(join(root, dir))
+  const hits = []
+  for (const file of files) {
+    readFileSync(file, 'utf8').split('\n').forEach((line, i) => {
+      if (DEMO.test(line) && !allowedLine(line)) hits.push(`${file.slice(root.length + 1)}:${i + 1}`)
+    })
+  }
+  assert.deepEqual(hits, [])
+})

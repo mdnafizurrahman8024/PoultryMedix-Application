@@ -17,6 +17,7 @@ import NativeConsultVideoStage from './NativeConsultVideoStage.jsx'
 import { TELEHEALTH_SIGNAL_CHANNEL } from '../lib/telehealthNotifier.js'
 import { CLINICAL_LOGS_UPDATED_EVENT, getClinicalLogs } from '../lib/clinicalLogsStore.js'
 import { formatVetHeaderDisplay } from '../lib/doctorsStore.js'
+import { formatDoctorName } from '../lib/vetDirectory.js'
 import { getRoomRoleGrouping } from '../lib/liveRoomInteractionStore.js'
 import { BOOKING_TARGET_MODES, formatBytesReadable } from '../lib/bookingContextHelper.js'
 import { useLanguage } from '../context/useLanguage.js'
@@ -55,7 +56,7 @@ export default function ConsultationCallRoom({
   const roomCode = bookingContext?.roomCode || bookingContext?.roomId || bookingContext?.trxId || 'PMX-ROOM-LIVE'
   const isVideoMode = activeCallType === 'video'
   const participantDisplayName = roleGroup.isHost
-    ? `${doctor.name} (${doctor.regNo})`
+    ? `${formatDoctorName(doctor.name) || doctor.name} (${doctor.regNo})`
     : bookingContext?.farmerName || t(roleGroup.roleLabelKey)
 
   const bookingMode = bookingContext?.bookingMode || BOOKING_TARGET_MODES.REGISTERED_SHED
@@ -195,7 +196,7 @@ export default function ConsultationCallRoom({
                 </span>
                 <span className="pmx-room-code-pill">{roomCode}</span>
               </div>
-              <h4>{formatVetHeaderDisplay(doctor.name, doctor.degrees)}</h4>
+              <h4>{formatVetHeaderDisplay(formatDoctorName(doctor.name) || doctor.name, doctor.degrees)}</h4>
               <p>
                 {doctor.regNo}
                 {doctor.specialty ? ` · ${doctor.specialty}` : ''}

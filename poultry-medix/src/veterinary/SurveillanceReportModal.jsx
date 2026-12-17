@@ -335,7 +335,7 @@ export default function SurveillanceReportModal({
                   reporterRole === 'ulo_hospital'
                     ? (isBn ? 'যেমন: পবা উপজেলা প্রাণিসম্পদ হাসপাতাল' : 'e.g., Paba ULO Hospital')
                     : reporterRole === 'bvc_vet'
-                      ? (isBn ? 'যেমন: ডাঃ রফিকুল ইসলাম (BVC-...)' : 'e.g., Dr. Rafiqul Islam (BVC-...)')
+                      ? (isBn ? 'যেমন: ডা. পূর্ণ নাম (BVC-...)' : 'e.g. Dr. Full Name (BVC-...)')
                       : (isBn ? 'যেমন: সোনার বাংলা পোল্ট্রি খামার' : 'e.g., Verified Farm Shed #1')
                 }
               />

@@ -12,6 +12,7 @@ import {
 } from './rxSecurityHelper.js'
 import { awardVerifiedRolePoints } from './pointsStore.js'
 import { incrementDoctorContributionCount } from './doctorsStore.js'
+import { formatDoctorName, isValidBookingId, writeWithBookingIdFallback } from './vetDirectory.js'
 
 export const HANDBOOK_RX_PREFILL_KEY = 'poultrymedix_handbook_rx_prefill_v1'
 export const SUPERVISED_RX_QUEUE_KEY = 'poultrymedix_supervised_rx_queue_v1'
@@ -315,7 +316,7 @@ export async function saveInternPendingPrescription({
     creatorRole: 'intern_vet',
     preparedByName: resolvedInternName,
     preparedByTitle: internUniversity ? `${resolvedInternName} (${internUniversity})` : resolvedInternName,
-    supervisorId: isManual ? null : (supervisorDoctor?.id || 'dr-nafizur'),
+    supervisorId: isManual ? null : (supervisorDoctor?.id || null),
     manualSupervisor: isManual,
     manualSupervisorName: isManual ? manualName : '',
     manualSupervisorDesignationOrg: isManual ? manualDesig : '',
@@ -351,12 +352,13 @@ export async function saveInternPendingPrescription({
 
   if (supabaseClient && cleanUserUuid && cleanSupUuid) {
     try {
-      const { error } = await supabaseClient.from('prescriptions').insert({
+      const { error } = await writeWithBookingIdFallback((row) => supabaseClient.from('prescriptions').insert(row), {
         rx_code: rxCode,
         created_by_id: internId,
         creator_role: 'intern_vet',
         supervisor_id: supervisorDoctor.id,
         status: 'pending_approval',
+        ...(isValidBookingId(prescription?.bookingId) ? { booking_id: String(prescription.bookingId).trim() } : {}),
         patient_flock_data: {
           farmerName: prescription?.farmerName || '',
           farmName: prescription?.farmName || '',
@@ -406,7 +408,7 @@ export async function approveAndCoSignInternRx({
     throw new Error('Immutable record: this prescription has already been approved and locked.')
   }
 
-  const supName = supervisorProfile?.full_name || editedPrescription?.vetName || target.supervisorName || 'Registered Veterinarian'
+  const supName = formatDoctorName(supervisorProfile?.full_name) || editedPrescription?.vetName || target.supervisorName || 'Registered Veterinarian'
   const supDegrees = editedPrescription?.vetDegrees || target.supervisorDegrees || 'DVM'
   const supRegNo = String(supervisorProfile?.bvc_reg_no || editedPrescription?.bvcRegNo || target.supervisorRegNo || doctorSession?.regNo || '').trim().toUpperCase()
 
@@ -447,6 +449,7 @@ export async function approveAndCoSignInternRx({
     creatorRole: target.creatorRole,
     preparedByName: target.preparedByName,
     supervisorId: supervisorProfile?.id || target.supervisorId,
+    bookingId: isValidBookingId(finalRxData.bookingId) ? String(finalRxData.bookingId).trim() : '',
     verifiedByName: supName,
     verifiedByDegrees: supDegrees,
     verifiedByRegNo: supRegNo,
@@ -484,15 +487,16 @@ export async function approveAndCoSignInternRx({
 
   if (supabaseClient && /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(String(supervisorProfile?.id || ''))) {
     try {
-      await supabaseClient
-        .from('prescriptions')
-        .update({
+      await writeWithBookingIdFallback(
+        (row) => supabaseClient.from('prescriptions').update(row).eq('rx_code', target.rxCode),
+        {
           status: 'approved',
           diagnosis: finalRxData.diagnosis || 'Clinical Diagnosis',
           medications: finalMeds,
           approved_at: nowIso,
-        })
-        .eq('rx_code', target.rxCode)
+          ...(isValidBookingId(finalRxData.bookingId) ? { booking_id: String(finalRxData.bookingId).trim() } : {}),
+        },
+      )
     } catch {
       // Fallback safely
     }

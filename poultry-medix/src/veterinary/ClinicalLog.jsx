@@ -31,6 +31,7 @@ import {
 } from '../lib/oneHealthSurveillance.js'
 import { buildDigitalReceiptMarkup } from '../lib/paymentAdapter.js'
 import { formatVetHeaderDisplay } from '../lib/doctorsStore.js'
+import { formatDoctorName } from '../lib/vetDirectory.js'
 import { formatManualSupervisorDraftStamp } from '../lib/rxSecurityHelper.js'
 import { DOC_WATERMARK_CSS, docWatermarkHtml } from '../lib/docWatermark.js'
 
@@ -146,7 +147,7 @@ function prescriptionMarkup(prescription) {
         <div class="doc-subtitle">Bangladesh DLS &amp; DGDA Antimicrobial Stewardship Compliant</div>
       </div>
       <div class="doc-meta-right">
-        <div style="font-size:15px;font-weight:800;color:#0f172a;">${escapeHtml(formatVetHeaderDisplay(prescription.vetName || 'Registered Veterinarian', prescription.vetDegrees))}</div>
+        <div style="font-size:15px;font-weight:800;color:#0f172a;">${escapeHtml(formatVetHeaderDisplay(formatDoctorName(prescription.vetName) || 'Registered Veterinarian', prescription.vetDegrees))}</div>
         <div style="font-size:11px;color:#047857;font-weight:700;">${escapeHtml(prescription.bvcRegNo || prescription.registrationNumber || '')}</div>
         <div style="font-size:11px;color:#64748b;">${escapeHtml(prescription.clinicDetails || '')}</div>
       </div>
@@ -328,7 +329,7 @@ function consultationMarkup(record) {
         <div class="doc-subtitle">PoultryMedix Telemedicine Appointment &amp; Fee Record</div>
       </div>
       <div class="doc-meta-right">
-        <div style="font-size:13px;font-weight:800;">${escapeHtml(record.doctorName || record.vetName || 'Registered Veterinarian')}</div>
+        <div style="font-size:13px;font-weight:800;">${escapeHtml(formatDoctorName(record.doctorName || record.vetName) || 'Registered Veterinarian')}</div>
         <div style="font-size:11px;color:#047857;">${escapeHtml(record.bvcRegNo || '')}</div>
       </div>
     </div>
@@ -358,7 +359,7 @@ function callSessionMarkup(record) {
         <div class="doc-subtitle">PoultryMedix Live Veterinary Session Record</div>
       </div>
       <div class="doc-meta-right">
-        <div style="font-size:13px;font-weight:800;">${escapeHtml(record.doctorName || record.vetName || 'Registered Veterinarian')}</div>
+        <div style="font-size:13px;font-weight:800;">${escapeHtml(formatDoctorName(record.doctorName || record.vetName) || 'Registered Veterinarian')}</div>
         <div style="font-size:11px;color:#047857;">${escapeHtml(record.bvcRegNo || '')}</div>
       </div>
     </div>
@@ -623,7 +624,7 @@ export function RecordDetailModal({ record, locale, language, labels, t, onClose
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '10px', background: '#f8fafc', padding: '10px 14px', borderRadius: '10px', border: '1px solid #e2e8f0' }} className="dark:bg-gray-800 dark:border-gray-700">
                 <div>
                   <small style={{ color: '#64748b', display: 'block', fontSize: '10px', fontWeight: 700 }}>{t('historyVeterinarianUpper')}</small>
-                  <strong className="dark:text-white">{formatVetHeaderDisplay(record.vetName || t('historyVeterinarian'), record.vetDegrees)}</strong>
+                  <strong className="dark:text-white">{formatVetHeaderDisplay(formatDoctorName(record.vetName) || t('historyVeterinarian'), record.vetDegrees)}</strong>
                   <div style={{ fontSize: '11px', color: '#15803d', fontWeight: 600 }}>{record.bvcRegNo || ''}</div>
                 </div>
                 <div>
@@ -740,7 +741,7 @@ export function RecordDetailModal({ record, locale, language, labels, t, onClose
                 )}
                 <div>
                   <small style={{ color: '#64748b', display: 'block', fontSize: '10px', fontWeight: 700 }}>{t('historyVetClinicUpper')}</small>
-                  <strong className="dark:text-white">{record.doctorName || record.vetName || 'Registered Veterinarian'}</strong>
+                  <strong className="dark:text-white">{formatDoctorName(record.doctorName || record.vetName) || 'Registered Veterinarian'}</strong>
                   <div style={{ fontSize: '11px', color: '#047857' }}>{record.clinicDetails || ''}</div>
                 </div>
                 <div>
