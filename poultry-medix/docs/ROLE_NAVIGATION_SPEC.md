@@ -63,10 +63,15 @@ New card: `contribute` — "Contribute Data" / "তথ্য দিন", sub "Ph
 
 ### Card look: one clinical mint-emerald palette
 
-- Same card structure, rounded borders and pills (`AI`, `Live`, `AMR Safe`, due counts) — but **no
-  per-card rainbow accents**. Every card: soft mint surface (light `#F2F8F4`, dark `#16251D`), border
-  `#CFE5D7` (dark `#25402F`), icon tile with an emerald → teal gradient (`#1E7E53` → `#0F766E`), white
-  icon, title in deep forest (`#14532D`, dark `#E3F2E8`).
+- Same card structure, rounded borders and pills (`AI`, `Live`, `AMR Safe`, due counts). Every card:
+  soft mint surface (light `#F2F8F4`, dark `#16251D`), border `#CFE5D7` (dark `#25402F`), title in
+  deep forest (`#14532D`, dark `#E3F2E8`), muted subtitle. No coloured card backgrounds.
+- **Icon badge only**: each tool's rounded-square badge (white icon, soft shadow) has its own muted
+  semantic fill (web `TOOL_BADGE_COLORS`, Android `ToolAccents`): `diagnosis` `#137A5A`, `rxscan`
+  `#3B5B92`, `vaccines` `#B44C62`, `sheds` `#C2642D`, `withdrawal` / `dosecalc` `#2F7D3E`, `planner`
+  `#7A5B3E`, `contribute` `#1A7585`, `seminars` `#634B8A`, `quiz` `#A0527A`, `formulary` `#2D6F8F`,
+  `errata` `#9A7428`, `cosign` `#8A4F3A`, `sponsor` `#B44C62`. No two cards of one role share a colour.
+  Dark mode lifts the fill slightly. A ~10 px gap separates the subtitle from the `→` arrow.
 - Pills: `AI` and `AMR Safe` in emerald/teal tint. **Warm amber (`#B45309` on `#FEF3C7`) only for
   alerts**: vaccines due/overdue, a heat-stress level, `Live` (live weather / a seminar that is live
   now). Nothing else is orange, pink, purple or blue.

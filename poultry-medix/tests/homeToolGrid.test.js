@@ -186,6 +186,8 @@ test('one clinical mint-emerald card palette, no per-card accents', () => {
   assert.match(css, /@media \(min-width: 1024px\)[^}]*repeat\(4,/, '4 columns from 1024 px')
   assert.match(css, /\.pm-tool-grid \{[^}]*repeat\(2,/, '2 columns on phones')
   assert.ok(!read('../src/components/ToolGrid.jsx').includes('accent'), 'ToolGrid takes no accent')
+  assert.match(css, /\.pm-tool-card__icon \{[^}]*var\(--pm-tool-badge/, 'the icon badge takes the tool colour')
+  assert.match(css, /\.pm-tool-card__sub \{[^}]*padding-right: 24px/, 'subtitle keeps a gap before the arrow')
   const dashboard = read('../src/Dashboard.jsx')
   assert.ok(!/tone: [^,}]*'(danger|warning)'/.test(dashboard), 'Home alert pills use the one amber tone')
   for (const pill of Object.values(TOOL_PILLS)) assert.ok(['ai', 'amr'].includes(pill), 'fixed pills are AI / AMR Safe only')
@@ -206,4 +208,15 @@ test('footer dock: curved notch, sliding circle, safe area, reduced motion', () 
   assert.match(jsx, /pmx-dock__track/)
   assert.match(jsx, /aria-current=\{isActive \? 'page' : undefined\}/)
   assert.ok(read('../src/Dashboard.jsx').includes('<BottomDock'), 'the dashboard uses the dock')
+})
+
+test('each tool has its own muted icon-badge colour (same hex as Android), unique within a role', () => {
+  const expected = { diagnosis: '#137A5A', rxscan: '#3B5B92', vaccines: '#B44C62', sheds: '#C2642D', withdrawal: '#2F7D3E', planner: '#7A5B3E', contribute: '#1A7585', seminars: '#634B8A' }
+  for (const [id, hex] of Object.entries(expected)) assert.equal(homeTools.TOOL_BADGE_COLORS[id], hex, id)
+  for (const role of ['FARMER', 'VET_STUDENT', 'INTERN_VET', 'REGISTERED_VET']) {
+    const ids = homeTools.getHomeToolOrder(role)
+    const colours = ids.map((id) => homeTools.TOOL_BADGE_COLORS[id])
+    assert.ok(colours.every(Boolean), `${role}: every card has a badge colour`)
+    assert.equal(new Set(colours).size, ids.length, `${role}: no two cards share a badge colour`)
+  }
 })

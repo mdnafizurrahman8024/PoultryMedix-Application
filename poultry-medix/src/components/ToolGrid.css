@@ -102,9 +102,18 @@ html[data-theme="dark"] .pm-tool-card:hover { border-color: #3b6a4d; box-shadow:
   width: 44px;
   height: 44px;
   border-radius: 13px;
-  background: linear-gradient(135deg, var(--pm-card-emerald) 0%, var(--pm-card-teal) 100%);
+  /* The tool's muted semantic colour (TOOL_BADGE_COLORS), a touch lighter at the top-left;
+     falls back to the emerald → teal tile. */
+  background: linear-gradient(135deg, color-mix(in srgb, var(--pm-tool-badge, var(--pm-card-emerald)) 88%, #fff) 0%, var(--pm-tool-badge, var(--pm-card-teal)) 100%);
   color: #fff;
-  box-shadow: 0 6px 14px rgba(15, 118, 110, 0.28);
+  box-shadow: 0 6px 14px color-mix(in srgb, var(--pm-tool-badge, var(--pm-card-teal)) 28%, transparent);
+}
+
+/* Dark mode: lift the badge a little so it does not sink into the dark card. */
+html.dark .pm-tool-card__icon,
+html[data-theme="dark"] .pm-tool-card__icon {
+  background: linear-gradient(135deg, color-mix(in srgb, var(--pm-tool-badge, var(--pm-card-emerald)) 78%, #fff) 0%, color-mix(in srgb, var(--pm-tool-badge, var(--pm-card-teal)) 92%, #fff) 100%);
+  box-shadow: 0 6px 14px color-mix(in srgb, var(--pm-tool-badge, var(--pm-card-teal)) 35%, transparent);
 }
 
 .pm-tool-card__badge {
@@ -149,12 +158,13 @@ html[data-theme="dark"] .pm-tool-card:hover { border-color: #3b6a4d; box-shadow:
   display: -webkit-box;
   width: 100%;
   margin-top: 2px;
-  padding-right: 14px;
+  /* Room for the arrow (16 px, 12 px from the card edge) plus a ~10 px gap before it. */
+  padding-right: 24px;
   overflow: hidden;
   color: var(--pm-card-sub);
   font-size: 0.8rem;
   line-height: 1.4;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
 }
 
@@ -229,7 +239,7 @@ html[data-theme="dark"] .pm-tool-card__arrow { color: #6fd3a0; }
 @media (max-width: 420px) {
   .pm-tool-grid { gap: 10px; }
   .pm-tool-card { padding: 12px; padding-bottom: 22px; }
-  .pm-tool-card__sub { font-size: 0.76rem; }
+  .pm-tool-card__sub { font-size: 0.76rem; padding-right: 26px; }
 }
 
 /* Farm Blueprint shows one checklist at a time: full width. */
