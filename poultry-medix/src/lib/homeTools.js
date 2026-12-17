@@ -40,6 +40,34 @@ export const TOOL_PALETTE = Object.freeze({
 })
 
 /**
+ * Icon-badge colour per card: one muted semantic fill per tool (same hex as the Android ToolAccents).
+ * Only the rounded-square icon badge takes it; card surface, border, title and pills stay the shared
+ * mint palette above. Within one role no two cards share a colour.
+ */
+export const TOOL_BADGE_COLORS = Object.freeze({
+  diagnosis: '#137A5A', // deep clinical emerald
+  rxscan: '#3B5B92', // muted slate indigo
+  vaccines: '#B44C62', // muted clinical rose
+  sheds: '#C2642D', // muted terracotta
+  withdrawal: '#2F7D3E', // forest sage
+  planner: '#7A5B3E', // warm umber
+  contribute: '#1A7585', // deep ocean teal
+  seminars: '#634B8A', // muted clinical plum
+  quiz: '#A0527A', // muted mulberry
+  formulary: '#2D6F8F', // steel teal-blue
+  errata: '#9A7428', // muted ochre
+  cosign: '#8A4F3A', // cedar
+  dosecalc: '#2F7D3E', // forest sage (same calculator as withdrawal)
+  sponsor: '#B44C62', // muted clinical rose
+  consult: '#1E6F8E', // clinical blue
+  queue: '#34507A', // slate navy
+})
+
+export function getToolBadgeColor(id) {
+  return TOOL_BADGE_COLORS[id] || TOOL_PALETTE.light.iconFrom
+}
+
+/**
  * Fixed status pill per card: 'ai' (shown as "AI") or 'amr' (toolPillAmrSafe), in the emerald/teal tint.
  * Dynamic alert pills (amber) instead: Vaccines (due count), Sheds (heat level), Seminars ("Live" only
  * while a seminar is live).
