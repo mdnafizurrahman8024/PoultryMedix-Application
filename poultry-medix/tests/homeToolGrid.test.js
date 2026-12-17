@@ -1,18 +1,20 @@
 // Home tool grid: exact card order per role (shared with the Android home), no card that duplicates
-// the header or the bottom bar, and EN + BN text, accent and target for every card.
+// the header or the bottom bar, EN + BN text and target for every card, one card palette, the dock.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
+import * as homeTools from '../src/lib/homeTools.js'
 import {
   FOOTER_TABS,
-  HEADER_VIEWS,
   HOME_TOOL_ORDER,
   HOME_TOOL_TARGETS,
-  TOOL_ACCENTS,
+  TOOL_PALETTE,
   TOOL_PILLS,
   TOOL_TITLES,
+  getActiveFooterIndex,
   getFooterTabs,
+  getHeaderViews,
   getHomeToolOrder,
   getRoleViews,
 } from '../src/lib/homeTools.js'
@@ -26,7 +28,10 @@ test('each role sees exactly its cards, in this order', () => {
     INTERN_VET: ['diagnosis', 'rxscan', 'quiz', 'formulary', 'errata', 'cosign', 'seminars'],
     REGISTERED_VET: ['diagnosis', 'rxscan', 'cosign', 'dosecalc', 'sponsor', 'seminars'],
   })
-  for (const ids of Object.values(HOME_TOOL_ORDER)) assert.ok(ids.includes('seminars'), 'Free Seminars is a Home card for every role')
+  for (const ids of Object.values(HOME_TOOL_ORDER)) {
+    assert.ok(ids.includes('seminars'), 'Free Seminars is a Home card for every role')
+    assert.deepEqual(ids.slice(0, 2), ['diagnosis', 'rxscan'], 'Disease Check and Prescription Check come first')
+  }
 })
 
 test('footer: exactly 4 tabs per role, in the spec order', () => {
@@ -68,7 +73,7 @@ test('zero duplicates between header, footer and Home cards (per role)', () => {
       if (view === 'telemedicine' && role === 'REGISTERED_VET') continue // Co-sign opens its own queue section
       assert.ok(!footer.includes(view), `${role}: card view ${view} is also a footer tab`)
     }
-    for (const view of HEADER_VIEWS) assert.ok(!footer.includes(view), `${role}: ${view} is both header and footer`)
+    for (const view of getHeaderViews(role)) assert.ok(!footer.includes(view), `${role}: ${view} is both header and footer`)
   }
   assert.equal(HOME_TOOL_TARGETS.cosign.section, 'pmx-cosign-queue')
 })
@@ -80,8 +85,10 @@ test('role switching keeps only views the new role can reach', () => {
   assert.ok(getRoleViews('REGISTERED_VET').has('telemedicine'))
   assert.ok(getRoleViews('REGISTERED_VET').has('hospitals'))
   for (const role of Object.keys(HOME_TOOL_ORDER)) {
-    for (const view of ['home', 'map', 'vet-circle', 'handbook', 'seminars']) assert.ok(getRoleViews(role).has(view), `${role}: ${view}`)
+    for (const view of ['home', 'map', 'handbook', 'seminars']) assert.ok(getRoleViews(role).has(view), `${role}: ${view}`)
   }
+  assert.ok(!getRoleViews('FARMER').has('vet-circle'), 'farmers have no Vet Circle')
+  for (const role of ['VET_STUDENT', 'INTERN_VET', 'REGISTERED_VET']) assert.ok(getRoleViews(role).has('vet-circle'), `${role}: Vet Circle`)
 })
 
 test('guests and unknown roles get the farmer cards', () => {
@@ -98,12 +105,11 @@ test('no Home card repeats a header or bottom-bar destination', () => {
   }
 })
 
-test('every card has a title key, an accent, and a known target', () => {
+test('every card has a title key and a known target', () => {
   const tools = new Set(['diagnosis', 'rxscan', 'sheds', 'vaccines', 'dosecalc'])
   const views = new Set(['telemedicine', 'blueprint', 'handbook', 'seminars', 'vet-circle', 'data'])
   for (const id of new Set(Object.values(HOME_TOOL_ORDER).flat())) {
     assert.ok(TOOL_TITLES[id], `${id}: title key`)
-    assert.match(TOOL_ACCENTS[id], /^#[0-9A-F]{6}$/, `${id}: accent colour`)
     const target = HOME_TOOL_TARGETS[id]
     assert.ok(target, `${id}: target`)
     const ok = (target.tool && tools.has(target.tool))
@@ -116,7 +122,6 @@ test('every card has a title key, an accent, and a known target', () => {
   assert.equal(HOME_TOOL_TARGETS.withdrawal.tool, 'dosecalc', 'Withdrawal opens the Dose & Withdrawal Calculator')
   assert.equal(HOME_TOOL_TARGETS.dosecalc.tool, 'dosecalc')
   assert.deepEqual(HOME_TOOL_TARGETS.contribute, { view: 'data' })
-  assert.equal(TOOL_ACCENTS.contribute, '#0B7285')
   for (const pill of Object.values(TOOL_PILLS)) assert.ok(['ai', 'amr', 'live'].includes(pill))
 })
 
@@ -142,4 +147,63 @@ test('every card has an English and a Bangla title and subtitle', () => {
   assert.equal(bn.toolContribute, 'তথ্য দিন')
   assert.equal(en.toolContributeSub, 'Photo, sound, book fix, location')
   assert.equal(bn.toolContributeSub, 'ছবি, শব্দ, বইয়ের সংশোধন, অবস্থান')
+})
+
+test('the History tab: "History" / "ইতিহাস", the Activity & History hub', () => {
+  const en = JSON.parse(read('../src/locales/en/translation.json'))
+  const bn = JSON.parse(read('../src/locales/bn/translation.json'))
+  for (const role of ['FARMER', 'VET_STUDENT', 'INTERN_VET']) {
+    const tab = getFooterTabs(role).find((item) => item.view === 'history')
+    assert.equal(tab.labelKey, 'historyNav')
+    assert.equal(tab.icon, 'history')
+  }
+  assert.equal(en.historyNav, 'History')
+  assert.equal(bn.historyNav, 'ইতিহাস')
+  assert.equal(en.clinicalHistoryNav, undefined, 'the old "Clinical Log" label is gone')
+  assert.deepEqual(Object.keys(en).sort(), Object.keys(bn).sort(), 'EN and BN have the same keys')
+})
+
+test('the active footer tab index (Hospitals belongs to Consult Vet / Patient Queue)', () => {
+  assert.equal(getActiveFooterIndex('FARMER', 'home'), 0)
+  assert.equal(getActiveFooterIndex('FARMER', 'history'), 2)
+  assert.equal(getActiveFooterIndex('FARMER', 'hospitals'), 3)
+  assert.equal(getActiveFooterIndex('REGISTERED_VET', 'telemedicine'), 1)
+  assert.equal(getActiveFooterIndex('VET_STUDENT', 'handbook'), -1, 'a header page has no active tab')
+  assert.equal(getActiveFooterIndex('VET_STUDENT', 'history'), 3)
+})
+
+test('one clinical mint-emerald card palette, no per-card accents', () => {
+  assert.equal(homeTools.TOOL_ACCENTS, undefined, 'no rainbow accent per card')
+  assert.deepEqual({ ...TOOL_PALETTE.light }, { surface: '#F2F8F4', border: '#CFE5D7', title: '#14532D', iconFrom: '#1E7E53', iconTo: '#0F766E' })
+  assert.deepEqual({ ...TOOL_PALETTE.dark }, { surface: '#16251D', border: '#25402F', title: '#E3F2E8', iconFrom: '#1E7E53', iconTo: '#0F766E' })
+  assert.deepEqual({ ...TOOL_PALETTE.alert }, { text: '#B45309', background: '#FEF3C7' })
+  const css = read('../src/components/ToolGrid.css').toLowerCase()
+  for (const colour of ['#f2f8f4', '#cfe5d7', '#14532d', '#1e7e53', '#0f766e', '#16251d', '#25402f', '#e3f2e8', '#b45309', '#fef3c7']) {
+    assert.ok(css.includes(colour), `ToolGrid.css uses ${colour}`)
+  }
+  assert.ok(!css.includes('--pm-tool-accent'), 'no per-card accent variable')
+  assert.match(css, /@media \(min-width: 600px\)[^}]*repeat\(3,/, '3 columns from 600 px')
+  assert.match(css, /@media \(min-width: 1024px\)[^}]*repeat\(4,/, '4 columns from 1024 px')
+  assert.match(css, /\.pm-tool-grid \{[^}]*repeat\(2,/, '2 columns on phones')
+  assert.ok(!read('../src/components/ToolGrid.jsx').includes('accent'), 'ToolGrid takes no accent')
+  const dashboard = read('../src/Dashboard.jsx')
+  assert.ok(!/tone: [^,}]*'(danger|warning)'/.test(dashboard), 'Home alert pills use the one amber tone')
+  for (const pill of Object.values(TOOL_PILLS)) assert.ok(['ai', 'amr'].includes(pill), 'fixed pills are AI / AMR Safe only')
+})
+
+test('footer dock: curved notch, sliding circle, safe area, reduced motion', () => {
+  const css = read('../src/components/BottomDock.css')
+  const jsx = read('../src/components/BottomDock.jsx')
+  assert.match(css, /--pmx-dock-duration: 280ms/)
+  assert.match(css, /\.pmx-dock__track \{[^}]*transform: translate3d\(calc\(var\(--pmx-dock-index[^}]*transition: transform var\(--pmx-dock-duration\) var\(--pmx-dock-ease\)/, 'one track slides with a transform')
+  assert.match(css, /--pmx-dock-circle: #1e7e53/i)
+  assert.match(css, /width: 52px;\s*height: 52px;/, '52 px circle')
+  assert.match(css, /padding:[^;]*env\(safe-area-inset-bottom\)/, 'bottom safe area')
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)[^@]*\.pmx-dock__track[^}]*transition: none/, 'no slide with reduced motion')
+  assert.match(css, /html\.dark \.pmx-dock/, 'dark mode')
+  assert.match(css, /\.pmx-dock__label \{[^}]*white-space: normal/, 'labels wrap instead of being cut')
+  assert.ok(!/\.pmx-dock__label \{[^}]*(text-overflow: ellipsis|overflow: hidden)/.test(css), 'labels are never clipped')
+  assert.match(jsx, /pmx-dock__track/)
+  assert.match(jsx, /aria-current=\{isActive \? 'page' : undefined\}/)
+  assert.ok(read('../src/Dashboard.jsx').includes('<BottomDock'), 'the dashboard uses the dock')
 })

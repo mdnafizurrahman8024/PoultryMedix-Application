@@ -29,28 +29,20 @@ export const TOOL_TITLES = Object.freeze({
   sponsor: 'toolSponsor',
 })
 
-/** Card accent colour (icon tile, tint, border, pill). */
-export const TOOL_ACCENTS = Object.freeze({
-  diagnosis: '#0F8A6B',
-  rxscan: '#3B5BDB',
-  vaccines: '#D6336C',
-  sheds: '#E8590C',
-  withdrawal: '#2B8A3E',
-  planner: '#A0522D',
-  contribute: '#0B7285',
-  quiz: '#7048E8',
-  formulary: '#1971C2',
-  errata: '#B7791F',
-  seminars: '#5F3DC4',
-  cosign: '#2F9E44',
-  dosecalc: '#087F5B',
-  sponsor: '#C2255C',
+/**
+ * One clinical mint-emerald palette for every card (no per-card accents). Amber is used only for
+ * alert pills: vaccines due / overdue, a heat-stress level, a seminar that is live now.
+ */
+export const TOOL_PALETTE = Object.freeze({
+  light: Object.freeze({ surface: '#F2F8F4', border: '#CFE5D7', title: '#14532D', iconFrom: '#1E7E53', iconTo: '#0F766E' }),
+  dark: Object.freeze({ surface: '#16251D', border: '#25402F', title: '#E3F2E8', iconFrom: '#1E7E53', iconTo: '#0F766E' }),
+  alert: Object.freeze({ text: '#B45309', background: '#FEF3C7' }),
 })
 
 /**
- * Fixed status pill per card: 'ai' (shown as "AI") or 'amr' (toolPillAmrSafe). No fixed "Live": a
- * seminar is live only on its day (seminarStore).
- * Vaccines and Sheds show a dynamic pill instead (due count, heat level).
+ * Fixed status pill per card: 'ai' (shown as "AI") or 'amr' (toolPillAmrSafe), in the emerald/teal tint.
+ * Dynamic alert pills (amber) instead: Vaccines (due count), Sheds (heat level), Seminars ("Live" only
+ * while a seminar is live).
  */
 export const TOOL_PILLS = Object.freeze({
   diagnosis: 'ai',
@@ -58,7 +50,6 @@ export const TOOL_PILLS = Object.freeze({
   withdrawal: 'amr',
   formulary: 'amr',
   dosecalc: 'amr',
-
 })
 
 /**
@@ -93,25 +84,26 @@ export function getHomeToolOrder(role) {
 /**
  * Bottom bar: exactly 4 tabs per role, in order. view = Dashboard view id; labelKey = tab text.
  * 'telemedicine' is "Consult Vet" for farmers and "Patient Queue" (the vet's side) for registered vets.
+ * 'history' is "History" / "ইতিহাস": the Activity & History hub (formerly Clinical Log).
  */
 export const FOOTER_TABS = Object.freeze({
   FARMER: Object.freeze([
     { view: 'home', icon: 'home', labelKey: 'bottomHome' },
     { view: 'map', icon: 'map', labelKey: 'bottomMap' },
-    { view: 'history', icon: 'clipboard', labelKey: 'clinicalHistoryNav' },
+    { view: 'history', icon: 'history', labelKey: 'historyNav' },
     { view: 'telemedicine', icon: 'stethoscope', labelKey: 'consultVetNav' },
   ]),
   VET_STUDENT: Object.freeze([
     { view: 'home', icon: 'home', labelKey: 'bottomHome' },
     { view: 'map', icon: 'map', labelKey: 'bottomMap' },
     { view: 'data', icon: 'brain', labelKey: 'bottomContribute' },
-    { view: 'history', icon: 'clipboard', labelKey: 'clinicalHistoryNav' },
+    { view: 'history', icon: 'history', labelKey: 'historyNav' },
   ]),
   INTERN_VET: Object.freeze([
     { view: 'home', icon: 'home', labelKey: 'bottomHome' },
     { view: 'map', icon: 'map', labelKey: 'bottomMap' },
     { view: 'data', icon: 'brain', labelKey: 'bottomContribute' },
-    { view: 'history', icon: 'clipboard', labelKey: 'clinicalHistoryNav' },
+    { view: 'history', icon: 'history', labelKey: 'historyNav' },
   ]),
   REGISTERED_VET: Object.freeze([
     { view: 'home', icon: 'home', labelKey: 'bottomHome' },
@@ -121,8 +113,38 @@ export const FOOTER_TABS = Object.freeze({
   ]),
 })
 
+/** Roles that see Vet Circle in the header. Farmers and guests do not (Free Seminars is a Home card). */
+const VET_CIRCLE_ROLES = new Set(['VET_STUDENT', 'INTERN_VET', 'REGISTERED_VET'])
+
+export function showsHeaderVetCircle(role) {
+  return VET_CIRCLE_ROLES.has(String(role || '').toUpperCase())
+}
+
+/**
+ * Header right-side actions, left → right. The points pill shows on Home only (onHome). Rebuilt with
+ * the role, so Vet Circle appears as soon as the role is switched to a vet role.
+ */
+export function getHeaderActions(role, { onHome = true } = {}) {
+  return [
+    ...(onHome ? ['points'] : []),
+    ...(showsHeaderVetCircle(role) ? ['vet-circle'] : []),
+    'handbook',
+    'theme',
+    'notifications',
+    'menu',
+  ]
+}
+
 /** Header buttons that open a view (points pill, theme, bell and menu are not views). */
-export const HEADER_VIEWS = Object.freeze(['vet-circle', 'handbook'])
+export function getHeaderViews(role) {
+  return getHeaderActions(role).filter((action) => action === 'vet-circle' || action === 'handbook')
+}
+
+/** Index of the footer tab for a view (-1 when the view is not a tab, e.g. Handbook or a Home card). */
+export function getActiveFooterIndex(role, activeView) {
+  const view = activeView === 'hospitals' ? 'telemedicine' : activeView
+  return getFooterTabs(role).findIndex((tab) => tab.view === view)
+}
 
 /** Footer tabs for a role (unknown roles and guests get the farmer tabs). */
 export function getFooterTabs(role) {
@@ -133,11 +155,20 @@ export function getFooterTabs(role) {
 const MENU_VIEWS = ['team', 'privacy']
 
 /**
+ * A role whose 4 footer tabs leave out History (the Registered Vet) reaches the Activity & History
+ * hub from the menu instead, so saved batches and payments are never out of reach.
+ */
+export function showsMenuHistory(role) {
+  return !getFooterTabs(role).some((tab) => tab.view === 'history')
+}
+
+/**
  * Views this role can be on: its footer tabs, header views, the views its Home cards open, and menu
  * pages. Switching role resets the active view to Home when the current view is not in this set.
  */
 export function getRoleViews(role) {
-  const views = new Set([...getFooterTabs(role).map((tab) => tab.view), ...HEADER_VIEWS, ...MENU_VIEWS])
+  const views = new Set([...getFooterTabs(role).map((tab) => tab.view), ...getHeaderViews(role), ...MENU_VIEWS])
+  if (showsMenuHistory(role)) views.add('history')
   for (const id of getHomeToolOrder(role)) {
     const view = HOME_TOOL_TARGETS[id]?.view
     if (view) views.add(view)

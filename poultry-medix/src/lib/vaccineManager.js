@@ -8,6 +8,7 @@
  */
 
 import { MS_PER_DAY, calculateCurrentAgeDays, getSheds } from './shedManager.js'
+import { recordActivity, removeActivity } from './activityStore.js'
 
 export const POULTRYMEDIX_VACCINE_RECORDS_KEY = 'poultrymedix_vaccine_records'
 export const POULTRYMEDIX_VACCINES_UPDATED_EVENT = 'poultrymedix-vaccines-updated'
@@ -132,6 +133,36 @@ export function getCompletedVaccinesMap() {
   }
 }
 
+function findScheduledVaccine(vaccineId) {
+  for (const list of Object.values(SPECIES_VACCINE_SCHEDULES)) {
+    const found = list.find((item) => item.id === vaccineId)
+    if (found) return found
+  }
+  return null
+}
+
+/** A completed vaccine record (key `${shedId}__${vaccineId}`) → activity item for the History hub. */
+export function vaccineActivityItem(recordKey, record, sheds = []) {
+  if (!record?.completed) return null
+  const [shedId, vaccineId] = String(recordKey).split('__')
+  const vaccine = findScheduledVaccine(vaccineId)
+  const shed = (Array.isArray(sheds) ? sheds : []).find((item) => String(item?.id) === shedId)
+  return {
+    id: `vac-${recordKey}`,
+    kind: 'vaccine',
+    title: vaccine?.name || vaccineId || 'Vaccine',
+    detail: [shed?.name, vaccine?.route].filter(Boolean).join(' · '),
+    at: record.completedAt || undefined,
+    status: 'completed',
+    data: { shedId, vaccineId, titleBn: vaccine?.nameBn || '', shedName: shed?.name || '', givenOn: record.givenOnDate || '' },
+  }
+}
+
+/** Every completed vaccine on this device as activity items (one-time import into the hub). */
+export function getVaccineActivityItems(completedMap = getCompletedVaccinesMap(), sheds = getSheds()) {
+  return Object.entries(completedMap || {}).map(([key, record]) => vaccineActivityItem(key, record, sheds)).filter(Boolean)
+}
+
 export function toggleVaccineCompleted(shedId, vaccineId, forceState) {
   const map = getCompletedVaccinesMap()
   const key = getVaccineRecordKey(shedId, vaccineId)
@@ -145,6 +176,14 @@ export function toggleVaccineCompleted(shedId, vaccineId, forceState) {
     }
   } else {
     delete map[key]
+  }
+
+  // Activity & History hub (Flock & Health): one item per completed vaccine.
+  if (nextCompleted) {
+    const item = vaccineActivityItem(key, map[key], getSheds())
+    if (item) recordActivity(item)
+  } else {
+    removeActivity(`vac-${key}`)
   }
 
   try {

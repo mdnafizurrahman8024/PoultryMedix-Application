@@ -2,21 +2,21 @@ import { ArrowUpRight } from 'lucide-react'
 import './ToolGrid.css'
 
 /**
- * Home tool grid: 2 columns on phones, 3 on tablets, 4 on wide desktop.
- * Each tile: { id, Icon, title, subtitle, onClick, accent?, badge?, tone? ('danger' | 'warning') }.
- * accent colours the card (tint, border, icon tile, pill). The Android app has the same grid
- * (lib/widgets/tool_grid.dart) with the same ids, order and accents (lib/homeTools.js).
+ * Home tool grid: 2 columns on phones (< 600 px), 3 on tablets, 4 on desktop (>= 1024 px).
+ * Each tile: { id, Icon, title, subtitle, onClick, badge?, tone? }. Every card uses the one
+ * mint-emerald palette (lib/homeTools.js TOOL_PALETTE); tone 'alert' (or legacy 'danger' / 'warning')
+ * turns the pill amber, which is only for alerts. The Android app has the same grid
+ * (lib/widgets/tool_grid.dart) with the same ids and order.
  */
 export default function ToolGrid({ tiles, label }) {
   return (
     <ul className="pm-tool-grid" aria-label={label}>
-      {tiles.map(({ id, Icon, title, subtitle, onClick, accent, badge, tone }, index) => (
+      {tiles.map(({ id, Icon, title, subtitle, onClick, badge, tone }, index) => (
         <li key={id} style={{ '--pm-tool-i': index }}>
           <button
             type="button"
             className="pm-tool-card"
             data-tool={id}
-            style={accent ? { '--pm-tool-accent': accent } : undefined}
             onClick={onClick}
           >
             <span className="pm-tool-card__top">

@@ -1,0 +1,211 @@
+/* Footer dock: 4 role tabs in a bar with a curved cut-out above the active tab and an elevated
+   deep-emerald circle (#1E7E53) that slides there (docs/ROLE_NAVIGATION_SPEC.md "Footer look").
+   The track is the only moving element: it draws the bar surface (left fill · notch · right fill)
+   and is translated by whole tab widths. The nav clips the fills at the screen edges. */
+
+.pmx-dock {
+  --pmx-dock-surface: #ffffff;
+  --pmx-dock-hairline: rgba(20, 83, 45, 0.16);
+  --pmx-dock-muted: #5f6d60;
+  --pmx-dock-active: #1e7e53;
+  --pmx-dock-circle: #1e7e53;
+  --pmx-dock-duration: 280ms;
+  --pmx-dock-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  position: fixed;
+  z-index: 40;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  box-sizing: border-box;
+  padding: 0 max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px, env(safe-area-inset-left));
+  /* Clip the bar fills left / right / bottom, but let the circle rise above the bar. */
+  clip-path: inset(-48px 0 0 0);
+  pointer-events: none;
+}
+
+html.dark .pmx-dock,
+html[data-theme="dark"] .pmx-dock {
+  --pmx-dock-surface: #17221b;
+  --pmx-dock-hairline: rgba(255, 255, 255, 0.1);
+  --pmx-dock-muted: #a3b3a2;
+  --pmx-dock-active: #6fd3a0;
+}
+
+.pmx-dock__inner {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--pmx-dock-count, 4), minmax(0, 1fr));
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  pointer-events: auto;
+}
+
+.pmx-dock__track {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  bottom: calc(0px - env(safe-area-inset-bottom));
+  left: 0;
+  width: calc(100% / var(--pmx-dock-count, 4));
+  transform: translate3d(calc(var(--pmx-dock-index, 0) * 100%), 0, 0);
+  transition: transform var(--pmx-dock-duration) var(--pmx-dock-ease);
+  filter: drop-shadow(0 -1px 0 var(--pmx-dock-hairline)) drop-shadow(0 -4px 14px rgba(20, 60, 35, 0.07));
+  will-change: transform;
+}
+
+.pmx-dock__fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 4000px;
+  background: var(--pmx-dock-surface);
+}
+
+.pmx-dock__fill--left { right: calc(50% + 59px); }
+.pmx-dock__fill--right { left: calc(50% + 59px); }
+
+.pmx-dock__notch {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 120px;
+  margin-left: -60px;
+}
+
+.pmx-dock__notch-shape {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  width: 120px;
+  height: 40px;
+  overflow: visible;
+}
+
+.pmx-dock__notch-shape path { fill: var(--pmx-dock-surface); }
+.pmx-dock__notch-flat { display: none; }
+.pmx-dock.is-flat .pmx-dock__notch-curve { display: none; }
+.pmx-dock.is-flat .pmx-dock__notch-flat { display: inline; }
+
+.pmx-dock__notch-base {
+  position: absolute;
+  top: 39px;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: var(--pmx-dock-surface);
+}
+
+.pmx-dock__circle {
+  position: absolute;
+  top: -20px;
+  left: 50%;
+  width: 52px;
+  height: 52px;
+  margin-left: -26px;
+  border-radius: 50%;
+  background: var(--pmx-dock-circle);
+  box-shadow: 0 8px 18px rgba(30, 126, 83, 0.34), 0 2px 5px rgba(0, 0, 0, 0.14);
+  transition: transform 200ms var(--pmx-dock-ease), opacity 200ms ease;
+}
+
+.pmx-dock.is-flat .pmx-dock__circle {
+  opacity: 0;
+  transform: scale(0.4);
+}
+
+/* Tabs (the selectors beat the generic `.dashboard-shell button` card styling). */
+.pmx-dock .pmx-dock__tab,
+.dashboard-shell .pmx-dock .pmx-dock__tab {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 3px;
+  min-width: 0;
+  min-height: 64px;
+  margin: 0;
+  padding: 9px 1px 7px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--pmx-dock-muted);
+  cursor: pointer;
+  text-align: center;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pmx-dock__icon {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  place-items: center;
+  transition: transform var(--pmx-dock-duration) var(--pmx-dock-ease), color 160ms ease;
+}
+
+.pmx-dock__tab.is-active .pmx-dock__icon {
+  color: #fff;
+  transform: translateY(-16px);
+}
+
+.pmx-dock__label {
+  display: block;
+  max-width: 100%;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: normal;
+  overflow-wrap: break-word;
+  hyphens: auto;
+}
+
+.pmx-dock__tab.is-active .pmx-dock__label {
+  color: var(--pmx-dock-active);
+  font-weight: 800;
+}
+
+.pmx-dock .pmx-dock__tab:hover:not(.is-active) { color: var(--pmx-dock-active); }
+
+.pmx-dock .pmx-dock__tab:focus-visible {
+  outline: 2px solid var(--pmx-dock-active);
+  outline-offset: -4px;
+  border-radius: 12px;
+}
+
+/* Phones: theme.css lifts all text to 16 px; the dock label stays a compact 12.5 px so four labels
+   (Bangla too) fit side by side, wrapping to two lines rather than being cut. */
+@media (max-width: 767px) {
+  #root .pmx-dock .pmx-dock__label {
+    font-size: 12.5px !important;
+    line-height: 1.2;
+  }
+}
+
+/* Narrow phones: the longest Bangla word ("পশুচিকিৎসকের") still fits one tab, so words wrap between
+   words, never inside one (measured at 360–390 px). */
+@media (max-width: 400px) {
+  #root .pmx-dock .pmx-dock__label { font-size: 12px !important; }
+}
+
+@media (max-width: 374px) {
+  #root .pmx-dock .pmx-dock__label { font-size: 11.5px !important; }
+}
+
+/* Room for the dock (and its circle) under the page. */
+main.dashboard-shell {
+  padding-bottom: calc(96px + env(safe-area-inset-bottom));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pmx-dock__track,
+  .pmx-dock__icon,
+  .pmx-dock__circle {
+    transition: none;
+  }
+}

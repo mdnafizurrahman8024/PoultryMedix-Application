@@ -446,7 +446,7 @@ export function getIsoWeekKey(date = new Date()) {
   return `${dt.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`
 }
 
-function getReasonDisplayLabel(reason, language = 'en') {
+export function getReasonDisplayLabel(reason, language = 'en') {
   const isBn = language === 'bn'
   const labels = {
     verified_outbreak_report: isBn ? 'যাচাইকৃত প্রাদুর্ভাব রিপোর্ট (+৫)' : 'Verified Outbreak Report (+5)',

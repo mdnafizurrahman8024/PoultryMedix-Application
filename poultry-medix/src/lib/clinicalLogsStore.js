@@ -6,6 +6,7 @@
  */
 
 import { getZoonoticInfo, normalizeReporterSource } from './oneHealthSurveillance.js'
+import { activityFromClinicalLog, recordActivity } from './activityStore.js'
 
 export const CLINICAL_LOGS_STORAGE_KEY = 'poultrymedix_clinical_logs'
 export const CLINICAL_LOGS_UPDATED_EVENT = 'poultrymedix-clinical-logs-updated'
@@ -230,6 +231,10 @@ export function saveClinicalLog(entry) {
         JSON.stringify([compactRecord, ...filtered].slice(0, 200))
       )
     }
+
+    // Activity & History hub (footer "History"): the same record, as one timeline item.
+    const activityItem = activityFromClinicalLog(fullRecord)
+    if (activityItem) recordActivity(activityItem)
 
     // Broadcast update event so open tabs/components re-render instantly
     if (typeof window !== 'undefined') {
