@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLanguage } from '../context/useLanguage.js'
 import Icon from './Icon.jsx'
 
@@ -8,7 +8,12 @@ function formatDuration(seconds) {
   return `${String(Math.floor(seconds / 60)).padStart(2, '0')}:${String(seconds % 60).padStart(2, '0')}`
 }
 
-export default function VoiceRecorder({ onAudioReady, compact = false, disabled = false, buttonLabel, buttonAriaLabel }) {
+/**
+ * In-app recorder (MediaRecorder): record / pause / resume / stop / discard. With showPreview the
+ * stopped recording can be played back before it is used; hideSendNow keeps the "use it now" button
+ * off while recording (Contribute wants a listen first); confirmLabel renames the use button.
+ */
+export default function VoiceRecorder({ onAudioReady, compact = false, disabled = false, buttonLabel, buttonAriaLabel, showPreview = false, hideSendNow = false, confirmLabel }) {
   const { t } = useLanguage()
   const recorderRef = useRef(null)
   const streamRef = useRef(null)
@@ -19,6 +24,8 @@ export default function VoiceRecorder({ onAudioReady, compact = false, disabled 
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
   const [recordedBlob, setRecordedBlob] = useState(null)
   const [error, setError] = useState('')
+  const previewUrl = useMemo(() => (showPreview && recordedBlob ? URL.createObjectURL(recordedBlob) : ''), [showPreview, recordedBlob])
+  useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl) }, [previewUrl])
 
   useEffect(() => {
     if (phase !== 'recording') return undefined
@@ -172,13 +179,14 @@ export default function VoiceRecorder({ onAudioReady, compact = false, disabled 
             <Icon name="close" size={16} />
           </button>
         </div>
-        <button className="voice-recorder-control voice-recorder-send voice-recorder-send-now" type="button" onClick={sendRecordingNow} aria-label={t('confirmRecording')}>
+        {!hideSendNow && <button className="voice-recorder-control voice-recorder-send voice-recorder-send-now" type="button" onClick={sendRecordingNow} aria-label={t('confirmRecording')}>
           <Icon name="send" size={15} /><span>{t('confirmRecording')}</span>
-        </button>
+        </button>}
       </div>}
 
       {phase === 'ready' && <div className="voice-recorder-controls voice-recorder-confirm">
         <span className="voice-recording-timer"><Icon name="check" size={14} />{formatDuration(elapsedSeconds)}</span>
+        {previewUrl && <audio className="voice-recorder-preview" controls preload="metadata" src={previewUrl} aria-label={t('ctbPlayRecording')} />}
         <button className="voice-recorder-control voice-recorder-cancel voice-recorder-icon-only" type="button" onClick={cancelRecording} aria-label={t('discardRecording')} title={t('discardRecording')}>
           <Icon name="close" size={16} />
         </button>
@@ -186,7 +194,7 @@ export default function VoiceRecorder({ onAudioReady, compact = false, disabled 
           <Icon name="mic" size={15} /><span>{t('recordAgain')}</span>
         </button>
         <button className="voice-recorder-control voice-recorder-send" type="button" onClick={confirmRecording} disabled={disabled}>
-          <Icon name="send" size={15} /><span>{t('confirmRecording')}</span>
+          <Icon name={confirmLabel ? 'check' : 'send'} size={15} /><span>{confirmLabel || t('confirmRecording')}</span>
         </button>
       </div>}
 

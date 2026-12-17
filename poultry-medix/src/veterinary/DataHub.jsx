@@ -11,8 +11,11 @@ import { resolveAdminCentroid } from '../lib/geoLocation.js'
 import {
   EMPTY_BOOK_REFERENCE,
   approximatePoint,
+  groupContributionFiles,
   hasContributionContent,
   hasContributionLocation,
+  isBookReferenceIncomplete,
+  needsFlockLabel,
   normalizeBookReference,
   showBookFieldsFirst,
 } from '../lib/contributeForm.js'
@@ -114,15 +117,20 @@ export default function DataHub({ onContributionSubmitted }) {
   const [toastError, setToastError] = useState('')
 
   const contributeSteps = [
-    { id: 'bird', label: t('contributeStep1') },
-    { id: 'signs', label: t('contributeStep2') },
-    { id: 'files', label: t('contributeStep3') },
+    { id: 'evidence', label: t('contributeStep1') },
+    { id: 'flock', label: t('contributeStep2') },
+    { id: 'location', label: t('contributeStep3') },
   ]
   // Interns and registered vets see the optional details open; others open them with a tap.
   const expandOptional = role === 'INTERN_VET' || role === 'REGISTERED_VET'
   const showAntimicrobialFields = antimicrobialTopicSet.has(topic)
   const isClinicalSignsTopic = topic === clinicalSignsTopic
   const totalBytes = useMemo(() => files.reduce((sum, file) => sum + file.size, 0), [files])
+  const fileGroups = useMemo(() => groupContributionFiles(files), [files])
+  // Local preview URLs for photo thumbnails and sound players; released when the list changes.
+  const previewUrls = useMemo(() => files.map((file) => (/^(image|audio)\//.test(file.type) ? URL.createObjectURL(file) : '')), [files])
+  useEffect(() => () => previewUrls.forEach((url) => url && URL.revokeObjectURL(url)), [previewUrls])
+  const flockNeeded = needsFlockLabel({ clinicalSignsTopic: isClinicalSignsTopic, flockLabel: birdInformation.flockLabel, files, book })
 
   useEffect(() => {
     if (!toastError) return undefined
@@ -210,9 +218,10 @@ export default function DataHub({ onContributionSubmitted }) {
     setFiles((current) => current.filter((_, fileIndex) => fileIndex !== index))
   }
 
-  // Checks only what the current step asks for; files may still come in step 3.
+  // Checks only what the current step asks for.
   function stepError(index) {
-    if (index === 0 && isClinicalSignsTopic && !birdInformation.flockLabel.trim()) return t('clinicalFlockRequired')
+    if (index === 0 && isBookReferenceIncomplete(book)) return t('contributeBookIncomplete')
+    if (index === 1 && flockNeeded) return t('clinicalFlockRequired')
     if (index === 1 && showAntimicrobialFields && (!antibioticClass.trim() || !antibioticName.trim())) return t('dataHubAntimicrobialRequired')
     return ''
   }
@@ -269,7 +278,7 @@ export default function DataHub({ onContributionSubmitted }) {
     const submissionNotes = JSON.stringify({
       poultryBirdInformation: normalizedBirdInformation,
       clinicalObservation,
-      notes: isClinicalSignsTopic ? '' : notes.trim(),
+      notes: notes.trim(),
       bookReference,
       location: {
         district: contribLocation.district || '',
@@ -277,12 +286,18 @@ export default function DataHub({ onContributionSubmitted }) {
         source: contribLocation.source || (contribLocation.latitude != null ? 'map_pin' : 'admin_select'),
       },
     })
-    if (!hasContributionContent({ files, book: bookReference, description: isClinicalSignsTopic ? clinicalSigns : notes })) {
+    if (isBookReferenceIncomplete(book)) {
+      setStep(0)
+      setError(t('contributeBookIncomplete'))
+      return
+    }
+    if (!hasContributionContent({ files, book: bookReference, description: `${isClinicalSignsTopic ? clinicalSigns : ''} ${notes}` })) {
+      setStep(0)
       setError(t('ctbContentRequired'))
       return
     }
-    if (isClinicalSignsTopic && !normalizedBirdInformation.flockLabel) {
-      setStep(0)
+    if (flockNeeded) {
+      setStep(1)
       setError(t('clinicalFlockRequired'))
       return
     }
@@ -395,6 +410,47 @@ export default function DataHub({ onContributionSubmitted }) {
     </section>
   )
 
+  const photoSection = (
+    <section className="pm-ctb-book pm-ctb-media" aria-labelledby="ctb-photo-heading" data-ctb="photos">
+      <h2 id="ctb-photo-heading"><Icon name="image" size={16} /> {t('ctbPhotoHeading')} <em>{t('ctbOptionalTag')}</em></h2>
+      {fileGroups.photos.length > 0 && (
+        <ul className="pm-ctb-thumbs">
+          {fileGroups.photos.map(({ file, index }) => (
+            <li key={`${file.name}-${file.size}`}>
+              <img src={previewUrls[index]} alt={file.name} />
+              <button type="button" aria-label={t('removeFile', { name: file.name })} title={t('removeFile', { name: file.name })} onClick={() => removeFile(index)}><Icon name="close" size={14} /></button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="upload-type-category-actions">
+        <button className="upload-type-action upload-type-action--live" type="button" aria-label={t('useLiveCamera')} onClick={() => imageCameraInput.current?.click()}><Icon name="camera" size={15} /><span>{t('ctbCamera')}</span></button>
+        <button className="upload-type-action upload-type-action--upload" type="button" onClick={() => imageGalleryInput.current?.click()}><Icon name="upload" size={15} /><span>{t('ctbGallery')}</span></button>
+      </div>
+    </section>
+  )
+  const audioSection = (
+    <section className="pm-ctb-book pm-ctb-media" aria-labelledby="ctb-audio-heading" data-ctb="sound">
+      <h2 id="ctb-audio-heading"><Icon name="mic" size={16} /> {t('ctbAudioHeading')} <em>{t('ctbOptionalTag')}</em></h2>
+      <p className="pm-ctb-hint">{t('ctbSoundHint')}</p>
+      {fileGroups.sounds.map(({ file, index }) => (
+        <div className="pm-ctb-audio-item" key={`${file.name}-${file.size}`}>
+          <audio controls preload="metadata" src={previewUrls[index]} aria-label={file.name} />
+          <button type="button" aria-label={t('removeFile', { name: file.name })} title={t('removeFile', { name: file.name })} onClick={() => removeFile(index)}><Icon name="remove" size={16} /></button>
+        </div>
+      ))}
+      <div className="upload-type-category-actions">
+        {/* MediaRecorder: the browser asks for the microphone only when Record is tapped. */}
+        <VoiceRecorder compact showPreview hideSendNow confirmLabel={t('ctbUseRecording')} buttonLabel={t('ctbRecord')} buttonAriaLabel={t('recordLiveAudio')} onAudioReady={(blob) => {
+          const type = (blob.type || 'audio/webm').split(';')[0]
+          const extension = type.includes('mp4') ? 'm4a' : type.includes('mpeg') ? 'mp3' : 'webm'
+          selectFiles([new File([blob], `contribution-audio-${Date.now()}.${extension}`, { type })])
+        }} />
+        <button className="upload-type-action upload-type-action--upload" type="button" onClick={() => audioFileInput.current?.click()}><Icon name="upload" size={15} /><span>{t('ctbAudioFile')}</span></button>
+      </div>
+    </section>
+  )
+
   return (
     <div className="veterinary-page data-hub-page bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-white">
       {toastError && <div className="data-hub-toast" role="alert">{toastError}</div>}
@@ -412,8 +468,43 @@ export default function DataHub({ onContributionSubmitted }) {
         {step === 0 && (
           <section aria-labelledby="contribute-step-title">
             <h2 className="pm-step-title" id="contribute-step-title">{contributeSteps[0].label}</h2>
+            <p className="pm-ctb-hint">{t('ctbEvidenceIntro')}</p>
+            <input ref={fileInput} className="visually-hidden-input" type="file" multiple accept="image/jpeg,image/png,image/webp,audio/*,application/pdf,video/mp4,video/webm,video/quicktime" onChange={(event) => selectFiles(event.target.files)} aria-label={t('multimodalUploadTitle')} />
+            <input ref={imageCameraInput} className="visually-hidden-input" type="file" accept="image/*" capture="environment" onChange={(event) => { selectFiles(event.target.files); event.target.value = '' }} aria-label={t('useLiveCamera')} />
+            <input ref={imageGalleryInput} className="visually-hidden-input" type="file" accept="image/*" multiple onChange={(event) => { selectFiles(event.target.files); event.target.value = '' }} aria-label={t('ctbGallery')} />
+            <input ref={audioFileInput} className="visually-hidden-input" type="file" accept="audio/*" multiple onChange={(event) => { selectFiles(event.target.files); event.target.value = '' }} aria-label={t('ctbAudioFile')} />
+            <input ref={videoCameraInput} className="visually-hidden-input" type="file" accept="video/*" capture="environment" onChange={(event) => { selectFiles(event.target.files); event.target.value = '' }} aria-label={t('useLiveCamera')} />
             {/* Vet Student / Intern / Registered Vet: book reference & errata first. */}
             {bookFirst && bookFields}
+            {photoSection}
+            {audioSection}
+            {!bookFirst && bookFields}
+            <OptionalFold title={t('ctbOtherFiles')} hint={t('ctbOtherFilesHint')} open={fileGroups.others.length > 0}>
+              <div className="upload-type-grid">
+                <div className="upload-type-category upload-type-category--documents">
+                  <div className="upload-type-category-heading"><Icon name="pdf" size={17} /><strong>{t('uploadDocuments')}</strong></div>
+                  <div className="upload-type-category-actions">
+                    <button className="upload-type-action upload-type-action--upload" type="button" onClick={() => fileInput.current?.click()}><Icon name="upload" size={15} /><span>{t('uploadShort')}</span></button>
+                    <button className="upload-type-action upload-type-action--live" type="button" aria-label={t('useLiveCamera')} onClick={() => imageCameraInput.current?.click()}><Icon name="camera" size={15} /><span>{t('liveShort')}</span></button>
+                  </div>
+                </div>
+                <div className="upload-type-category upload-type-category--video">
+                  <div className="upload-type-category-heading"><Icon name="video" size={17} /><strong>{t('uploadVideos')}</strong></div>
+                  <div className="upload-type-category-actions">
+                    <button className="upload-type-action upload-type-action--upload" type="button" onClick={() => fileInput.current?.click()}><Icon name="upload" size={15} /><span>{t('uploadShort')}</span></button>
+                    <button className="upload-type-action upload-type-action--live" type="button" aria-label={t('useLiveCamera')} onClick={() => videoCameraInput.current?.click()}><Icon name="camera" size={15} /><span>{t('liveShort')}</span></button>
+                  </div>
+                </div>
+              </div>
+              {fileGroups.others.length > 0 && <ul className="data-hub-file-list">{fileGroups.others.map(({ file, index }) => <li key={`${file.name}-${file.size}`}><span><Icon name={file.type.startsWith('video/') ? 'video' : 'pdf'} size={15} />{file.name}</span><button type="button" aria-label={t('removeFile', { name: file.name })} onClick={() => removeFile(index)}><Icon name="remove" size={16} /></button></li>)}</ul>}
+            </OptionalFold>
+            <p className="upload-size-note">{t('dataHubFileLimits', { count: files.length, size: (totalBytes / (1024 * 1024)).toFixed(1) })}</p>
+          </section>
+        )}
+
+        {step === 1 && (
+          <section aria-labelledby="contribute-step-title">
+            <h2 className="pm-step-title" id="contribute-step-title">{contributeSteps[1].label}</h2>
             <label className="veterinary-field">
               <span>{t('dataHubTopic')}</span>
               <select value={topic} onChange={(event) => setTopic(event.target.value)}>
@@ -506,12 +597,6 @@ export default function DataHub({ onContributionSubmitted }) {
               <label className="veterinary-field"><span>{t('waterSource')}</span><select value={birdInformation.waterSource} onChange={(event) => updateBirdInformation('waterSource', event.target.value)}><option value="">{t('selectWaterSource')}</option><option value="surface">{t('surfaceWater')}</option><option value="light-tubewell">{t('lightTubewell')}</option><option value="deep-tubewell">{t('deepTubewell')}</option></select></label>
               <label className="veterinary-field"><span>{t('wasteManagement')}</span><textarea maxLength={500} rows="3" value={birdInformation.wasteManagement} onChange={(event) => updateBirdInformation('wasteManagement', event.target.value)} /></label>
             </OptionalFold>
-          </section>
-        )}
-
-        {step === 1 && (
-          <section aria-labelledby="contribute-step-title">
-            <h2 className="pm-step-title" id="contribute-step-title">{contributeSteps[1].label}</h2>
             {isClinicalSignsTopic && (
               <section className="clinical-observation-fields dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700" aria-labelledby="clinical-observation-heading">
                 <h2 id="clinical-observation-heading">{t('clinicalSigns')}</h2>
@@ -530,15 +615,6 @@ export default function DataHub({ onContributionSubmitted }) {
                 </div>
               </section>
             )}
-            {!isClinicalSignsTopic && <label className="veterinary-field">
-              <span>{t('ctbDescription')} <em className="pm-ctb-optional">{t('ctbOptionalTag')}</em></span>
-              <textarea maxLength={3000} rows="5" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder={t('dataHubNotesPlaceholder')} />
-            </label>}
-            {!bookFirst && (
-              <OptionalFold title={t('ctbBookHeading')} hint={t('ctbBookHint')} open={false}>
-                {bookFields}
-              </OptionalFold>
-            )}
             <OptionalFold title={t('contributeMoreOptional')} hint={t('contributeMoreHint2')} open={expandOptional}>
               <label className="veterinary-field"><span>{t('previousIllness')}</span><input maxLength={300} value={birdInformation.previousIllness} onChange={(event) => updateBirdInformation('previousIllness', event.target.value)} /></label>
               <div className="data-hub-field-grid">
@@ -553,53 +629,10 @@ export default function DataHub({ onContributionSubmitted }) {
         {step === 2 && (
           <section aria-labelledby="contribute-step-title">
             <h2 className="pm-step-title" id="contribute-step-title">{contributeSteps[2].label}</h2>
-            <section className="multimodal-upload dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700" aria-labelledby="multimodal-upload-title">
-              <div className="veterinary-section-heading">
-                <span className="veterinary-section-icon"><Icon name="upload" size={18} /></span>
-                <div><h2 id="multimodal-upload-title">{t('multimodalUploadTitle')}</h2><p>{t('multimodalUploadHint')}</p></div>
-              </div>
-              <input ref={fileInput} className="visually-hidden-input" type="file" multiple accept="image/jpeg,image/png,image/webp,audio/*,application/pdf,video/mp4,video/webm,video/quicktime" onChange={(event) => selectFiles(event.target.files)} aria-label={t('multimodalUploadTitle')} />
-              <input ref={imageCameraInput} className="visually-hidden-input" type="file" accept="image/*" capture="environment" onChange={(event) => { selectFiles(event.target.files); event.target.value = '' }} aria-label={t('useLiveCamera')} />
-              <input ref={imageGalleryInput} className="visually-hidden-input" type="file" accept="image/*" multiple onChange={(event) => { selectFiles(event.target.files); event.target.value = '' }} aria-label={t('ctbGallery')} />
-              <input ref={audioFileInput} className="visually-hidden-input" type="file" accept="audio/*" multiple onChange={(event) => { selectFiles(event.target.files); event.target.value = '' }} aria-label={t('ctbAudioFile')} />
-              <input ref={videoCameraInput} className="visually-hidden-input" type="file" accept="video/*" capture="environment" onChange={(event) => { selectFiles(event.target.files); event.target.value = '' }} aria-label={t('useLiveCamera')} />
-              <div className="upload-type-grid">
-                <div className="upload-type-category upload-type-category--images">
-                  <div className="upload-type-category-heading"><Icon name="image" size={17} /><strong>{t('ctbPhotoHeading')}</strong></div>
-                  <div className="upload-type-category-actions">
-                    <button className="upload-type-action upload-type-action--live" type="button" aria-label={t('useLiveCamera')} onClick={() => imageCameraInput.current?.click()}><Icon name="camera" size={15} /><span>{t('ctbCamera')}</span></button>
-                    <button className="upload-type-action upload-type-action--upload" type="button" onClick={() => imageGalleryInput.current?.click()}><Icon name="upload" size={15} /><span>{t('ctbGallery')}</span></button>
-                  </div>
-                </div>
-                <div className="upload-type-category upload-type-category--audio">
-                  <div className="upload-type-category-heading"><Icon name="mic" size={17} /><strong>{t('ctbAudioHeading')}</strong></div>
-                  <div className="upload-type-category-actions">
-                    <VoiceRecorder compact buttonLabel={t('ctbRecord')} buttonAriaLabel={t('recordLiveAudio')} onAudioReady={(blob) => {
-                      const type = (blob.type || 'audio/webm').split(';')[0]
-                      const extension = type.includes('mp4') ? 'm4a' : type.includes('mpeg') ? 'mp3' : 'webm'
-                      selectFiles([new File([blob], `contribution-audio-${Date.now()}.${extension}`, { type })])
-                    }} />
-                    <button className="upload-type-action upload-type-action--upload" type="button" onClick={() => audioFileInput.current?.click()}><Icon name="upload" size={15} /><span>{t('ctbAudioFile')}</span></button>
-                  </div>
-                </div>
-                <div className="upload-type-category upload-type-category--documents">
-                  <div className="upload-type-category-heading"><Icon name="pdf" size={17} /><strong>{t('uploadDocuments')}</strong></div>
-                  <div className="upload-type-category-actions">
-                    <button className="upload-type-action upload-type-action--upload" type="button" onClick={() => fileInput.current?.click()}><Icon name="upload" size={15} /><span>{t('uploadShort')}</span></button>
-                    <button className="upload-type-action upload-type-action--live" type="button" aria-label={t('useLiveCamera')} onClick={() => imageCameraInput.current?.click()}><Icon name="camera" size={15} /><span>{t('liveShort')}</span></button>
-                  </div>
-                </div>
-                <div className="upload-type-category upload-type-category--video">
-                  <div className="upload-type-category-heading"><Icon name="video" size={17} /><strong>{t('uploadVideos')}</strong></div>
-                  <div className="upload-type-category-actions">
-                    <button className="upload-type-action upload-type-action--upload" type="button" onClick={() => fileInput.current?.click()}><Icon name="upload" size={15} /><span>{t('uploadShort')}</span></button>
-                    <button className="upload-type-action upload-type-action--live" type="button" aria-label={t('useLiveCamera')} onClick={() => videoCameraInput.current?.click()}><Icon name="camera" size={15} /><span>{t('liveShort')}</span></button>
-                  </div>
-                </div>
-              </div>
-              {files.length > 0 && <ul className="data-hub-file-list">{files.map((file, index) => <li key={`${file.name}-${file.size}`}><span><Icon name={file.type.startsWith('video/') ? 'video' : file.type.startsWith('audio/') ? 'mic' : file.type === 'application/pdf' ? 'pdf' : 'image'} size={15} />{file.name}</span><button type="button" aria-label={t('removeFile', { name: file.name })} onClick={() => removeFile(index)}><Icon name="remove" size={16} /></button></li>)}</ul>}
-              <p className="upload-size-note">{t('dataHubFileLimits', { count: files.length, size: (totalBytes / (1024 * 1024)).toFixed(1) })}</p>
-            </section>
+            <label className="veterinary-field">
+              <span>{t('ctbDescription')} <em className="pm-ctb-optional">{t('ctbOptionalTag')}</em></span>
+              <textarea maxLength={3000} rows="4" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder={t('dataHubNotesPlaceholder')} />
+            </label>
             <ContributeLocationField value={contribLocation} onChange={(next) => { setContribLocation(next); setToastError('') }} t={t} language={language} />
             <p className="pm-ctb-hint">{t('approximateLocationPrivacy')}</p>
           </section>
