@@ -1,4 +1,5 @@
 import { getLocalTodayDateStr } from './telehealthNotifier.js'
+import { COUNTED_CASE_BOOKINGS_KEY, applyCompletedCase, formatDoctorName } from './vetDirectory.js'
 
 export const DOCTORS_STORAGE_KEY = 'poultrymedix_doctors'
 export const DOCTOR_SCHEDULES_KEY = 'poultrymedix_doctor_schedules_v1'
@@ -9,9 +10,9 @@ export const POULTRYMEDIX_DOCTORS_UPDATED_EVENT = 'poultrymedix:doctors-updated'
 export const POULTRYMEDIX_SLOTS_UPDATED_EVENT = 'poultrymedix:slots-updated'
 export const POULTRYMEDIX_DOCTORS_CHANNEL = 'poultrymedix_doctors_sync'
 
-// No sample doctors. The directory holds only real registered vets: verified reg_vet profiles
-// (list_verified_supervisors RPC, see syncVerifiedDoctorsDirectory) and the signed-in vet's own
-// profile. Kept as an empty export so older imports keep working.
+// No sample doctors. This local list holds verified reg_vet profiles (list_verified_supervisors RPC,
+// used to pick an intern's supervisor) and the signed-in vet's own profile. The doctors farmers book
+// come from lib/vetDirectory.js (list_vet_directory). Kept as an empty export for older imports.
 export const BASELINE_DOCTORS = Object.freeze([])
 
 // Ids of the demo doctors earlier builds wrote into browser storage; stripped on every read.
@@ -46,7 +47,8 @@ function initialsFromName(name) {
 /** Doctor directory row from a real profile (own profile or a list_verified_supervisors row). */
 export function buildDoctorFromProfile(profile) {
   if (!profile?.id) return null
-  const name = String(profile.full_name || '').trim()
+  const rawName = String(profile.full_name || '').trim()
+  const name = formatDoctorName(rawName) || rawName
   return {
     id: String(profile.id),
     name,
@@ -267,10 +269,42 @@ export function findDoctorProfile({ id = '', name = '', regNo = '' } = {}, list 
   return null
 }
 
-export function incrementDoctorServiceCounter({ doctorId = '', doctorName = '', bvcRegNo = '' } = {}) {
+let memoryCountedBookings = []
+
+function readCountedBookings() {
+  const storage = getStorage()
+  if (!storage) return [...memoryCountedBookings]
+  try {
+    const parsed = JSON.parse(storage.getItem(COUNTED_CASE_BOOKINGS_KEY) || '[]')
+    return Array.isArray(parsed) ? parsed : []
+  } catch {
+    return [...memoryCountedBookings]
+  }
+}
+
+function writeCountedBookings(list) {
+  memoryCountedBookings = list
+  const storage = getStorage()
+  if (!storage) return
+  try {
+    storage.setItem(COUNTED_CASE_BOOKINGS_KEY, JSON.stringify(list))
+  } catch {
+    // memory copy kept
+  }
+}
+
+/**
+ * Local completed-case counter (Dev Guest simulation of the server rule): +1 once per booking id.
+ * Resending or editing the prescription of the same booking, ending the call or an Rx without a
+ * booking never adds. Real directory cards show the server count (list_vet_directory).
+ */
+export function incrementDoctorServiceCounter({ doctorId = '', doctorName = '', bvcRegNo = '', bookingId = '' } = {}) {
   const current = getDoctorsDirectory()
   const matched = findDoctorProfile({ id: doctorId, name: doctorName, regNo: bvcRegNo }, current)
   if (!matched) return current
+  const { countedIds, added } = applyCompletedCase(readCountedBookings(), bookingId)
+  if (!added) return current
+  writeCountedBookings(countedIds)
   const next = current.map((doc) => (
     doc.id === matched.id
       ? { ...doc, consultationsServed: (Number(doc.consultationsServed) || 0) + 1 }
@@ -415,6 +449,8 @@ export function filterBookingsForDoctorSession(bookings = [], doctorSession) {
     if (!appt) return false
     if (appt.doctorId && appt.doctorId === doctor.id) return true
     if (appt.bvcRegNo && String(appt.bvcRegNo).toUpperCase() === String(doctor.regNo).toUpperCase()) return true
+    const apptDigits = String(appt.bvcRegNo || '').replace(/\D/g, '')
+    if (apptDigits && apptDigits === String(doctor.regNo || '').replace(/\D/g, '')) return true
     const apptDocName = normalizeDoctorBaseName(appt.doctorName || appt.vetName)
     return Boolean(apptDocName && apptDocName === targetNameBase)
   })
@@ -626,6 +662,26 @@ export function getDoctorAvailabilitySummary(doctorId, referenceTodayStr = getLo
 }
 
 /**
+ * Free slots from now on across the doctor's active dates (today's slots that already started are
+ * not counted). 0 → every slot is filled.
+ */
+export function countOpenUpcomingSlots(doctorId, now = new Date()) {
+  const todayStr = getLocalTodayDateStr(now)
+  const nowHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+  const schedule = getDoctorSchedule(doctorId, todayStr)
+  let open = 0
+  for (const dateStr of schedule.activeDates) {
+    if (dateStr < todayStr) continue
+    for (const slot of getSlotsForDoctorDate(doctorId, dateStr, todayStr)) {
+      if (slot.status !== 'AVAILABLE') continue
+      if (dateStr === todayStr && slot.time <= nowHHMM) continue
+      open += 1
+    }
+  }
+  return open
+}
+
+/**
  * Atomically locks a doctor slot if currently unbooked and present in active schedule.
  * Prevents double-booking and rejects forged lock states.
  */
@@ -745,6 +801,7 @@ export function releaseDoctorTimeSlot({
 }
 
 export function clearMemorySlotStateForTests() {
+  memoryCountedBookings = []
   memorySchedules = {}
   memorySlotLocks = {}
   memoryActiveDoctorSession = { doctorId: '', regNo: '' }

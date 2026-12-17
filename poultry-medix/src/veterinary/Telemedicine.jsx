@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Award, GripHorizontal, GripVertical, Lock, Maximize2, Minimize2 } from 'lucide-react'
+import { GripHorizontal, GripVertical, Lock, Maximize2, Minimize2 } from 'lucide-react'
 import Icon from '../components/Icon.jsx'
 import { saveHistoryEntry, saveUnifiedLog } from './historyStore.js'
 import { notifyPrescriptionDataChanged, prescriptionStorageKeys } from './prescriptionAnalytics.js'
@@ -30,7 +30,7 @@ import {
   getAuthenticatedDoctorSession,
   getDoctorAvailabilitySummary,
   getDoctorLocalizedFields,
-  getDoctorReputationBadges,
+  countOpenUpcomingSlots,
   getDoctorsDirectory,
   getSlotsForDoctorDate,
   incrementDoctorContributionCount,
@@ -124,12 +124,22 @@ import { supabase } from '../lib/supabase.js'
 import { useUser } from '../context/user-context.js'
 import { useLanguage } from '../context/useLanguage.js'
 import {
-  formatDistanceKm,
-  getProfileCoordinates,
-  haversineKm,
-  isFiniteCoordinatePair,
-  resolvePlaceTextCoordinates,
-} from '../lib/geoLocation.js'
+  REAL_VETS,
+  VET_DIRECTORY_REFRESH_MS,
+  buildVetPrescriptionInsert,
+  claimVetDirectoryEntry,
+  fetchVetDirectory,
+  formatDoctorName,
+  getVetBadgeStatus,
+  hasUpcomingBookingWithDoctor,
+  isUuid,
+  isValidBookingId,
+  mergeVetDirectory,
+  readCachedVetDirectory,
+  setMyVetAvailability,
+  vetRowToDoctor,
+  writeWithBookingIdFallback,
+} from '../lib/vetDirectory.js'
 // Personal MFS / bank checkout (docs/MFS_PAYMENTS.md). The gateway checkout (PaymentCheckoutModal)
 // stays in the repo, unused here, until a gateway is plugged back in.
 import MfsCheckoutModal from './MfsCheckoutModal.jsx'
@@ -149,11 +159,14 @@ import { requestSignIn } from '../lib/devAccess.js'
 import DigitalReceiptModal from './DigitalReceiptModal.jsx'
 import ConsultationCallRoom from './ConsultationCallRoom.jsx'
 import DoctorDetailsModal from './DoctorDetailsModal.jsx'
+import VetDirectoryCard from './VetDirectoryCard.jsx'
 import DoctorScheduleManager from './DoctorScheduleManager.jsx'
 import HybridMedicationRow from './HybridMedicationRow.jsx'
 import RxReviewModal from './RxReviewModal.jsx'
 import { OptionalFold, StepHeader, StepNav } from '../components/StepFlow.jsx'
 import './Telemedicine.css'
+
+const VET_DIRECTORY_REFRESH_EVENT = 'poultrymedix:vet-directory-refresh'
 
 const BANGLADESH_DISTRICTS = [
   'Rajshahi',
@@ -348,9 +361,9 @@ export default function Telemedicine() {
   const [attachmentError, setAttachmentError] = useState('')
   const [booking, setBooking] = useState(() => {
     const today = getLocalTodayDateStr()
-    const firstOpen = getDoctorAvailabilitySummary(VETERINARY_DOCTORS[0].id, today).todaySlots.find((s) => s.status === 'AVAILABLE')
+    const firstOpen = getDoctorAvailabilitySummary(REAL_VETS[0].id, today).todaySlots.find((s) => s.status === 'AVAILABLE')
     return {
-      vetId: VETERINARY_DOCTORS[0].id,
+      vetId: REAL_VETS[0].id,
       district: initialPrefill?.district && BANGLADESH_DISTRICTS.includes(initialPrefill.district)
         ? initialPrefill.district
         : 'Rajshahi',
@@ -384,19 +397,13 @@ export default function Telemedicine() {
   const [vetRoomCode, setVetRoomCode] = useState('')
   const [activeVetPatient, setActiveVetPatient] = useState(null)
   const [doctorsList, setDoctorsList] = useState(() => getDoctorsDirectory())
-  // Nearest registered vets first, measured from the saved farm pin (or area centre)
-  const doctorsByDistance = useMemo(() => {
-    const origin = getProfileCoordinates(profile)
-    const rows = doctorsList.map((doc) => {
-      const docCoords = isFiniteCoordinatePair(doc.latitude, doc.longitude)
-        ? { lat: Number(doc.latitude), lng: Number(doc.longitude) }
-        : resolvePlaceTextCoordinates(doc.location)
-      const km = origin && docCoords ? haversineKm(origin.lat, origin.lng, docCoords.lat, docCoords.lng) : Infinity
-      return { doc, distanceKm: Number.isFinite(km) ? km : null }
-    })
-    if (!origin) return rows
-    return rows.slice().sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity))
-  }, [doctorsList, profile])
+  // The doctors farmers book: the real veterinarian directory (list_vet_directory), bundled list
+  // offline / for the Dev Guest. doctorsList above stays for the vet's own profile and supervisors.
+  const [vetDirectoryRows, setVetDirectoryRows] = useState(() => mergeVetDirectory(isDevGuest ? [] : readCachedVetDirectory()))
+  const directoryDoctors = useMemo(() => vetDirectoryRows.map(vetRowToDoctor).filter(Boolean), [vetDirectoryRows])
+  const myDirectoryEntry = useMemo(() => directoryDoctors.find((doc) => doc.isMe) || null, [directoryDoctors])
+  const [availabilityBusy, setAvailabilityBusy] = useState(false)
+  const [availabilityError, setAvailabilityError] = useState('')
   const [slotVersion, setSlotVersion] = useState(0)
   const [pointsRev, setPointsRev] = useState(0)
   const [, setUsePointsDiscount] = useState(false)
@@ -460,11 +467,30 @@ export default function Telemedicine() {
   const [rxDeliveredRecord, setRxDeliveredRecord] = useState(null)
   const [rxSubmitting, setRxSubmitting] = useState(false)
 
-  const selectedVet = findDoctorProfile({ id: booking.vetId }, doctorsList) || doctorsList[0] || VETERINARY_DOCTORS[0]
+  const selectedVet = directoryDoctors.find((doc) => doc.id === booking.vetId) || directoryDoctors[0] || VETERINARY_DOCTORS[0]
   const hasBookableVet = Boolean(selectedVet?.id)
   const detailsModalDoctor = detailsModalDoctorId
-    ? findDoctorProfile({ id: detailsModalDoctorId }, doctorsList)
+    ? (directoryDoctors.find((doc) => doc.id === detailsModalDoctorId) || null)
     : null
+  // Directory doctors first, then the local profiles list, for looking up the doctor of a booking.
+  const bookingDoctorPool = useMemo(() => {
+    const ids = new Set(directoryDoctors.map((doc) => doc.id))
+    return [...directoryDoctors, ...doctorsList.filter((doc) => !ids.has(doc.id))]
+  }, [directoryDoctors, doctorsList])
+  const vetBadgeById = useMemo(() => {
+    void slotVersion
+    void clockMs
+    const today = getLocalTodayDateStr()
+    const map = {}
+    for (const doc of directoryDoctors) {
+      map[doc.id] = getVetBadgeStatus({
+        isAvailable: doc.isAvailable,
+        openSlots: countOpenUpcomingSlots(doc.id),
+        hasUpcomingBooking: hasUpcomingBookingWithDoctor(recentBookings, doc.id, today),
+      })
+    }
+    return map
+  }, [directoryDoctors, recentBookings, slotVersion, clockMs])
 
   // RBAC: Logged-in doctor strictly scoped to their own identity, schedule & queue
   const doctorSession = useMemo(() => (isRegisteredVet
@@ -586,8 +612,8 @@ export default function Telemedicine() {
   const activeRoomCode = activePaidBooking?.roomCode || createCallRoomCode(activePaidBooking?.trxId || '')
   const activeBookingDoctor = useMemo(() => {
     const docName = activePaidBooking?.doctorName || activePaidBooking?.vetName
-    return findDoctorProfile({ id: activePaidBooking?.doctorId, name: docName, regNo: activePaidBooking?.bvcRegNo }, doctorsList) || selectedVet
-  }, [activePaidBooking, doctorsList, selectedVet])
+    return findDoctorProfile({ id: activePaidBooking?.doctorId, name: docName, regNo: activePaidBooking?.bvcRegNo }, bookingDoctorPool) || selectedVet
+  }, [activePaidBooking, bookingDoctorPool, selectedVet])
 
   const scheduleStatus = useMemo(
     () => evaluateConsultationScheduleWindow(activePaidBooking?.bookingDate, activePaidBooking?.bookingTime, clockMs),
@@ -640,6 +666,47 @@ export default function Telemedicine() {
     })
     return () => { active = false }
   }, [selfDoctor, isDevGuest])
+
+  // Veterinarian directory: on open, on window focus / tab return, and every 60 s while visible.
+  useEffect(() => {
+    let cancelled = false
+    async function refresh() {
+      const { rows } = await fetchVetDirectory(supabase, { isDevGuest })
+      if (!cancelled) setVetDirectoryRows(rows)
+    }
+    function onVisible() {
+      if (document.visibilityState === 'visible') refresh()
+    }
+    refresh()
+    window.addEventListener('focus', refresh)
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener(VET_DIRECTORY_REFRESH_EVENT, refresh)
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== 'hidden') refresh()
+    }, VET_DIRECTORY_REFRESH_MS)
+    return () => {
+      cancelled = true
+      window.removeEventListener('focus', refresh)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener(VET_DIRECTORY_REFRESH_EVENT, refresh)
+      window.clearInterval(timer)
+    }
+  }, [isDevGuest])
+
+  // A verified registered vet links their directory card once per session (by BVC number).
+  useEffect(() => {
+    if (!isRegisteredVet || isDevGuest || !isUuid(profile?.id) || !profile?.is_verified) return
+    const flagKey = `poultrymedix_vet_claim_${profile.id}`
+    try {
+      if (window.sessionStorage.getItem(flagKey)) return
+      window.sessionStorage.setItem(flagKey, '1')
+    } catch {
+      // sessionStorage unavailable: claim anyway (the RPC is idempotent)
+    }
+    claimVetDirectoryEntry(supabase).then((claimedId) => {
+      if (claimedId) window.dispatchEvent(new CustomEvent(VET_DIRECTORY_REFRESH_EVENT))
+    })
+  }, [isRegisteredVet, isDevGuest, profile?.id, profile?.is_verified])
 
   useEffect(() => {
     function syncDoctorsOnly() {
@@ -1064,6 +1131,8 @@ export default function Telemedicine() {
       bvcRegNo: matchedDoc.regNo,
       clinicDetails: matchedDoc.clinic,
       digitalSignature: `${matchedDoc.name} (${matchedDoc.regNo})`,
+      bookingId: isValidBookingId(appt.trxId) ? appt.trxId : '',
+      farmerUserId: isUuid(appt.farmerUserId) ? appt.farmerUserId : '',
       farmerName: appt.farmerName || '',
       farmName: appt.farmName || appt.shedName || '',
       district: appt.district || 'Rajshahi',
@@ -1100,6 +1169,10 @@ export default function Telemedicine() {
   function validateBookingFormReady({ skipConsent = false, skipManualRequired = false } = {}) {
     if (!hasBookableVet) {
       setSlotError(t('emptyVetDirectory'))
+      return false
+    }
+    if (selectedVet.isAvailable === false) {
+      setSlotError(t('vetNotTakingBookingsNote'))
       return false
     }
     if (!skipConsent && !consentAccepted) {
@@ -1289,7 +1362,7 @@ export default function Telemedicine() {
       attachedPrescriptions,
       uploadedAttachments: snapAttachments,
     } = flockSnap
-    const matchedDoc = findDoctorProfile({ id: selectedVet.id, name: receipt.doctorName, regNo: receipt.bvcRegNo }, doctorsList) || selectedVet
+    const matchedDoc = findDoctorProfile({ id: selectedVet.id, name: receipt.doctorName, regNo: receipt.bvcRegNo }, bookingDoctorPool) || selectedVet
     const farmerClientId = getOrCreateFarmerClientId()
 
     const lockResult = lockDoctorTimeSlot({
@@ -1297,6 +1370,7 @@ export default function Telemedicine() {
       date: receipt.bookingDate || booking.date,
       time: receipt.bookingTime || booking.time,
       farmerId: farmerClientId,
+      farmerUserId: isUuid(profile?.id) ? profile.id : '',
       farmerName: receipt.farmerName,
       bookingId: receipt.trxId,
     })
@@ -1341,6 +1415,7 @@ export default function Telemedicine() {
       discountAppliedBdt: appliedDiscountBdt,
       doctorId: matchedDoc?.id || selectedVet.id,
       farmerId: farmerClientId,
+      farmerUserId: isUuid(profile?.id) ? profile.id : '',
       vetDegrees: matchedDoc?.degrees || selectedVet.degrees,
       roomCode,
       roomId: roomCode,
@@ -1406,6 +1481,7 @@ export default function Telemedicine() {
         roomCode,
         doctorId: matchedDoc?.id || selectedVet.id,
         farmerId: farmerClientId,
+        farmerUserId: isUuid(profile?.id) ? profile.id : '',
         doctorName: enrichedReceipt.doctorName,
         vetName: enrichedReceipt.doctorName,
         vetDegrees: matchedDoc?.degrees || selectedVet.degrees,
@@ -1497,7 +1573,7 @@ export default function Telemedicine() {
   function handleFarmerCancelBooking(item) {
     const roomSignal = activeRooms[item.roomCode]
     const sessionStarted = Boolean(roomSignal?.status === 'DOCTOR_CALLING' || roomSignal?.status === 'COMPLETED')
-    const docMatch = findDoctorProfile({ id: item.doctorId, name: item.doctorName || item.vetName, regNo: item.bvcRegNo }, doctorsList) || { id: item.doctorId || '' }
+    const docMatch = findDoctorProfile({ id: item.doctorId, name: item.doctorName || item.vetName, regNo: item.bvcRegNo }, bookingDoctorPool) || { id: item.doctorId || '' }
     const release = releaseDoctorTimeSlot({
       doctorId: docMatch.id,
       date: item.bookingDate,
@@ -1664,12 +1740,8 @@ export default function Telemedicine() {
       setActiveRooms(getActiveRoomCalls())
     }
 
-    const updatedDocs = incrementDoctorServiceCounter({
-      doctorId: resolvedDoctorObj.id,
-      doctorName: resolvedDoctorObj.name,
-      bvcRegNo: resolvedDoctorObj.regNo,
-    })
-    setDoctorsList(updatedDocs)
+    // Ending a call does not count a case: a case is counted once, when the final prescription of the
+    // booking is sent (persistFinalizedPrescription / server trigger).
 
     if (isRegisteredVet) {
       awardVerifiedRolePoints({
@@ -1707,8 +1779,20 @@ export default function Telemedicine() {
     })
 
     setCallSessionNotice(language === 'bn'
-      ? `${resolvedDoctorObj.name} (${resolvedDoctorObj.regNo})-এর সাথে ${sessionInfo.callType === 'Video' ? 'ভিডিও' : 'অডিও'} কল [${resolvedRoomId}] (${sessionInfo.duration}) সম্পন্ন হয়েছে ও সেবা কাউন্টার হালনাগাদ করা হয়েছে।`
-      : `${sessionInfo.callType} consultation with ${resolvedDoctorObj.name} [${resolvedRoomId}] (${sessionInfo.duration}) logged & consultation counter updated (+1).`)
+      ? `${resolvedDoctorObj.name} (${resolvedDoctorObj.regNo})-এর সাথে ${sessionInfo.callType === 'Video' ? 'ভিডিও' : 'অডিও'} কল [${resolvedRoomId}] (${sessionInfo.duration}) সম্পন্ন ও লগ করা হয়েছে।`
+      : `${sessionInfo.callType} consultation with ${resolvedDoctorObj.name} [${resolvedRoomId}] (${sessionInfo.duration}) logged.`)
+  }
+
+  async function handleToggleMyAvailability(nextAvailable) {
+    if (!myDirectoryEntry || availabilityBusy) return
+    setAvailabilityBusy(true)
+    setAvailabilityError('')
+    // Show the change at once; the refetch below brings the server value.
+    setVetDirectoryRows((rows) => rows.map((row) => (row.id === myDirectoryEntry.id ? { ...row, is_available: nextAvailable } : row)))
+    const result = await setMyVetAvailability(supabase, nextAvailable)
+    if (!result.ok) setAvailabilityError(t('vetAvailabilitySaveError'))
+    window.dispatchEvent(new CustomEvent(VET_DIRECTORY_REFRESH_EVENT))
+    setAvailabilityBusy(false)
   }
 
   function printPrescription() {
@@ -1802,11 +1886,13 @@ export default function Telemedicine() {
       bvcRegNo: isInternVet ? (activeSupervisorDoctor?.regNo || activeDoc.regNo) : activeDoc.regNo,
       clinicDetails: isInternVet ? (activeSupervisorDoctor?.clinic || activeDoc.clinic) : activeDoc.clinic,
       digitalSignature: `${activeDoc.name} (${activeDoc.regNo})`,
+      bookingId: '',
+      farmerUserId: '',
       preparedByName: isInternVet ? (profile?.full_name || 'Intern Veterinarian') : '',
     })
   }
 
-  async function persistFinalizedPrescription(structuredPrescription, formattedMeds) {
+  async function persistFinalizedPrescription(structuredPrescription, formattedMeds, { insertOnServer = false } = {}) {
     const nowIso = structuredPrescription.timestamp || new Date().toISOString()
     const activeRoom = vetRoomCode || activeVetPatient?.roomCode || ''
     const matchedDoc = findDoctorProfile(
@@ -1815,11 +1901,35 @@ export default function Telemedicine() {
     ) || { ...VETERINARY_DOCTORS[0], id: prescription.vetId || '' }
     savePrescriptionLog(structuredPrescription)
     broadcastLivePrescription({ roomCode: activeRoom, prescription: structuredPrescription })
+    // Local count (Dev Guest simulation): once per booking id; resending / editing never adds.
     setDoctorsList(incrementDoctorServiceCounter({
       doctorId: matchedDoc.id,
       doctorName: structuredPrescription.vetName,
       bvcRegNo: structuredPrescription.bvcRegNo,
+      bookingId: structuredPrescription.bookingId,
     }))
+
+    // Server copy of a registered vet's final prescription. The server counts the booking once
+    // (vet_completed_cases); a failure keeps the local flow as it is.
+    if (insertOnServer && !isDevGuest) {
+      const row = buildVetPrescriptionInsert({
+        rxCode: structuredPrescription.rxCode,
+        vetUserId: profile?.id,
+        bookingId: structuredPrescription.bookingId,
+        farmerUserId: structuredPrescription.farmerUserId,
+        record: structuredPrescription,
+        medications: formattedMeds,
+      })
+      if (row) {
+        try {
+          const { error } = await writeWithBookingIdFallback((payload) => supabase.from('prescriptions').insert(payload), row)
+          if (error) console.warn('[rx] Prescription kept on this device:', error.message || error)
+        } catch {
+          // Offline: the local record stands
+        }
+      }
+    }
+    window.dispatchEvent(new CustomEvent(VET_DIRECTORY_REFRESH_EVENT))
 
     const stored = JSON.parse(localStorage.getItem('poultry-telemedicine-prescriptions') || '[]')
     const legacyRecord = { ...structuredPrescription, savedAt: nowIso }
@@ -1945,11 +2055,13 @@ export default function Telemedicine() {
         status: 'approved',
         roomId: activeRoom,
         roomCode: activeRoom,
+        bookingId: [prescription.bookingId, activeVetPatient?.trxId].find((id) => isValidBookingId(id)) || '',
+        farmerUserId: [prescription.farmerUserId, activeVetPatient?.farmerUserId].find((id) => isUuid(id)) || '',
         shedId: activeVetPatient?.shedId || '',
         shedName: activeVetPatient?.shedName || prescription.farmName || '',
         timestamp: nowIso,
         formattedDate: new Date(nowIso).toLocaleString(),
-        vetName: prescription.vetName || matchedDoc.name,
+        vetName: formatDoctorName(prescription.vetName) || matchedDoc.name,
         vetDegrees: prescription.vetDegrees || matchedDoc.degrees,
         bvcRegNo: prescription.bvcRegNo || prescription.registrationNumber || matchedDoc.regNo,
         clinicDetails: prescription.clinicDetails || matchedDoc.clinic,
@@ -1977,7 +2089,7 @@ export default function Telemedicine() {
         doctorSession,
       })
 
-      await persistFinalizedPrescription(structuredPrescription, formattedMeds)
+      await persistFinalizedPrescription(structuredPrescription, formattedMeds, { insertOnServer: true })
 
       awardVerifiedRolePoints({
         supabaseClient: supabase,
@@ -2045,82 +2157,22 @@ export default function Telemedicine() {
             <strong>{t('doctorDirectoryTitle')}</strong>
             <small>{t('doctorDirectorySubtitle')}</small>
           </div>
-          {doctorsByDistance.length === 0 && <p className="pm-empty-state">{t('emptyVetDirectory')}</p>}
-          <div className="pmx-specialist-grid">
-            {doctorsByDistance.map(({ doc, distanceKm }) => {
-              const isSelectedDoc = doc.id === selectedVet.id
-              const locDoc = getDoctorLocalizedFields(doc, language)
-              const availSummary = getDoctorAvailabilitySummary(doc.id, getLocalTodayDateStr())
-              const repBadges = getDoctorReputationBadges(doc)
-              return (
-                <button
-                  key={`${doc.id}-${slotVersion}`}
-                  type="button"
-                  className={`pmx-specialist-card${isSelectedDoc ? ' is-selected' : ''}`}
-                  onClick={() => {
-                    updateBooking('vetId', doc.id)
-                    setDetailsModalDoctorId(doc.id)
-                  }}
-                >
-                  <div className="pmx-specialist-card-top">
-                    <span className={`pmx-doc-avatar-badge is-${doc.avatarTone || 'emerald'}`} aria-hidden="true">
-                      {doc.avatarInitials || 'DR'}
-                    </span>
-                    <div className="pmx-specialist-card-info">
-                      <strong>{locDoc.displayName}</strong>
-                      <span>{locDoc.displayDegrees}</span>
-                      <small>{locDoc.displayClinic}</small>
-                    </div>
-                  </div>
-                  <div className="pmx-specialist-stats">
-                    <span>
-                      {toLocaleDigits(doc.experienceYears, language)} {t('doctorExpYearsLabel')}
-                    </span>
-                    <span>•</span>
-                    <span>
-                      {toLocaleDigits(doc.consultationsServed, language)} {t('doctorServedLabel')}
-                    </span>
-                    <span>•</span>
-                    <span>{locDoc.displayLocation}</span>
-                    {distanceKm !== null && (
-                      <>
-                        <span>•</span>
-                        <span>{formatDistanceKm(distanceKm, language)}</span>
-                      </>
-                    )}
-                  </div>
-                  {repBadges.length > 0 && (
-                    <div className="pmx-doc-reputation-row">
-                      {repBadges.map((badge) => (
-                        <span key={badge.id} className={`pmx-doc-reputation-pill is-${badge.tone}`}>
-                          <Award size={11} aria-hidden="true" />
-                          <span>{language === 'bn' ? badge.labelBn : badge.labelEn}</span>
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                  <div className="pmx-specialist-card-footer">
-                    {availSummary.badgeStatus === 'available' ? (
-                      <span className="pmx-slot-status-badge is-available">
-                        ● {t('doctorAvailableTodayBadge', { count: toLocaleDigits(availSummary.availableSlots, language) })}
-                      </span>
-                    ) : (
-                      <div className="pmx-fully-booked-stack">
-                        <span className="pmx-slot-status-badge is-full">
-                          {t('doctorFullyBookedBadge')}
-                        </span>
-                        {availSummary.nextAvailableDate && (
-                          <small className="pmx-next-available-note">
-                            {t('doctorNextAvailableLabel', { date: toLocaleDigits(availSummary.nextAvailableDate, language) })}
-                          </small>
-                        )}
-                      </div>
-                    )}
-                    <span className="pmx-card-action-hint">{t('docViewProfileAndSlots')} →</span>
-                  </div>
-                </button>
-              )
-            })}
+          {directoryDoctors.length === 0 && <p className="pm-empty-state">{t('emptyVetDirectory')}</p>}
+          <div className="pmx-vet-grid" data-vet-grid>
+            {directoryDoctors.map((doc) => (
+              <VetDirectoryCard
+                key={doc.id}
+                doctor={doc}
+                badgeStatus={vetBadgeById[doc.id] || 'unavailable'}
+                isSelected={doc.id === selectedVet.id}
+                language={language}
+                t={t}
+                onOpen={(doctorId) => {
+                  updateBooking('vetId', doctorId)
+                  setDetailsModalDoctorId(doctorId)
+                }}
+              />
+            ))}
           </div>
 
           <div className="pmx-selected-slot-banner">
@@ -2553,14 +2605,14 @@ export default function Telemedicine() {
             </h3>
             <div className="grid gap-2.5 sm:grid-cols-2">
               {recentBookings.slice(0, 6).map((item) => {
-                const matchedDoc = findDoctorProfile({ id: item.doctorId, name: item.vetName || item.doctorName, regNo: item.bvcRegNo }, doctorsList)
+                const matchedDoc = findDoctorProfile({ id: item.doctorId, name: item.vetName || item.doctorName, regNo: item.bvcRegNo }, bookingDoctorPool)
                 const locDoc = getDoctorLocalizedFields(matchedDoc, language)
                 const sessionActiveOrDone = Boolean(activeRooms[item.roomCode]?.status)
                 return (
                   <div key={item.id} className="pmx-scheduled-booking-card rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs dark:border-gray-700 dark:bg-gray-900">
                     <div className="pmx-booking-header-row">
                       <strong className="pmx-booking-doc-name text-emerald-800 dark:text-emerald-400">
-                        {locDoc.displayName || item.vetName || item.doctorName}
+                        {locDoc.displayName || formatDoctorName(item.vetName || item.doctorName)}
                       </strong>
                       <span className="pmx-booking-slot-pill">
                         {toLocaleDigits(item.bookingDate || t('today'), language)} • {formatSlotTimeDisplay(item.bookingTime, language)}
@@ -2638,12 +2690,27 @@ export default function Telemedicine() {
                 </div>
               </div>
               <div className="pmx-doctor-personal-metrics">
-                <span className="pmx-served-counter-pill">
-                  {toLocaleDigits(myDoctorProfile.consultationsServed, language)} {t('doctorServedLabel')}
-                </span>
-                <span className="pmx-booking-slot-pill">
-                  {toLocaleDigits(myDoctorProfile.experienceYears, language)} {t('doctorExpYearsLabel')}
-                </span>
+                {(myDirectoryEntry || isDevGuest) && (
+                  <span className="pmx-served-counter-pill" data-vet-my-cases>
+                    {t('vetCasesCompletedLine', {
+                      count: toLocaleDigits(myDirectoryEntry ? myDirectoryEntry.completedCasesCount : (myDoctorProfile.consultationsServed || 0), language),
+                    })}
+                  </span>
+                )}
+                {myDirectoryEntry && (
+                  <label className="pmx-vet-availability-switch" data-vet-availability-switch>
+                    <input
+                      type="checkbox"
+                      role="switch"
+                      checked={myDirectoryEntry.isAvailable}
+                      aria-checked={myDirectoryEntry.isAvailable}
+                      disabled={availabilityBusy}
+                      onChange={(event) => handleToggleMyAvailability(event.target.checked)}
+                    />
+                    <span>{t('vetTakingBookingsLabel')}</span>
+                  </label>
+                )}
+                {availabilityError && <small className="pmx-next-available-note" role="alert">{availabilityError}</small>}
               </div>
             </header>
           )
@@ -3247,7 +3314,7 @@ export default function Telemedicine() {
               )}
               <header className="prescription-pad-header">
                 <div className="prescription-pad-brand"><span className="prescription-pad-logo"><Icon name="stethoscope" size={21} /></span><div><strong>{prescription.clinicDetails || t('rxClinicDefault')}</strong><span>{t('rxPadHeader')}</span></div></div>
-                <div className="prescription-pad-vet"><strong>{formatVetHeaderDisplay(prescription.vetName, prescription.vetDegrees) || t('rxVetDefault')}</strong><span>{prescription.registrationNumber ? `${t('rxRegPrefix')} ${prescription.registrationNumber}` : t('rxRegDefault')}</span></div>
+                <div className="prescription-pad-vet"><strong>{formatVetHeaderDisplay(formatDoctorName(prescription.vetName), prescription.vetDegrees) || t('rxVetDefault')}</strong><span>{prescription.registrationNumber ? `${t('rxRegPrefix')} ${prescription.registrationNumber}` : t('rxRegDefault')}</span></div>
               </header>
               <div className="prescription-pad-rule" />
               <div className="prescription-preview-title"><span>{t('rxTitleUpper')}</span><time>{new Date().toLocaleDateString(language === 'bn' ? 'bn-BD' : undefined)}</time></div>
@@ -3386,7 +3453,9 @@ export default function Telemedicine() {
 
       {detailsModalDoctor && (
         <DoctorDetailsModal
+          key={detailsModalDoctor.id}
           doctor={detailsModalDoctor}
+          badgeStatus={vetBadgeById[detailsModalDoctor.id] || 'unavailable'}
           initialDate={booking.date}
           initialTime={booking.vetId === detailsModalDoctor.id ? booking.time : ''}
           slotVersion={slotVersion}

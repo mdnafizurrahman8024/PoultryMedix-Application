@@ -125,7 +125,10 @@ test('launch splash lifts away after the minimum time and the app slides in', as
   const root = { classList: { add: (c) => rootClasses.add(c) } }
   const doc = { getElementById: (id) => ({ 'pm-splash': splash, root })[id] ?? null }
   assert.equal(dismissLaunchSplash({ minMs: 0, doc }), true)
-  await new Promise((r) => setTimeout(r, 560))
+  // Wait for the fade-out timer; poll instead of one fixed sleep so a busy machine doesn't fail it.
+  for (let waited = 0; !removed && waited < 2000; waited += 50) {
+    await new Promise((r) => setTimeout(r, 50))
+  }
   assert.ok(classes.has('pm-splash--out'))
   assert.ok(rootClasses.has('pm-root-enter'))
   assert.equal(removed, true)

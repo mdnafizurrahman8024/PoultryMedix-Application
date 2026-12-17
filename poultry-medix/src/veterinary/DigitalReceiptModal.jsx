@@ -12,6 +12,7 @@ import { buildDigitalReceiptMarkup } from '../lib/paymentAdapter.js'
 import { isPaymentSettled, paymentStatusKey } from '../lib/mfsPayments.js'
 import DocWatermark from '../components/DocWatermark.jsx'
 import { useLanguage } from '../context/useLanguage.js'
+import { formatDoctorName } from '../lib/vetDirectory.js'
 import './MfsCheckout.css'
 
 export default function DigitalReceiptModal({
@@ -124,7 +125,7 @@ export default function DigitalReceiptModal({
             <div className="pmx-receipt-grid">
               <div>
                 <small>{t('checkoutDoctorLabel')}</small>
-                <strong>{receipt.doctorName || receipt.vetName}</strong>
+                <strong>{formatDoctorName(receipt.doctorName || receipt.vetName)}</strong>
                 <span>{receipt.bvcRegNo}</span>
               </div>
               <div>

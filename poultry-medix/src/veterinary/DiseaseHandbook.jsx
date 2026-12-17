@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom'
 import {
   Award,
   BookOpen,
+  Baseline,
+  Bold,
   Bookmark,
   ChevronDown,
   ChevronRight,
@@ -19,6 +21,7 @@ import {
   Printer,
   Redo2,
   Search,
+  Share2,
   ShieldCheck,
   StickyNote,
   Stethoscope,
@@ -29,6 +32,14 @@ import {
   ZoomIn,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase.js'
+import {
+  TEXT_COLORS,
+  applyMarkAction,
+  isEmptyMark,
+  markClassName,
+  markMenuItems,
+  markState,
+} from '../lib/handbookMarkLogic.js'
 import {
   annotationChangeToApply,
   annotationScope,
@@ -158,7 +169,8 @@ function AnnotatedTextBlock({
           <mark
             key={`${ann.id}-${idx}`}
             data-hl-id={ann.id}
-            className={`pmx-hb-mark is-${ann.color}${ann.bold ? ' is-bold' : ''}${ann.underline ? ' is-underline' : ''}`}
+            className={markClassName(ann)}
+            data-hb-mark={markMenuItems(ann).join(' ')}
             onClick={(event) => {
               event.stopPropagation()
               const rect = event.currentTarget.getBoundingClientRect()
@@ -206,9 +218,9 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
   const [floatingToolbar, setFloatingToolbar] = useState(null)
   const [toolbarNoteOpen, setToolbarNoteOpen] = useState(false)
   const [toolbarNoteText, setToolbarNoteText] = useState('')
-  const [toolbarBold, setToolbarBold] = useState(false)
-  const [toolbarUnderline, setToolbarUnderline] = useState(false)
-  const [toolbarColor, setToolbarColor] = useState('yellow')
+  // Formatting of the span the toolbar sits on (see lib/handbookMarkLogic.js).
+  const [toolbarMark, setToolbarMark] = useState(() => markState(null))
+  const [toolbarPaletteOpen, setToolbarPaletteOpen] = useState(false)
 
   // Undo / Redo of highlight changes in this reader (lib/annotationHistory.js).
   const [annotationHistory, setAnnotationHistory] = useState(createAnnotationHistory)
@@ -429,12 +441,17 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
       const diseaseId = startBlock.dataset.annDisease
       const matchedChapter = chaptersRaw.find((c) => c.id === diseaseId)
 
+      const sectionKey = startBlock.dataset.annSection
+      const existing = loadHandbookAnnotations(annotationUserId).highlights.find((h) => h.diseaseId === diseaseId
+        && h.sectionKey === sectionKey && h.startOffset === startOffset && h.endOffset === endOffset)
       setFloatingToolbar({
-        mode: 'create',
+        kind: 'selection',
+        mode: existing ? 'edit' : 'create',
+        id: existing?.id,
         diseaseId,
         diseaseTitleEn: matchedChapter?.title_en || '',
         diseaseTitleBn: matchedChapter?.title_bn || '',
-        sectionKey: startBlock.dataset.annSection,
+        sectionKey,
         sectionLabel: startBlock.dataset.annLabel || '',
         lang: startBlock.dataset.annLang || language,
         startOffset,
@@ -444,10 +461,9 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
         anchorBottom: rect.bottom,
         anchorX: rect.left + rect.width / 2,
       })
-      setToolbarBold(false)
-      setToolbarUnderline(false)
-      setToolbarColor('yellow')
-      setToolbarNoteText('')
+      setToolbarMark(markState(existing))
+      setToolbarPaletteOpen(false)
+      setToolbarNoteText(existing?.note || '')
       setToolbarNoteOpen(false)
     }
 
@@ -464,6 +480,7 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
       if (!sel || sel.isCollapsed) {
         setFloatingToolbar(null)
         setToolbarNoteOpen(false)
+        setToolbarPaletteOpen(false)
       }
     }
 
@@ -475,7 +492,7 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
       if (selectionDebounceRef.current) clearTimeout(selectionDebounceRef.current)
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current)
     }
-  }, [chaptersRaw, contribTargetDisease, language, lightboxImage, suggestEdit])
+  }, [annotationUserId, chaptersRaw, contribTargetDisease, language, lightboxImage, suggestEdit])
 
   // Keeps the selection toolbar inside the viewport: above the selection, or below it when there is
   // no room; it wraps onto more rows on narrow screens (≤ 360 px) instead of being clipped.
@@ -494,7 +511,7 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
     if (top < margin) top = Math.min(viewportH - height - margin, floatingToolbar.anchorBottom + margin)
     el.style.left = `${left}px`
     el.style.top = `${Math.max(margin, top)}px`
-  }, [floatingToolbar, toolbarNoteOpen])
+  }, [floatingToolbar, toolbarNoteOpen, toolbarPaletteOpen])
 
   function handleJumpToChapter(chapterId) {
     setActiveChapterId(chapterId)
@@ -533,8 +550,11 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
     }
   }
 
+  // Tapping a saved mark opens a small popover with only that mark's own actions.
   function handleOpenExistingHighlight(ann, rect) {
+    window.getSelection?.()?.removeAllRanges?.()
     setFloatingToolbar({
+      kind: 'mark',
       mode: 'edit',
       id: ann.id,
       diseaseId: ann.diseaseId,
@@ -550,11 +570,10 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
       anchorBottom: rect.bottom,
       anchorX: rect.left + rect.width / 2,
     })
-    setToolbarColor(ann.color || 'yellow')
-    setToolbarBold(Boolean(ann.bold))
-    setToolbarUnderline(Boolean(ann.underline))
+    setToolbarMark(markState(ann))
+    setToolbarPaletteOpen(false)
     setToolbarNoteText(ann.note || '')
-    setToolbarNoteOpen(Boolean(ann.note))
+    setToolbarNoteOpen(false)
   }
 
   function sameSpanAs(target) {
@@ -565,20 +584,31 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
       h.endOffset === target.endOffset
   }
 
-  function commitToolbarHighlight(overrides = {}, closeAfter = false) {
+  function closeFloatingToolbar() {
+    window.getSelection?.()?.removeAllRanges?.()
+    setFloatingToolbar(null)
+    setToolbarNoteOpen(false)
+    setToolbarPaletteOpen(false)
+  }
+
+  // Saves the span with `nextMark`. A span left with no mark at all is deleted instead (Undo puts it back).
+  function commitToolbarHighlight(nextMark, closeAfter = false) {
     if (!floatingToolbar) return
-    const nextColor = overrides.color ?? toolbarColor
-    const nextBold = overrides.bold ?? toolbarBold
-    const nextUnderline = overrides.underline ?? toolbarUnderline
-    const nextNote = overrides.note ?? toolbarNoteText
     const editingId = floatingToolbar.mode === 'edit' ? floatingToolbar.id : undefined
     // The record as it was (null when this creates it), for Undo.
     const before = editingId
       ? findHighlightAnnotation(annotationUserId, editingId)
       : (loadHandbookAnnotations(annotationUserId).highlights.find(sameSpanAs(floatingToolbar)) || null)
 
+    if (isEmptyMark(nextMark)) {
+      if (before) deleteHighlightWithHistory(before.id)
+      if (closeAfter || floatingToolbar.kind === 'mark') closeFloatingToolbar()
+      else setFloatingToolbar((prev) => (prev ? { ...prev, mode: 'create', id: undefined } : null))
+      return
+    }
+
     const updated = upsertHighlightAnnotation(annotationUserId, {
-      id: editingId,
+      id: editingId || before?.id,
       diseaseId: floatingToolbar.diseaseId,
       diseaseTitleEn: floatingToolbar.diseaseTitleEn,
       diseaseTitleBn: floatingToolbar.diseaseTitleBn,
@@ -587,10 +617,11 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
       startOffset: floatingToolbar.startOffset,
       endOffset: floatingToolbar.endOffset,
       text: floatingToolbar.text,
-      color: nextColor,
-      bold: nextBold,
-      underline: nextUnderline,
-      note: nextNote,
+      color: nextMark.color,
+      bold: nextMark.bold,
+      underline: nextMark.underline,
+      textColor: nextMark.textColor,
+      note: nextMark.note,
       lang: floatingToolbar.lang,
     })
 
@@ -601,26 +632,21 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
       setFloatingToolbar((prev) => (prev ? { ...prev, mode: 'edit', id: savedMatch.id } : null))
     }
 
-    if (closeAfter) {
-      window.getSelection?.()?.removeAllRanges?.()
-      setFloatingToolbar(null)
-      setToolbarNoteOpen(false)
-    }
+    if (closeAfter) closeFloatingToolbar()
+  }
+
+  // One toolbar / popover action (Highlight, Bold, Text colour, Remove …) applied and saved at once.
+  function applyToolbarAction(action, value, closeAfter = false) {
+    const next = applyMarkAction(toolbarMark, action, value)
+    setToolbarMark(next)
+    if (action === 'set-note' || action === 'delete-note') setToolbarNoteText(next.note)
+    commitToolbarHighlight(next, closeAfter)
   }
 
   function deleteHighlightWithHistory(annotationId) {
     const before = findHighlightAnnotation(annotationUserId, annotationId)
     deleteHighlightAnnotation(annotationUserId, annotationId)
     if (before) setAnnotationHistory((history) => recordAnnotationChange(history, { before, after: null }))
-  }
-
-  function handleDeleteFloatingHighlight() {
-    if (floatingToolbar?.id) {
-      deleteHighlightWithHistory(floatingToolbar.id)
-    }
-    window.getSelection?.()?.removeAllRanges?.()
-    setFloatingToolbar(null)
-    setToolbarNoteOpen(false)
   }
 
   // Undo / Redo touch only the one highlight record of that change (bookmarks, other notes and the
@@ -638,15 +664,12 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
       const sameRecord = record && (floatingToolbar.id === record.id || sameSpanAs(floatingToolbar)(record))
       if (sameRecord) {
         setFloatingToolbar((prev) => (prev ? { ...prev, mode: 'edit', id: record.id } : null))
-        setToolbarColor(record.color || 'yellow')
-        setToolbarBold(Boolean(record.bold))
-        setToolbarUnderline(Boolean(record.underline))
+        setToolbarMark(markState(record))
         setToolbarNoteText(record.note || '')
       } else if (change.type === 'delete' && floatingToolbar.id === change.id) {
-        setFloatingToolbar((prev) => (prev ? { ...prev, mode: 'create', id: undefined } : null))
-        setToolbarColor('yellow')
-        setToolbarBold(false)
-        setToolbarUnderline(false)
+        if (floatingToolbar.kind === 'mark') closeFloatingToolbar()
+        else setFloatingToolbar((prev) => (prev ? { ...prev, mode: 'create', id: undefined } : null))
+        setToolbarMark(markState(null))
         setToolbarNoteText('')
       }
     }
@@ -670,6 +693,17 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
       const copied = document.execCommand?.('copy')
       area.remove()
       showToast(t(copied ? 'handbookCopied' : 'handbookCopyFailed'), 2200)
+    }
+  }
+
+  // Share sheet of the device (phones, some desktops); the button is hidden where there is none.
+  async function handleShareSelection() {
+    const text = floatingToolbar?.text || ''
+    if (!text || typeof navigator === 'undefined' || typeof navigator.share !== 'function') return
+    try {
+      await navigator.share({ text })
+    } catch {
+      // Cancelled by the user, or not allowed here: nothing to do.
     }
   }
 
@@ -804,6 +838,8 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
   const toolbarScope = floatingToolbar ? annotationScope({ diseaseId: floatingToolbar.diseaseId, sectionKey: floatingToolbar.sectionKey }) : ''
   const toolbarCanUndo = canUndo(annotationHistory, toolbarScope)
   const toolbarCanRedo = canRedo(annotationHistory, toolbarScope)
+  const toolbarMarkItems = floatingToolbar?.kind === 'mark' ? markMenuItems(toolbarMark) : []
+  const canShareSelection = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
   const currentChapter = chaptersRaw.find((ch) => ch.id === (suggestEdit?.chapterId || effectiveActiveChapterId)) || null
 
   const renderTocList = () => (
@@ -1387,65 +1423,143 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
           aria-label={t('handbookHighlighterToolbarLabel')}
           data-hb="selection-toolbar"
         >
-          <div className="pmx-hb-float-row">
-            <div className="pmx-hb-color-dots" role="group" aria-label={t('handbookHighlightColorsLabel')}>
-              {HIGHLIGHT_COLORS.map((colorObj) => (
+          {floatingToolbar.kind === 'mark' ? (
+            <div className="pmx-hb-float-row" data-hb="mark-popover" data-hb-mark-id={floatingToolbar.id || ''}>
+              {toolbarMarkItems.includes('highlight-colors') && (
+                <div className="pmx-hb-color-dots" role="group" aria-label={t('handbookHighlightColorsLabel')}>
+                  {HIGHLIGHT_COLORS.map((colorObj) => (
+                    <button
+                      key={colorObj.id}
+                      type="button"
+                      className={`pmx-hb-color-dot${toolbarMark.color === colorObj.id ? ' is-selected' : ''}`}
+                      style={{ backgroundColor: colorObj.hex, borderColor: colorObj.border }}
+                      title={isBn ? colorObj.labelBn : colorObj.labelEn}
+                      aria-label={isBn ? colorObj.labelBn : colorObj.labelEn}
+                      aria-pressed={toolbarMark.color === colorObj.id}
+                      data-hb-color={colorObj.id}
+                      onClick={() => applyToolbarAction('set-highlight-color', colorObj.id)}
+                    />
+                  ))}
+                </div>
+              )}
+              {toolbarMarkItems.includes('remove-highlight') && (
+                <button type="button" className="pmx-hb-fmt-btn is-danger" data-hb-action="remove-highlight" onClick={() => applyToolbarAction('remove-highlight')}>
+                  <Highlighter size={13} aria-hidden="true" />
+                  <span>{t('handbookRemoveHighlight')}</span>
+                </button>
+              )}
+              {toolbarMarkItems.includes('remove-bold') && (
+                <button type="button" className="pmx-hb-fmt-btn is-danger" data-hb-action="remove-bold" onClick={() => applyToolbarAction('remove-bold')}>
+                  <Bold size={13} aria-hidden="true" />
+                  <span>{t('handbookRemoveBold')}</span>
+                </button>
+              )}
+              {toolbarMarkItems.includes('text-colors') && (
+                <div className="pmx-hb-color-dots" role="group" aria-label={t('handbookTextColorBtn')}>
+                  {TEXT_COLORS.map((colorObj) => (
+                    <button
+                      key={colorObj.id}
+                      type="button"
+                      className={`pmx-hb-text-dot is-${colorObj.id}${toolbarMark.textColor === colorObj.id ? ' is-selected' : ''}`}
+                      title={t(colorObj.labelKey)}
+                      aria-label={t(colorObj.labelKey)}
+                      aria-pressed={toolbarMark.textColor === colorObj.id}
+                      data-hb-text-color={colorObj.id}
+                      onClick={() => applyToolbarAction('text-color', colorObj.id)}
+                    >
+                      A
+                    </button>
+                  ))}
+                </div>
+              )}
+              {toolbarMarkItems.includes('remove-text-color') && (
+                <button type="button" className="pmx-hb-fmt-btn is-danger" data-hb-action="remove-text-color" onClick={() => applyToolbarAction('remove-text-color')}>
+                  <Baseline size={13} aria-hidden="true" />
+                  <span>{t('handbookRemoveTextColor')}</span>
+                </button>
+              )}
+              {toolbarMarkItems.includes('remove-underline') && (
+                <button type="button" className="pmx-hb-fmt-btn is-danger" data-hb-action="remove-underline" onClick={() => applyToolbarAction('remove-underline')}>
+                  <span style={{ textDecoration: 'underline' }} aria-hidden="true">U</span>
+                  <span>{t('handbookRemoveUnderline')}</span>
+                </button>
+              )}
+              {toolbarMarkItems.includes('edit-note') && (
                 <button
-                  key={colorObj.id}
                   type="button"
-                  className={`pmx-hb-color-dot${toolbarColor === colorObj.id ? ' is-selected' : ''}`}
-                  style={{ backgroundColor: colorObj.hex, borderColor: colorObj.border }}
-                  title={isBn ? colorObj.labelBn : colorObj.labelEn}
-                  aria-label={isBn ? colorObj.labelBn : colorObj.labelEn}
-                  onClick={() => {
-                    setToolbarColor(colorObj.id)
-                    commitToolbarHighlight({ color: colorObj.id }, false)
-                  }}
-                />
-              ))}
+                  className={`pmx-hb-fmt-btn${toolbarNoteOpen ? ' is-on' : ''}`}
+                  data-hb-action="edit-note"
+                  aria-pressed={toolbarNoteOpen}
+                  onClick={() => setToolbarNoteOpen((open) => !open)}
+                >
+                  <StickyNote size={13} aria-hidden="true" />
+                  <span>{t('handbookEditNote')}</span>
+                </button>
+              )}
+              {toolbarMarkItems.includes('delete-note') && (
+                <button type="button" className="pmx-hb-fmt-btn is-danger" data-hb-action="delete-note" onClick={() => applyToolbarAction('delete-note')}>
+                  <Trash2 size={13} aria-hidden="true" />
+                  <span>{t('handbookDeleteNote')}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                className="pmx-hb-fmt-btn"
+                data-hb-action="close"
+                onClick={closeFloatingToolbar}
+                aria-label={t('close')}
+                title={t('close')}
+              >
+                <X size={13} />
+              </button>
             </div>
-
-            <span className="pmx-hb-float-sep" aria-hidden="true" />
+          ) : (
+          <div className="pmx-hb-float-row">
+            <button
+              type="button"
+              className={`pmx-hb-fmt-btn is-highlight${toolbarMark.color !== 'none' ? ' is-on' : ''}`}
+              data-hb-action="highlight"
+              aria-pressed={toolbarMark.color !== 'none'}
+              aria-label={t('handbookHighlightBtn')}
+              title={t('handbookHighlightBtn')}
+              onClick={() => applyToolbarAction('highlight')}
+            >
+              <Highlighter size={13} aria-hidden="true" />
+              <span>{t('handbookHighlightBtn')}</span>
+            </button>
 
             <button
               type="button"
-              className={`pmx-hb-fmt-btn${toolbarBold ? ' is-on' : ''}`}
-              aria-pressed={toolbarBold}
+              className={`pmx-hb-fmt-btn${toolbarMark.bold ? ' is-on' : ''}`}
+              data-hb-action="bold"
+              aria-pressed={toolbarMark.bold}
               aria-label={t('handbookBoldToggle')}
               title={t('handbookBoldToggle')}
-              onClick={() => {
-                const next = !toolbarBold
-                setToolbarBold(next)
-                commitToolbarHighlight({ bold: next }, false)
-              }}
+              onClick={() => applyToolbarAction('bold')}
             >
               <strong>B</strong>
             </button>
+
             <button
               type="button"
-              className={`pmx-hb-fmt-btn${toolbarUnderline ? ' is-on' : ''}`}
-              aria-pressed={toolbarUnderline}
-              aria-label={t('handbookUnderlineToggle')}
-              title={t('handbookUnderlineToggle')}
-              onClick={() => {
-                const next = !toolbarUnderline
-                setToolbarUnderline(next)
-                commitToolbarHighlight({ underline: next }, false)
-              }}
+              className={`pmx-hb-fmt-btn is-text-color${toolbarMark.textColor ? ` is-on is-text-${toolbarMark.textColor}` : ''}`}
+              data-hb-action="text-color"
+              aria-expanded={toolbarPaletteOpen}
+              aria-label={t('handbookTextColorBtn')}
+              title={t('handbookTextColorBtn')}
+              onClick={() => setToolbarPaletteOpen((open) => !open)}
             >
-              <span style={{ textDecoration: 'underline' }}>U</span>
+              <Baseline size={13} aria-hidden="true" />
+              <span>{t('handbookTextColorBtn')}</span>
             </button>
 
             <button
               type="button"
               className={`pmx-hb-fmt-btn is-note-toggle${toolbarNoteOpen ? ' is-on' : ''}`}
+              data-hb-action="sticky-note"
               aria-pressed={toolbarNoteOpen}
-              onClick={() => {
-                if (floatingToolbar.mode === 'create') {
-                  commitToolbarHighlight({}, false)
-                }
-                setToolbarNoteOpen((open) => !open)
-              }}
+              title={t('handbookAddStickyNoteBtn')}
+              onClick={() => setToolbarNoteOpen((open) => !open)}
             >
               <StickyNote size={13} aria-hidden="true" />
               <span>{t('handbookAddStickyNoteBtn')}</span>
@@ -1463,6 +1577,19 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
             >
               <Copy size={13} aria-hidden="true" />
             </button>
+
+            {canShareSelection && (
+              <button
+                type="button"
+                className="pmx-hb-fmt-btn"
+                data-hb-action="share"
+                onClick={handleShareSelection}
+                aria-label={t('handbookShare')}
+                title={t('handbookShare')}
+              >
+                <Share2 size={13} aria-hidden="true" />
+              </button>
+            )}
 
             <button
               type="button"
@@ -1501,29 +1628,52 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
               <Redo2 size={13} aria-hidden="true" />
             </button>
 
-            {floatingToolbar.mode === 'edit' && (
-              <button
-                type="button"
-                className="pmx-hb-fmt-btn is-danger"
-                onClick={handleDeleteFloatingHighlight}
-                aria-label={t('handbookDeleteHighlightBtn')}
-              >
-                <Trash2 size={13} />
-              </button>
-            )}
-
             <button
               type="button"
               className="pmx-hb-fmt-btn"
-              onClick={() => {
-                setFloatingToolbar(null)
-                setToolbarNoteOpen(false)
-              }}
+              data-hb-action="close"
+              onClick={closeFloatingToolbar}
               aria-label={t('close')}
+              title={t('close')}
             >
               <X size={13} />
             </button>
           </div>
+          )}
+
+          {floatingToolbar.kind !== 'mark' && toolbarPaletteOpen && (
+            <div className="pmx-hb-text-palette" role="group" aria-label={t('handbookTextColorBtn')} data-hb="text-color-palette">
+              {TEXT_COLORS.map((colorObj) => (
+                <button
+                  key={colorObj.id}
+                  type="button"
+                  className={`pmx-hb-text-dot is-${colorObj.id}${toolbarMark.textColor === colorObj.id ? ' is-selected' : ''}`}
+                  title={t(colorObj.labelKey)}
+                  aria-label={t(colorObj.labelKey)}
+                  aria-pressed={toolbarMark.textColor === colorObj.id}
+                  data-hb-text-color={colorObj.id}
+                  onClick={() => {
+                    setToolbarPaletteOpen(false)
+                    applyToolbarAction('text-color', colorObj.id)
+                  }}
+                >
+                  A
+                </button>
+              ))}
+              <button
+                type="button"
+                className={`pmx-hb-fmt-btn${toolbarMark.textColor ? '' : ' is-on'}`}
+                data-hb-text-color="default"
+                aria-pressed={!toolbarMark.textColor}
+                onClick={() => {
+                  setToolbarPaletteOpen(false)
+                  applyToolbarAction('text-color', '')
+                }}
+              >
+                {t('handbookTextColorDefault')}
+              </button>
+            </div>
+          )}
 
           {toolbarNoteOpen && (
             <div className="pmx-hb-float-note-box">
@@ -1537,7 +1687,8 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
                 <button
                   type="button"
                   className="pmx-primary-submit-btn"
-                  onClick={() => commitToolbarHighlight({ note: toolbarNoteText }, true)}
+                  data-hb-action="save-note"
+                  onClick={() => applyToolbarAction('set-note', toolbarNoteText, true)}
                 >
                   {t('handbookSaveNoteBtn')}
                 </button>
@@ -1652,7 +1803,7 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
                             </button>
                           </div>
                           <p className="pmx-hb-drawer-quote">
-                            <span className={`pmx-hb-mark is-${hl.color}${hl.bold ? ' is-bold' : ''}${hl.underline ? ' is-underline' : ''}`}>
+                            <span className={markClassName(hl)}>
                               {hl.text}
                             </span>
                           </p>

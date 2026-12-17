@@ -1,10 +1,12 @@
 /**
  * Local-First Study Annotations & Bookmarks Store for the PoultryMedix Handbook
  *
- * Persists user-scoped highlights (Yellow, Mint, Sky Blue, Rose Pink),
- * Bold/Underline formatting, sticky notes, and disease chapter bookmarks
+ * Persists user-scoped highlights (Yellow, Mint, Sky Blue, Rose Pink, or none), plain bold,
+ * text colour (red, green, blue, orange), legacy underline, sticky notes, and disease chapter bookmarks
  * inside `localStorage` without mutating medical reference text.
  */
+
+import { TEXT_COLORS, TEXT_COLOR_IDS } from './handbookMarkLogic.js'
 
 export const HANDBOOK_ANNOTATIONS_PREFIX = 'poultrymedix_handbook_annotations_v1'
 export const HANDBOOK_ANNOTATIONS_UPDATED_EVENT = 'poultrymedix:handbook-annotations-updated'
@@ -17,6 +19,8 @@ export const HIGHLIGHT_COLORS = [
 ]
 
 const VALID_COLORS = new Set(HIGHLIGHT_COLORS.map((c) => c.id))
+const VALID_TEXT_COLORS = new Set(TEXT_COLOR_IDS)
+const TEXT_COLOR_HEX = new Map(TEXT_COLORS.map((c) => [c.id, c.hex]))
 const memoryFallback = new Map()
 
 function getStorage() {
@@ -122,6 +126,7 @@ export function upsertHighlightAnnotation(userId, payload) {
     color = 'yellow',
     bold = false,
     underline = false,
+    textColor = '',
     note = '',
     lang = 'en',
   } = payload || {}
@@ -134,7 +139,9 @@ export function upsertHighlightAnnotation(userId, payload) {
   }
 
   const current = loadHandbookAnnotations(userId)
-  const resolvedColor = VALID_COLORS.has(color) ? color : 'yellow'
+  // 'none' = no background (bold / text colour / note only); unknown → yellow as in older saves.
+  const resolvedColor = color === 'none' ? 'none' : (VALID_COLORS.has(color) ? color : 'yellow')
+  const resolvedTextColor = VALID_TEXT_COLORS.has(textColor) ? textColor : ''
   const nowIso = new Date().toISOString()
 
   let updated = false
@@ -149,6 +156,7 @@ export function upsertHighlightAnnotation(userId, payload) {
       color: resolvedColor,
       bold: Boolean(bold),
       underline: Boolean(underline),
+      textColor: resolvedTextColor,
       note: String(note ?? item.note ?? '').slice(0, 600),
       updatedAt: nowIso,
     }
@@ -168,6 +176,7 @@ export function upsertHighlightAnnotation(userId, payload) {
       color: resolvedColor,
       bold: Boolean(bold),
       underline: Boolean(underline),
+      textColor: resolvedTextColor,
       note: String(note || '').slice(0, 600),
       lang: lang === 'bn' ? 'bn' : 'en',
       createdAt: nowIso,
@@ -300,9 +309,10 @@ export function buildStudyNotesPrintHtml({ annotations, language = 'en', userNam
 
   const highlightHtml = store.highlights.length > 0
     ? store.highlights.map((h) => {
-        const bg = colorMap.get(h.color) || '#fef08a'
+        const bg = h.color === 'none' ? '' : (colorMap.get(h.color) || '#fef08a')
         const title = isBn ? (h.diseaseTitleBn || h.diseaseTitleEn) : h.diseaseTitleEn
-        const styleParts = [`background:${bg}`, 'padding:2px 4px', 'border-radius:4px']
+        const styleParts = bg ? [`background:${bg}`, 'padding:2px 4px', 'border-radius:4px'] : []
+        if (TEXT_COLOR_HEX.has(h.textColor)) styleParts.push(`color:${TEXT_COLOR_HEX.get(h.textColor)}`)
         if (h.bold) styleParts.push('font-weight:700')
         if (h.underline) styleParts.push('text-decoration:underline')
         return `<div class="card">`

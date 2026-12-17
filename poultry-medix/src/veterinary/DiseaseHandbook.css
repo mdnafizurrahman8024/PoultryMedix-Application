@@ -775,6 +775,55 @@ html[data-theme="dark"] .pmx-hb-toc-link.is-active {
 .pmx-hb-mark.is-rose { background: #fecdd3; }
 .pmx-hb-mark.is-bold { font-weight: 700; }
 .pmx-hb-mark.is-underline { text-decoration: underline; text-underline-offset: 2px; }
+/* Bold / text colour / note without a highlight: no background, the text keeps its own colour. */
+.pmx-hb-mark.is-none { padding: 0; border-radius: 0; background: transparent; color: inherit; }
+.pmx-hb-mark.is-text-red { color: #b91c1c; }
+.pmx-hb-mark.is-text-green { color: #15803d; }
+.pmx-hb-mark.is-text-blue { color: #1d4ed8; }
+.pmx-hb-mark.is-text-orange { color: #c2410c; }
+
+/* Text colour palette (selection toolbar) and the colour chips of the tap-a-mark popover. */
+.pmx-hb-text-palette {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.pmx-hb-text-dot {
+  display: inline-grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid #dce5df;
+  border-radius: 7px;
+  background: #ffffff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.pmx-hb-text-dot.is-red { color: #b91c1c; }
+.pmx-hb-text-dot.is-green { color: #15803d; }
+.pmx-hb-text-dot.is-blue { color: #1d4ed8; }
+.pmx-hb-text-dot.is-orange { color: #c2410c; }
+
+.pmx-hb-text-dot.is-selected,
+.pmx-hb-text-dot:hover {
+  border-color: #0f172a;
+  box-shadow: 0 0 0 1px #0f172a;
+}
+
+.pmx-hb-fmt-btn.is-text-color.is-text-red { color: #b91c1c; }
+.pmx-hb-fmt-btn.is-text-color.is-text-green { color: #15803d; }
+.pmx-hb-fmt-btn.is-text-color.is-text-blue { color: #1d4ed8; }
+.pmx-hb-fmt-btn.is-text-color.is-text-orange { color: #c2410c; }
+
 
 .pmx-hb-mark-note-pip {
   display: inline-flex;
@@ -1652,3 +1701,18 @@ html[data-theme="dark"] .pmx-se-confirm {
 html[data-theme="dark"] .pmx-se-confirm p {
   color: #fecaca;
 }
+
+/* Dark mode: text colour wins over the highlight text tint (kept last on purpose). */
+html[data-theme="dark"] .pmx-hb-mark.is-none { color: inherit; }
+html[data-theme="dark"] .pmx-hb-mark.is-text-red,
+html[data-theme="dark"] .pmx-hb-text-dot.is-red { color: #fca5a5; }
+html[data-theme="dark"] .pmx-hb-mark.is-text-green,
+html[data-theme="dark"] .pmx-hb-text-dot.is-green { color: #86efac; }
+html[data-theme="dark"] .pmx-hb-mark.is-text-blue,
+html[data-theme="dark"] .pmx-hb-text-dot.is-blue { color: #93c5fd; }
+html[data-theme="dark"] .pmx-hb-mark.is-text-orange,
+html[data-theme="dark"] .pmx-hb-text-dot.is-orange { color: #fdba74; }
+html[data-theme="dark"] .pmx-hb-text-dot { border-color: #374151; background: #111827; }
+html[data-theme="dark"] .pmx-hb-text-dot.is-selected,
+html[data-theme="dark"] .pmx-hb-text-dot:hover { border-color: #e5e7eb; box-shadow: 0 0 0 1px #e5e7eb; }
+html[data-theme="dark"] .pmx-hb-text-palette { border-top-color: #374151; }
