@@ -1,49 +1,29 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
-import { Calendar, CheckCircle2, Clock, Lock, X } from 'lucide-react'
-import {
-  formatSlotTimeDisplay,
-  getDoctorAvailabilitySummary,
-  getSlotsForDoctorDate,
-  toLocaleDigits,
-} from '../lib/doctorsStore.js'
-import { getLocalTodayDateStr } from '../lib/telehealthNotifier.js'
+import { CalendarCheck, X } from 'lucide-react'
+import { formatSlotTimeDisplay, toLocaleDigits } from '../lib/doctorsStore.js'
+import { dhakaDateStr, dhakaTimeHHMM } from '../lib/consultBooking.js'
 import { useLanguage } from '../context/useLanguage.js'
 import { VetBadge, VetFacts, VetPhoto } from './VetDirectoryCard.jsx'
 
+/**
+ * Doctor details: photo, qualification, BVC, cases, the live badge and the next free slot from the
+ * directory (list_vet_directory). Slots are picked in the booking form itself (real slots only).
+ */
 export default function DoctorDetailsModal({
   doctor,
-  badgeStatus = 'free',
-  initialDate = '',
-  initialTime = '',
-  slotVersion = 0,
-  onSelectSlotAndContinue,
+  badgeStatus = 'unavailable',
+  onBookWithDoctor,
   onClose,
 }) {
   const { t, language } = useLanguage()
   const isBn = language === 'bn'
-  const todayStr = getLocalTodayDateStr()
-
   const displayName = isBn ? (doctor.nameBn || doctor.name) : doctor.name
   const bookingClosed = doctor.isAvailable === false
-  const summary = useMemo(
-    () => getDoctorAvailabilitySummary(doctor.id, todayStr),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [doctor.id, todayStr, slotVersion]
-  )
-
-  const [selectedDate, setSelectedDate] = useState(() => (
-    initialDate && summary.activeDates.includes(initialDate)
-      ? initialDate
-      : (summary.availableSlots > 0 ? todayStr : (summary.nextAvailableDate || summary.activeDates[0] || todayStr))
-  ))
-  const [selectedTime, setSelectedTime] = useState(initialTime || '')
-
-  const dateSlots = useMemo(
-    () => getSlotsForDoctorDate(doctor.id, selectedDate, todayStr),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [doctor.id, selectedDate, todayStr, slotVersion]
-  )
+  const openSlots = Number(doctor.openSlots) || 0
+  const nextFree = doctor.nextFreeAt
+    ? `${toLocaleDigits(dhakaDateStr(doctor.nextFreeAt), language)} · ${formatSlotTimeDisplay(dhakaTimeHHMM(doctor.nextFreeAt), language)}`
+    : ''
 
   useEffect(() => {
     const prevOverflow = document.body.style.overflow
@@ -57,10 +37,6 @@ export default function DoctorDetailsModal({
       document.removeEventListener('keydown', onKeyDown)
     }
   }, [onClose])
-
-  const selectedSlotObj = bookingClosed
-    ? null
-    : (dateSlots.find((s) => s.time === selectedTime && s.status === 'AVAILABLE') || null)
 
   return createPortal(
     <div
@@ -99,74 +75,18 @@ export default function DoctorDetailsModal({
         <div className="pmx-modal-body">
           <div className="pmx-doc-modal-status-row">
             <VetBadge status={badgeStatus} t={t} />
-            {!bookingClosed && summary.availableSlots > 0 && (
+            {!bookingClosed && openSlots > 0 && (
               <small className="pmx-next-available-note is-open">
-                {t('doctorAvailableTodayBadge', { count: toLocaleDigits(summary.availableSlots, language) })}
+                {t('bkOpenSlotsCount', { count: toLocaleDigits(openSlots, language) })}
               </small>
             )}
-            {!bookingClosed && summary.availableSlots === 0 && summary.nextAvailableDate && (
-              <small className="pmx-next-available-note">
-                {t('doctorNextAvailableLabel', { date: toLocaleDigits(summary.nextAvailableDate, language) })}
-              </small>
+            {!bookingClosed && nextFree && (
+              <small className="pmx-next-available-note">{t('bkNextFreeLabel', { when: nextFree })}</small>
             )}
           </div>
           {bookingClosed && <p className="pmx-empty-slots-note" role="status">{t('vetNotTakingBookingsNote')}</p>}
-
-          <div className="pmx-modal-slot-picker">
-            <label className="pmx-slot-section-label">
-              <Calendar size={14} aria-hidden="true" />
-              <span>{t('docModalSelectDate')}</span>
-            </label>
-            <div className="pmx-date-pills-row">
-              {summary.activeDates.map((d) => {
-                const isSelected = d === selectedDate
-                return (
-                  <button
-                    key={d}
-                    type="button"
-                    className={`pmx-date-pill${isSelected ? ' is-active' : ''} dark:bg-gray-800 dark:border-gray-700 dark:text-gray-200`}
-                    onClick={() => {
-                      setSelectedDate(d)
-                      setSelectedTime('')
-                    }}
-                  >
-                    {d === todayStr ? t('today') : toLocaleDigits(d, language)}
-                  </button>
-                )
-              })}
-            </div>
-
-            <label className="pmx-slot-section-label" style={{ marginTop: '10px' }}>
-              <Clock size={14} aria-hidden="true" />
-              <span>{t('docModalChooseSlot')}</span>
-            </label>
-
-            {dateSlots.length === 0 ? (
-              <p className="pmx-empty-slots-note">{t('docModalNoSlotsForDate')}</p>
-            ) : (
-              <div className="pmx-time-slots-grid" role="radiogroup" aria-label={t('docModalChooseSlot')}>
-                {dateSlots.map((slot) => {
-                  const isBooked = slot.status === 'BOOKED' || bookingClosed
-                  const isChosen = selectedTime === slot.time && !isBooked
-                  return (
-                    <button
-                      key={slot.slotKey}
-                      type="button"
-                      disabled={isBooked}
-                      role="radio"
-                      aria-checked={isChosen}
-                      className={`pmx-time-slot-pill${isChosen ? ' is-chosen' : ''}${isBooked ? ' is-booked' : ''} dark:bg-gray-800 dark:border-gray-700`}
-                      onClick={() => setSelectedTime(slot.time)}
-                    >
-                      {isBooked && <Lock size={11} aria-hidden="true" />}
-                      <span>{formatSlotTimeDisplay(slot.time, language)}</span>
-                      <small>{isBooked ? t('slotStatusBookedShort') : (isBn ? 'খালি' : 'Open')}</small>
-                    </button>
-                  )
-                })}
-              </div>
-            )}
-          </div>
+          {!bookingClosed && openSlots === 0 && <p className="pmx-empty-slots-note" role="status">{t('bkSlotsEmpty')}</p>}
+          <p className="pmx-bk-hint">{t('bkModalPickInForm')}</p>
 
           <div className="pmx-checkout-actions">
             <button
@@ -178,23 +98,12 @@ export default function DoctorDetailsModal({
             </button>
             <button
               type="button"
-              disabled={!selectedSlotObj}
               className="pmx-primary-submit-btn"
-              onClick={() => {
-                if (!selectedSlotObj) return
-                onSelectSlotAndContinue({
-                  doctorId: doctor.id,
-                  date: selectedDate,
-                  time: selectedSlotObj.time,
-                })
-              }}
+              data-action="book-with-doctor"
+              onClick={() => onBookWithDoctor && onBookWithDoctor(doctor.id)}
             >
-              <CheckCircle2 size={15} aria-hidden="true" />
-              <span>
-                {selectedSlotObj
-                  ? t('docModalConfirmSlotBtn', { time: formatSlotTimeDisplay(selectedSlotObj.time, language) })
-                  : t('docModalPickSlotFirst')}
-              </span>
+              <CalendarCheck size={15} aria-hidden="true" />
+              <span>{t('bkBookWithDoctor')}</span>
             </button>
           </div>
         </div>

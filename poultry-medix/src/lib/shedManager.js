@@ -279,6 +279,16 @@ export function evaluateShedThermalStress({ species, ageDays, tempC, humidity })
   }
 }
 
+/**
+ * Optional average live weight per bird in grams (1–20,000). Empty / invalid → null, so a shed
+ * saved before this field existed still loads, and nothing is invented.
+ */
+export function normalizeAvgWeightG(value) {
+  if (value === null || value === undefined || String(value).trim() === '') return null
+  const n = Math.round(Number(value))
+  return Number.isFinite(n) && n >= 1 && n <= 20000 ? n : null
+}
+
 export function getSheds() {
   if (typeof window === 'undefined') return []
   try {
@@ -313,7 +323,7 @@ function persistSheds(sheds) {
   return getSheds()
 }
 
-export function addShed({ name, species, ageDays, placementDate, birdCount }) {
+export function addShed({ name, species, ageDays, placementDate, birdCount, avgWeightG }) {
   const existing = getSheds()
   const nextSerial = existing.length + 1
   const cleanName = typeof name === 'string' && name.trim() ? name.trim() : `Shed #${nextSerial}`
@@ -326,13 +336,14 @@ export function addShed({ name, species, ageDays, placementDate, birdCount }) {
     placementTimestamp,
     initialAgeDays: Math.max(1, Math.floor(Number(ageDays) || 1)),
     birdCount: Math.max(1, Math.floor(Number(birdCount) || 100)),
+    avgWeightG: normalizeAvgWeightG(avgWeightG),
     createdAt: new Date().toISOString(),
   }
 
   return persistSheds([...existing, newShed])
 }
 
-export function updateShed(id, { name, species, ageDays, placementDate, birdCount }) {
+export function updateShed(id, { name, species, ageDays, placementDate, birdCount, avgWeightG }) {
   const existing = getSheds()
   const updated = existing.map((shed, idx) => {
     if (shed.id !== id) return shed
@@ -344,6 +355,7 @@ export function updateShed(id, { name, species, ageDays, placementDate, birdCoun
       placementTimestamp: computePlacementTimestamp({ ageDays, placementDate }),
       initialAgeDays: Math.max(1, Math.floor(Number(ageDays) || 1)),
       birdCount: Math.max(1, Math.floor(Number(birdCount) || 1)),
+      avgWeightG: avgWeightG === undefined ? normalizeAvgWeightG(shed.avgWeightG) : normalizeAvgWeightG(avgWeightG),
       updatedAt: new Date().toISOString(),
     }
   })

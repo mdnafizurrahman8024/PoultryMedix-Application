@@ -28,14 +28,10 @@ import {
   formatSlotTimeDisplay,
   formatVetHeaderDisplay,
   getAuthenticatedDoctorSession,
-  getDoctorAvailabilitySummary,
   getDoctorLocalizedFields,
-  countOpenUpcomingSlots,
   getDoctorsDirectory,
-  getSlotsForDoctorDate,
   incrementDoctorContributionCount,
   incrementDoctorServiceCounter,
-  lockDoctorTimeSlot,
   markSlotSessionStarted,
   releaseDoctorTimeSlot,
   resolveSelfDoctor,
@@ -84,7 +80,6 @@ import { getSheds, POULTRYMEDIX_SHEDS_UPDATED_EVENT } from '../lib/shedManager.j
 import DocWatermark from '../components/DocWatermark.jsx'
 import {
   BOOKING_TARGET_MODES,
-  MANUAL_BIRD_TYPES,
   MAX_ATTACHMENT_COUNT,
   buildBookingFlockPayload,
   formatBytesReadable,
@@ -125,13 +120,11 @@ import { useUser } from '../context/user-context.js'
 import { useLanguage } from '../context/useLanguage.js'
 import {
   REAL_VETS,
-  VET_DIRECTORY_REFRESH_MS,
+  badgeFromDirectoryRow,
   buildVetPrescriptionInsert,
   claimVetDirectoryEntry,
   fetchVetDirectory,
   formatDoctorName,
-  getVetBadgeStatus,
-  hasUpcomingBookingWithDoctor,
   isUuid,
   isValidBookingId,
   mergeVetDirectory,
@@ -155,18 +148,78 @@ import {
   toMfsMethodId,
   verifiedRecordPatch,
 } from '../lib/mfsPaymentsApp.js'
-import { requestSignIn } from '../lib/devAccess.js'
+import { isLocalTestBypassActive, requestSignIn } from '../lib/devAccess.js'
 import DigitalReceiptModal from './DigitalReceiptModal.jsx'
 import ConsultationCallRoom from './ConsultationCallRoom.jsx'
 import DoctorDetailsModal from './DoctorDetailsModal.jsx'
 import VetDirectoryCard from './VetDirectoryCard.jsx'
-import DoctorScheduleManager from './DoctorScheduleManager.jsx'
+import VetAvailabilityManager from './VetAvailabilityManager.jsx'
+import {
+  BdLocationCascade,
+  BookingAudioClips,
+  BookingConcernField,
+  BookingDoctorSummary,
+  BookingFlockFields,
+  SlotPicker,
+} from './ConsultBookingForm.jsx'
+import { useSlotActivityRefresh } from './useSlotActivityRefresh.js'
+import {
+  BOOKING_AUDIO_LIMITS,
+  BOOKING_DAYS_AHEAD,
+  INTAKE_LIMITS,
+  SHED_OTHER,
+  applyPrefillToIntake,
+  applyShedToIntake,
+  bookingAttachmentCount,
+  bookingAudioErrorKey,
+  bookingErrorKey,
+  buildIntakePayload,
+  checkBookingAudioFile,
+  checkoutFromHold,
+  createInitialIntake,
+  dhakaDateStr,
+  dhakaDayList,
+  dhakaTimeHHMM,
+  fillIntakeFromProfile,
+  holdRemaining,
+  isBookingCancellable,
+  normalizeSlotRows,
+  pickInitialSlotDay,
+  recordingFileName,
+  validateIntake,
+} from '../lib/consultBooking.js'
+import { createConsultSlotsApi } from '../lib/consultSlotsApi.js'
+import { DEV_GUEST_VET_ID, buildDevGuestVetRow, createLocalVetSlotsStore, shouldShowDevGuestVet } from '../lib/localVetSlots.js'
 import HybridMedicationRow from './HybridMedicationRow.jsx'
 import RxReviewModal from './RxReviewModal.jsx'
 import { OptionalFold, StepHeader, StepNav } from '../components/StepFlow.jsx'
 import './Telemedicine.css'
 
 const VET_DIRECTORY_REFRESH_EVENT = 'poultrymedix:vet-directory-refresh'
+// Dev Guest only: the test vet card's "Taking bookings" switch (no Supabase on the local bypass).
+const DEV_GUEST_VET_AVAILABLE_KEY = 'poultrymedix_dev_vet_available_v1'
+const SLOT_REFETCH_CODES = new Set(['slot_taken', 'slot_unavailable', 'slot_past', 'slot_not_found'])
+
+function readDevGuestVetAvailable() {
+  try {
+    return window.localStorage.getItem(DEV_GUEST_VET_AVAILABLE_KEY) !== '0'
+  } catch {
+    return true
+  }
+}
+
+function writeDevGuestVetAvailable(available) {
+  try {
+    window.localStorage.setItem(DEV_GUEST_VET_AVAILABLE_KEY, available ? '1' : '0')
+  } catch {
+    // storage unavailable: the switch resets on reload
+  }
+}
+
+/** Dev Guest test card ("(test)", is_test) in the directory, so the vet ↔ farmer slot loop can be tested locally. */
+function devGuestDirectoryRow() {
+  return buildDevGuestVetRow({ available: readDevGuestVetAvailable() })
+}
 
 const BANGLADESH_DISTRICTS = [
   'Rajshahi',
@@ -307,6 +360,8 @@ function getOrCreateFarmerClientId() {
 
 export default function Telemedicine() {
   const { role, profile, isGuestPreview, isDevGuest } = useUser()
+  // The Dev Guest test vet card exists only while the local-test bypass is active (never in production).
+  const showDevGuestVet = shouldShowDevGuestVet({ isDevGuest, bypassActive: isLocalTestBypassActive() })
   const { t, language } = useLanguage()
   const [rxStep, setRxStep] = useState(0)
   const rxSteps = [
@@ -333,25 +388,36 @@ export default function Telemedicine() {
   const [importedGuideTitle, setImportedGuideTitle] = useState(() => initialHandbookSync?.importedFromTitle || '')
   const [prefillNotice, setPrefillNotice] = useState(() => Boolean(initialPrefill?.concern))
   const [registeredSheds, setRegisteredSheds] = useState(() => getSheds())
-  const [bookingMode, setBookingMode] = useState(() => {
+  // Booking intake (book_vet_slot p_intake): shed, caller, flock, location, problem.
+  const [intake, setIntake] = useState(() => {
+    const base = createInitialIntake({ profile, prefill: initialPrefill })
     const shedsNow = getSheds()
-    if (initialPrefill?.shedId && shedsNow.some((s) => s.id === initialPrefill.shedId)) {
-      return BOOKING_TARGET_MODES.REGISTERED_SHED
+    const prefillShed = initialPrefill?.shedId ? shedsNow.find((s) => s.id === initialPrefill.shedId) : null
+    if (prefillShed) return applyPrefillToIntake(applyShedToIntake(base, prefillShed, { profile }), { concern: initialPrefill?.concern })
+    if (shedsNow.length === 0 || initialPrefill?.flockCount || initialPrefill?.birdAgeDays || initialPrefill?.birdType) {
+      return { ...base, shedId: SHED_OTHER }
     }
-    if (initialPrefill?.flockCount || initialPrefill?.birdAgeDays || shedsNow.length === 0) {
-      return BOOKING_TARGET_MODES.MANUAL_FARM
-    }
-    return BOOKING_TARGET_MODES.REGISTERED_SHED
+    return base
   })
-  const [selectedShedId, setSelectedShedId] = useState(() => (
-    initialPrefill?.shedId && getSheds().some((s) => s.id === initialPrefill.shedId)
-      ? initialPrefill.shedId
-      : (getSheds()[0]?.id || '')
-  ))
+  const [intakeProfileId, setIntakeProfileId] = useState(() => profile?.id || '')
+  if ((profile?.id || '') !== intakeProfileId) {
+    setIntakeProfileId(profile?.id || '')
+    setIntake((prev) => fillIntakeFromProfile(prev, profile))
+  }
+  const [intakeErrors, setIntakeErrors] = useState({})
+  const [slotDay, setSlotDay] = useState('')
+  const [selectedSlotId, setSelectedSlotId] = useState('')
+  const [vetSlotsState, setVetSlotsState] = useState({ vetId: '', ok: true, rows: [] })
+  const [slotsNonce, setSlotsNonce] = useState(0)
+  const [hold, setHold] = useState(null)
+  const [holdBusy, setHoldBusy] = useState(false)
+  const [bookingErrorState, setBookingErrorState] = useState({ key: '', detail: '' })
+  const [myBookings, setMyBookings] = useState([])
+  const [cancellingRef, setCancellingRef] = useState('')
   const [allDiagnosisLogs, setAllDiagnosisLogs] = useState(() => getClinicalLogs('diagnosis'))
   const [allPrescriptionLogs, setAllPrescriptionLogs] = useState(() => getClinicalLogs('prescription'))
   const [selectedHistoryRxIds, setSelectedHistoryRxIds] = useState(() => {
-    const firstShed = getSheds()[0]
+    const firstShed = initialPrefill?.shedId ? getSheds().find((s) => s.id === initialPrefill.shedId) : null
     if (!firstShed) return []
     return getShedLinkedPrescriptions(firstShed, getClinicalLogs('prescription')).slice(0, 3).map((rx) => rx.id)
   })
@@ -359,9 +425,13 @@ export default function Telemedicine() {
     Array.isArray(initialPrefill?.photos) ? initialPrefill.photos : []
   ))
   const [attachmentError, setAttachmentError] = useState('')
+  // Sound clips (cough, breathing): { id, fileName, mimeType, sizeBytes, seconds, url } kept in this
+  // browser (object URLs, never uploaded). Photos + clips = attachment_count.
+  const [audioClips, setAudioClips] = useState([])
+  const [audioError, setAudioError] = useState('')
+  const audioClipsRef = useRef([])
   const [booking, setBooking] = useState(() => {
     const today = getLocalTodayDateStr()
-    const firstOpen = getDoctorAvailabilitySummary(REAL_VETS[0].id, today).todaySlots.find((s) => s.status === 'AVAILABLE')
     return {
       vetId: REAL_VETS[0].id,
       district: initialPrefill?.district && BANGLADESH_DISTRICTS.includes(initialPrefill.district)
@@ -375,7 +445,7 @@ export default function Telemedicine() {
       manualAgeDays: initialPrefill?.birdAgeDays || '',
       concern: initialPrefill?.concern || '',
       date: today,
-      time: firstOpen?.time || '10:00',
+      time: '',
       payment: 'bkash',
     }
   })
@@ -399,12 +469,12 @@ export default function Telemedicine() {
   const [doctorsList, setDoctorsList] = useState(() => getDoctorsDirectory())
   // The doctors farmers book: the real veterinarian directory (list_vet_directory), bundled list
   // offline / for the Dev Guest. doctorsList above stays for the vet's own profile and supervisors.
-  const [vetDirectoryRows, setVetDirectoryRows] = useState(() => mergeVetDirectory(isDevGuest ? [] : readCachedVetDirectory()))
+  const [vetDirectoryRows, setVetDirectoryRows] = useState(() => mergeVetDirectory(showDevGuestVet ? [devGuestDirectoryRow()] : (isDevGuest ? [] : readCachedVetDirectory())))
   const directoryDoctors = useMemo(() => vetDirectoryRows.map(vetRowToDoctor).filter(Boolean), [vetDirectoryRows])
   const myDirectoryEntry = useMemo(() => directoryDoctors.find((doc) => doc.isMe) || null, [directoryDoctors])
   const [availabilityBusy, setAvailabilityBusy] = useState(false)
   const [availabilityError, setAvailabilityError] = useState('')
-  const [slotVersion, setSlotVersion] = useState(0)
+  const [, setSlotVersion] = useState(0)
   const [pointsRev, setPointsRev] = useState(0)
   const [, setUsePointsDiscount] = useState(false)
   const [detailsModalDoctorId, setDetailsModalDoctorId] = useState('')
@@ -477,20 +547,42 @@ export default function Telemedicine() {
     const ids = new Set(directoryDoctors.map((doc) => doc.id))
     return [...directoryDoctors, ...doctorsList.filter((doc) => !ids.has(doc.id))]
   }, [directoryDoctors, doctorsList])
+  // Card badge from the directory's live slot fields (list_vet_directory; Dev Guest: local store).
   const vetBadgeById = useMemo(() => {
-    void slotVersion
-    void clockMs
-    const today = getLocalTodayDateStr()
     const map = {}
-    for (const doc of directoryDoctors) {
-      map[doc.id] = getVetBadgeStatus({
-        isAvailable: doc.isAvailable,
-        openSlots: countOpenUpcomingSlots(doc.id),
-        hasUpcomingBooking: hasUpcomingBookingWithDoctor(recentBookings, doc.id, today),
-      })
-    }
+    for (const doc of directoryDoctors) map[doc.id] = badgeFromDirectoryRow(doc)
     return map
-  }, [directoryDoctors, recentBookings, slotVersion, clockMs])
+  }, [directoryDoctors])
+
+  // Slot RPCs (202612250001). The Dev Guest gets the local simulation and makes no Supabase call.
+  // The real doctors get no made-up schedule: only slots opened in My Availability exist.
+  const localSlotsStore = useMemo(() => (isDevGuest
+    ? createLocalVetSlotsStore({
+        seedVetIds: [],
+        isVetAvailable: (vetId) => vetId !== DEV_GUEST_VET_ID || readDevGuestVetAvailable(),
+      })
+    : null), [isDevGuest])
+  const slotsApi = useMemo(
+    () => createConsultSlotsApi({ client: supabase, isDevGuest, local: localSlotsStore }),
+    [isDevGuest, localSlotsStore]
+  )
+  const showBookingForm = !isRegisteredVet
+  const slotDays = useMemo(() => dhakaDayList(BOOKING_DAYS_AHEAD, clockMs), [clockMs])
+  const slotsLoading = vetSlotsState.vetId !== selectedVet.id
+  const vetSlots = useMemo(() => (slotsLoading ? [] : vetSlotsState.rows), [slotsLoading, vetSlotsState.rows])
+  const activeSlotDay = pickInitialSlotDay(vetSlots, slotDays, slotDay)
+  const chosenSlot = vetSlots.find((slot) => slot.slotId === selectedSlotId && slot.chipState === 'free') || null
+  const holdState = hold?.ok ? holdRemaining(hold.heldUntil, clockMs) : null
+  const holdIsLive = Boolean(hold?.ok && (hold.bookingStatus !== 'held' || (holdState && !holdState.expired)))
+  const attachmentCount = bookingAttachmentCount(uploadedAttachments, audioClips)
+
+  // Object URLs of the clips are released when a clip goes away and when the screen closes.
+  useEffect(() => {
+    audioClipsRef.current = audioClips
+  }, [audioClips])
+  useEffect(() => () => {
+    for (const clip of audioClipsRef.current) URL.revokeObjectURL(clip.url)
+  }, [])
 
   // RBAC: Logged-in doctor strictly scoped to their own identity, schedule & queue
   const doctorSession = useMemo(() => (isRegisteredVet
@@ -543,10 +635,24 @@ export default function Telemedicine() {
     })
   }, [supervisedRxRev, isRegisteredVet, profile?.id, profile?.bvc_reg_no, myDoctorProfile?.id, myDoctorProfile?.regNo])
 
+  const selectedShedId = intake.shedId && intake.shedId !== SHED_OTHER ? intake.shedId : ''
   const selectedShed = useMemo(
     () => registeredSheds.find((s) => s.id === selectedShedId) || null,
     [registeredSheds, selectedShedId]
   )
+  const bookingMode = selectedShed ? BOOKING_TARGET_MODES.REGISTERED_SHED : BOOKING_TARGET_MODES.MANUAL_FARM
+  // The saved shed with the farmer's edits in the form (the form values win).
+  const bookingShed = useMemo(() => {
+    if (!selectedShed) return null
+    const ageNum = Number(intake.flockAgeDays)
+    return {
+      ...selectedShed,
+      name: intake.shedName.trim() || selectedShed.name,
+      species: intake.species.trim() || selectedShed.species,
+      birdCount: Number(intake.flockSize) > 0 ? Number(intake.flockSize) : selectedShed.birdCount,
+      currentAgeDays: intake.flockAgeDays !== '' && Number.isFinite(ageNum) ? ageNum : selectedShed.currentAgeDays,
+    }
+  }, [selectedShed, intake.shedName, intake.species, intake.flockSize, intake.flockAgeDays])
   const linkedShedDiagnoses = useMemo(
     () => (bookingMode === BOOKING_TARGET_MODES.REGISTERED_SHED && selectedShed
       ? getShedLinkedDiagnoses(selectedShed, allDiagnosisLogs)
@@ -569,13 +675,13 @@ export default function Telemedicine() {
 
   const currentFlockPayload = useMemo(() => buildBookingFlockPayload({
     mode: bookingMode,
-    selectedShed,
+    selectedShed: bookingShed,
     manualInput: {
-      upazila: booking.upazila,
-      farmName: booking.farm,
-      birdType: booking.manualBirdType,
-      totalBirds: booking.manualTotalBirds,
-      ageDays: booking.manualAgeDays,
+      upazila: intake.upazila,
+      farmName: intake.shedName || intake.ownerName,
+      birdType: intake.species,
+      totalBirds: intake.flockSize,
+      ageDays: intake.flockAgeDays,
     },
     attachedRxIds: selectedHistoryRxIds,
     uploadedFiles: uploadedAttachments,
@@ -584,12 +690,13 @@ export default function Telemedicine() {
     language,
   }), [
     bookingMode,
-    selectedShed,
-    booking.upazila,
-    booking.farm,
-    booking.manualBirdType,
-    booking.manualTotalBirds,
-    booking.manualAgeDays,
+    bookingShed,
+    intake.upazila,
+    intake.shedName,
+    intake.ownerName,
+    intake.species,
+    intake.flockSize,
+    intake.flockAgeDays,
     selectedHistoryRxIds,
     uploadedAttachments,
     allDiagnosisLogs,
@@ -667,31 +774,57 @@ export default function Telemedicine() {
     return () => { active = false }
   }, [selfDoctor, isDevGuest])
 
-  // Veterinarian directory: on open, on window focus / tab return, and every 60 s while visible.
+  // Live data: the veterinarian directory, the open doctor's slots and my slot bookings. Refreshed
+  // on open, on every vet_slot_activity realtime event, on focus / tab return and every 60 s.
+  async function loadVetDirectoryRows() {
+    const { rows: fetched } = await fetchVetDirectory(supabase, { isDevGuest })
+    // A test card never comes from the server or the cache, only from the gated Dev Guest row below.
+    const rows = fetched.filter((row) => row.id !== DEV_GUEST_VET_ID && row.is_test !== true)
+    if (!isDevGuest || !localSlotsStore) return rows
+    const withLocal = showDevGuestVet ? [...rows, devGuestDirectoryRow()] : rows
+    return withLocal.map((row) => ({ ...row, ...localSlotsStore.directoryInfo(row.id) }))
+  }
+  function refreshVetDirectory() {
+    return loadVetDirectoryRows().then((rows) => setVetDirectoryRows(rows))
+  }
+  async function refreshMyBookings() {
+    if (isGuestPreview && !isDevGuest) return
+    const res = await slotsApi.listMyBookings()
+    if (res.ok) setMyBookings(res.rows)
+  }
+  useSlotActivityRefresh(slotsApi, () => {
+    setSlotsNonce((n) => n + 1)
+    return refreshMyBookings()
+  }, { key: isDevGuest ? 'dev' : (profile?.id || 'anon') })
+
+  useEffect(() => {
+    function onDirectoryRefresh() {
+      setSlotsNonce((n) => n + 1)
+    }
+    window.addEventListener(VET_DIRECTORY_REFRESH_EVENT, onDirectoryRefresh)
+    return () => window.removeEventListener(VET_DIRECTORY_REFRESH_EVENT, onDirectoryRefresh)
+  }, [])
+
+  // Every nonce bump refetches the directory and the open doctor's real slots (list_vet_slots,
+  // next 7 Dhaka days); a doctor change refetches the slots at once.
+  const selectedVetId = selectedVet?.id || ''
   useEffect(() => {
     let cancelled = false
-    async function refresh() {
-      const { rows } = await fetchVetDirectory(supabase, { isDevGuest })
-      if (!cancelled) setVetDirectoryRows(rows)
+    if (showBookingForm && selectedVetId) {
+      slotsApi.listVetSlots(selectedVetId, { from: dhakaDateStr(Date.now()), days: BOOKING_DAYS_AHEAD }).then((res) => {
+        if (cancelled) return
+        setVetSlotsState({ vetId: selectedVetId, ok: res.ok, code: res.code, rows: normalizeSlotRows(res.rows) })
+      })
     }
-    function onVisible() {
-      if (document.visibilityState === 'visible') refresh()
+    if (slotsNonce > 0) {
+      loadVetDirectoryRows().then((rows) => {
+        if (!cancelled) setVetDirectoryRows(rows)
+      }).catch(() => {})
     }
-    refresh()
-    window.addEventListener('focus', refresh)
-    document.addEventListener('visibilitychange', onVisible)
-    window.addEventListener(VET_DIRECTORY_REFRESH_EVENT, refresh)
-    const timer = window.setInterval(() => {
-      if (document.visibilityState !== 'hidden') refresh()
-    }, VET_DIRECTORY_REFRESH_MS)
-    return () => {
-      cancelled = true
-      window.removeEventListener('focus', refresh)
-      document.removeEventListener('visibilitychange', onVisible)
-      window.removeEventListener(VET_DIRECTORY_REFRESH_EVENT, refresh)
-      window.clearInterval(timer)
-    }
-  }, [isDevGuest])
+    return () => { cancelled = true }
+    // loadVetDirectoryRows is recreated every render; the nonce is the trigger.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slotsApi, selectedVetId, slotsNonce, showBookingForm])
 
   // A verified registered vet links their directory card once per session (by BVC number).
   useEffect(() => {
@@ -722,7 +855,6 @@ export default function Telemedicine() {
     function syncShedsOnly() {
       const nextSheds = getSheds()
       setRegisteredSheds(nextSheds)
-      setSelectedShedId((prev) => (prev && nextSheds.some((s) => s.id === prev) ? prev : (nextSheds[0]?.id || '')))
     }
     function syncBookings() {
       setRecentBookings(loadConsultationBookings())
@@ -742,14 +874,14 @@ export default function Telemedicine() {
       const nextDistrict = detail.district && BANGLADESH_DISTRICTS.includes(detail.district) ? detail.district : ''
       const nextUpazila = String(detail.upazila || '').trim()
       const nextPhotos = Array.isArray(detail.photos) ? detail.photos : []
-      if (detail.shedId) {
-        const shedsNow = getSheds()
-        if (shedsNow.some((s) => s.id === detail.shedId)) {
-          setBookingMode(BOOKING_TARGET_MODES.REGISTERED_SHED)
-          setSelectedShedId(detail.shedId)
-        }
-      } else if (detail.flockCount || detail.birdAgeDays || detail.birdType) {
-        setBookingMode(BOOKING_TARGET_MODES.MANUAL_FARM)
+      const prefillShed = detail.shedId ? getSheds().find((s) => s.id === detail.shedId) : null
+      if (prefillShed) {
+        setIntake((prev) => applyPrefillToIntake(applyShedToIntake(prev, prefillShed), { concern: detail.concern }))
+      } else {
+        setIntake((prev) => {
+          const next = applyPrefillToIntake(prev, detail)
+          return detail.flockCount || detail.birdAgeDays || detail.birdType ? { ...next, shedId: SHED_OTHER } : next
+        })
       }
       if (nextPhotos.length > 0) {
         setUploadedAttachments((prev) => {
@@ -1015,35 +1147,41 @@ export default function Telemedicine() {
     }, 80)
   }
 
-  function handleSwitchBookingMode(nextMode) {
-    setBookingMode(nextMode)
+  function clearBookingFeedback() {
     setSlotError('')
+    setBookingErrorState({ key: '', detail: '' })
     setBookingMessage('')
-    if (nextMode === BOOKING_TARGET_MODES.REGISTERED_SHED) {
-      const targetShed = registeredSheds.find((s) => s.id === selectedShedId) || registeredSheds[0] || null
-      if (targetShed) {
-        setSelectedShedId(targetShed.id)
-        setSelectedHistoryRxIds(
-          getShedLinkedPrescriptions(targetShed, allPrescriptionLogs).slice(0, 3).map((r) => r.id)
-        )
-      }
-    } else {
-      setSelectedHistoryRxIds([])
-    }
   }
 
-  function handleSelectRegisteredShed(nextShedId) {
-    setSelectedShedId(nextShedId)
-    setSlotError('')
-    setBookingMessage('')
-    const targetShed = registeredSheds.find((s) => s.id === nextShedId) || null
-    if (targetShed) {
-      setSelectedHistoryRxIds(
-        getShedLinkedPrescriptions(targetShed, allPrescriptionLogs).slice(0, 3).map((r) => r.id)
-      )
-    } else {
-      setSelectedHistoryRxIds([])
-    }
+  /** Saved shed picked (or "Other / Not in a shed"): fill / clear the shed-derived fields. */
+  function handleIntakeShedChange(value) {
+    const shed = value === SHED_OTHER ? null : (registeredSheds.find((s) => s.id === value) || null)
+    setIntake((prev) => applyShedToIntake(prev, shed, { profile }))
+    setIntakeErrors({})
+    clearBookingFeedback()
+    setSelectedHistoryRxIds(shed ? getShedLinkedPrescriptions(shed, allPrescriptionLogs).slice(0, 3).map((r) => r.id) : [])
+  }
+
+  function updateIntake(field, value) {
+    setIntake((prev) => ({ ...prev, [field]: value }))
+    setIntakeErrors((prev) => (prev[field] ? { ...prev, [field]: '' } : prev))
+    clearBookingFeedback()
+  }
+
+  function updateIntakeLocation(next) {
+    setIntake(next)
+    setIntakeErrors((prev) => (prev.location || prev.unionName ? { ...prev, location: '', unionName: '' } : prev))
+    clearBookingFeedback()
+  }
+
+  function selectBookingVet(doctorId) {
+    if (doctorId === booking.vetId) return
+    setBooking((current) => ({ ...current, vetId: doctorId, date: getLocalTodayDateStr(), time: '' }))
+    setSelectedSlotId('')
+    setSlotDay('')
+    clearBookingFeedback()
+    setVerifiedReceipt(null)
+    setCallSessionNotice('')
   }
 
   function toggleHistoryRx(rxId) {
@@ -1064,6 +1202,10 @@ export default function Telemedicine() {
     for (const file of files) {
       if (currentCount >= MAX_ATTACHMENT_COUNT) {
         setAttachmentError(t('bookingAttachmentLimitError', { max: MAX_ATTACHMENT_COUNT }))
+        break
+      }
+      if (currentCount + audioClips.length >= INTAKE_LIMITS.attachmentCount.max) {
+        setAttachmentError(t('bkAudioErr_maxAttachments', { total: toLocaleDigits(INTAKE_LIMITS.attachmentCount.max, language) }))
         break
       }
       const validation = validateHistoryAttachmentFile(file, language)
@@ -1090,10 +1232,61 @@ export default function Telemedicine() {
     }
   }
 
+  /** Adds sound clips (picked files or one recording) after the type / size / count checks. */
+  function addAudioClips(files, { seconds = 0 } = {}) {
+    setAudioError('')
+    const next = [...audioClips]
+    let firstError = ''
+    for (const file of files) {
+      const reason = checkBookingAudioFile(next, file, { photoCount: uploadedAttachments.length })
+      if (reason) {
+        if (reason !== 'duplicate') firstError = firstError || reason
+        continue
+      }
+      next.push({
+        id: crypto.randomUUID(),
+        fileName: sanitizePaymentInput(file.name, 90) || recordingFileName(file.type),
+        mimeType: String(file.type || '').split(';')[0] || 'audio/webm',
+        sizeBytes: Number(file.size) || 0,
+        seconds: Number(seconds) || 0,
+        url: URL.createObjectURL(file),
+      })
+    }
+    if (firstError) {
+      setAudioError(t(bookingAudioErrorKey(firstError), {
+        max: toLocaleDigits(BOOKING_AUDIO_LIMITS.maxClips, language),
+        mb: toLocaleDigits(BOOKING_AUDIO_LIMITS.maxClipBytes / (1024 * 1024), language),
+        total: toLocaleDigits(INTAKE_LIMITS.attachmentCount.max, language),
+      }))
+    }
+    if (next.length !== audioClips.length) {
+      setAudioClips(next)
+      clearBookingFeedback()
+    }
+  }
+
+  function handleRecordedAudio(blob, info) {
+    const type = String(blob?.type || 'audio/webm').split(';')[0]
+    addAudioClips([new File([blob], recordingFileName(type), { type })], { seconds: info?.seconds })
+  }
+
+  function removeAudioClip(id) {
+    setAudioError('')
+    const clip = audioClips.find((item) => item.id === id)
+    if (clip) URL.revokeObjectURL(clip.url)
+    setAudioClips((prev) => prev.filter((item) => item.id !== id))
+  }
+
+  function clearAudioClips() {
+    for (const clip of audioClips) URL.revokeObjectURL(clip.url)
+    setAudioClips([])
+    setAudioError('')
+  }
+
   function resolveBookingPayloadWithTarget(rawBooking) {
-    const farmOverride = bookingMode === BOOKING_TARGET_MODES.REGISTERED_SHED && selectedShed
+    const farmOverride = sanitizePaymentInput(rawBooking.farm, 120) || (bookingMode === BOOKING_TARGET_MODES.REGISTERED_SHED && selectedShed
       ? sanitizePaymentInput(selectedShed.name, 120)
-      : sanitizePaymentInput(rawBooking.farm, 120) || (
+      : '') || (
         sanitizePaymentInput(rawBooking.upazila, 80)
           ? `${sanitizePaymentInput(rawBooking.upazila, 80)} Farm`
           : (PAYMENT_MODE === 'sandbox' ? '' : (language === 'bn' ? 'অনিবন্ধিত খামার' : 'Unregistered Farm'))
@@ -1166,62 +1359,158 @@ export default function Telemedicine() {
       : `Loaded consultation & auto-filled Dx/Flock info: ${appt.farmerName || 'Farmer'} (${resolvedRoom})`)
   }
 
-  function validateBookingFormReady({ skipConsent = false, skipManualRequired = false } = {}) {
+  function showBookingError(key, detail = '') {
+    setBookingErrorState({ key, detail })
+    setSlotError('')
+  }
+
+  /** Checks before payment: a bookable doctor, consent and a live slot hold (book_vet_slot). */
+  function validateBookingFormReady({ skipConsent = false } = {}) {
     if (!hasBookableVet) {
-      setSlotError(t('emptyVetDirectory'))
+      showBookingError('emptyVetDirectory')
       return false
     }
     if (selectedVet.isAvailable === false) {
-      setSlotError(t('vetNotTakingBookingsNote'))
+      showBookingError('vetNotTakingBookingsNote')
       return false
     }
     if (!skipConsent && !consentAccepted) {
-      setSlotError(t('telemedicineConsentRequiredError'))
+      showBookingError('telemedicineConsentRequiredError')
       return false
     }
-    if (bookingMode === BOOKING_TARGET_MODES.REGISTERED_SHED && !selectedShed) {
-      setSlotError(t('bookingNoRegisteredShedError'))
+    if (!holdIsLive || hold.vetId !== selectedVet.id) {
+      showBookingError('bkErrHoldFirst')
       return false
     }
-    if (!skipManualRequired && PAYMENT_MODE === 'live' && bookingMode === BOOKING_TARGET_MODES.MANUAL_FARM) {
-      const birdCountNum = Number(booking.manualTotalBirds)
-      if (!sanitizePaymentInput(booking.farmer, 120) || !sanitizePaymentInput(booking.concern, 300) || !Number.isFinite(birdCountNum) || birdCountNum <= 0) {
-        setSlotError(t('bookingManualRequiredError'))
-        return false
-      }
-    }
-    const todayStr = getLocalTodayDateStr()
-    if (!booking.date || booking.date < todayStr) {
-      setSlotError(t('bookingPastSlotError'))
-      return false
-    }
-    const slots = getSlotsForDoctorDate(booking.vetId, booking.date, todayStr)
-    const targetSlot = slots.find((s) => s.time === booking.time)
-    if (!targetSlot || targetSlot.status !== 'AVAILABLE') {
-      setSlotError(t('slotAlreadyLockedError'))
-      return false
-    }
-    setSlotError('')
+    setBookingErrorState({ key: '', detail: '' })
     return true
   }
 
-  function openCheckoutModal(event) {
+  function focusIntakeField(field) {
+    const selector = {
+      callerName: '[data-field="caller-name"]',
+      ownerName: '[data-field="owner-name"]',
+      species: '[data-field="species"]',
+      flockSize: '[data-field="flock-size"]',
+      flockAgeDays: '[data-field="flock-age"]',
+      avgWeightG: '[data-field="avg-weight"]',
+      location: '[data-field="division"] button, [data-action="use-gps"]',
+      unionName: '[data-field="union-manual"], [data-field="union"] button',
+      concern: '[data-field="concern"]',
+    }[field]
+    if (!selector) return
+    window.setTimeout(() => {
+      const el = document.querySelector(`[data-booking-form] ${selector.split(', ').join(', [data-booking-form] ')}`)
+      if (el) {
+        el.focus()
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      }
+    }, 30)
+  }
+
+  /** Opens the existing MFS checkout for a held slot; the server booking_ref is the booking id. */
+  function openCheckoutForHold(nextHold) {
+    const co = checkoutFromHold(nextHold, { vetId: nextHold.vetId, language })
+    if (!co) return
+    const nextBooking = {
+      ...booking,
+      vetId: nextHold.vetId,
+      farmer: intake.callerName.trim(),
+      farm: intake.shedName.trim() || intake.ownerName.trim(),
+      district: intake.district,
+      upazila: intake.upazila,
+      concern: intake.concern.trim(),
+      date: co.bookingDate,
+      time: co.bookingTime,
+    }
+    setBooking(nextBooking)
+    setCallMode('')
+    setCheckoutBooking(resolveBookingPayloadWithTarget(nextBooking))
+    setCheckoutBookingRef(co.bookingId)
+    setPendingReceipt(null)
+    setCheckoutOpen(true)
+  }
+
+  /** "Hold slot & pay": validate, hold the slot on the server (30 min), then open the checkout. */
+  async function handleHoldAndPay(event) {
     event.preventDefault()
+    if (holdBusy) return
     if (isGuestPreview) {
       requestSignIn('telemedicine')
       return
     }
-    if (!validateBookingFormReady()) return
-    const resolved = resolveBookingPayloadWithTarget(booking)
-    const cleanFarmer = sanitizePaymentInput(resolved.farmer, 120)
-    const cleanFarm = sanitizePaymentInput(resolved.farm, 120)
-    const cleanConcern = sanitizePaymentInput(resolved.concern, 300)
-    if (!cleanFarmer || !cleanFarm || !cleanConcern) return
-    setCallMode('')
-    setCheckoutBooking(resolved)
-    setCheckoutBookingRef(createBookingReference())
-    setPendingReceipt(null)
-    setCheckoutOpen(true)
+    clearBookingFeedback()
+    if (!hasBookableVet) {
+      showBookingError('emptyVetDirectory')
+      return
+    }
+    if (selectedVet.isAvailable === false) {
+      showBookingError('vetNotTakingBookingsNote')
+      return
+    }
+    const check = validateIntake(intake, { attachmentCount })
+    setIntakeErrors(check.errors)
+    if (!check.ok) {
+      showBookingError('bkErrFixFields')
+      focusIntakeField(check.firstField)
+      return
+    }
+    const reuseHold = holdIsLive && hold.vetId === selectedVet.id && hold.bookingStatus === 'held'
+      && (!chosenSlot || chosenSlot.slotId === hold.slotId)
+    if (!reuseHold && !chosenSlot) {
+      showBookingError('bkErrPickSlot')
+      return
+    }
+    if (!consentAccepted) {
+      showBookingError('telemedicineConsentRequiredError')
+      return
+    }
+    if (reuseHold) {
+      openCheckoutForHold(hold)
+      return
+    }
+    setHoldBusy(true)
+    const result = await slotsApi.bookVetSlot(chosenSlot.slotId, buildIntakePayload(intake, { attachmentCount }))
+    setHoldBusy(false)
+    if (!result.ok) {
+      showBookingError(bookingErrorKey(result.code), result.detail)
+      if (SLOT_REFETCH_CODES.has(result.code)) {
+        // Someone else got there first: show the fresh slots, keep everything typed.
+        setSelectedSlotId('')
+        setSlotsNonce((n) => n + 1)
+      }
+      return
+    }
+    const nextHold = { ...result, vetId: selectedVet.id, slotId: chosenSlot.slotId }
+    setHold(nextHold)
+    setSlotsNonce((n) => n + 1)
+    if (result.bookingStatus === 'confirmed') {
+      setBookingMessage(t('bkAlreadyConfirmed', { ref: result.bookingRef }))
+      return
+    }
+    openCheckoutForHold(nextHold)
+  }
+
+  /** Releases a held / confirmed slot booking (cancel_my_booking) and its local record. */
+  async function handleCancelSlotBooking(ref) {
+    if (!ref || cancellingRef) return
+    if (!window.confirm(t('bkCancelConfirm'))) return
+    setCancellingRef(ref)
+    const res = await slotsApi.cancelMyBooking(ref)
+    setCancellingRef('')
+    if (!res.ok) {
+      showBookingError(bookingErrorKey(res.code))
+      setSlotsNonce((n) => n + 1)
+      return
+    }
+    const localRecord = recentBookings.find((item) => item.trxId === ref)
+    if (localRecord) cancelConsultationBookingRecord(localRecord.id)
+    setRecentBookings(loadConsultationBookings())
+    if (hold?.bookingRef === ref) setHold(null)
+    if (verifiedReceipt?.trxId === ref) setVerifiedReceipt(null)
+    setBookingMessage(t('bkCancelledNote', { ref }))
+    setSlotsNonce((n) => n + 1)
+    refreshMyBookings().catch(() => {})
   }
 
   /** Receipt record for a personal MFS / bank payment (same fields as the gateway receipt). */
@@ -1296,6 +1585,12 @@ export default function Telemedicine() {
       paymentMethodLabel: base.paymentMethodLabel,
     }
     if (pendingReceipt?.paymentId === paymentId) setPendingReceipt(null)
+    if (isDevGuest && localSlotsStore && verified.trxId) localSlotsStore.confirmBooking(verified.trxId)
+    if (hold?.bookingRef && hold.bookingRef === verified.trxId) {
+      setHold(null)
+      setSelectedSlotId('')
+    }
+    setSlotsNonce((n) => n + 1)
     setCheckoutOpen(false)
     setVerifiedReceipt(verified)
     setBookingMessage(t('mfsBookingNowVerified', { ref: verified.trxId, doctor: verified.doctorName || verified.vetName }))
@@ -1320,11 +1615,11 @@ export default function Telemedicine() {
 
   async function handleQuickDevVerifyAndOpen() {
     if (PAYMENT_MODE !== 'sandbox' || devVerifyBusy) return
-    if (!validateBookingFormReady({ skipConsent: true, skipManualRequired: true })) return
+    if (!validateBookingFormReady({ skipConsent: true })) return
     setSlotError('')
     setDevVerifyBusy(true)
     try {
-      const resolved = resolveBookingPayloadWithTarget(booking)
+      const resolved = checkoutBooking || resolveBookingPayloadWithTarget(booking)
       const methodMeta = PAYMENT_METHODS.find((m) => m.id === resolved.payment) || PAYMENT_METHODS[0]
       const result = await processConsultationPayment({
         booking: resolved,
@@ -1365,24 +1660,17 @@ export default function Telemedicine() {
     const matchedDoc = findDoctorProfile({ id: selectedVet.id, name: receipt.doctorName, regNo: receipt.bvcRegNo }, bookingDoctorPool) || selectedVet
     const farmerClientId = getOrCreateFarmerClientId()
 
-    const lockResult = lockDoctorTimeSlot({
-      doctorId: matchedDoc.id,
-      date: receipt.bookingDate || booking.date,
-      time: receipt.bookingTime || booking.time,
-      farmerId: farmerClientId,
-      farmerUserId: isUuid(profile?.id) ? profile.id : '',
-      farmerName: receipt.farmerName,
-      bookingId: receipt.trxId,
-    })
-
-    if (!lockResult.ok) {
-      setCheckoutOpen(false)
-      setSlotError(lockResult.error || t('slotAlreadyLockedError'))
-      return
-    }
+    // The slot itself is held by book_vet_slot (server) or the Dev Guest store; the payment
+    // trigger confirms it on the server. Dev Guest: confirm the local hold here.
     const paymentStatus = receipt.paymentStatus || 'Completed'
     const isPaymentPending = paymentStatus === PAYMENT_STATUS_PENDING
+    if (!isPaymentPending) {
+      if (isDevGuest && localSlotsStore && hold?.bookingRef) localSlotsStore.confirmBooking(hold.bookingRef)
+      setHold(null)
+      setSelectedSlotId('')
+    }
     setSlotVersion((v) => v + 1)
+    setSlotsNonce((n) => n + 1)
 
     let redeemedPointsCount = 0
     let appliedDiscountBdt = 0
@@ -1545,6 +1833,7 @@ export default function Telemedicine() {
       setRecentBookings(loadConsultationBookings())
 
       setUploadedAttachments([])
+      clearAudioClips()
       if (isPaymentPending) {
         setBookingMessage(t('mfsBookingHeldPending', { ref: enrichedReceipt.trxId, doctor: enrichedReceipt.doctorName }))
         return
@@ -1570,7 +1859,11 @@ export default function Telemedicine() {
     }
   }
 
-  function handleFarmerCancelBooking(item) {
+  async function handleFarmerCancelBooking(item) {
+    if (myBookings.some((b) => b.bookingRef === item.trxId)) {
+      await handleCancelSlotBooking(item.trxId)
+      return
+    }
     const roomSignal = activeRooms[item.roomCode]
     const sessionStarted = Boolean(roomSignal?.status === 'DOCTOR_CALLING' || roomSignal?.status === 'COMPLETED')
     const docMatch = findDoctorProfile({ id: item.doctorId, name: item.doctorName || item.vetName, regNo: item.bvcRegNo }, bookingDoctorPool) || { id: item.doctorId || '' }
@@ -1785,6 +2078,11 @@ export default function Telemedicine() {
 
   async function handleToggleMyAvailability(nextAvailable) {
     if (!myDirectoryEntry || availabilityBusy) return
+    if (isDevGuest) {
+      writeDevGuestVetAvailable(nextAvailable)
+      setSlotsNonce((n) => n + 1)
+      return
+    }
     setAvailabilityBusy(true)
     setAvailabilityError('')
     // Show the change at once; the refetch below brings the server value.
@@ -1793,6 +2091,14 @@ export default function Telemedicine() {
     if (!result.ok) setAvailabilityError(t('vetAvailabilitySaveError'))
     window.dispatchEvent(new CustomEvent(VET_DIRECTORY_REFRESH_EVENT))
     setAvailabilityBusy(false)
+  }
+
+  /** "Link my card": claim_vet_directory_entry (matched by BVC number). */
+  async function handleLinkMyCard() {
+    if (isDevGuest) return true
+    const claimedId = await claimVetDirectoryEntry(supabase)
+    await refreshVetDirectory().catch(() => {})
+    return Boolean(claimedId)
   }
 
   function printPrescription() {
@@ -2147,12 +2453,12 @@ export default function Telemedicine() {
         </div>
       )}
 
-      {!canAccessRxBuilder && <section className="telemedicine-booking-card bg-white dark:bg-gray-800 text-gray-900 dark:text-white dark:border-gray-700" aria-labelledby="consult-booking-heading">
+      {showBookingForm && <section className="telemedicine-booking-card bg-white dark:bg-gray-800 text-gray-900 dark:text-white dark:border-gray-700" aria-labelledby="consult-booking-heading">
         <div className="telemedicine-card-heading">
           <span className="telemedicine-hero-icon"><Icon name="stethoscope" size={22} /></span>
           <div><span className="telemedicine-eyebrow">{t('remoteVeterinarySupport')}</span><h2 id="consult-booking-heading">{t('bookVetConsultation')}</h2></div>
         </div>
-        <form className="telemedicine-booking-form dark:text-gray-100" onSubmit={openCheckoutModal}>
+        <form className="telemedicine-booking-form pmx-bk-form dark:text-gray-100" data-booking-form noValidate onSubmit={handleHoldAndPay}>
           <div className="pmx-specialist-section-head">
             <strong>{t('doctorDirectoryTitle')}</strong>
             <small>{t('doctorDirectorySubtitle')}</small>
@@ -2168,251 +2474,199 @@ export default function Telemedicine() {
                 language={language}
                 t={t}
                 onOpen={(doctorId) => {
-                  updateBooking('vetId', doctorId)
+                  selectBookingVet(doctorId)
                   setDetailsModalDoctorId(doctorId)
                 }}
               />
             ))}
           </div>
 
-          <div className="pmx-selected-slot-banner">
-            <div>
-              <strong>{t('docSelectedSlotBannerLabel')}:</strong>{' '}
-              <span>
-                {getDoctorLocalizedFields(selectedVet, language).displayName} •{' '}
-                {toLocaleDigits(booking.date, language)} •{' '}
-                {formatSlotTimeDisplay(booking.time, language)}
-              </span>
-            </div>
-            <button
-              type="button"
-              className="pmx-secondary-btn dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700"
-              style={{ minHeight: '30px', padding: '0 10px', fontSize: '11px' }}
-              onClick={() => setDetailsModalDoctorId(selectedVet.id)}
-            >
-              {t('docOpenModalBtn')}
-            </button>
-          </div>
+          <BookingDoctorSummary
+            doctor={hasBookableVet ? selectedVet : null}
+            language={language}
+            t={t}
+            onOpenDetails={() => setDetailsModalDoctorId(selectedVet.id)}
+          />
 
-          <div className="pmx-target-mode-panel dark:border-gray-700 dark:bg-gray-900">
-            <div className="pmx-target-mode-head">
-              <strong>{t('bookingTargetTitle')}</strong>
-              <small>{t('bookingTargetSubtitle')}</small>
+          <div className="pmx-bk-columns">
+            <div className="pmx-bk-col">
+              <BookingFlockFields
+                intake={intake}
+                sheds={registeredSheds}
+                errors={intakeErrors}
+                language={language}
+                t={t}
+                onShedChange={handleIntakeShedChange}
+                onFieldChange={updateIntake}
+              />
+              {selectedShed && linkedShedDiagnoses.length > 0 && (
+                <div className="pmx-shed-linked-ai-pill">
+                  <Icon name="spark" size={14} />
+                  <span>
+                    {t('bookingLinkedAiScanSummary', {
+                      disease: linkedShedDiagnoses[0].primaryDisease,
+                      confidence: linkedShedDiagnoses[0].confidencePercent || '',
+                    })}
+                  </span>
+                </div>
+              )}
+              <BdLocationCascade
+                intake={intake}
+                onChange={updateIntakeLocation}
+                error={intakeErrors.location || intakeErrors.unionName || ''}
+                language={language}
+                t={t}
+              />
             </div>
-            <div className="pmx-target-mode-toggle" role="radiogroup" aria-label={t('bookingTargetTitle')}>
-              <button
-                type="button"
-                className={`pmx-mode-choice-btn${bookingMode === BOOKING_TARGET_MODES.REGISTERED_SHED ? ' is-active' : ''}`}
-                aria-pressed={bookingMode === BOOKING_TARGET_MODES.REGISTERED_SHED}
-                onClick={() => handleSwitchBookingMode(BOOKING_TARGET_MODES.REGISTERED_SHED)}
-              >
-                <strong>{t('bookingModeRegisteredShed')}</strong>
-                <small>{t('bookingModeRegisteredHint')}</small>
-              </button>
-              <button
-                type="button"
-                className={`pmx-mode-choice-btn${bookingMode === BOOKING_TARGET_MODES.MANUAL_FARM ? ' is-active' : ''}`}
-                aria-pressed={bookingMode === BOOKING_TARGET_MODES.MANUAL_FARM}
-                onClick={() => handleSwitchBookingMode(BOOKING_TARGET_MODES.MANUAL_FARM)}
-              >
-                <strong>{t('bookingModeManualFarm')}</strong>
-                <small>{t('bookingModeManualHint')}</small>
-              </button>
-            </div>
+            <div className="pmx-bk-col">
+              <BookingConcernField
+                value={intake.concern}
+                error={intakeErrors.concern || ''}
+                language={language}
+                t={t}
+                onChange={(value) => updateIntake('concern', value)}
+              />
+            <div className="pmx-history-attach-panel dark:border-gray-700 dark:bg-gray-900">
+              <div className="pmx-history-attach-head">
+                <strong>{t('bookingAttachHistoryTitle')}</strong>
+                <small>{t('bookingAttachHistorySubtitle')}</small>
+              </div>
 
-            {bookingMode === BOOKING_TARGET_MODES.REGISTERED_SHED ? (
-              registeredSheds.length > 0 ? (
-                <div className="pmx-shed-selector-body">
-                  <Field label={t('bookingSelectShedLabel')}>
-                    <select value={selectedShedId} onChange={(event) => handleSelectRegisteredShed(event.target.value)}>
-                      {registeredSheds.map((shed) => (
-                        <option key={shed.id} value={shed.id}>
-                          {shed.name} · {t(`birdTypes.${normalizeBirdSpecies(shed.species)}`, shed.species)} · {toLocaleDigits(shed.birdCount, language)} {t('birdsUnit')} ({language === 'bn' ? `দিন ${toLocaleDigits(shed.currentAgeDays, language)}` : `Day ${shed.currentAgeDays}`})
-                        </option>
-                      ))}
-                    </select>
-                  </Field>
-                  {selectedShed && (
-                    <div className="pmx-shed-autofill-strip">
-                      <div className="pmx-shed-autofill-metrics">
-                        <span><strong>{t('birdType')}:</strong> {t(`birdTypes.${currentFlockPayload.birdType}`, currentFlockPayload.birdType)}</span>
-                        <span><strong>{t('flockSize')}:</strong> {toLocaleDigits(currentFlockPayload.flockSize || '0', language)}</span>
-                        <span><strong>{t('age')}:</strong> {currentFlockPayload.age}</span>
-                      </div>
-                      {linkedShedDiagnoses.length > 0 ? (
-                        <div className="pmx-shed-linked-ai-pill">
-                          <Icon name="spark" size={14} />
-                          <span>
-                            {t('bookingLinkedAiScanSummary', {
-                              disease: linkedShedDiagnoses[0].primaryDisease,
-                              confidence: linkedShedDiagnoses[0].confidencePercent || '',
-                            })}
-                          </span>
-                        </div>
-                      ) : (
-                        <small className="pmx-shed-no-ai-note">{t('bookingNoShedAiScanNote')}</small>
-                      )}
-                    </div>
+              {sortedPrescriptionsForPicker.length > 0 && (
+                <div className="pmx-history-rx-picker">
+                  <span className="pmx-history-sublabel">{t('bookingPastRxPickerLabel')}</span>
+                  <div className="pmx-history-rx-list">
+                    {sortedPrescriptionsForPicker.map((rx) => {
+                      const rxId = String(rx.id)
+                      const checked = selectedHistoryRxIds.includes(rxId)
+                      const isShedMatch = bookingMode === BOOKING_TARGET_MODES.REGISTERED_SHED && shedMatchedRxIdSet.has(rxId)
+                      return (
+                        <label key={rxId} className={`pmx-history-rx-option${checked ? ' is-checked' : ''}`}>
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleHistoryRx(rxId)}
+                          />
+                          <div className="pmx-history-rx-copy">
+                            <strong>
+                              {rx.diagnosis || t('clinicalHistoryDiagnosis')}
+                              {isShedMatch && <span className="pmx-shed-match-tag">{t('bookingMatchesShedTag')}</span>}
+                            </strong>
+                            <small>
+                              {[rx.formattedDate || (rx.timestamp ? rx.timestamp.slice(0, 10) : ''), rx.vetName, rx.flockType].filter(Boolean).join(' · ')}
+                            </small>
+                          </div>
+                        </label>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="pmx-external-upload-zone">
+                <div className="pmx-external-upload-row">
+                  <div>
+                    <span className="pmx-history-sublabel">{t('bookingExternalUploadLabel')}</span>
+                    <small className="pmx-upload-hint">{t('bookingExternalUploadHint')}</small>
+                  </div>
+                  <label className="pmx-upload-file-trigger">
+                    <Icon name="upload" size={14} />
+                    <span>{t('bookingUploadBtn')}</span>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf"
+                      multiple
+                      onChange={handleHistoryAttachmentUpload}
+                    />
+                  </label>
+                </div>
+                {attachmentError && (
+                  <div className="pmx-checkout-error" role="alert" style={{ marginTop: '6px' }}>
+                    <Icon name="alert" size={14} />
+                    <span>{attachmentError}</span>
+                  </div>
+                )}
+                {uploadedAttachments.length > 0 && (
+                  <ul className="pmx-uploaded-chips">
+                    {uploadedAttachments.map((file) => (
+                      <li key={file.id} className="pmx-uploaded-chip" data-attachment-kind={file.mimeType === 'application/pdf' ? 'pdf' : 'image'} data-attachment-id={file.id}>
+                        <span>{file.fileName} ({formatBytesReadable(file.sizeBytes)})</span>
+                        <button
+                          type="button"
+                          aria-label={t('removeFile', { name: file.fileName })}
+                          onClick={() => setUploadedAttachments((prev) => prev.filter((item) => item.id !== file.id))}
+                        >
+                          ✕
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <BookingAudioClips
+                clips={audioClips}
+                photoCount={uploadedAttachments.length}
+                error={audioError}
+                language={language}
+                t={t}
+                onAddFiles={(files) => addAudioClips(files)}
+                onRecorded={handleRecordedAudio}
+                onRemove={removeAudioClip}
+              />
+            </div>
+              {intakeErrors.attachments && <small className="pmx-bk-field-error" role="alert">{t(intakeErrors.attachments)}</small>}
+              <SlotPicker
+                slots={vetSlots}
+                days={slotDays}
+                selectedDay={activeSlotDay}
+                selectedSlotId={chosenSlot ? chosenSlot.slotId : ''}
+                loading={slotsLoading}
+                loadError={!slotsLoading && vetSlotsState.ok === false}
+                language={language}
+                t={t}
+                onSelectDay={(day) => {
+                  setSlotDay(day)
+                  setSelectedSlotId('')
+                }}
+                onSelectSlot={(slot) => {
+                  setSelectedSlotId(slot.slotId)
+                  setSlotDay(slot.day)
+                  clearBookingFeedback()
+                }}
+              />
+              {hold?.ok && hold.vetId === selectedVet.id && (
+                <div className={`pmx-bk-hold${holdIsLive ? '' : ' is-expired'}`} data-booking-hold={hold.bookingRef} role="status">
+                  <strong>{toLocaleDigits(dhakaDateStr(hold.startsAt), language)} · {formatSlotTimeDisplay(dhakaTimeHHMM(hold.startsAt), language)}</strong>
+                  {hold.bookingStatus === 'held' ? (
+                    holdIsLive ? (
+                      <span>
+                        {t('bkHeldUntil', { time: formatSlotTimeDisplay(dhakaTimeHHMM(hold.heldUntil), language) })}
+                        {' · '}
+                        {t('bkHeldMinutesLeft', { count: toLocaleDigits(Math.max(1, Math.ceil(holdState.totalSeconds / 60)), language) })}
+                      </span>
+                    ) : (
+                      <span>{t('bkHoldExpired')}</span>
+                    )
+                  ) : (
+                    <span>{t(`bkStatus_${hold.bookingStatus}`, hold.bookingStatus)}</span>
+                  )}
+                  <small>{t('mfsBookingRefLabel')}: {hold.bookingRef}</small>
+                  {holdIsLive && hold.bookingStatus === 'held' && (
+                    <button
+                      type="button"
+                      className="pmx-cancel-booking-btn pmx-bk-touch"
+                      data-action="release-hold"
+                      disabled={cancellingRef === hold.bookingRef}
+                      onClick={() => handleCancelSlotBooking(hold.bookingRef)}
+                    >
+                      {t('bkReleaseHold')}
+                    </button>
                   )}
                 </div>
-              ) : (
-                <div className="pmx-empty-shed-callout">
-                  <span>{t('bookingNoShedsFound')}</span>
-                  <button
-                    type="button"
-                    className="pmx-secondary-btn"
-                    style={{ minHeight: '30px', padding: '0 10px', fontSize: '11px' }}
-                    onClick={() => handleSwitchBookingMode(BOOKING_TARGET_MODES.MANUAL_FARM)}
-                  >
-                    {t('bookingSwitchToManualBtn')}
-                  </button>
-                </div>
-              )
-            ) : (
-              <div className="pmx-manual-clinical-banner">
-                <Icon name="stethoscope" size={15} />
-                <span>{t('bookingManualClinicalNote')}</span>
-              </div>
-            )}
-          </div>
-
-          <Field label={bookingMode === BOOKING_TARGET_MODES.MANUAL_FARM ? t('farmerOwnerName') : t('farmerName')}>
-            <input required={PAYMENT_MODE === 'live'} maxLength={120} value={booking.farmer} onChange={(event) => updateBooking('farmer', event.target.value)} placeholder={t('namePlaceholder')} />
-          </Field>
-          {bookingMode === BOOKING_TARGET_MODES.MANUAL_FARM && (
-            <Field label={t('bookingManualFarmOptional')}>
-              <input maxLength={120} value={booking.farm} onChange={(event) => updateBooking('farm', event.target.value)} placeholder={t('farmFlockPlaceholder')} />
-            </Field>
-          )}
-          <Field label={t('rxDistrict')}>
-            <select value={booking.district} onChange={(event) => updateBooking('district', event.target.value)}>
-              {BANGLADESH_DISTRICTS.map((dist) => (
-                <option key={dist} value={dist}>{t(`districts.${dist}`, dist)}</option>
-              ))}
-            </select>
-          </Field>
-          <Field label={t('bookingUpazilaLabel')}>
-            <input maxLength={80} value={booking.upazila} onChange={(event) => updateBooking('upazila', event.target.value)} placeholder={t('bookingUpazilaPlaceholder')} />
-          </Field>
-
-          {bookingMode === BOOKING_TARGET_MODES.MANUAL_FARM && (
-            <>
-              <Field label={t('birdType')}>
-                <select value={booking.manualBirdType} onChange={(event) => updateBooking('manualBirdType', event.target.value)}>
-                  {MANUAL_BIRD_TYPES.map((species) => (
-                    <option key={species} value={species}>{t(`birdTypes.${species}`, species)}</option>
-                  ))}
-                </select>
-              </Field>
-              <Field label={t('bookingTotalBirdsLabel')}>
-                <input
-                  type="number"
-                  min="1"
-                  max="1000000"
-                  required={PAYMENT_MODE === 'live'}
-                  value={booking.manualTotalBirds}
-                  onChange={(event) => updateBooking('manualTotalBirds', event.target.value)}
-                  placeholder="1000"
-                />
-              </Field>
-              <Field label={t('bookingBirdAgeDaysLabel')}>
-                <input
-                  type="number"
-                  min="0"
-                  max="2000"
-                  value={booking.manualAgeDays}
-                  onChange={(event) => updateBooking('manualAgeDays', event.target.value)}
-                  placeholder="21"
-                />
-              </Field>
-            </>
-          )}
-
-          <Field label={t('mainConcern')} className="pmx-booking-concern-field">
-            <input required={PAYMENT_MODE === 'live'} maxLength={300} value={booking.concern} onChange={(event) => updateBooking('concern', event.target.value)} placeholder={t('concernPlaceholder')} />
-          </Field>
-
-          <div className="pmx-history-attach-panel dark:border-gray-700 dark:bg-gray-900">
-            <div className="pmx-history-attach-head">
-              <strong>{t('bookingAttachHistoryTitle')}</strong>
-              <small>{t('bookingAttachHistorySubtitle')}</small>
-            </div>
-
-            {sortedPrescriptionsForPicker.length > 0 && (
-              <div className="pmx-history-rx-picker">
-                <span className="pmx-history-sublabel">{t('bookingPastRxPickerLabel')}</span>
-                <div className="pmx-history-rx-list">
-                  {sortedPrescriptionsForPicker.map((rx) => {
-                    const rxId = String(rx.id)
-                    const checked = selectedHistoryRxIds.includes(rxId)
-                    const isShedMatch = bookingMode === BOOKING_TARGET_MODES.REGISTERED_SHED && shedMatchedRxIdSet.has(rxId)
-                    return (
-                      <label key={rxId} className={`pmx-history-rx-option${checked ? ' is-checked' : ''}`}>
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleHistoryRx(rxId)}
-                        />
-                        <div className="pmx-history-rx-copy">
-                          <strong>
-                            {rx.diagnosis || t('clinicalHistoryDiagnosis')}
-                            {isShedMatch && <span className="pmx-shed-match-tag">{t('bookingMatchesShedTag')}</span>}
-                          </strong>
-                          <small>
-                            {[rx.formattedDate || (rx.timestamp ? rx.timestamp.slice(0, 10) : ''), rx.vetName, rx.flockType].filter(Boolean).join(' · ')}
-                          </small>
-                        </div>
-                      </label>
-                    )
-                  })}
-                </div>
-              </div>
-            )}
-
-            <div className="pmx-external-upload-zone">
-              <div className="pmx-external-upload-row">
-                <div>
-                  <span className="pmx-history-sublabel">{t('bookingExternalUploadLabel')}</span>
-                  <small className="pmx-upload-hint">{t('bookingExternalUploadHint')}</small>
-                </div>
-                <label className="pmx-upload-file-trigger">
-                  <Icon name="upload" size={14} />
-                  <span>{t('bookingUploadBtn')}</span>
-                  <input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,application/pdf,.jpg,.jpeg,.png,.webp,.pdf"
-                    multiple
-                    onChange={handleHistoryAttachmentUpload}
-                  />
-                </label>
-              </div>
-              {attachmentError && (
-                <div className="pmx-checkout-error" role="alert" style={{ marginTop: '6px' }}>
-                  <Icon name="alert" size={14} />
-                  <span>{attachmentError}</span>
-                </div>
-              )}
-              {uploadedAttachments.length > 0 && (
-                <ul className="pmx-uploaded-chips">
-                  {uploadedAttachments.map((file) => (
-                    <li key={file.id} className="pmx-uploaded-chip">
-                      <span>{file.fileName} ({formatBytesReadable(file.sizeBytes)})</span>
-                      <button
-                        type="button"
-                        aria-label={t('removeFile', { name: file.fileName })}
-                        onClick={() => setUploadedAttachments((prev) => prev.filter((item) => item.id !== file.id))}
-                      >
-                        ✕
-                      </button>
-                    </li>
-                  ))}
-                </ul>
               )}
             </div>
           </div>
 
-          <Field label={t('preferredDate')}><input required type="date" min={getLocalTodayDateStr()} value={booking.date} onChange={(event) => updateBooking('date', event.target.value)} /></Field>
-          <Field label={t('preferredTime')}><input required type="time" value={booking.time} onChange={(event) => updateBooking('time', event.target.value)} /></Field>
           <fieldset className="telemedicine-payment-options dark:border-gray-700 dark:text-gray-100">
             <legend>{t('selectPaymentMethod')} (৳ {pointDiscountQuote.finalFeeBdt}{pointDiscountQuote.applied ? ` · -৳${pointDiscountQuote.discountBdt}` : ''})</legend>
             <div className="pmx-points-discount-box dark:bg-gray-800 dark:border-gray-700">
@@ -2467,8 +2721,20 @@ export default function Telemedicine() {
               <span>{slotError}</span>
             </div>
           )}
+          {bookingErrorState.key && (
+            <div className="pmx-checkout-error" style={{ gridColumn: '1 / -1' }} role="alert" data-booking-error={bookingErrorState.key}>
+              <Icon name="alert" size={15} />
+              <span>
+                {t(bookingErrorState.key)}
+                {bookingErrorState.detail ? ` (${bookingErrorState.detail})` : ''}
+              </span>
+            </div>
+          )}
           <div className="pmx-booking-submit-row">
-            <button className="telemedicine-primary-button" type="submit"><Icon name="lock" size={16} />{t('confirmBookingBtn')}</button>
+            <button className="telemedicine-primary-button pmx-bk-touch" type="submit" data-action="hold-and-pay" disabled={holdBusy}>
+              <Icon name="lock" size={16} />
+              {holdBusy ? t('bkHolding') : t('bkHoldAndPay')}
+            </button>
             {/* Dev-only shortcut (gateway sandbox); never in a production build, where payments are MFS. */}
             {import.meta.env.DEV && PAYMENT_MODE === 'sandbox' && (
               <button
@@ -2598,6 +2864,40 @@ export default function Telemedicine() {
           />
         )}
 
+        {myBookings.length > 0 && (
+          <div className="pmx-bk-my-bookings" data-my-bookings>
+            <h3>{t('bkMyBookingsTitle')}</h3>
+            <ul>
+              {myBookings.slice(0, 10).map((item) => {
+                const doc = bookingDoctorPool.find((d) => d.id === item.vetId)
+                const docName = doc ? (language === 'bn' ? (doc.nameBn || doc.name) : doc.name) : formatDoctorName(item.vetId)
+                const cancellable = isBookingCancellable(item, clockMs)
+                return (
+                  <li key={item.bookingRef} data-my-booking={item.bookingRef} data-booking-status={item.status}>
+                    <div>
+                      <strong>{docName}</strong>
+                      <span>{toLocaleDigits(item.day, language)} · {formatSlotTimeDisplay(item.time, language)}</span>
+                      <small>{item.bookingRef}</small>
+                    </div>
+                    <span className={`pmx-bk-status is-${item.status}`}>{t(`bkStatus_${item.status}`)}</span>
+                    {cancellable && (
+                      <button
+                        type="button"
+                        className="pmx-cancel-booking-btn pmx-bk-touch"
+                        data-action="cancel-booking"
+                        disabled={cancellingRef === item.bookingRef}
+                        onClick={() => handleCancelSlotBooking(item.bookingRef)}
+                      >
+                        {t('cancelBookingReleaseBtn')}
+                      </button>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          </div>
+        )}
+
         {recentBookings.length > 0 && (
           <div className="mt-5 border-t border-gray-200 pt-4 dark:border-gray-700">
             <h3 className="mb-2.5 text-sm font-bold text-gray-800 dark:text-gray-100">
@@ -2697,32 +2997,25 @@ export default function Telemedicine() {
                     })}
                   </span>
                 )}
-                {myDirectoryEntry && (
-                  <label className="pmx-vet-availability-switch" data-vet-availability-switch>
-                    <input
-                      type="checkbox"
-                      role="switch"
-                      checked={myDirectoryEntry.isAvailable}
-                      aria-checked={myDirectoryEntry.isAvailable}
-                      disabled={availabilityBusy}
-                      onChange={(event) => handleToggleMyAvailability(event.target.checked)}
-                    />
-                    <span>{t('vetTakingBookingsLabel')}</span>
-                  </label>
-                )}
-                {availabilityError && <small className="pmx-next-available-note" role="alert">{availabilityError}</small>}
               </div>
             </header>
           )
         })()}
 
-        {/* Doctor Personal Schedule & Availability Manager */}
-        <DoctorScheduleManager
-          key={`sched-${myDoctorProfile.id}`}
-          doctorSession={doctorSession}
-          doctorId={myDoctorProfile.id}
-          slotVersion={slotVersion}
-          onScheduleUpdated={() => setSlotVersion((v) => v + 1)}
+        {/* My Availability / Time Slots (vet_* slot RPCs; Dev Guest: local store) */}
+        <VetAvailabilityManager
+          api={slotsApi}
+          linked={Boolean(myDirectoryEntry)}
+          isVerified={isDevGuest || Boolean(profile?.is_verified)}
+          isDevGuest={isDevGuest}
+          isAvailable={Boolean(myDirectoryEntry?.isAvailable)}
+          availabilityBusy={availabilityBusy}
+          availabilityError={availabilityError}
+          onToggleAvailable={handleToggleMyAvailability}
+          onLinkCard={handleLinkMyCard}
+          onSlotsChanged={() => setSlotsNonce((n) => n + 1)}
+          t={t}
+          language={language}
         />
 
         {/* Supervisor Pending Intern Prescriptions Queue */}
@@ -3456,13 +3749,12 @@ export default function Telemedicine() {
           key={detailsModalDoctor.id}
           doctor={detailsModalDoctor}
           badgeStatus={vetBadgeById[detailsModalDoctor.id] || 'unavailable'}
-          initialDate={booking.date}
-          initialTime={booking.vetId === detailsModalDoctor.id ? booking.time : ''}
-          slotVersion={slotVersion}
-          onSelectSlotAndContinue={({ doctorId, date, time }) => {
-            setBooking((current) => ({ ...current, vetId: doctorId, date, time }))
-            setSlotError('')
+          onBookWithDoctor={(doctorId) => {
+            selectBookingVet(doctorId)
             setDetailsModalDoctorId('')
+            window.setTimeout(() => {
+              document.querySelector('[data-booking-form] [data-booking-slots]')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+            }, 60)
           }}
           onClose={() => setDetailsModalDoctorId('')}
         />
@@ -3485,6 +3777,9 @@ export default function Telemedicine() {
                 value: `${sanitizePaymentInput(checkoutTarget.farmer, 80) || t('farmer')} · ${t(`districts.${checkoutTarget.district}`, checkoutTarget.district)}`,
               },
               { label: t('mfsBookingRefLabel'), value: checkoutBookingRef },
+              ...(hold?.ok && hold.bookingRef === checkoutBookingRef && hold.heldUntil
+                ? [{ label: t('bkHeldUntilLabel'), value: formatSlotTimeDisplay(dhakaTimeHHMM(hold.heldUntil), language) }]
+                : []),
             ]}
             onClose={() => setCheckoutOpen(false)}
             onPending={handleMfsPending}

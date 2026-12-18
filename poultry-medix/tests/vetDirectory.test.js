@@ -72,11 +72,13 @@ test('photo candidates: jpg, png, webp in that order', () => {
   ])
 })
 
-test('badge: Slot Booked > Not Available > Free Slot', () => {
+test('badge: Not Available (off or no open slot) > Slot Booked > Free Slot', () => {
   assert.equal(getVetBadgeStatus({ isAvailable: true, openSlots: 3 }), 'free')
   assert.equal(getVetBadgeStatus({ isAvailable: true, openSlots: 0 }), 'unavailable')
   assert.equal(getVetBadgeStatus({ isAvailable: false, openSlots: 3 }), 'unavailable')
-  assert.equal(getVetBadgeStatus({ isAvailable: false, openSlots: 0, hasUpcomingBooking: true }), 'booked')
+  assert.equal(getVetBadgeStatus({ isAvailable: false, openSlots: 0, hasUpcomingBooking: true }), 'unavailable')
+  assert.equal(getVetBadgeStatus({ isAvailable: true, openSlots: 0, hasUpcomingBooking: true }), 'unavailable')
+  assert.equal(getVetBadgeStatus({ isAvailable: true, openSlots: 2, hasUpcomingBooking: true }), 'booked')
   const bookings = [
     { doctorId: 'dr_md_arafat_hossain', bookingDate: '2026-12-20', paymentStatus: 'verified' },
     { doctorId: 'dr_raj_kumar_kundu', bookingDate: '2026-12-01', paymentStatus: 'verified' },

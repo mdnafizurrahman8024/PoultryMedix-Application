@@ -70,6 +70,7 @@ export default function ShedFlockManager({ weather, isOpen, onToggle }) {
   const [ageDays, setAgeDays] = useState('1')
   const [placementDate, setPlacementDate] = useState(() => new Date().toISOString().slice(0, 10))
   const [birdCount, setBirdCount] = useState('500')
+  const [avgWeightG, setAvgWeightG] = useState('')
 
   const [useSimulatedWeather, setUseSimulatedWeather] = useState(false)
   const [simTempC, setSimTempC] = useState('31')
@@ -135,6 +136,7 @@ export default function ShedFlockManager({ weather, isOpen, onToggle }) {
     setAgeDays('1')
     setPlacementDate(new Date().toISOString().slice(0, 10))
     setBirdCount('500')
+    setAvgWeightG('')
     setFormOpen(true)
   }
 
@@ -146,6 +148,7 @@ export default function ShedFlockManager({ weather, isOpen, onToggle }) {
     setAgeDays(String(shed.currentAgeDays || 1))
     setPlacementDate(formatPlacementDateInput(shed.placementTimestamp))
     setBirdCount(String(shed.birdCount || 100))
+    setAvgWeightG(shed.avgWeightG ? String(shed.avgWeightG) : '')
     setFormOpen(true)
   }
 
@@ -157,6 +160,7 @@ export default function ShedFlockManager({ weather, isOpen, onToggle }) {
       ageDays: ageMode === 'days' ? Number(ageDays) : undefined,
       placementDate: ageMode === 'date' ? placementDate : undefined,
       birdCount: Number(birdCount),
+      avgWeightG: avgWeightG.trim() === '' ? null : Number(avgWeightG),
     }
 
     const updated = editingId
@@ -425,6 +429,20 @@ export default function ShedFlockManager({ weather, isOpen, onToggle }) {
                 required
                 value={birdCount}
                 onChange={(e) => setBirdCount(e.target.value)}
+              />
+            </label>
+
+            <label className="shed-field">
+              <span>{isBn ? 'গড় ওজন (গ্রাম) — ঐচ্ছিক' : 'Average weight (g) — optional'}</span>
+              <input
+                type="number"
+                min="1"
+                max="20000"
+                step="1"
+                inputMode="numeric"
+                data-field="shed-avg-weight"
+                value={avgWeightG}
+                onChange={(e) => setAvgWeightG(e.target.value)}
               />
             </label>
           </div>
