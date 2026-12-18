@@ -86,12 +86,12 @@ test('the same government circular from the bundle and the table is listed once'
   assert.equal(notes.filter((n) => n.category === 'govt_notice').length, 1)
 })
 
-test('doctor directory: exactly the three real BVC doctors, no demo doctor names or ids anywhere', async () => {
+test('doctor directory: exactly the four real BVC doctors, no demo doctor names or ids anywhere', async () => {
   const { REAL_VETS } = await import('../src/lib/vetDirectory.js')
   const { readdirSync, readFileSync, statSync } = await import('node:fs')
   const { join, dirname } = await import('node:path')
   const { fileURLToPath } = await import('node:url')
-  assert.deepEqual(REAL_VETS.map((v) => v.bvc_reg_no), ['10809', '10033', '10036'])
+  assert.deepEqual(REAL_VETS.map((v) => v.bvc_reg_no), ['10809', '10033', '10036', '10035'])
 
   const root = join(dirname(fileURLToPath(import.meta.url)), '..')
   const DEMO = /Dr\.? Md\.? Nafizur|ডাঃ? মোঃ? নাফিজুর|ডা\. মো\. নাফিজুর|BVC-REG-11842|dr-nafizur|dr-sarah|dr-tariqul|dr-farhana|Sarah Ahmed|Tariqul Islam|Rafiqul Islam|রফিকুল ইসলাম|Kamrul Hasan|কামরুল হাসান/

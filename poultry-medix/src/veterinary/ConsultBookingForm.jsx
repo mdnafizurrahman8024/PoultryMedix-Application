@@ -135,7 +135,7 @@ export function BookingDoctorSummary({ doctor, language, t, onOpenDetails }) {
   const displayName = language === 'bn' ? (doctor.nameBn || doctor.name) : doctor.name
   return (
     <div className="pmx-bk-doctor" data-booking-doctor={doctor.id}>
-      <VetPhoto key={doctor.imageKey} imageKey={doctor.imageKey} name={displayName} size="sm" />
+      <VetPhoto key={doctor.imageKey} imageKey={doctor.imageKey} name={displayName} size="sm" gender={doctor.gender} />
       <div className="pmx-bk-doctor-copy">
         <small>{t('bkDoctorSummaryLabel')}</small>
         <strong>{displayName}</strong>

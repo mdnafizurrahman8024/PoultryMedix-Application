@@ -24,9 +24,19 @@ import {
   minutesFromHHMM,
   validateIntake,
 } from './consultBooking.js'
+import {
+  CALL_WINDOW_AFTER_END_MS,
+  CALL_WINDOW_BEFORE_MS,
+  REMINDER_MINUTES,
+  RING_TTL_MS,
+  effectiveCallState,
+} from './consultCall.js'
+import { REAL_VETS } from './vetDirectory.js'
 
 export const LOCAL_VET_SLOTS_KEY = 'poultrymedix_dev_vet_slots_v1'
 export const LOCAL_VET_SLOTS_EVENT = 'poultrymedix:dev-vet-slots-changed'
+/** BroadcastChannel name: another tab of the Dev Guest updates at once (storage events are a backup). */
+export const LOCAL_VET_SLOTS_CHANNEL = 'poultrymedix-dev-vet-slots'
 export const DEV_GUEST_VET_ID = 'dev_guest_vet'
 
 /**
@@ -82,6 +92,23 @@ function randomId() {
   return `local-${Math.random().toString(16).slice(2)}-${Date.now().toString(16)}`
 }
 
+function randomRoom() {
+  let hex = ''
+  for (let i = 0; i < 20; i += 1) hex += Math.floor(Math.random() * 16).toString(16)
+  return `PoultryMedix-${hex}`
+}
+
+function broadcastChange() {
+  try {
+    if (typeof BroadcastChannel === 'undefined') return
+    const channel = new BroadcastChannel(LOCAL_VET_SLOTS_CHANNEL)
+    channel.postMessage({ type: 'changed', at: Date.now() })
+    channel.close()
+  } catch {
+    // another tab still sees the storage event
+  }
+}
+
 function randomRef() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
   let out = ''
@@ -115,18 +142,19 @@ export function createLocalVetSlotsStore({
     if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
       window.dispatchEvent(new CustomEvent(LOCAL_VET_SLOTS_EVENT))
     }
+    broadcastChange()
   })
 
   function read() {
     try {
       const parsed = JSON.parse(storage.getItem(LOCAL_VET_SLOTS_KEY) || 'null')
       if (parsed && Array.isArray(parsed.slots) && Array.isArray(parsed.bookings)) {
-        return { seededThrough: {}, ...parsed }
+        return { seededThrough: {}, completedCases: {}, reminderFired: {}, ...parsed }
       }
     } catch {
       // corrupt → start over
     }
-    return { slots: [], bookings: [], seededThrough: {} }
+    return { slots: [], bookings: [], seededThrough: {}, completedCases: {}, reminderFired: {} }
   }
 
   function write(state, changed = true) {
@@ -238,7 +266,14 @@ export function createLocalVetSlotsStore({
         b.vetId === vetId && b.userId === USER_ID && isLive(b, nowMs)
         && Date.parse(b.startsAt) + b.durationMins * 60_000 > nowMs
       ))
-      return { open_slots: free.length, next_free_at: free[0]?.startsAt || null, my_upcoming_booking: mine }
+      const counted = Array.isArray(state.completedCases?.[vetId]) ? state.completedCases[vetId].length : 0
+      return {
+        open_slots: free.length,
+        next_free_at: free[0]?.startsAt || null,
+        my_upcoming_booking: mine,
+        // Dev Guest only: consultations finished here with a prescription (the server counts its own).
+        local_completed_cases: counted,
+      }
     },
 
     /** book_vet_slot */
@@ -336,6 +371,9 @@ export function createLocalVetSlotsStore({
           status: b.status === 'held' && Date.parse(b.heldUntil) <= nowMs ? 'expired' : b.status,
           held_until: b.heldUntil,
           created_at: b.createdAt,
+          call_state: effectiveCallState(b.callState || 'none', b.ringExpiresAt, nowMs),
+          call_type: b.callType || null,
+          rx_sent_at: b.rxSentAt || null,
         }))
     },
 
@@ -457,5 +495,275 @@ export function createLocalVetSlotsStore({
       state.slots = state.slots.filter((s) => s.id !== slotId)
       write(state)
     },
+
+    /* -------------------------------------------------------------------------------------------
+     * Calls, call room and reminders (202612260001). The Dev Guest plays both sides: as the doctor
+     * it is the doctor of its own test card (DEV_GUEST_VET_ID) only, as the user it is the booker.
+     * Same rules as the server: only the doctor opens / calls, window −10 min … +45 min after the
+     * end, a ring lasts 60 s, a prescription for the booking ends it and counts one case once.
+     * ----------------------------------------------------------------------------------------- */
+
+    /** get_consult_call. asVet: the app is in the Registered Vet role. */
+    getConsultCall(ref, { asVet = false } = {}) {
+      const state = load()
+      const b = findBooking(state, ref)
+      if (!b) return { code: 'not_found' }
+      if (asVet && b.vetId === DEV_GUEST_VET_ID) return { ...callView(b, true), code: 'ok' }
+      if (!asVet && b.userId === USER_ID) return { ...callView(b, false), code: 'ok' }
+      return { code: 'not_found' }
+    },
+
+    /** vet_open_call_room */
+    vetOpenCallRoom(ref) {
+      const state = load()
+      const target = vetCallTarget(state, ref)
+      if (target.code) return { ok: false, code: target.code }
+      const b = target.booking
+      const nowMs = now()
+      b.callRoom = b.callRoom || randomRoom()
+      const eff = effectiveCallState(b.callState || 'none', b.ringExpiresAt, nowMs)
+      if (!['ringing', 'in_call'].includes(eff)) b.callState = 'room_open'
+      b.callEndedAt = null
+      write(state)
+      return { ...callView(b, true), ok: true, code: 'room_open' }
+    },
+
+    /** vet_call_user */
+    vetCallUser(ref, callType = 'video') {
+      const type = callType || 'video'
+      if (!['audio', 'video'].includes(type)) return { ok: false, code: 'invalid_call_type' }
+      const state = load()
+      const target = vetCallTarget(state, ref)
+      if (target.code) return { ok: false, code: target.code }
+      const b = target.booking
+      if (b.callState === 'in_call') return { ...callView(b, true), ok: true, code: 'in_call' }
+      const nowMs = now()
+      b.callRoom = b.callRoom || randomRoom()
+      b.callState = 'ringing'
+      b.callType = type
+      b.ringExpiresAt = new Date(nowMs + RING_TTL_MS).toISOString()
+      b.callEndedAt = null
+      write(state)
+      return { ...callView(b, true), ok: true, code: 'ringing' }
+    },
+
+    /** user_answer_call (ringing or room_open → in_call) */
+    userAnswerCall(ref) {
+      const state = load()
+      const b = findBooking(state, ref)
+      if (!b || b.userId !== USER_ID) return { ok: false, code: 'not_found' }
+      const nowMs = now()
+      const eff = effectiveCallState(b.callState || 'none', b.ringExpiresAt, nowMs)
+      if (eff === 'in_call') return { ...callView(b, false), ok: true, code: 'in_call' }
+      if (!['ringing', 'room_open'].includes(eff) || b.status !== 'confirmed') {
+        return { ...callView(b, false), ok: false, code: 'not_calling' }
+      }
+      b.callState = 'in_call'
+      b.callAnsweredAt = new Date(nowMs).toISOString()
+      b.ringExpiresAt = null
+      write(state)
+      return { ...callView(b, false), ok: true, code: 'in_call' }
+    },
+
+    /** user_decline_call */
+    userDeclineCall(ref) {
+      const state = load()
+      const b = findBooking(state, ref)
+      if (!b || b.userId !== USER_ID) return { ok: false, code: 'not_found' }
+      if (effectiveCallState(b.callState || 'none', b.ringExpiresAt, now()) !== 'ringing') {
+        return { ...callView(b, false), ok: false, code: 'not_calling' }
+      }
+      b.callState = 'declined'
+      b.ringExpiresAt = null
+      write(state)
+      return { ...callView(b, false), ok: true, code: 'declined' }
+    },
+
+    /** end_consult_call (either side) */
+    endConsultCall(ref, { asVet = false } = {}) {
+      const state = load()
+      const b = findBooking(state, ref)
+      const mine = b && (asVet ? b.vetId === DEV_GUEST_VET_ID : b.userId === USER_ID)
+      if (!mine) return { ok: false, code: 'not_found' }
+      if (['room_open', 'ringing', 'in_call'].includes(b.callState)) {
+        b.callState = 'ended'
+        b.callEndedAt = new Date(now()).toISOString()
+        b.ringExpiresAt = null
+        write(state)
+      }
+      return { ...callView(b, asVet), ok: true, code: 'ended' }
+    },
+
+    /** vet_list_my_consults: paid bookings of the Dev Guest's own test card, yesterday onward. */
+    vetListMyConsults({ from = null, days = 14 } = {}) {
+      const state = load()
+      const nowMs = now()
+      const start = isDateStr(from) ? from : addDaysToDateStr(dhakaDateStr(nowMs), -1)
+      const n = Math.max(1, Math.min(62, Math.floor(Number(days) || 14)))
+      const lo = dhakaLocalToMs(start, '00:00')
+      const hi = dhakaLocalToMs(addDaysToDateStr(start, n), '00:00')
+      return state.bookings
+        .filter((b) => b.vetId === DEV_GUEST_VET_ID && ['confirmed', 'completed'].includes(b.status)
+          && Date.parse(b.startsAt) >= lo && Date.parse(b.startsAt) < hi)
+        .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
+        .map((b) => {
+          const i = b.intake || {}
+          return {
+            booking_ref: b.ref,
+            starts_at: b.startsAt,
+            duration_mins: b.durationMins,
+            status: b.status,
+            call_state: effectiveCallState(b.callState || 'none', b.ringExpiresAt, nowMs),
+            call_type: b.callType || null,
+            rx_sent_at: b.rxSentAt || null,
+            caller_name: i.caller_name ?? null,
+            owner_name: i.owner_name ?? null,
+            shed_name: i.shed_name ?? null,
+            species: i.species ?? null,
+            flock_size: i.flock_size ?? null,
+            flock_age_days: i.flock_age_days ?? null,
+            avg_weight_g: i.avg_weight_g ?? null,
+            division: i.division ?? null,
+            district: i.district ?? null,
+            upazila: i.upazila ?? null,
+            union_name: i.union_name ?? null,
+            latitude: i.latitude ?? null,
+            longitude: i.longitude ?? null,
+            concern: i.concern ?? null,
+            attachment_count: i.attachment_count ?? 0,
+          }
+        })
+    },
+
+    /**
+     * list_my_consult_reminders for the role the app is in: as the user (other = the doctor) for
+     * the Dev Guest's bookings, as the doctor (other = the caller) for its test card's bookings.
+     */
+    listMyConsultReminders({ asVet = false } = {}) {
+      const state = load()
+      const nowMs = now()
+      const rows = []
+      for (const b of state.bookings) {
+        if (!['confirmed', 'completed'].includes(b.status)) continue
+        const st = Date.parse(b.startsAt)
+        if (!(st > nowMs - 86_400_000 && st < nowMs + 14 * 86_400_000)) continue
+        const mine = asVet ? b.vetId === DEV_GUEST_VET_ID : b.userId === USER_ID
+        if (!mine) continue
+        const doctor = vetNames(b.vetId)
+        for (const minutes of REMINDER_MINUTES) {
+          rows.push({
+            booking_ref: b.ref,
+            role: asVet ? 'vet' : 'user',
+            minutes_before: minutes,
+            fire_at: new Date(st - minutes * 60_000).toISOString(),
+            starts_at: b.startsAt,
+            duration_mins: b.durationMins,
+            other_name: asVet ? (b.intake?.caller_name || '') : doctor.name,
+            other_name_bn: asVet ? (b.intake?.caller_name || '') : doctor.nameBn,
+            fired_at: state.reminderFired?.[`${asVet ? 'vet' : 'user'}:${b.ref}:${minutes}`] || null,
+          })
+        }
+      }
+      return rows.sort((a, b) => a.fire_at.localeCompare(b.fire_at) || a.booking_ref.localeCompare(b.booking_ref))
+    },
+
+    /** mark_consult_reminder_fired → true only the first time (per role here, per person on the server). */
+    markConsultReminderFired(ref, minutes, { asVet = false } = {}) {
+      if (!REMINDER_MINUTES.includes(Number(minutes))) return false
+      const state = load()
+      const b = findBooking(state, ref)
+      if (!b) return false
+      const key = `${asVet ? 'vet' : 'user'}:${b.ref}:${Number(minutes)}`
+      if (state.reminderFired[key]) return false
+      state.reminderFired[key] = new Date(now()).toISOString()
+      write(state, false)
+      return true
+    },
+
+    /**
+     * A prescription with booking_id = ref was sent by the doctor of the booking (the server
+     * trigger): ends the call, stamps rx_sent_at, marks the booking completed and counts one case
+     * for that doctor once. Returns { ok, counted }.
+     */
+    markRxSent(ref) {
+      const state = load()
+      const b = findBooking(state, ref)
+      if (!b || !['confirmed', 'completed'].includes(b.status)) return { ok: false, counted: false }
+      const nowIso = new Date(now()).toISOString()
+      b.rxSentAt = b.rxSentAt || nowIso
+      if (['room_open', 'ringing', 'in_call'].includes(b.callState)) {
+        b.callState = 'ended'
+        b.callEndedAt = nowIso
+      }
+      b.ringExpiresAt = null
+      b.status = 'completed'
+      const list = Array.isArray(state.completedCases[b.vetId]) ? state.completedCases[b.vetId] : []
+      const counted = !list.includes(b.ref)
+      if (counted) state.completedCases[b.vetId] = [...list, b.ref].slice(-500)
+      write(state)
+      return { ok: true, counted }
+    },
+
+    /** Dev Guest completed-case count of one doctor (consultations finished here). */
+    localCompletedCases(vetId) {
+      const state = load()
+      return Array.isArray(state.completedCases?.[vetId]) ? state.completedCases[vetId].length : 0
+    },
+  }
+
+  function findBooking(state, ref) {
+    const clean = String(ref || '').trim().toUpperCase()
+    return state.bookings.find((x) => x.ref === clean) || null
+  }
+
+  function vetNames(vetId) {
+    if (vetId === DEV_GUEST_VET_ID) {
+      const row = buildDevGuestVetRow()
+      return { name: row.full_name, nameBn: row.full_name_bn }
+    }
+    const row = REAL_VETS.find((v) => v.id === vetId)
+    return { name: row?.full_name || '', nameBn: row?.full_name_bn || '' }
+  }
+
+  /** vet_call_target: the Dev Guest's own test card, paid, not finished, inside the call window. */
+  function vetCallTarget(state, ref) {
+    const b = findBooking(state, ref)
+    if (!b || b.vetId !== DEV_GUEST_VET_ID) return { code: 'not_found' }
+    if (b.status === 'completed' || b.rxSentAt) return { code: 'completed' }
+    if (b.status !== 'confirmed') return { code: 'not_paid' }
+    const nowMs = now()
+    const st = Date.parse(b.startsAt)
+    if (nowMs < st - CALL_WINDOW_BEFORE_MS) return { code: 'too_early' }
+    if (nowMs > st + b.durationMins * 60_000 + CALL_WINDOW_AFTER_END_MS) return { code: 'too_late' }
+    return { code: '', booking: b }
+  }
+
+  /** consult_call_view: the room goes to the doctor, and to the user only while it is usable. */
+  function callView(b, asVet) {
+    const nowMs = now()
+    const st = Date.parse(b.startsAt)
+    const eff = effectiveCallState(b.callState || 'none', b.ringExpiresAt, nowMs)
+    const doctor = vetNames(b.vetId)
+    const status = b.status === 'held' && Date.parse(b.heldUntil) <= nowMs ? 'expired' : b.status
+    return {
+      booking_ref: b.ref,
+      role: asVet ? 'vet' : 'user',
+      status,
+      starts_at: b.startsAt,
+      duration_mins: b.durationMins,
+      window_opens_at: new Date(st - CALL_WINDOW_BEFORE_MS).toISOString(),
+      window_closes_at: new Date(st + b.durationMins * 60_000 + CALL_WINDOW_AFTER_END_MS).toISOString(),
+      call_state: eff,
+      call_type: b.callType || null,
+      ring_expires_at: b.ringExpiresAt || null,
+      call_answered_at: b.callAnsweredAt || null,
+      call_ended_at: b.callEndedAt || null,
+      rx_sent_at: b.rxSentAt || null,
+      room: asVet || ['ringing', 'room_open', 'in_call'].includes(eff) ? (b.callRoom || null) : null,
+      vet_directory_id: b.vetId,
+      doctor_name: doctor.name,
+      doctor_name_bn: doctor.nameBn,
+      caller_name: b.intake?.caller_name || '',
+    }
   }
 }

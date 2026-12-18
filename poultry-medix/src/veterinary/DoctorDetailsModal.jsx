@@ -54,7 +54,7 @@ export default function DoctorDetailsModal({
       >
         <header className="pmx-modal-header dark:bg-gray-950 dark:border-gray-800">
           <div className="pmx-modal-doc-head" data-vet-modal={doctor.id}>
-            <VetPhoto key={doctor.imageKey} imageKey={doctor.imageKey} name={displayName} size="lg" />
+            <VetPhoto key={doctor.imageKey} imageKey={doctor.imageKey} name={displayName} size="lg" gender={doctor.gender} />
             <div className="pmx-modal-doc-copy">
               <h2 id="pmx-doc-modal-title">{displayName}</h2>
               <div className="pmx-vet-card-facts">

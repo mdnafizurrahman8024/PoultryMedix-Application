@@ -2,6 +2,7 @@
 // and the prescription row that carries booking_id. Mocks only, no network.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
 
 import {
   REAL_VETS,
@@ -13,6 +14,7 @@ import {
   hasUpcomingBookingWithDoctor,
   isServerNotReadyError,
   mergeVetDirectory,
+  vetAvatarKind,
   vetImageCandidates,
   vetInitials,
   vetRowToDoctor,
@@ -38,38 +40,67 @@ test('formatDoctorName: Dr. prefix, Title Case, Md. with a dot, no duplicates', 
   assert.equal(vetInitials('Dr. Md. Niamot Ali'), 'NA')
 })
 
-test('bundled directory: exactly the three real doctors, cases start at 0', () => {
-  assert.deepEqual(REAL_VETS.map((v) => v.bvc_reg_no), ['10809', '10033', '10036'])
+test('bundled directory: exactly the four real doctors, cases start at 0', () => {
+  assert.deepEqual(REAL_VETS.map((v) => v.bvc_reg_no), ['10809', '10033', '10036', '10035'])
   for (const vet of REAL_VETS) {
     assert.equal(vet.completed_cases_count, 0)
     assert.equal(vet.field_experience, '')
     assert.equal(formatDoctorName(vet.full_name), vet.full_name)
   }
+  // 202612260001: Dr. Mst. Farjana Aktar added; Dr. Raj Kumar Kundu's qualification corrected.
+  const farjana = REAL_VETS.find((v) => v.id === 'dr_mst_farjana_aktar')
+  assert.equal(farjana.full_name, 'Dr. Mst. Farjana Aktar')
+  assert.equal(farjana.full_name_bn, 'ডা. মোছা. ফারজানা আক্তার')
+  assert.equal(farjana.qualification, 'DVM (RU), MS in Pharmacology (Fellow)')
+  assert.equal(farjana.qualification_bn, 'ডিভিএম (রাবি), এমএস (ফার্মাকোলজি) (ফেলো)')
+  assert.equal(farjana.image_key, 'dr_mst_farjana_aktar')
+  assert.equal(farjana.gender, 'female')
+  const raj = REAL_VETS.find((v) => v.id === 'dr_raj_kumar_kundu')
+  assert.equal(raj.qualification, 'MS in Gynaecology (Fellow), DVM (RU)')
+  assert.equal(raj.qualification_bn, 'এমএস (গাইনোকোলজি) (ফেলো), ডিভিএম (রাবি)')
+  assert.deepEqual(REAL_VETS.map((v) => v.gender), ['male', 'male', 'male', 'female'])
 })
 
 test('merge: server rows win by id, bundled doctors the server did not return are kept', () => {
   const server = [{ ...REAL_VETS[1], completed_cases_count: 7, is_available: false, is_me: true }]
   const merged = mergeVetDirectory(server)
-  assert.equal(merged.length, 3)
+  assert.equal(merged.length, 4)
   assert.equal(merged[0].id, 'dr_md_niamot_ali')
   assert.equal(merged[0].completed_cases_count, 7)
   assert.equal(merged[0].is_available, false)
   assert.equal(merged[0].is_me, true)
   assert.deepEqual(mergeVetDirectory(null).map((r) => r.id), REAL_VETS.map((r) => r.id))
   // Duplicates and rows without a name are dropped.
-  assert.equal(mergeVetDirectory([server[0], server[0], { id: 'x_1', full_name: '' }]).length, 3)
+  assert.equal(mergeVetDirectory([server[0], server[0], { id: 'x_1', full_name: '' }]).length, 4)
+  // A server row without the gender column (before 202612260001) keeps the bundled gender.
+  const noGender = { ...REAL_VETS[3], gender: undefined }
+  assert.equal(mergeVetDirectory([noGender]).find((r) => r.id === 'dr_mst_farjana_aktar').gender, 'female')
+  assert.equal(vetRowToDoctor(REAL_VETS[3]).gender, 'female')
   const doctor = vetRowToDoctor(merged[0])
   assert.equal(doctor.regNo, '10033')
   assert.equal(doctor.completedCasesCount, 7)
   assert.equal(doctor.isAvailable, false)
 })
 
-test('photo candidates: jpg, png, webp in that order', () => {
-  assert.deepEqual(vetImageCandidates('dr_raj_kumar_kundu', '/'), [
-    '/images/doctors/dr_raj_kumar_kundu.jpg',
-    '/images/doctors/dr_raj_kumar_kundu.png',
-    '/images/doctors/dr_raj_kumar_kundu.webp',
-  ])
+test('photo: only files known to exist are requested; female without a photo gets the default avatar', () => {
+  assert.deepEqual(vetImageCandidates('dr_raj_kumar_kundu', '/'), ['/images/doctors/dr_raj_kumar_kundu.jpg'])
+  // No photo file for Dr. Mst. Farjana Aktar: no request at all (no 404s).
+  assert.deepEqual(vetImageCandidates('dr_mst_farjana_aktar', '/'), [])
+  assert.deepEqual(vetImageCandidates('../etc', '/'), [])
+  assert.equal(vetAvatarKind({ imageKey: 'dr_mst_farjana_aktar', gender: 'female' }), 'female-default')
+  assert.equal(vetAvatarKind({ imageKey: 'dr_raj_kumar_kundu', gender: 'male' }), 'photo')
+  assert.equal(vetAvatarKind({ imageKey: 'someone_new', gender: 'male' }), 'initials')
+  assert.equal(vetAvatarKind({ imageKey: 'someone_new', gender: '' }), 'initials')
+  // Every known photo file is in public/images/doctors.
+  for (const vet of REAL_VETS) {
+    for (const url of vetImageCandidates(vet.image_key, '/')) {
+      assert.ok(existsSync(new URL(`../public${url}`, import.meta.url)), url)
+    }
+  }
+  // The card renders the female default avatar (data-vet-avatar="female-default"), never initials, for her.
+  const card = readFileSync(new URL('../src/veterinary/VetDirectoryCard.jsx', import.meta.url), 'utf8')
+  assert.match(card, /data-vet-avatar="female-default"/)
+  assert.match(card, /normalizeVetGender\(gender\) === 'female'/)
 })
 
 test('badge: Not Available (off or no open slot) > Slot Booked > Free Slot', () => {
@@ -142,7 +173,7 @@ test('server not ready: retried once without booking_id; directory falls back to
 
   const notReady = { rpc: async () => ({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } }) }
   const fallback = await fetchVetDirectory(notReady)
-  assert.deepEqual(mergeVetDirectory(fallback.rows).map((r) => r.bvc_reg_no), ['10809', '10033', '10036'])
+  assert.deepEqual(mergeVetDirectory(fallback.rows).map((r) => r.bvc_reg_no), ['10809', '10033', '10036', '10035'])
 
   let rpcCalled = false
   const devGuest = await fetchVetDirectory({ rpc: async () => { rpcCalled = true; return { data: [], error: null } } }, { isDevGuest: true })

@@ -1,0 +1,646 @@
+/* Consultation call room / waiting room, incoming call screen, reminders and the vet's paid
+   consultations. Mobile-first; two columns from 768px; dark mode via html[data-theme="dark"]. */
+
+.pmx-call-room-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0;
+  background: rgba(15, 23, 42, 0.55);
+  overflow-y: auto;
+}
+
+.pmx-call-room-layer.is-minimized {
+  inset: auto 12px 84px auto;
+  width: min(360px, calc(100vw - 24px));
+  padding: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+.pmx-call-room {
+  width: 100%;
+  max-width: 980px;
+  max-height: 100dvh;
+  overflow-y: auto;
+  padding: 16px;
+  border: 1px solid #bbf7d0;
+  border-radius: 20px 20px 0 0;
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 -10px 40px rgba(15, 23, 42, 0.22);
+}
+
+.pmx-call-room.is-minimized {
+  max-height: 60vh;
+  padding: 10px;
+  border-radius: 16px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.3);
+}
+
+.pmx-call-room.is-minimized .pmx-call-room-grid {
+  display: none;
+}
+
+.pmx-call-room.is-minimized .pmx-call-room-head h2 {
+  font-size: 14px;
+}
+
+.pmx-call-room.is-minimized .pmx-call-slot {
+  display: none;
+}
+
+.pmx-call-room-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.pmx-call-room-head h2 {
+  margin: 2px 0 4px;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+
+.pmx-call-head-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.pmx-call-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  border: 1px solid #d1fae5;
+  border-radius: 12px;
+  background: #f0fdf4;
+  color: #14532d;
+  cursor: pointer;
+}
+
+.pmx-call-slot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: #475569;
+  font-size: 12.5px;
+}
+
+.pmx-call-room-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.pmx-call-room-main {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+
+.pmx-call-countdown {
+  display: grid;
+  gap: 2px;
+  padding: 14px;
+  border: 1px solid #bbf7d0;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #f0fdf4, #ecfdf5);
+  text-align: center;
+}
+
+.pmx-call-countdown > span {
+  color: #166534;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pmx-call-countdown > strong {
+  color: #14532d;
+  font-size: 34px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+.pmx-call-countdown > small {
+  color: #475569;
+  font-size: 12px;
+}
+
+.pmx-call-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid #bbf7d0;
+  border-radius: 14px;
+  background: #f0fdf4;
+  color: #14532d;
+  font-size: 14px;
+}
+
+.pmx-call-banner.is-ringing,
+.pmx-call-banner.is-room_open,
+.pmx-call-banner.is-in_call {
+  border-color: #86efac;
+  background: #dcfce7;
+}
+
+.pmx-call-banner.is-ringing {
+  animation: pmx-call-pulse 1.4s ease-in-out infinite;
+}
+
+.pmx-call-banner.is-missed,
+.pmx-call-banner.is-declined,
+.pmx-call-banner.is-unpaid {
+  border-color: #fde68a;
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.pmx-call-banner.is-closed {
+  border-color: #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+}
+
+.pmx-call-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pmx-call-actions.is-compact .pmx-call-btn {
+  min-height: 36px;
+  padding: 0 11px;
+  font-size: 12px;
+}
+
+.pmx-call-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  font-size: 13.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.pmx-call-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.pmx-call-btn.is-answer {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+.pmx-call-btn.is-decline {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.pmx-call-btn.is-primary {
+  background: #14532d;
+  color: #ffffff;
+}
+
+.pmx-call-btn.is-ghost {
+  border-color: #bbf7d0;
+  background: #ffffff;
+  color: #14532d;
+}
+
+.pmx-call-btn.is-round {
+  flex-direction: column;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  font-size: 12px;
+}
+
+.pmx-call-note {
+  margin: 0;
+  color: #475569;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.pmx-call-note.is-error {
+  color: #b91c1c;
+}
+
+.pmx-call-note.is-ok {
+  color: #166534;
+}
+
+.pmx-call-link {
+  border: 0;
+  background: none;
+  color: #15803d;
+  font-weight: 800;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.pmx-call-reminders {
+  display: grid;
+  gap: 8px;
+}
+
+.pmx-call-reminders ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pmx-call-reminders li,
+.pmx-call-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border: 1px solid #d1fae5;
+  border-radius: 999px;
+  background: #f0fdf4;
+  color: #166534;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pmx-call-chip.is-missed,
+.pmx-call-chip.is-declined,
+.pmx-call-chip.is-unpaid {
+  border-color: #fde68a;
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.pmx-call-chip.is-ringing,
+.pmx-call-chip.is-in_call,
+.pmx-call-chip.is-room_open {
+  border-color: #86efac;
+  background: #dcfce7;
+}
+
+.pmx-call-doctor {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+}
+
+.pmx-call-doctor strong {
+  display: block;
+  font-size: 15px;
+}
+
+.pmx-call-doctor small {
+  color: #475569;
+  font-size: 12px;
+}
+
+.pmx-call-brief {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+}
+
+.pmx-call-brief-title {
+  color: #166534;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.pmx-call-brief-row {
+  display: grid;
+  grid-template-columns: minmax(84px, 34%) minmax(0, 1fr);
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.pmx-call-brief-row dt {
+  color: #64748b;
+}
+
+.pmx-call-brief-row dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.pmx-call-media {
+  margin-top: 12px;
+}
+
+/* Incoming call: full screen over everything. */
+.pmx-incoming-call {
+  position: fixed;
+  inset: 0;
+  z-index: 1400;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: radial-gradient(circle at 50% 30%, #166534, #052e16 70%);
+  color: #ffffff;
+}
+
+.pmx-incoming-card {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: min(420px, 100%);
+  text-align: center;
+}
+
+.pmx-incoming-card .telemedicine-eyebrow {
+  color: #bbf7d0;
+}
+
+.pmx-incoming-card h2 {
+  margin: 4px 0 0;
+  font-size: 24px;
+  font-weight: 800;
+}
+
+.pmx-incoming-card p {
+  margin: 0;
+  color: #dcfce7;
+  font-size: 14px;
+}
+
+.pmx-incoming-card small {
+  color: #bbf7d0;
+  font-size: 12.5px;
+}
+
+.pmx-incoming-pulse {
+  display: inline-grid;
+  place-items: center;
+  margin-bottom: 8px;
+  padding: 10px;
+  border-radius: 28px;
+  background: rgba(255, 255, 255, 0.12);
+  animation: pmx-call-ring 1.6s ease-out infinite;
+}
+
+.pmx-incoming-actions {
+  display: flex;
+  justify-content: center;
+  gap: 48px;
+  margin-top: 28px;
+}
+
+/* Toasts (reminders, missed call) */
+.pmx-call-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 88px;
+  z-index: 1350;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: min(560px, calc(100vw - 24px));
+  padding: 10px 12px;
+  border: 1px solid #86efac;
+  border-radius: 14px;
+  background: #ffffff;
+  color: #14532d;
+  font-size: 13px;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.22);
+  transform: translateX(-50%);
+}
+
+.pmx-call-toast > span {
+  flex: 1 1 auto;
+}
+
+.pmx-call-toast.is-missed {
+  border-color: #fde68a;
+  color: #92400e;
+}
+
+/* Vet: paid consultations */
+.pmx-vet-consults {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.pmx-vet-consults-head h3 {
+  margin: 0 0 2px;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.pmx-vet-consults-head small {
+  color: #64748b;
+}
+
+.pmx-vet-consults-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pmx-vet-consult-card {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid #d1fae5;
+  border-radius: 16px;
+  background: #ffffff;
+}
+
+.pmx-vet-consult-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pmx-vet-consult-meta,
+.pmx-vet-consult-concern {
+  margin: 0;
+  color: #475569;
+  font-size: 12.5px;
+}
+
+.pmx-vet-consult-concern {
+  color: #0f172a;
+}
+
+/* User booking card: call state line */
+.pmx-bk-call-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+/* Female default avatar (doctor without a photo). */
+.pmx-vet-photo.is-default-avatar {
+  color: #15803d;
+}
+
+@keyframes pmx-call-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.35); }
+  50% { box-shadow: 0 0 0 6px rgba(22, 163, 74, 0); }
+}
+
+@keyframes pmx-call-ring {
+  0% { box-shadow: 0 0 0 0 rgba(187, 247, 208, 0.55); }
+  100% { box-shadow: 0 0 0 26px rgba(187, 247, 208, 0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pmx-call-banner.is-ringing,
+  .pmx-incoming-pulse {
+    animation: none;
+  }
+}
+
+@media (min-width: 768px) {
+  .pmx-call-room-layer:not(.is-minimized) {
+    align-items: center;
+    padding: 24px;
+  }
+
+  .pmx-call-room {
+    max-height: calc(100dvh - 48px);
+    padding: 20px;
+    border-radius: 20px;
+  }
+
+  .pmx-call-room-grid {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  }
+
+  .pmx-vet-consults-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pmx-call-toast {
+    bottom: 24px;
+  }
+
+  .pmx-call-room-layer.is-minimized {
+    bottom: 24px;
+  }
+}
+
+@media (min-width: 1200px) {
+  .pmx-vet-consults-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* Dark mode */
+html[data-theme="dark"] .pmx-call-room,
+html[data-theme="dark"] .pmx-call-toast,
+html[data-theme="dark"] .pmx-vet-consult-card {
+  border-color: #2c4031;
+  background: #111827;
+  color: #e5e7eb;
+}
+
+html[data-theme="dark"] .pmx-call-countdown,
+html[data-theme="dark"] .pmx-call-banner,
+html[data-theme="dark"] .pmx-call-reminders li,
+html[data-theme="dark"] .pmx-call-chip,
+html[data-theme="dark"] .pmx-call-icon-btn {
+  border-color: #166534;
+  background: rgba(20, 83, 45, 0.35);
+  color: #bbf7d0;
+}
+
+html[data-theme="dark"] .pmx-call-countdown > strong {
+  color: #dcfce7;
+}
+
+html[data-theme="dark"] .pmx-call-countdown > span,
+html[data-theme="dark"] .pmx-call-brief-title,
+html[data-theme="dark"] .pmx-call-note.is-ok {
+  color: #86efac;
+}
+
+html[data-theme="dark"] .pmx-call-banner.is-missed,
+html[data-theme="dark"] .pmx-call-banner.is-declined,
+html[data-theme="dark"] .pmx-call-banner.is-unpaid,
+html[data-theme="dark"] .pmx-call-chip.is-missed,
+html[data-theme="dark"] .pmx-call-chip.is-declined,
+html[data-theme="dark"] .pmx-call-chip.is-unpaid,
+html[data-theme="dark"] .pmx-call-toast.is-missed {
+  border-color: #78350f;
+  background: rgba(120, 53, 15, 0.3);
+  color: #fde68a;
+}
+
+html[data-theme="dark"] .pmx-call-banner.is-closed {
+  border-color: #334155;
+  background: #1f2937;
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .pmx-call-btn.is-ghost {
+  border-color: #166534;
+  background: #111827;
+  color: #bbf7d0;
+}
+
+html[data-theme="dark"] .pmx-call-doctor,
+html[data-theme="dark"] .pmx-call-brief {
+  border-color: #334155;
+}
+
+html[data-theme="dark"] .pmx-call-slot,
+html[data-theme="dark"] .pmx-call-note,
+html[data-theme="dark"] .pmx-call-doctor small,
+html[data-theme="dark"] .pmx-call-brief-row dt,
+html[data-theme="dark"] .pmx-vet-consult-meta,
+html[data-theme="dark"] .pmx-vet-consults-head small {
+  color: #94a3b8;
+}
+
+html[data-theme="dark"] .pmx-vet-consult-concern {
+  color: #e5e7eb;
+}
+
+html[data-theme="dark"] .pmx-call-note.is-error {
+  color: #fca5a5;
+}
+
+html[data-theme="dark"] .pmx-call-link {
+  color: #86efac;
+}
+
+html[data-theme="dark"] .pmx-vet-photo.is-default-avatar {
+  color: #86efac;
+}

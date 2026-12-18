@@ -633,8 +633,14 @@ export function normalizeMyBookings(rows) {
       createdAt: row.created_at ? String(row.created_at) : '',
       day: dhakaDateStr(row.starts_at),
       time: dhakaTimeHHMM(row.starts_at),
+      // Call fields (202612260001); absent before the migration → no call yet.
+      callState: CALL_STATE_VALUES.includes(row.call_state) ? row.call_state : 'none',
+      callType: row.call_type === 'audio' || row.call_type === 'video' ? row.call_type : null,
+      rxSentAt: row.rx_sent_at ? String(row.rx_sent_at) : '',
     }))
 }
+
+const CALL_STATE_VALUES = Object.freeze(['none', 'room_open', 'ringing', 'missed', 'declined', 'in_call', 'ended'])
 
 /** Cancel is offered for held / confirmed bookings that have not started. */
 export function isBookingCancellable(booking, now = Date.now()) {

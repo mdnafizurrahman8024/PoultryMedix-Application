@@ -32,7 +32,6 @@ import {
   getDoctorsDirectory,
   incrementDoctorContributionCount,
   incrementDoctorServiceCounter,
-  markSlotSessionStarted,
   releaseDoctorTimeSlot,
   resolveSelfDoctor,
   setAuthenticatedDoctorSession,
@@ -74,7 +73,6 @@ import {
   getActiveRoomCalls,
   getLocalTodayDateStr,
   markRoomCallCompleted,
-  openDoctorCallRoom,
 } from '../lib/telehealthNotifier.js'
 import { getSheds, POULTRYMEDIX_SHEDS_UPDATED_EVENT } from '../lib/shedManager.js'
 import DocWatermark from '../components/DocWatermark.jsx'
@@ -189,6 +187,11 @@ import {
   validateIntake,
 } from '../lib/consultBooking.js'
 import { createConsultSlotsApi } from '../lib/consultSlotsApi.js'
+import { createConsultCallApi } from '../lib/consultCallApi.js'
+import { callBanner, callBannerKey, isBookingRef, slotCountdown } from '../lib/consultCall.js'
+import { RX_FOR_BOOKING_EVENT, consumeRxForBooking, notifyConsultRxSent, openCallRoom } from '../lib/consultCallEvents.js'
+import VetConsultQueue from './VetConsultQueue.jsx'
+import { EnableRemindersButton } from './CallRoomPanel.jsx'
 import { DEV_GUEST_VET_ID, buildDevGuestVetRow, createLocalVetSlotsStore, shouldShowDevGuestVet } from '../lib/localVetSlots.js'
 import HybridMedicationRow from './HybridMedicationRow.jsx'
 import RxReviewModal from './RxReviewModal.jsx'
@@ -362,6 +365,9 @@ export default function Telemedicine() {
   const { role, profile, isGuestPreview, isDevGuest } = useUser()
   // The Dev Guest test vet card exists only while the local-test bypass is active (never in production).
   const showDevGuestVet = shouldShowDevGuestVet({ isDevGuest, bypassActive: isLocalTestBypassActive() })
+  // "Mark paid (Dev test)": confirms a local Dev Guest booking without any payment call. Only on the
+  // Vite dev server with the local-test bypass on (import.meta.env.DEV is false in production builds).
+  const devMarkPaidAllowed = Boolean(import.meta.env.DEV) && showDevGuestVet
   const { t, language } = useLanguage()
   const [rxStep, setRxStep] = useState(0)
   const rxSteps = [
@@ -566,6 +572,19 @@ export default function Telemedicine() {
     () => createConsultSlotsApi({ client: supabase, isDevGuest, local: localSlotsStore }),
     [isDevGuest, localSlotsStore]
   )
+  // Doctor-started calls (202612260001): the vet's paid consultations and the Rx → booking link.
+  const callApi = useMemo(
+    () => ((isDevGuest || isUuid(profile?.id))
+      ? createConsultCallApi({
+          client: supabase,
+          isDevGuest,
+          local: localSlotsStore,
+          isVetRole: () => isRegisteredVet,
+          userId: isUuid(profile?.id) ? profile.id : '',
+        })
+      : null),
+    [isDevGuest, localSlotsStore, isRegisteredVet, profile?.id]
+  )
   const showBookingForm = !isRegisteredVet
   const slotDays = useMemo(() => dhakaDayList(BOOKING_DAYS_AHEAD, clockMs), [clockMs])
   const slotsLoading = vetSlotsState.vetId !== selectedVet.id
@@ -602,6 +621,11 @@ export default function Telemedicine() {
   const myPersonalBookings = useMemo(
     () => (isRegisteredVet ? filterBookingsForDoctorSession(recentBookings, doctorSession) : []),
     [isRegisteredVet, recentBookings, doctorSession]
+  )
+  // Older device-only bookings; slot bookings (PMX-BK-…) are in the paid consultations list.
+  const legacyQueueBookings = useMemo(
+    () => myPersonalBookings.filter((appt) => !isBookingRef(appt.trxId)),
+    [myPersonalBookings]
   )
   const activeSupervisorDoctor = useMemo(() => {
     if (isInternVet && useManualSupervisor) {
@@ -740,13 +764,7 @@ export default function Telemedicine() {
     // The MFS checkout charges the fee the server expects, so the points discount is off for now.
     enabled: false,
   }), [farmerPointsBalance])
-  const farmerCanJoinCall = Boolean(
-    activePaidBooking &&
-    scheduleStatus.isWithinWindow &&
-    isDoctorCallingFarmer &&
-    !isRoomCompleted
-  )
-  const canStartCall = isRegisteredVet ? Boolean(vetRoomCode || myPersonalBookings[0]?.roomCode) : farmerCanJoinCall
+  // A user never starts a call: the booked doctor calls (call room / Patient Queue, 202612260001).
 
   useEffect(() => {
     const timer = window.setInterval(() => setClockMs(Date.now()), 10000)
@@ -782,7 +800,11 @@ export default function Telemedicine() {
     const rows = fetched.filter((row) => row.id !== DEV_GUEST_VET_ID && row.is_test !== true)
     if (!isDevGuest || !localSlotsStore) return rows
     const withLocal = showDevGuestVet ? [...rows, devGuestDirectoryRow()] : rows
-    return withLocal.map((row) => ({ ...row, ...localSlotsStore.directoryInfo(row.id) }))
+    return withLocal.map((row) => {
+      const { local_completed_cases: localCases = 0, ...info } = localSlotsStore.directoryInfo(row.id)
+      // Dev Guest: consultations finished here with a prescription count on the card (once each).
+      return { ...row, ...info, completed_cases_count: (Number(row.completed_cases_count) || 0) + localCases }
+    })
   }
   function refreshVetDirectory() {
     return loadVetDirectoryRows().then((rows) => setVetDirectoryRows(rows))
@@ -796,6 +818,23 @@ export default function Telemedicine() {
     setSlotsNonce((n) => n + 1)
     return refreshMyBookings()
   }, { key: isDevGuest ? 'dev' : (profile?.id || 'anon') })
+
+  // "Send prescription" from a call room / the paid consultations: load that booking into the
+  // prescription builder (bookingId = booking_ref), also when this screen opens because of it.
+  const rxForBookingRef = useRef(null)
+  useEffect(() => {
+    rxForBookingRef.current = (appt) => loadBookingIntoPrescription(appt)
+  })
+  useEffect(() => {
+    if (!isRegisteredVet) return undefined
+    const apply = () => {
+      const pending = consumeRxForBooking()
+      if (pending) window.setTimeout(() => rxForBookingRef.current?.(pending), 80)
+    }
+    apply()
+    window.addEventListener(RX_FOR_BOOKING_EVENT, apply)
+    return () => window.removeEventListener(RX_FOR_BOOKING_EVENT, apply)
+  }, [isRegisteredVet])
 
   useEffect(() => {
     function onDirectoryRefresh() {
@@ -1298,7 +1337,7 @@ export default function Telemedicine() {
     return resolveBookingWithSandboxDefaults(prepared)
   }
 
-  function loadBookingIntoPrescription(appt, callTypeToStart = '') {
+  function loadBookingIntoPrescription(appt) {
     if (!doctorSession.isAuthenticatedDoctor) return
     const matchedDoc = myDoctorProfile || findDoctorProfile(
       { id: doctorSession.doctorId, regNo: doctorSession.regNo },
@@ -1339,21 +1378,8 @@ export default function Telemedicine() {
       clinicalSigns: appt.clinicalSigns || appt.aiDiagnosisSummary || appt.concern || '',
       diagnosis: appt.diagnosis || '',
     }))
-    if (callTypeToStart) {
-      markSlotSessionStarted({
-        doctorId: matchedDoc.id,
-        date: appt.bookingDate,
-        time: appt.bookingTime,
-        doctorSession,
-      })
-      const normalizedType = callTypeToStart === 'audio' ? 'audio' : 'video'
-      openDoctorCallRoom({ roomCode: resolvedRoom, doctor: matchedDoc, callType: normalizedType })
-      setActiveRooms(getActiveRoomCalls())
-      setCallMode(normalizedType)
-      scrollToUnifiedWorkspace('pmx-unified-vet-workspace')
-    } else {
-      scrollToUnifiedWorkspace('prescription-builder-heading')
-    }
+    // Calls start only from the call room / paid consultations (server-made room); this loads the Rx.
+    scrollToUnifiedWorkspace('prescription-builder-heading')
     setSaveMessage(language === 'bn'
       ? `রোগীর পূর্ণ তথ্য ও ডাক্তার প্রোফাইল লোড হয়েছে: ${appt.farmerName || 'Farmer'} (${resolvedRoom})`
       : `Loaded consultation & auto-filled Dx/Flock info: ${appt.farmerName || 'Farmer'} (${resolvedRoom})`)
@@ -1509,6 +1535,23 @@ export default function Telemedicine() {
     if (hold?.bookingRef === ref) setHold(null)
     if (verifiedReceipt?.trxId === ref) setVerifiedReceipt(null)
     setBookingMessage(t('bkCancelledNote', { ref }))
+    setSlotsNonce((n) => n + 1)
+    refreshMyBookings().catch(() => {})
+  }
+
+  /**
+   * Dev Guest only ("Mark paid (Dev test)"): the held local booking becomes paid as if its payment
+   * were verified (receipt, History and the local booking confirmed); no MFS or payment call.
+   */
+  async function handleDevMarkPaid(ref) {
+    if (!devMarkPaidAllowed || !localSlotsStore || !ref) return
+    const nowIso = new Date().toISOString()
+    if (hold?.bookingRef === ref && hold.bookingStatus === 'held') {
+      await handleMfsVerified({ id: '', bookingId: ref, method: 'bkash', amountBdt: CONSULTATION_FEE_BDT, createdAt: nowIso, verifiedAt: nowIso })
+    } else {
+      localSlotsStore.confirmBooking(ref)
+    }
+    setBookingMessage(t('callDevMarkPaidDone', { ref }))
     setSlotsNonce((n) => n + 1)
     refreshMyBookings().catch(() => {})
   }
@@ -1892,30 +1935,6 @@ export default function Telemedicine() {
     )
   }
 
-  function handleVetInitiateDirectCall(mode) {
-    if (!doctorSession.isAuthenticatedDoctor) return
-    const targetAppt = activeVetPatient || myPersonalBookings[0]
-    if (!targetAppt) return
-    const matchedDoc = myDoctorProfile || findDoctorProfile(
-      { id: doctorSession.doctorId, regNo: doctorSession.regNo },
-      doctorsList
-    ) || VETERINARY_DOCTORS[0]
-    assertDoctorOwnership(doctorSession, matchedDoc.id)
-
-    const targetRoom = vetRoomCode || targetAppt.roomCode || 'PMX-ROOM-LIVE'
-    markSlotSessionStarted({
-      doctorId: matchedDoc.id,
-      date: targetAppt.bookingDate,
-      time: targetAppt.bookingTime,
-      doctorSession,
-    })
-    setVetRoomCode(targetRoom)
-    openDoctorCallRoom({ roomCode: targetRoom, doctor: matchedDoc, callType: mode })
-    setActiveRooms(getActiveRoomCalls())
-    setCallMode(mode)
-    scrollToUnifiedWorkspace('pmx-unified-vet-workspace')
-  }
-
   useEffect(() => {
     if (!isFullscreenRx || !pipPos) return undefined
     function handleWindowResize() {
@@ -2234,6 +2253,12 @@ export default function Telemedicine() {
           // Offline: the local record stands
         }
       }
+    }
+    // A prescription for a consultation booking ends its call and completes it (server trigger;
+    // Dev Guest: the local store, which also counts the doctor's case once). Rooms and cards refetch.
+    if (isBookingRef(structuredPrescription.bookingId)) {
+      callApi?.rxSent(structuredPrescription.bookingId)
+      notifyConsultRxSent(structuredPrescription.bookingId)
     }
     window.dispatchEvent(new CustomEvent(VET_DIRECTORY_REFRESH_EVENT))
 
@@ -2651,6 +2676,16 @@ export default function Telemedicine() {
                     <span>{t(`bkStatus_${hold.bookingStatus}`, hold.bookingStatus)}</span>
                   )}
                   <small>{t('mfsBookingRefLabel')}: {hold.bookingRef}</small>
+                  {devMarkPaidAllowed && holdIsLive && hold.bookingStatus === 'held' && (
+                    <button
+                      type="button"
+                      className="pmx-dev-quick-btn pmx-bk-touch"
+                      data-action="dev-mark-paid"
+                      onClick={() => handleDevMarkPaid(hold.bookingRef)}
+                    >
+                      {t('callDevMarkPaidBtn')}
+                    </button>
+                  )}
                   {holdIsLive && hold.bookingStatus === 'held' && (
                     <button
                       type="button"
@@ -2752,45 +2787,21 @@ export default function Telemedicine() {
           {callSessionNotice && <p className="telemedicine-status" role="status">{callSessionNotice}</p>}
         </form>
 
-        <div className={`telemedicine-call-actions${farmerCanJoinCall ? ' is-ringing' : ''}`}>
+        {/* Waiting room: the user never starts a call. The booked doctor calls at the slot time; the
+            user answers in the call room (or on the ringing screen). */}
+        <div className="telemedicine-call-actions" data-user-waiting-room>
           <div>
-            <h3>{t('waitingRoomTitle')} — {activeBookingDoctor.name}</h3>
-            {!activePaidBooking ? (
-              <p>{t('confirmBookingToCall')}</p>
-            ) : isRoomCompleted ? (
-              <p>{t('roomCompletedLockedNote', { roomCode: activeRoomCode })}</p>
-            ) : !scheduleStatus.isWithinWindow ? (
-              <p>
-                <strong>{activePaidBooking.bookingDate} · {activePaidBooking.bookingTime}</strong> —{' '}
-                {language === 'bn' ? scheduleStatus.countdownBn : scheduleStatus.countdownEn}. {t('doctorOnlyCallsOnScheduleNote')}
-              </p>
-            ) : isDoctorCallingFarmer ? (
-              <p className="pmx-ringing-prompt">
-                {t('doctorCallingJoinPrompt', { doctor: activeBookingDoctor.name, roomCode: activeRoomCode })}
-              </p>
-            ) : (
-              <p>{t('waitingForDoctorCallPrompt', { doctor: activeBookingDoctor.name, roomCode: activeRoomCode })}</p>
-            )}
+            <h3>{t('waitingRoomTitle')}</h3>
+            <p>{t('callUserNoStartNote')}</p>
           </div>
           <div className="telemedicine-call-buttons">
-            <button
-              type="button"
-              className="telemedicine-audio-button"
-              disabled={!farmerCanJoinCall}
-              onClick={() => setCallMode('audio')}
-            >
-              <Icon name="phone" size={17} />
-              {t('farmerJoinAudioBtn')}
-            </button>
-            <button
-              type="button"
-              className="telemedicine-video-button"
-              disabled={!farmerCanJoinCall}
-              onClick={() => setCallMode('video')}
-            >
-              <Icon name="video" size={18} />
-              {t('farmerJoinVideoBtn')}
-            </button>
+            {activePaidBooking && isBookingRef(activePaidBooking.trxId) && (
+              <button type="button" className="pmx-call-btn is-answer" data-action="open-call-room" onClick={() => openCallRoom(activePaidBooking.trxId)}>
+                <Icon name="video" size={17} />
+                {t('callRoomOpenBtn')}
+              </button>
+            )}
+            <EnableRemindersButton t={t} compact />
           </div>
         </div>
 
@@ -2831,55 +2842,52 @@ export default function Telemedicine() {
           )}
         </div>
 
-        {callMode && farmerCanJoinCall && (
-          <ConsultationCallRoom
-            initialCallType={callMode}
-            doctor={activeBookingDoctor}
-            participantRole="farmer"
-            userRole={role}
-            bookingContext={{
-              trxId: activePaidBooking?.trxId || 'PMX-TRX-DEV',
-              roomCode: activeRoomCode,
-              bookingMode: activePaidBooking?.bookingMode || currentFlockPayload.bookingMode,
-              shedName: activePaidBooking?.shedName || currentFlockPayload.shedName,
-              farmerName: activePaidBooking?.farmerName || sanitizePaymentInput(booking.farmer, 120) || 'Registered Farmer',
-              farmName: activePaidBooking?.farmName || currentFlockPayload.farmName,
-              district: t(`districts.${activePaidBooking?.district || booking.district}`, activePaidBooking?.district || booking.district),
-              upazila: activePaidBooking?.upazila ?? currentFlockPayload.upazila,
-              birdType: activePaidBooking?.birdType || currentFlockPayload.birdType,
-              flockSize: activePaidBooking?.flockSize || currentFlockPayload.flockSize,
-              age: activePaidBooking?.age || currentFlockPayload.age,
-              bookingDate: activePaidBooking?.bookingDate || booking.date,
-              bookingTime: activePaidBooking?.bookingTime || booking.time,
-              concern: activePaidBooking?.concern || sanitizePaymentInput(booking.concern, 300),
-              shedSummary: activePaidBooking?.shedSummary ?? currentFlockPayload.shedSummary,
-              aiDiagnosisSummary: activePaidBooking?.aiDiagnosisSummary ?? currentFlockPayload.aiDiagnosisSummary,
-              linkedDiagnoses: activePaidBooking?.linkedDiagnoses ?? currentFlockPayload.linkedDiagnoses,
-              attachedPrescriptions: activePaidBooking?.attachedPrescriptions ?? currentFlockPayload.attachedPrescriptions,
-              uploadedAttachments: activePaidBooking?.uploadedAttachments ?? currentFlockPayload.uploadedAttachments,
-              amount: CONSULTATION_FEE_BDT,
-              paymentMethodLabel: activePaidBooking?.paymentMethodLabel || booking.payment,
-            }}
-            onEndCall={handleEndCall}
-          />
-        )}
-
         {myBookings.length > 0 && (
           <div className="pmx-bk-my-bookings" data-my-bookings>
             <h3>{t('bkMyBookingsTitle')}</h3>
+            <p className="pmx-call-note">{t('callUserNoStartNote')}</p>
             <ul>
               {myBookings.slice(0, 10).map((item) => {
                 const doc = bookingDoctorPool.find((d) => d.id === item.vetId)
                 const docName = doc ? (language === 'bn' ? (doc.nameBn || doc.name) : doc.name) : formatDoctorName(item.vetId)
                 const cancellable = isBookingCancellable(item, clockMs)
+                const paid = item.status === 'confirmed' || item.status === 'completed'
+                const banner = callBanner({ ...item, now: clockMs })
+                const countdown = slotCountdown(item.startsAt, clockMs)
                 return (
-                  <li key={item.bookingRef} data-my-booking={item.bookingRef} data-booking-status={item.status}>
+                  <li key={item.bookingRef} data-my-booking={item.bookingRef} data-booking-status={item.status} data-call-banner={banner}>
                     <div>
                       <strong>{docName}</strong>
                       <span>{toLocaleDigits(item.day, language)} · {formatSlotTimeDisplay(item.time, language)}</span>
                       <small>{item.bookingRef}</small>
                     </div>
                     <span className={`pmx-bk-status is-${item.status}`}>{t(`bkStatus_${item.status}`)}</span>
+                    {paid && (
+                      <div className="pmx-bk-call-row">
+                        <span className={`pmx-call-chip is-${banner}`}>{t(callBannerKey(banner, 'user'))}</span>
+                        {countdown.phase === 'before' && banner !== 'prescription_sent' && (
+                          <span className="pmx-call-chip" data-call-countdown={countdown.text}>{toLocaleDigits(countdown.text, language)}</span>
+                        )}
+                        <button
+                          type="button"
+                          className="pmx-call-btn is-answer pmx-bk-touch"
+                          data-action="open-call-room"
+                          onClick={() => openCallRoom(item.bookingRef)}
+                        >
+                          {t('callRoomOpenBtn')}
+                        </button>
+                      </div>
+                    )}
+                    {devMarkPaidAllowed && item.status === 'held' && (
+                      <button
+                        type="button"
+                        className="pmx-dev-quick-btn pmx-bk-touch"
+                        data-action="dev-mark-paid"
+                        onClick={() => handleDevMarkPaid(item.bookingRef)}
+                      >
+                        {t('callDevMarkPaidBtn')}
+                      </button>
+                    )}
                     {cancellable && (
                       <button
                         type="button"
@@ -2951,6 +2959,16 @@ export default function Telemedicine() {
                           </small>
                         )}
                       </div>
+                      {isBookingRef(item.trxId) && isPaymentSettled(item.paymentStatus) && (
+                        <button
+                          type="button"
+                          className="pmx-cancel-booking-btn"
+                          data-action="open-call-room"
+                          onClick={() => openCallRoom(item.trxId)}
+                        >
+                          {t('callRoomOpenBtn')}
+                        </button>
+                      )}
                       {!sessionActiveOrDone && (
                         <button
                           type="button"
@@ -3051,14 +3069,22 @@ export default function Telemedicine() {
           </section>
         )}
 
+        {/* Paid consultations: the only place (with the call room) where a call starts. */}
+        <VetConsultQueue
+          callApi={callApi}
+          t={t}
+          language={language}
+          onSendPrescription={(appt) => appt && loadBookingIntoPrescription(appt)}
+        />
+
         <div style={{ marginBottom: '10px' }}>
           <h3 style={{ margin: '0 0 4px', fontSize: '15px', fontWeight: 800 }}>{t('activePatientQueueTitle')}</h3>
           <small style={{ color: '#64748b' }}>{t('docPersonalDashboardSubtitle')}</small>
         </div>
 
-        {myPersonalBookings.length > 0 ? (
+        {legacyQueueBookings.length > 0 ? (
           <div className="grid gap-3 sm:grid-cols-2 mb-4">
-            {myPersonalBookings.slice(0, 8).map((appt) => {
+            {legacyQueueBookings.slice(0, 8).map((appt) => {
               const roomBadge = appt.roomCode || appt.roomId || createCallRoomCode(appt.trxId || appt.id)
               const shedLabel = appt.shedSummary || [appt.birdType, appt.flockSize ? `${appt.flockSize}` : '', appt.age].filter(Boolean).join(' · ') || t('callFlockSnapshotEmpty')
               const aiLabel = appt.aiDiagnosisSummary || t('queueNoAiScanYet')
@@ -3113,27 +3139,7 @@ export default function Telemedicine() {
                   <div className="pmx-queue-card-actions">
                     <button
                       type="button"
-                      disabled={isCompleted || (!slotEval.isWithinWindow && !import.meta.env.DEV)}
-                      onClick={() => loadBookingIntoPrescription(appt, 'video')}
-                      className="pmx-primary-submit-btn"
-                      style={{ flex: 1, minHeight: '34px', fontSize: '11px' }}
-                    >
-                      <Icon name="video" size={14} />
-                      {t('vetRingVideoBtn')}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isCompleted || (!slotEval.isWithinWindow && !import.meta.env.DEV)}
-                      onClick={() => loadBookingIntoPrescription(appt, 'audio')}
-                      className="pmx-secondary-btn dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700"
-                      style={{ minHeight: '34px', fontSize: '11px', padding: '0 9px' }}
-                      aria-label={t('vetInitiateAudioBtn')}
-                    >
-                      <Icon name="phone" size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => loadBookingIntoPrescription(appt, '')}
+                      onClick={() => loadBookingIntoPrescription(appt)}
                       className="pmx-secondary-btn dark:bg-gray-800 dark:text-gray-200 dark:border-gray-700"
                       style={{ minHeight: '34px', fontSize: '11px', padding: '0 10px' }}
                     >
@@ -3148,24 +3154,6 @@ export default function Telemedicine() {
           <p className="telemedicine-payment-note" style={{ marginBottom: '12px' }}>{t('queueNoPaidBookings')}</p>
         )}
 
-        <div className="telemedicine-call-actions">
-          <div>
-            <h3>{t('consultationRoom')}</h3>
-            <p>{t('vetJoinRoomHint')}</p>
-          </div>
-          <div className="telemedicine-call-buttons">
-            <input
-              type="text"
-              className="pmx-vet-room-input dark:bg-gray-900 dark:border-gray-700 dark:text-white"
-              value={vetRoomCode || myPersonalBookings[0]?.roomCode || ''}
-              onChange={(event) => setVetRoomCode(event.target.value.toUpperCase())}
-              placeholder={t('roomCodeLabel')}
-              aria-label={t('roomCodeLabel')}
-            />
-            <button type="button" className="telemedicine-audio-button" disabled={!canStartCall} onClick={() => handleVetInitiateDirectCall('audio')}><Icon name="phone" size={17} />{t('vetInitiateAudioBtn')}</button>
-            <button type="button" className="telemedicine-video-button" disabled={!canStartCall} onClick={() => handleVetInitiateDirectCall('video')}><Icon name="video" size={18} />{t('vetInitiateVideoBtn')}</button>
-          </div>
-        </div>
         {callSessionNotice && <p className="telemedicine-status" style={{ marginTop: '10px' }} role="status">{callSessionNotice}</p>}
       </section>}
 

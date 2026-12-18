@@ -30,16 +30,17 @@ const vet = (row) => Object.freeze({
   ...row,
 })
 
-/** The three PoultryMedix veterinarians, exactly as seeded on the server. Cases start at 0. */
+/** The four PoultryMedix veterinarians, exactly as seeded on the server. Cases start at 0. */
 export const REAL_VETS = Object.freeze([
   vet({
     id: 'dr_raj_kumar_kundu',
     full_name: 'Dr. Raj Kumar Kundu',
     full_name_bn: 'ডা. রাজ কুমার কুণ্ডু',
     bvc_reg_no: '10809',
-    qualification: 'MS in Gynaecology, DVM (RU)',
-    qualification_bn: 'এমএস (গাইনোকোলজি), ডিভিএম (রাবি)',
+    qualification: 'MS in Gynaecology (Fellow), DVM (RU)',
+    qualification_bn: 'এমএস (গাইনোকোলজি) (ফেলো), ডিভিএম (রাবি)',
     image_key: 'dr_raj_kumar_kundu',
+    gender: 'male',
   }),
   vet({
     id: 'dr_md_niamot_ali',
@@ -49,6 +50,7 @@ export const REAL_VETS = Object.freeze([
     qualification: 'DVM (RU), MS in Surgery (Fellow)',
     qualification_bn: 'ডিভিএম (রাবি), এমএস (সার্জারি) (ফেলো)',
     image_key: 'dr_md_niamot_ali',
+    gender: 'male',
   }),
   vet({
     id: 'dr_md_arafat_hossain',
@@ -58,8 +60,45 @@ export const REAL_VETS = Object.freeze([
     qualification: 'DVM (RU), MS in Surgery (Fellow)',
     qualification_bn: 'ডিভিএম (রাবি), এমএস (সার্জারি) (ফেলো)',
     image_key: 'dr_md_arafat_hossain',
+    gender: 'male',
+  }),
+  vet({
+    id: 'dr_mst_farjana_aktar',
+    full_name: 'Dr. Mst. Farjana Aktar',
+    full_name_bn: 'ডা. মোছা. ফারজানা আক্তার',
+    bvc_reg_no: '10035',
+    qualification: 'DVM (RU), MS in Pharmacology (Fellow)',
+    qualification_bn: 'ডিভিএম (রাবি), এমএস (ফার্মাকোলজি) (ফেলো)',
+    image_key: 'dr_mst_farjana_aktar',
+    gender: 'female',
   }),
 ])
+
+/**
+ * Photos that exist in public/images/doctors (image_key → file extension). Only these are requested,
+ * so a doctor without a photo never causes 404 requests. Add a line here with a new photo file.
+ */
+export const VET_PHOTO_FILES = Object.freeze({
+  dr_raj_kumar_kundu: 'jpg',
+  dr_md_niamot_ali: 'jpg',
+  dr_md_arafat_hossain: 'jpg',
+})
+
+/** 'female' | 'male' | '' (unknown). */
+export function normalizeVetGender(value) {
+  const g = String(value || '').trim().toLowerCase()
+  return g === 'female' || g === 'male' ? g : ''
+}
+
+/**
+ * Avatar of a doctor: 'photo' when a photo file exists, otherwise 'female-default' for a female
+ * doctor (an original default avatar, never initials) and 'initials' for everyone else.
+ */
+export function vetAvatarKind({ imageKey = '', gender = '', hasPhoto = null } = {}) {
+  const photo = hasPhoto === null ? Boolean(VET_PHOTO_FILES[String(imageKey || '')]) : Boolean(hasPhoto)
+  if (photo) return 'photo'
+  return normalizeVetGender(gender) === 'female' ? 'female-default' : 'initials'
+}
 
 export function isUuid(value) {
   return UUID_RE.test(String(value || ''))
@@ -124,12 +163,17 @@ export function vetInitials(name) {
   return letters || 'DR'
 }
 
-/** Photo URLs to try, in order: .jpg → .png → .webp (public/images/doctors/<image_key>.<ext>). */
+/**
+ * Photo URL of a doctor (public/images/doctors/<image_key>.<ext>), only for a photo known to exist
+ * (VET_PHOTO_FILES); [] otherwise, so no request is made for a doctor without a photo.
+ */
 export function vetImageCandidates(imageKey, baseUrl = '/') {
   const key = String(imageKey || '').trim()
   if (!ID_RE.test(key)) return []
+  const ext = VET_PHOTO_FILES[key]
+  if (!ext || !VET_IMAGE_EXTENSIONS.includes(ext)) return []
   const base = String(baseUrl || '/').endsWith('/') ? String(baseUrl || '/') : `${baseUrl}/`
-  return VET_IMAGE_EXTENSIONS.map((ext) => `${base}images/doctors/${key}.${ext}`)
+  return [`${base}images/doctors/${key}.${ext}`]
 }
 
 function toCount(value) {
@@ -164,6 +208,8 @@ export function normalizeVetRow(row) {
     my_upcoming_booking: Boolean(row.my_upcoming_booking),
     // Dev Guest test card only (local-test bypass); never set by the server.
     is_test: row.is_test === true,
+    // 202612260001: 'female' | 'male' | '' — a female doctor without a photo gets the default avatar.
+    gender: normalizeVetGender(row.gender),
   })
 }
 
@@ -174,11 +220,13 @@ export function normalizeVetRow(row) {
 export function mergeVetDirectory(serverRows, bundled = REAL_VETS) {
   const out = []
   const seen = new Set()
+  const bundledGender = new Map((Array.isArray(bundled) ? bundled : []).map((b) => [b?.id, normalizeVetGender(b?.gender)]))
   for (const raw of Array.isArray(serverRows) ? serverRows : []) {
     const row = normalizeVetRow(raw)
     if (!row || seen.has(row.id)) continue
     seen.add(row.id)
-    out.push(row)
+    // A server without the gender column (before 202612260001) keeps the bundled value.
+    out.push(row.gender || !bundledGender.get(row.id) ? row : Object.freeze({ ...row, gender: bundledGender.get(row.id) }))
   }
   for (const raw of Array.isArray(bundled) ? bundled : []) {
     const row = normalizeVetRow(raw)
@@ -214,6 +262,7 @@ export function vetRowToDoctor(row) {
     nextFreeAt: r.next_free_at,
     myUpcomingBooking: r.my_upcoming_booking,
     isTest: r.is_test,
+    gender: r.gender,
     avatarInitials: vetInitials(name),
     avatarTone: 'emerald',
     isDirectoryVet: true,
