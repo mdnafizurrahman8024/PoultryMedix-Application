@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="12 17 96 96" role="img" aria-label="Doctor">
+  <!-- PoultryMedix default avatar for a female doctor without a photo (original artwork). -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ecf8f0"/>
+      <stop offset="1" stop-color="#d3efdd"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="120" height="120" fill="url(#bg)"/>
+  <!-- hair behind the head, falling to the shoulders -->
+  <path d="M38 54C36 31 47 21 60 21S84 31 82 54C81.5 68 85 78 90 86C80 91 71 88 68 81H52C49 88 40 91 30 86C35 78 38.5 68 38 54Z" fill="#26211f"/>
+  <!-- neck -->
+  <path d="M52.5 70H67.5V85H52.5Z" fill="#b97b55"/>
+  <g transform="translate(0 -4)">
+  <!-- coat -->
+  <path d="M12 120C13 99 30 87 60 87S107 99 108 120Z" fill="#ffffff"/>
+  <path d="M12 120C13 99 30 87 60 87S107 99 108 120" fill="none" stroke="#cfe2d6" stroke-width="1.5"/>
+  <!-- scrubs in the coat opening -->
+  <path d="M47 88.5L60 110L73 88.5C69 87.6 64.8 87 60 87S51 87.6 47 88.5Z" fill="#15803d"/>
+  <!-- lapels -->
+  <path d="M47 88.5L60 110L52 120H43Z" fill="#f3f8f5" stroke="#cfe2d6" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M73 88.5L60 110L68 120H77Z" fill="#f3f8f5" stroke="#cfe2d6" stroke-width="1.2" stroke-linejoin="round"/>
+  <!-- stethoscope -->
+  <path d="M48 90C46 104 52 111 60 111S74 104 72 90" fill="none" stroke="#2f3b46" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M69 107C73 112 79 112 81 106" fill="none" stroke="#2f3b46" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="81.5" cy="103.5" r="4.6" fill="#b6c4cf" stroke="#2f3b46" stroke-width="2.2"/>
+  </g>
+  <!-- head -->
+  <ellipse cx="60" cy="53" rx="17" ry="20" fill="#c98b62"/>
+  <ellipse cx="43.5" cy="55" rx="3" ry="4.5" fill="#bd7f58"/>
+  <ellipse cx="76.5" cy="55" rx="3" ry="4.5" fill="#bd7f58"/>
+  <!-- front hair with a side part -->
+  <path d="M42.5 54C41 37 49 29 61 29C72 29 79.5 37 77.5 54C74 43 67 38 58 40C51 41.5 46 46 42.5 54Z" fill="#26211f"/>
+</svg>

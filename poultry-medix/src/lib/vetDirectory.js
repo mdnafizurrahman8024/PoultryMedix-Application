@@ -91,13 +91,15 @@ export function normalizeVetGender(value) {
 }
 
 /**
- * Avatar of a doctor: 'photo' when a photo file exists, otherwise 'female-default' for a female
- * doctor (an original default avatar, never initials) and 'initials' for everyone else.
+ * Avatar of a doctor: 'photo' when a photo file exists, otherwise the original default doctor
+ * avatar by gender ('female-default' / 'male-default', never initials), and 'initials' only when
+ * the gender is unknown.
  */
 export function vetAvatarKind({ imageKey = '', gender = '', hasPhoto = null } = {}) {
   const photo = hasPhoto === null ? Boolean(VET_PHOTO_FILES[String(imageKey || '')]) : Boolean(hasPhoto)
   if (photo) return 'photo'
-  return normalizeVetGender(gender) === 'female' ? 'female-default' : 'initials'
+  const g = normalizeVetGender(gender)
+  return g ? `${g}-default` : 'initials'
 }
 
 export function isUuid(value) {

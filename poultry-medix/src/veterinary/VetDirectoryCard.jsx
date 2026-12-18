@@ -6,32 +6,35 @@ import { VET_BADGE, normalizeVetGender, vetImageCandidates, vetInitials } from '
 const BADGE_ICONS = { free: CheckCircle2, booked: CalendarCheck, unavailable: CircleSlash }
 
 /**
- * Original default avatar for a female doctor without a photo: a simple head-and-shoulders
- * silhouette with shoulder-length hair (no initials, no cartoon).
+ * Original default avatar (public/images/doctors/default-doctor-<gender>.svg) for a doctor
+ * without a photo: a doctor in a white coat with a stethoscope, female or male. No initials.
  */
-export function FemaleVetAvatar({ name, size = 'md' }) {
+export function DefaultVetAvatar({ name, size = 'md', gender }) {
+  const kind = normalizeVetGender(gender) === 'female' ? 'female' : 'male'
+  const src = `${import.meta.env?.BASE_URL || '/'}images/doctors/default-doctor-${kind}.svg`
   return (
-    <span className={`pmx-vet-photo is-${size} is-default-avatar`} role="img" aria-label={name} data-vet-avatar="female-default">
-      <svg viewBox="0 0 64 64" width="70%" height="70%" aria-hidden="true" focusable="false">
-        <path d="M32 9c-10.2 0-16.6 7.6-16.6 17.6 0 5.9 1.4 11.4 0.2 16.1 3.2 1.1 6.4 1.4 9.4 0.9C21.6 40 20.6 35.4 20.6 30.4 20.6 22 25.3 16.6 32 16.6S43.4 22 43.4 30.4c0 5-1 9.6-4.4 13.2 3 0.5 6.2 0.2 9.4-0.9-1.2-4.7 0.2-10.2 0.2-16.1C48.6 16.6 42.2 9 32 9Z" fill="currentColor" opacity="0.9" />
-        <circle cx="32" cy="29.5" r="10.2" fill="currentColor" opacity="0.55" />
-        <path d="M12.5 58c1.6-9.6 9.6-15.4 19.5-15.4S49.9 48.4 51.5 58Z" fill="currentColor" opacity="0.55" />
-      </svg>
-    </span>
+    <img
+      className={`pmx-vet-photo is-${size} is-default-avatar`}
+      src={src}
+      alt={name}
+      data-vet-avatar={`${kind}-default`}
+      draggable="false"
+    />
   )
 }
 
 /**
  * Doctor photo from public/images/doctors/<image_key>.<ext>, only when the file is known to exist
  * (VET_PHOTO_FILES), so a doctor without a photo makes no request. Without a photo: the default
- * female avatar for a female doctor, the emerald initials avatar otherwise. A failed load never
+ * female or male doctor avatar (by gender), the emerald initials avatar only when the gender is
+ * unknown (the Dev Guest test card). A failed load never
  * breaks the page.
  */
 export function VetPhoto({ imageKey, name, size = 'md', gender = '' }) {
   const candidates = vetImageCandidates(imageKey, import.meta.env?.BASE_URL || '/')
   const [attempt, setAttempt] = useState(0)
   if (attempt >= candidates.length) {
-    if (normalizeVetGender(gender) === 'female') return <FemaleVetAvatar name={name} size={size} />
+    if (normalizeVetGender(gender)) return <DefaultVetAvatar name={name} size={size} gender={gender} />
     return (
       <span className={`pmx-vet-photo is-${size} is-initials`} role="img" aria-label={name} data-vet-initials>
         {vetInitials(name)}
