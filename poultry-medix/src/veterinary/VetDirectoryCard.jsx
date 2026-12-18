@@ -87,6 +87,7 @@ export default function VetDirectoryCard({ doctor, badgeStatus, isSelected = fal
         {doctor.isMe && <span className="pmx-vet-you-chip" data-vet-you>{t('vetYouChip')}</span>}
       </span>
       <strong className="pmx-vet-card-name" data-vet-name>{displayName}</strong>
+      {doctor.isTest && <span className="pmx-vet-test-chip" data-vet-test>{t('vetTestOnlyChip')}</span>}
       <span className="pmx-vet-card-facts">
         <VetFacts doctor={doctor} language={language} t={t} />
       </span>

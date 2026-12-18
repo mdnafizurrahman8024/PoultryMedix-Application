@@ -11,9 +11,10 @@ function formatDuration(seconds) {
 /**
  * In-app recorder (MediaRecorder): record / pause / resume / stop / discard. With showPreview the
  * stopped recording can be played back before it is used; hideSendNow keeps the "use it now" button
- * off while recording (Contribute wants a listen first); confirmLabel renames the use button.
+ * off while recording (Contribute wants a listen first); confirmLabel renames the use button;
+ * actionName sets data-action on the Record button (stable test selector).
  */
-export default function VoiceRecorder({ onAudioReady, compact = false, disabled = false, buttonLabel, buttonAriaLabel, showPreview = false, hideSendNow = false, confirmLabel }) {
+export default function VoiceRecorder({ onAudioReady, compact = false, disabled = false, buttonLabel, buttonAriaLabel, showPreview = false, hideSendNow = false, confirmLabel, actionName }) {
   const { t } = useLanguage()
   const recorderRef = useRef(null)
   const streamRef = useRef(null)
@@ -165,6 +166,7 @@ export default function VoiceRecorder({ onAudioReady, compact = false, disabled 
         className="voice-record-button glass-upload-button"
         type="button"
         disabled={disabled}
+        data-action={actionName || undefined}
         aria-label={buttonAriaLabel || buttonLabel || t('recordVoice')}
         onClick={startRecording}
       >

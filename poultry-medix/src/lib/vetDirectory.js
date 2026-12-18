@@ -157,6 +157,13 @@ export function normalizeVetRow(row) {
     completed_cases_count: toCount(row.completed_cases_count),
     linked: Boolean(row.linked),
     is_me: Boolean(row.is_me),
+    // Slot fields (202612250001): free slots in the next 14 days, the first one, and whether the
+    // viewer holds a live booking with this doctor. Bundled rows have none → Not Available.
+    open_slots: toCount(row.open_slots),
+    next_free_at: typeof row.next_free_at === 'string' && row.next_free_at ? row.next_free_at : null,
+    my_upcoming_booking: Boolean(row.my_upcoming_booking),
+    // Dev Guest test card only (local-test bypass); never set by the server.
+    is_test: row.is_test === true,
   })
 }
 
@@ -203,6 +210,10 @@ export function vetRowToDoctor(row) {
     completedCasesCount: r.completed_cases_count,
     linked: r.linked,
     isMe: r.is_me,
+    openSlots: r.open_slots,
+    nextFreeAt: r.next_free_at,
+    myUpcomingBooking: r.my_upcoming_booking,
+    isTest: r.is_test,
     avatarInitials: vetInitials(name),
     avatarTone: 'emerald',
     isDirectoryVet: true,
@@ -262,8 +273,8 @@ export async function fetchVetDirectory(supabaseClient, { isDevGuest = false } =
       return fallback()
     }
     const rows = data.map(normalizeVetRow).filter(Boolean)
-    // is_me is per account: never cache it for the next user of this browser.
-    writeCachedVetDirectory(rows.map((row) => ({ ...row, is_me: false })))
+    // is_me / my_upcoming_booking are per account: never cache them for the next user of this browser.
+    writeCachedVetDirectory(rows.map((row) => ({ ...row, is_me: false, my_upcoming_booking: false })))
     return { rows: mergeVetDirectory(rows), source: 'server' }
   } catch {
     return fallback()
@@ -304,13 +315,23 @@ export const VET_BADGE = Object.freeze({
 })
 
 /**
- * "booked" when the viewing user already holds an upcoming booking with this doctor;
- * "unavailable" when the doctor is off or every slot is filled; otherwise "free".
+ * Spec order (202612250001): "unavailable" when the doctor is off or has no open slot; else
+ * "booked" when the viewing user holds an upcoming booking with this doctor; otherwise "free".
  */
 export function getVetBadgeStatus({ isAvailable = true, openSlots = 0, hasUpcomingBooking = false } = {}) {
-  if (hasUpcomingBooking) return 'booked'
   if (isAvailable === false || !(Number(openSlots) > 0)) return 'unavailable'
+  if (hasUpcomingBooking) return 'booked'
   return 'free'
+}
+
+/** Badge straight from a list_vet_directory() row (or its doctor shape). */
+export function badgeFromDirectoryRow(row) {
+  if (!row || typeof row !== 'object') return 'unavailable'
+  return getVetBadgeStatus({
+    isAvailable: row.is_available ?? row.isAvailable,
+    openSlots: row.open_slots ?? row.openSlots,
+    hasUpcomingBooking: Boolean(row.my_upcoming_booking ?? row.myUpcomingBooking),
+  })
 }
 
 const ENDED_PAYMENT_RE = /fail|reject|expire|cancel|refund/i

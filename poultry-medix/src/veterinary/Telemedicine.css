@@ -5591,3 +5591,881 @@ html[data-theme="dark"] .pmx-vet-badge.is-grey {
   color: #e5e7eb;
   background: rgba(75, 85, 99, 0.4);
 }
+
+/* ---------------------------------------------------------------------------------------------
+ * Consult Vet booking form (real slots, 202612250001) and the vet's My Availability manager.
+ * Phone: one column. Tablet / desktop: flock + location left, problem + slots right.
+ * Every tap target ≥ 44 px; slot / status states always carry a text label, never colour alone.
+ * ------------------------------------------------------------------------------------------- */
+.telemedicine-booking-form.pmx-bk-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pmx-bk-form > * {
+  min-width: 0;
+}
+
+.pmx-bk-touch {
+  min-height: 44px;
+}
+
+.pmx-bk-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+}
+
+.pmx-bk-col {
+  display: grid;
+  align-content: start;
+  gap: 13px;
+  min-width: 0;
+}
+
+@media (min-width: 768px) {
+  .pmx-bk-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+  }
+}
+
+.pmx-bk-form .telemedicine-field > label {
+  color: #425d4a;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.pmx-bk-form .telemedicine-field > input,
+.pmx-bk-form .telemedicine-field > select,
+.pmx-bk-form .telemedicine-field > textarea,
+.pmx-va .telemedicine-field > input,
+.pmx-va .telemedicine-field > select {
+  min-height: 44px;
+  font-size: 14px;
+}
+
+.pmx-bk-form .telemedicine-field > [aria-invalid="true"] {
+  border-color: #c92a2a;
+}
+
+.pmx-bk-form .pmx-ss-trigger {
+  min-height: 44px;
+}
+
+.pmx-bk-doctor {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #cfe3d8;
+  border-radius: 15px;
+  background: #f3faf6;
+}
+
+.pmx-bk-doctor-copy {
+  display: grid;
+  flex: 1 1 160px;
+  min-width: 0;
+  gap: 2px;
+  color: #1f3a2a;
+}
+
+.pmx-bk-doctor-copy small {
+  color: #5d7466;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.pmx-bk-doctor-copy strong {
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+
+.pmx-bk-doctor-copy span {
+  color: #506653;
+  font-size: 12px;
+}
+
+.pmx-bk-group {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 11px;
+  min-width: 0;
+}
+
+.pmx-bk-full {
+  grid-column: 1 / -1;
+}
+
+.pmx-bk-hint {
+  margin: 0;
+  color: #5d7466;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.pmx-bk-field-error {
+  color: #c92a2a;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.pmx-bk-location,
+.pmx-bk-slots {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 13px;
+  border: 1px solid #dce8e4;
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.62);
+}
+
+.pmx-bk-location.has-error {
+  border-color: #e8a3a3;
+}
+
+.pmx-bk-location legend,
+.pmx-bk-slots legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  color: #425d4a;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.pmx-bk-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pmx-bk-location-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.pmx-bk-link {
+  justify-self: start;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: #2b6f4b;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.pmx-bk-counter {
+  color: #5d7466;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.pmx-bk-counter.is-short {
+  color: #b45309;
+}
+
+.pmx-bk-day-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+}
+
+.pmx-bk-day {
+  display: grid;
+  flex: 0 0 auto;
+  min-width: 76px;
+  min-height: 48px;
+  gap: 1px;
+  padding: 6px 10px;
+  border: 1px solid #cfdcd2;
+  border-radius: 12px;
+  background: #fff;
+  color: #1f3a2a;
+  font-size: 12.5px;
+  font-weight: 800;
+  text-align: center;
+  cursor: pointer;
+}
+
+.pmx-bk-day small {
+  color: #5d7466;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.pmx-bk-day.is-active {
+  border-color: #2f7d55;
+  background: #2f7d55;
+  color: #fff;
+}
+
+.pmx-bk-day.is-active small {
+  color: #e3f4ea;
+}
+
+.pmx-bk-empty {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px dashed #c9b27a;
+  border-radius: 12px;
+  background: #fffaf0;
+  color: #7a5a12;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.pmx-bk-slot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+.pmx-bk-slot {
+  display: grid;
+  min-height: 52px;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 1px solid #cfdcd2;
+  border-radius: 12px;
+  background: #fff;
+  color: #1f3a2a;
+  text-align: center;
+  cursor: pointer;
+}
+
+.pmx-bk-slot small {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.pmx-bk-slot-time {
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+.pmx-bk-slot.is-free small {
+  color: #2b8a3e;
+}
+
+.pmx-bk-slot.is-chosen {
+  border-color: #2f7d55;
+  background: #2f7d55;
+  color: #fff;
+  box-shadow: 0 0 0 3px rgba(47, 125, 85, 0.2);
+}
+
+.pmx-bk-slot.is-chosen small {
+  color: #e3f4ea;
+}
+
+.pmx-bk-slot:disabled {
+  cursor: not-allowed;
+}
+
+.pmx-bk-slot.is-booked {
+  border-style: dashed;
+  background: #f1f3f5;
+  color: #6b7280;
+}
+
+.pmx-bk-slot.is-mine {
+  border-color: #3b6fb6;
+  background: #eef4fc;
+  color: #234a7d;
+}
+
+.pmx-bk-slot.is-unavailable {
+  background: #f5f5f4;
+  color: #8a8f98;
+  text-decoration: line-through;
+}
+
+.pmx-bk-slot.is-unavailable small {
+  text-decoration: none;
+}
+
+.pmx-bk-hold {
+  display: grid;
+  gap: 4px;
+  padding: 11px 12px;
+  border: 1px solid #9fcfb3;
+  border-radius: 13px;
+  background: #effaf3;
+  color: #1f4a33;
+  font-size: 12.5px;
+}
+
+.pmx-bk-hold.is-expired {
+  border-color: #e8c27a;
+  background: #fff8e8;
+  color: #7a5a12;
+}
+
+.pmx-bk-hold small {
+  color: inherit;
+  opacity: 0.85;
+}
+
+.pmx-bk-hold .pmx-cancel-booking-btn {
+  justify-self: start;
+}
+
+.pmx-bk-my-bookings {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.pmx-bk-my-bookings h3 {
+  margin: 0 0 10px;
+  color: #1f2937;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.pmx-bk-my-bookings ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pmx-bk-my-bookings li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #f9fafb;
+  font-size: 12.5px;
+}
+
+.pmx-bk-my-bookings li > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pmx-bk-my-bookings li small {
+  color: #6b7280;
+}
+
+.pmx-bk-status {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #eef2f7;
+  color: #374151;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.pmx-bk-status.is-confirmed { background: #e3f4ea; color: #1f6b40; }
+.pmx-bk-status.is-held { background: #fff3d6; color: #7a5a12; }
+.pmx-bk-status.is-cancelled,
+.pmx-bk-status.is-expired { background: #f1f3f5; color: #6b7280; }
+
+/* My Availability / Time Slots */
+.pmx-va {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  margin: 14px 0;
+  padding: 15px;
+  border: 1px solid #dce8e4;
+  border-radius: 17px;
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.pmx-va-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: #2f7d55;
+}
+
+.pmx-va-head h3 {
+  margin: 0;
+  color: #1f3a2a;
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.pmx-va-head p,
+.pmx-va-note {
+  margin: 2px 0 0;
+  color: #5d7466;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.pmx-va-master {
+  display: grid;
+  gap: 4px;
+}
+
+.pmx-va-add {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 13px;
+  border: 1px solid #dce8e4;
+  border-radius: 15px;
+}
+
+.pmx-va-add legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+  color: #425d4a;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.pmx-va-calendar-wrap {
+  display: grid;
+  gap: 6px;
+}
+
+.pmx-va-sublabel {
+  color: #425d4a;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.pmx-va-calendar {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
+  gap: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 2px;
+}
+
+.pmx-va-date {
+  display: grid;
+  min-height: 52px;
+  padding: 4px 2px;
+  border: 1px solid #cfdcd2;
+  border-radius: 10px;
+  background: #fff;
+  color: #1f3a2a;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.1;
+  cursor: pointer;
+}
+
+.pmx-va-date small {
+  color: #5d7466;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.pmx-va-date.is-on {
+  border-color: #2f7d55;
+  background: #2f7d55;
+  color: #fff;
+}
+
+.pmx-va-date.is-on small {
+  color: #e3f4ea;
+}
+
+.pmx-va-repeat,
+.pmx-va-times {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+}
+
+.pmx-va-repeat > .pmx-bk-hint {
+  grid-column: 1 / -1;
+}
+
+.pmx-va-weekdays {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 6px;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid #e5ece8;
+  border-radius: 12px;
+}
+
+.pmx-va-weekdays legend {
+  padding: 0 4px;
+  color: #425d4a;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.pmx-va-weekday {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  border: 1px solid #cfdcd2;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pmx-va-preview {
+  margin: 0;
+  color: #1f4a33;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.pmx-va-message {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 11px;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.pmx-va-message.is-ok { background: #e3f4ea; color: #1f6b40; }
+.pmx-va-message.is-error { background: #fdecec; color: #a61e1e; }
+
+.pmx-va-days {
+  display: grid;
+  gap: 10px;
+}
+
+.pmx-va-days h4 {
+  margin: 0;
+  color: #1f3a2a;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.pmx-va-day {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid #e5ece8;
+  border-radius: 13px;
+  background: #fbfdfc;
+}
+
+.pmx-va-day-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.pmx-va-day-head strong {
+  color: #1f3a2a;
+  font-size: 13px;
+}
+
+.pmx-va-day-head small {
+  color: #5d7466;
+  font-size: 11.5px;
+}
+
+.pmx-va-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: auto;
+  color: #425d4a;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pmx-va-switch input {
+  width: 20px;
+  height: 20px;
+  accent-color: #2f7d55;
+}
+
+.pmx-va-slot-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pmx-va-slot {
+  display: grid;
+  gap: 6px;
+  padding: 9px 10px;
+  border: 1px solid #dfe7e2;
+  border-left-width: 4px;
+  border-radius: 11px;
+  background: #fff;
+}
+
+.pmx-va-slot.is-free { border-left-color: #2b8a3e; }
+.pmx-va-slot.is-off { border-left-color: #9ca3af; background: #f8f9fa; }
+.pmx-va-slot.is-booked { border-left-color: #3b6fb6; background: #f4f8fd; }
+
+.pmx-va-slot-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 13px;
+}
+
+.pmx-va-slot-main small {
+  color: #5d7466;
+}
+
+.pmx-va-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #eef2f0;
+  color: #374151;
+  font-size: 11.5px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.pmx-va-state.is-free { background: #e3f4ea; color: #1f6b40; }
+.pmx-va-state.is-off { background: #f1f3f5; color: #4b5563; }
+.pmx-va-state.is-booked { background: #e6eefb; color: #234a7d; }
+
+.pmx-va-slot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pmx-va-slot-actions .pmx-va-switch {
+  margin-left: 0;
+}
+
+.pmx-va-slot-actions .pmx-secondary-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pmx-va-slot-actions .is-danger,
+.pmx-va-confirm .is-danger {
+  color: #b42318;
+}
+
+.pmx-va-reason {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #6b7280;
+  font-size: 11.5px;
+}
+
+.pmx-va-confirm,
+.pmx-va-edit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+}
+
+.pmx-va-edit {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px;
+}
+
+.pmx-va-edit-actions {
+  grid-column: 1 / -1;
+}
+
+.pmx-va-brief {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: #f4f8fd;
+  font-size: 12.5px;
+}
+
+.pmx-va-brief div {
+  display: grid;
+  grid-template-columns: minmax(80px, 110px) minmax(0, 1fr);
+  gap: 8px;
+}
+
+.pmx-va-brief dt {
+  color: #5d7466;
+  font-weight: 700;
+}
+
+.pmx-va-brief dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+@media (max-width: 480px) {
+  .pmx-bk-group,
+  .pmx-bk-location-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pmx-va-switch {
+    margin-left: 0;
+  }
+
+  .pmx-va-brief div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+
+html[data-theme="dark"] .pmx-bk-doctor,
+html[data-theme="dark"] .pmx-bk-location,
+html[data-theme="dark"] .pmx-bk-slots,
+html[data-theme="dark"] .pmx-va,
+html[data-theme="dark"] .pmx-va-day,
+html[data-theme="dark"] .pmx-va-slot,
+html[data-theme="dark"] .pmx-bk-my-bookings li {
+  border-color: #334155;
+  background: #111a15;
+  color: #e2e9e1;
+}
+
+html[data-theme="dark"] .pmx-bk-doctor-copy,
+html[data-theme="dark"] .pmx-va-head h3,
+html[data-theme="dark"] .pmx-va-days h4,
+html[data-theme="dark"] .pmx-va-day-head strong,
+html[data-theme="dark"] .pmx-bk-my-bookings h3 {
+  color: #e2e9e1;
+}
+
+html[data-theme="dark"] .pmx-bk-day,
+html[data-theme="dark"] .pmx-bk-slot,
+html[data-theme="dark"] .pmx-va-date {
+  border-color: #3a4c3e;
+  background: #0f1712;
+  color: #e2e9e1;
+}
+
+html[data-theme="dark"] .pmx-bk-slot.is-booked,
+html[data-theme="dark"] .pmx-bk-slot.is-unavailable {
+  background: #1f2937;
+  color: #9ca3af;
+}
+
+/* Sound clips in the booking form (record or pick; play + remove per clip). */
+.pmx-bk-audio {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed #dce8e4;
+}
+
+.pmx-bk-audio .voice-record-button {
+  min-height: 44px;
+}
+
+.pmx-bk-clip-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pmx-bk-clip {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 8px 10px;
+  border: 1px solid #dfe7e2;
+  border-radius: 12px;
+  background: #fff;
+  color: #2f7d55;
+}
+
+.pmx-bk-clip-meta {
+  display: grid;
+  min-width: 0;
+  color: #1f3a2a;
+  font-size: 12.5px;
+}
+
+.pmx-bk-clip-meta small {
+  color: #5d7466;
+  font-size: 11px;
+}
+
+.pmx-bk-clip-player {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  width: 100%;
+  min-height: 44px;
+}
+
+.pmx-bk-clip .pmx-secondary-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.pmx-vet-test-chip {
+  padding: 2px 8px;
+  border: 1px dashed #b45309;
+  border-radius: 999px;
+  background: #fff7e6;
+  color: #92400e;
+  font-size: 10.5px;
+  font-weight: 800;
+  text-align: center;
+}
+
+html[data-theme="dark"] .pmx-bk-clip {
+  border-color: #334155;
+  background: #0f1712;
+}
+
+html[data-theme="dark"] .pmx-bk-clip-meta {
+  color: #e2e9e1;
+}
+
+html[data-theme="dark"] .pmx-vet-test-chip {
+  background: #3a2a10;
+  color: #fcd9a0;
+}
