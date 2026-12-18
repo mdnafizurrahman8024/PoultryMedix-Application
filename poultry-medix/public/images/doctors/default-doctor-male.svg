@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="12 17 96 96" role="img" aria-label="Doctor">
+  <!-- PoultryMedix default avatar for a male doctor without a photo (original artwork). -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ecf8f0"/>
+      <stop offset="1" stop-color="#d3efdd"/>
+    </linearGradient>
+  </defs>
+  <rect x="0" y="0" width="120" height="120" fill="url(#bg)"/>
+  <!-- neck -->
+  <path d="M51.5 69H68.5V84H51.5Z" fill="#b97b55"/>
+  <g transform="translate(0 -4)">
+  <!-- coat -->
+  <path d="M10 120C11 98 29 86 60 86S109 98 110 120Z" fill="#ffffff"/>
+  <path d="M10 120C11 98 29 86 60 86S109 98 110 120" fill="none" stroke="#cfe2d6" stroke-width="1.5"/>
+  <!-- scrubs in the coat opening -->
+  <path d="M46 87.5L60 110L74 87.5C69.6 86.5 65 86 60 86S50.4 86.5 46 87.5Z" fill="#15803d"/>
+  <!-- lapels -->
+  <path d="M46 87.5L60 110L52 120H42Z" fill="#f3f8f5" stroke="#cfe2d6" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M74 87.5L60 110L68 120H78Z" fill="#f3f8f5" stroke="#cfe2d6" stroke-width="1.2" stroke-linejoin="round"/>
+  <!-- stethoscope -->
+  <path d="M47 89C45 104 52 111 60 111S75 104 73 89" fill="none" stroke="#2f3b46" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M70 107C74 112 80 112 82 106" fill="none" stroke="#2f3b46" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="82.5" cy="103.5" r="4.6" fill="#b6c4cf" stroke="#2f3b46" stroke-width="2.2"/>
+  </g>
+  <!-- head -->
+  <ellipse cx="60" cy="52" rx="17.5" ry="20" fill="#c98b62"/>
+  <ellipse cx="43" cy="54" rx="3.2" ry="4.8" fill="#bd7f58"/>
+  <ellipse cx="77" cy="54" rx="3.2" ry="4.8" fill="#bd7f58"/>
+  <!-- short hair -->
+  <path d="M42.6 50C41 35 48.5 27 60 27C71.5 27 79 35 77.4 50C76.5 44.5 74 40.5 70 39C64 41.5 54 41.5 47.5 39.5C45 41.5 43.4 45 42.6 50Z" fill="#26211f"/>
+</svg>

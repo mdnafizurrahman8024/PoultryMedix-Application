@@ -505,7 +505,7 @@
   width: 100%;
 }
 
-/* Female default avatar (doctor without a photo). */
+/* Default doctor avatar (female or male doctor without a photo; an SVG image). */
 .pmx-vet-photo.is-default-avatar {
   color: #15803d;
 }

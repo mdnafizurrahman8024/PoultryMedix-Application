@@ -89,7 +89,7 @@ test('photo: only files known to exist are requested; female without a photo get
   assert.deepEqual(vetImageCandidates('../etc', '/'), [])
   assert.equal(vetAvatarKind({ imageKey: 'dr_mst_farjana_aktar', gender: 'female' }), 'female-default')
   assert.equal(vetAvatarKind({ imageKey: 'dr_raj_kumar_kundu', gender: 'male' }), 'photo')
-  assert.equal(vetAvatarKind({ imageKey: 'someone_new', gender: 'male' }), 'initials')
+  assert.equal(vetAvatarKind({ imageKey: 'someone_new', gender: 'male' }), 'male-default')
   assert.equal(vetAvatarKind({ imageKey: 'someone_new', gender: '' }), 'initials')
   // Every known photo file is in public/images/doctors.
   for (const vet of REAL_VETS) {
@@ -97,10 +97,16 @@ test('photo: only files known to exist are requested; female without a photo get
       assert.ok(existsSync(new URL(`../public${url}`, import.meta.url)), url)
     }
   }
-  // The card renders the female default avatar (data-vet-avatar="female-default"), never initials, for her.
+  // A doctor without a photo gets the original default doctor avatar for their gender (both SVGs
+  // ship in public/images/doctors), never initials.
   const card = readFileSync(new URL('../src/veterinary/VetDirectoryCard.jsx', import.meta.url), 'utf8')
-  assert.match(card, /data-vet-avatar="female-default"/)
-  assert.match(card, /normalizeVetGender\(gender\) === 'female'/)
+  assert.match(card, /default-doctor-\$\{kind\}\.svg/)
+  assert.match(card, /data-vet-avatar=\{`\$\{kind\}-default`\}/)
+  for (const g of ['female', 'male']) {
+    const svg = readFileSync(new URL(`../public/images/doctors/default-doctor-${g}.svg`, import.meta.url), 'utf8')
+    assert.match(svg, /^<svg [^>]*viewBox=/)
+    assert.doesNotMatch(svg, /<script|href="http/i)
+  }
 })
 
 test('badge: Not Available (off or no open slot) > Slot Booked > Free Slot', () => {
