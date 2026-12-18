@@ -53,6 +53,10 @@ export default function LiveMediaStage({
   onLeaveOrEnd,
   endButtonLabel = '',
   hideBottomLeaveButton = false,
+  // Consultation calls: roomId is the server-made Jitsi room name, used as is (the Android app opens
+  // https://meet.jit.si/<room> with the same name), and both sides start with the microphone on.
+  exactJitsiRoom = false,
+  peerCall = false,
 }) {
   const { t, language } = useLanguage()
   const isBn = language === 'bn'
@@ -65,8 +69,8 @@ export default function LiveMediaStage({
   const [studioStatus, setStudioStatus] = useState('connecting') // connecting | connected
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
 
-  const [micMuted, setMicMuted] = useState(!isHost)
-  const [cameraEnabled, setCameraEnabled] = useState(isHost && !initialAudioOnly)
+  const [micMuted, setMicMuted] = useState(peerCall ? false : !isHost)
+  const [cameraEnabled, setCameraEnabled] = useState((peerCall || isHost) && !initialAudioOnly)
   const [screenSharing, setScreenSharing] = useState(false)
   const [hasLiveVideo, setHasLiveVideo] = useState(false)
   const [hasLiveAudio, setHasLiveAudio] = useState(false)
@@ -115,7 +119,7 @@ export default function LiveMediaStage({
     onLeaveOrEndRef.current = onLeaveOrEnd
   }, [onLeaveOrEnd])
 
-  const liveJitsiRoomName = useMemo(() => buildLiveJitsiRoomName(roomId), [roomId])
+  const liveJitsiRoomName = useMemo(() => (exactJitsiRoom ? roomId : buildLiveJitsiRoomName(roomId)), [exactJitsiRoom, roomId])
 
   // Keep local handRaised indicator synced with cross-tab Clear / Lower actions
   useEffect(() => {
@@ -163,8 +167,9 @@ export default function LiveMediaStage({
         jitsiMountRef.current.innerHTML = ''
         const options = buildJitsiMountOptions({
           roomId,
+          roomName: exactJitsiRoom ? roomId : '',
           displayName,
-          isHost,
+          isHost: isHost || peerCall,
           startAudioOnly: initialAudioOnly,
           height: heightPx,
           parentNode: jitsiMountRef.current,
@@ -219,7 +224,7 @@ export default function LiveMediaStage({
       }
       jitsiApiRef.current = null
     }
-  }, [engine, roomId, displayName, isHost, initialAudioOnly, heightPx, isBn])
+  }, [engine, roomId, exactJitsiRoom, peerCall, displayName, isHost, initialAudioOnly, heightPx, isBn])
 
   // Secondary Engine (Offline / Restricted fallback + toggleable studio): Real getUserMedia + BroadcastChannel WebRTC
   useEffect(() => {

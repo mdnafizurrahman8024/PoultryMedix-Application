@@ -173,6 +173,7 @@ export function buildLiveJitsiRoomName(roomId = 'PMX-ROOM-LIVE') {
 
 export function buildJitsiMountOptions({
   roomId = 'PMX-ROOM-LIVE',
+  roomName = '',
   displayName = 'PoultryMedix Participant',
   isHost = false,
   startAudioOnly = false,
@@ -181,7 +182,7 @@ export function buildJitsiMountOptions({
 } = {}) {
   const safeName = sanitizePaymentInput(displayName || 'PoultryMedix Participant', 60) || 'PoultryMedix Participant'
   return {
-    roomName: buildLiveJitsiRoomName(roomId),
+    roomName: (roomName && String(roomName).replace(/[^A-Za-z0-9_-]/g, '')) || buildLiveJitsiRoomName(roomId),
     width: '100%',
     height,
     parentNode,

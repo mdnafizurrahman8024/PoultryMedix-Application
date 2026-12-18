@@ -21,6 +21,8 @@ import { useLanguage } from '../context/useLanguage.js'
 import { useUser } from '../context/user-context.js'
 import { supabase } from '../lib/supabase.js'
 import { requestSignIn } from '../lib/devAccess.js'
+import { isBookingRef } from '../lib/consultCall.js'
+import { openCallRoom } from '../lib/consultCallEvents.js'
 import { CLINICAL_LOGS_UPDATED_EVENT, getClinicalLogs } from '../lib/clinicalLogsStore.js'
 import { getVaccineActivityItems } from '../lib/vaccineManager.js'
 import { getLocalUserContributions } from '../lib/bookContributionsStore.js'
@@ -296,6 +298,16 @@ export default function ActivityHistory() {
                     <time dateTime={row.at}>{fmtWhen(row.at)}</time>
                   </span>
                 </button>
+                {(row.kind === 'consult' || row.kind === 'payment') && isBookingRef(row.data?.trxId) && (
+                  <button
+                    type="button"
+                    className="pm-history-call-room"
+                    data-action="open-call-room"
+                    onClick={() => openCallRoom(row.data.trxId)}
+                  >
+                    {t('callRoomOpenBtn')}
+                  </button>
+                )}
               </li>
             )
           })}

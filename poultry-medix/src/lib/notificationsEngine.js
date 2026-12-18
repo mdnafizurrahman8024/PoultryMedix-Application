@@ -77,6 +77,17 @@ export function markAllNotificationsRead(ids = []) {
  * - Free In-App Seminar Updates (LIVE / Upcoming)
  * - Daily Care Tips & Regulatory / AMR Safety Notices
  */
+function toBnDigits(value) {
+  return String(value).replace(/[0-9]/g, (d) => '০১২৩৪৫৬৭৮৯'[Number(d)])
+}
+
+/** "2026-12-19 10:30" in Dhaka time ('' when invalid). */
+function formatDhakaSlot(iso) {
+  const ms = Date.parse(String(iso || ''))
+  if (!Number.isFinite(ms)) return ''
+  return new Date(ms + 6 * 60 * 60 * 1000).toISOString().slice(0, 16).replace('T', ' ')
+}
+
 export function buildAppNotifications({
   weather = null,
   heatStress = false,
@@ -95,6 +106,7 @@ export function buildAppNotifications({
   govtNotices = null,
   dailyTips = null,
   contributionUpdates = null,
+  consultReminders = null,
 } = {}) {
   const isBn = language === 'bn'
   const readSet = getReadNotificationIds()
@@ -193,6 +205,34 @@ export function buildAppNotifications({
         targetView: 'vet-circle',
         targetVetCircleTab: 'workshops',
       })
+    })
+  }
+
+  // 0c. Consultation reminders 15 and 5 minutes before a paid slot (list_my_consult_reminders, kept by
+  // the call center). One item per booking and interval; tapping opens the call room.
+  const seenReminders = new Set()
+  for (const r of Array.isArray(consultReminders) ? consultReminders : []) {
+    if (!r?.bookingRef || !r.minutesBefore) continue
+    const key = `${r.bookingRef}:${r.minutesBefore}`
+    if (seenReminders.has(key)) continue
+    seenReminders.add(key)
+    const other = isBn ? (r.otherNameBn || r.otherName) : r.otherName
+    const slot = formatDhakaSlot(r.startsAt)
+    pushItem({
+      id: `consult-reminder-${key}`,
+      category: 'telemedicine',
+      severity: r.minutesBefore === 5 ? 'urgent' : 'action',
+      priority: r.minutesBefore === 5 ? 0 : 1,
+      title: isBn
+        ? `${toBnDigits(r.minutesBefore)} মিনিট পর পরামর্শ (${r.bookingRef})`
+        : `Consultation in ${r.minutesBefore} minutes (${r.bookingRef})`,
+      body: isBn
+        ? `${other || 'পরামর্শ'} · ${toBnDigits(slot)} (ঢাকা সময়)। কল রুম খুলতে ট্যাপ করুন।`
+        : `${other || 'Consultation'} · ${slot} (Dhaka time). Tap to open the call room.`,
+      meta: isBn ? `${toBnDigits(r.minutesBefore)} মিনিট আগে` : `${r.minutesBefore} MIN`,
+      targetView: 'telemedicine',
+      callRoomRef: r.bookingRef,
+      reminderKey: key,
     })
   }
 

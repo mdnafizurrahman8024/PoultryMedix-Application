@@ -17,6 +17,8 @@ import TeamPage from './veterinary/TeamPage.jsx'
 import PrivacyPolicy from './veterinary/PrivacyPolicy.jsx'
 import ActivityHistory from './veterinary/ActivityHistory.jsx'
 import Telemedicine from './veterinary/Telemedicine.jsx'
+import CallCenter from './veterinary/CallCenter.jsx'
+import { CONSULT_REMINDERS_EVENT, RX_FOR_BOOKING_EVENT, getStoredConsultReminders, openCallRoom } from './lib/consultCallEvents.js'
 import ShedFlockManager from './veterinary/ShedFlockManager.jsx'
 import VaccineScheduleTracker from './veterinary/VaccineScheduleTracker.jsx'
 import UloDirectoryModal from './veterinary/UloDirectoryModal.jsx'
@@ -217,9 +219,12 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
     }
     window.addEventListener(POULTRYMEDIX_OPEN_TELEMEDICINE_EVENT, handleOpenTelemedicine)
     window.addEventListener(POULTRYMEDIX_OPEN_ULO_EVENT, handleOpenUlo)
+    // The doctor's "Send prescription" in a call room opens the prescription builder (Consult Vet).
+    window.addEventListener(RX_FOR_BOOKING_EVENT, handleOpenTelemedicine)
     return () => {
       window.removeEventListener(POULTRYMEDIX_OPEN_TELEMEDICINE_EVENT, handleOpenTelemedicine)
       window.removeEventListener(POULTRYMEDIX_OPEN_ULO_EVENT, handleOpenUlo)
+      window.removeEventListener(RX_FOR_BOOKING_EVENT, handleOpenTelemedicine)
     }
   }, [profile?.district])
   const [pointsRevision, setPointsRevision] = useState(0)
@@ -387,6 +392,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
     window.addEventListener(POULTRYMEDIX_NOTIFICATIONS_READ_EVENT, syncNotificationsAndSeminars)
     window.addEventListener(POULTRYMEDIX_SUPERVISED_RX_UPDATED_EVENT, syncNotificationsAndSeminars)
     window.addEventListener(VET_CIRCLE_MODULES_UPDATED_EVENT, syncNotificationsAndSeminars)
+    window.addEventListener(CONSULT_REMINDERS_EVENT, syncNotificationsAndSeminars)
     window.addEventListener(POULTRYMEDIX_NOTICES_UPDATED_EVENT, refreshNoticesAndTips)
     window.addEventListener(BOOK_CONTRIBUTIONS_UPDATED_EVENT, refreshContributionUpdates)
     window.addEventListener('storage', syncSheds)
@@ -447,6 +453,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
       window.removeEventListener(POULTRYMEDIX_NOTIFICATIONS_READ_EVENT, syncNotificationsAndSeminars)
       window.removeEventListener(POULTRYMEDIX_SUPERVISED_RX_UPDATED_EVENT, syncNotificationsAndSeminars)
       window.removeEventListener(VET_CIRCLE_MODULES_UPDATED_EVENT, syncNotificationsAndSeminars)
+      window.removeEventListener(CONSULT_REMINDERS_EVENT, syncNotificationsAndSeminars)
       window.removeEventListener(POULTRYMEDIX_NOTICES_UPDATED_EVENT, refreshNoticesAndTips)
       window.removeEventListener(BOOK_CONTRIBUTIONS_UPDATED_EVENT, refreshContributionUpdates)
       window.removeEventListener('storage', syncSheds)
@@ -772,8 +779,9 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
       govtNotices,
       dailyTips,
       contributionUpdates,
+      consultReminders: getStoredConsultReminders(isDevGuest ? 'dev-guest' : (profile?.id || '')),
     })
-  }, [notifRevision, weather, heatStress, shedThermalSummary, sheds, dailyTipsEnabled, noticesEnabled, freeSeminars, language, notifNowMs, role, profile?.id, profile?.bvc_reg_no, govtNotices, dailyTips, contributionUpdates])
+  }, [isDevGuest, notifRevision, weather, heatStress, shedThermalSummary, sheds, dailyTipsEnabled, noticesEnabled, freeSeminars, language, notifNowMs, role, profile?.id, profile?.bvc_reg_no, govtNotices, dailyTips, contributionUpdates])
 
   const tipOfTheDayResult = useMemo(
     () => selectTipOfTheDay({
@@ -830,6 +838,10 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
     if (item.targetView === 'seminars') {
       setSelectedSeminarId(item.seminarId || '')
       setActiveView('seminars')
+      return
+    }
+    if (item.callRoomRef) {
+      openCallRoom(item.callRoomRef)
       return
     }
     if (item.targetView === 'telemedicine') {
@@ -1367,10 +1379,11 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
                   ) : (
                     <ul>
                       {filteredNotifications.map((item) => (
-                        <li key={item.id} className="notifications-item-wrap">
+                        <li key={item.id} className="notifications-item-wrap" data-reminder={item.reminderKey || undefined}>
                           <button
                             type="button"
                             className={`notifications-item-btn is-${item.severity}${item.isRead ? ' is-read' : ''}`}
+                            data-action={item.callRoomRef ? 'open-call-room' : undefined}
                             onClick={() => handleOpenNotification(item)}
                           >
                             <div className="notifications-item-top">
@@ -1765,6 +1778,8 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
       </div>
       {pointsToast && <div className="points-toast" role="status">{t('pointsEarnedToast')}</div>}
       {shareMessage && <div className="points-toast" role="status">{shareMessage}</div>}
+      {/* Doctor-started calls: ringing screen, call room and 15 / 5-minute reminders (signed in or Dev Guest). */}
+      <CallCenter />
 
       {/* Exactly 4 tabs per role (lib/homeTools.js FOOTER_TABS, same as Android), animated dock. */}
       <BottomDock
