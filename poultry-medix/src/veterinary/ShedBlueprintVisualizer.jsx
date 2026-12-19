@@ -5,19 +5,12 @@ import {
   FLOCK_SIZE_PRESETS,
   calculateShedDesign,
 } from '../lib/farmBlueprintData.js'
-
-function isoPoint(x, y, z = 0) {
-  // Isometric 30-degree projection centered inside 560x320 viewport
-  const cx = 278
-  const cy = 228
-  const sx = (x - y) * 0.866
-  const sy = (x + y) * 0.44 - z
-  return [Number((cx + sx).toFixed(1)), Number((cy + sy).toFixed(1))]
-}
-
-function pts(coords) {
-  return coords.map(([x, y]) => `${x},${y}`).join(' ')
-}
+import { useLanguage } from '../context/useLanguage.js'
+import { PLANNER_FIELDS } from '../lib/plannerNumber.js'
+import PlannerNumberField from './planner/PlannerNumberField.jsx'
+import Shed3DView from './planner/Shed3DView.jsx'
+import ShedInsights from './planner/ShedInsights.jsx'
+import { usePlannerViewMode } from './planner/usePlannerViewMode.js'
 
 function FloorPlan2D({ design, isBn }) {
   const isEc = design.activeType === 'ec'
@@ -299,364 +292,6 @@ function FloorPlan2D({ design, isBn }) {
   )
 }
 
-function ShedIsometric3D({ design, isBn }) {
-  const isEc = design.activeType === 'ec'
-
-  // Isometric shed box dimensions scaled cleanly for crisp proportion
-  const L = Math.min(200, Math.max(125, Math.round(design.lengthFt * 1.45)))
-  const W = isEc ? 94 : 80
-  const plinthH = 8
-  const wallH = isEc ? 42 : 46
-  const ridgeExtra = isEc ? 22 : 28
-
-  const baseZ = plinthH
-  const eaveZ = baseZ + wallH
-  const ridgeZ = eaveZ + ridgeExtra
-
-  // Four ground corners (x along East-West Length, y along North-South Width)
-  const x0 = -L / 2
-  const x1 = L / 2
-  const y0 = -W / 2
-  const y1 = W / 2
-  const yMid = 0
-
-  const overhang = isEc ? 4 : 9
-
-  // Architectural L / W / H CAD dimension anchor points
-  const wallB = isoPoint(x0 - 14, y1 + 2, baseZ)
-  const wallT = isoPoint(x0 - 14, y1 + 2, eaveZ)
-  const wallFloorCorner = isoPoint(x0, y1, baseZ)
-  const wallEaveCorner = isoPoint(x0, y1, eaveZ)
-
-  const ridgeB = isoPoint(x1 + 26, yMid - 28, baseZ)
-  const ridgeT = isoPoint(x1 + 26, yMid - 28, ridgeZ)
-  const ridgeFloorAnchor = isoPoint(x1, yMid, baseZ)
-  const ridgePeakAnchor = isoPoint(x1, yMid, ridgeZ)
-
-  const lenA = isoPoint(x0, y1 + 20, 0)
-  const lenB = isoPoint(x1, y1 + 20, 0)
-  const lenMidX = (lenA[0] + lenB[0]) / 2
-  const lenMidY = (lenA[1] + lenB[1]) / 2
-
-  const widA = isoPoint(x1 + 20, y0, 0)
-  const widB = isoPoint(x1 + 20, y1, 0)
-  const widMidX = (widA[0] + widB[0]) / 2
-  const widMidY = (widA[1] + widB[1]) / 2
-
-  return (
-    <figure className="blueprint-svg-card dark:bg-gray-900 dark:border-gray-700">
-      <figcaption className="blueprint-svg-caption dark:text-gray-200">
-        <span>{isBn ? '৩ডি আইসোমেট্রিক শেড মডেল (দৈর্ঘ্য × প্রস্থ × উচ্চতা)' : '3D Isometric Shed Model (L × W × H Cutaway)'}</span>
-        <strong>
-          {design.lengthFt} × {design.widthFt} × {design.wallHeightFt}/{design.ridgeHeightFt} ft ·{' '}
-          {isEc
-            ? (isBn ? 'ইসি / টানেল' : 'EC / Tunnel')
-            : (isBn ? 'খোলামেলা' : 'Open-Sided')}
-        </strong>
-      </figcaption>
-
-      <svg
-        viewBox="0 0 560 320"
-        className="blueprint-svg-canvas"
-        role="img"
-        aria-label={
-          isBn
-            ? `দৈর্ঘ্য ${design.lengthFt} ফু, প্রস্থ ${design.widthFt} ফু ও উচ্চতা ${design.wallHeightFt}-${design.ridgeHeightFt} ফুটের ৩ডি শেড চিত্র`
-            : `3D isometric poultry shed, ${design.lengthFt} ft long, ${design.widthFt} ft wide, ${design.wallHeightFt} to ${design.ridgeHeightFt} ft high`
-        }
-      >
-        <defs>
-          <marker id="air-arrow-3d" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
-            <path d="M 0 0 L 6 3 L 0 6 z" fill="#0284c7" />
-          </marker>
-        </defs>
-
-        {/* Ground Pad & Raised Plinth Curb (1.5-2 ft flood safety) */}
-        <polygon
-          points={pts([
-            isoPoint(x0 - 12, y0 - 12, 0),
-            isoPoint(x1 + 12, y0 - 12, 0),
-            isoPoint(x1 + 12, y1 + 12, 0),
-            isoPoint(x0 - 12, y1 + 12, 0),
-          ])}
-          fill="#e2e8f0"
-          fillOpacity="0.45"
-        />
-
-        {/* Floor slab top */}
-        <polygon
-          points={pts([
-            isoPoint(x0, y0, baseZ),
-            isoPoint(x1, y0, baseZ),
-            isoPoint(x1, y1, baseZ),
-            isoPoint(x0, y1, baseZ),
-          ])}
-          fill="#f1f5f9"
-          stroke="#64748b"
-          strokeWidth="1.2"
-        />
-
-        {/* Front Plinth faces */}
-        <polygon
-          points={pts([isoPoint(x0, y1, 0), isoPoint(x1, y1, 0), isoPoint(x1, y1, baseZ), isoPoint(x0, y1, baseZ)])}
-          fill="#94a3b8"
-        />
-        <polygon
-          points={pts([isoPoint(x1, y0, 0), isoPoint(x1, y1, 0), isoPoint(x1, y1, baseZ), isoPoint(x1, y0, baseZ)])}
-          fill="#64748b"
-        />
-
-        {/* Back Walls (North wall & West gable wall) */}
-        <polygon
-          points={pts([isoPoint(x0, y0, baseZ), isoPoint(x1, y0, baseZ), isoPoint(x1, y0, eaveZ), isoPoint(x0, y0, eaveZ)])}
-          fill={isEc ? '#cbd5e1' : 'rgba(203, 213, 225, 0.35)'}
-          stroke="#64748b"
-          strokeWidth="1"
-        />
-        {/* West Gable wall */}
-        <polygon
-          points={pts([
-            isoPoint(x0, y0, baseZ),
-            isoPoint(x0, y1, baseZ),
-            isoPoint(x0, y1, eaveZ),
-            isoPoint(x0, yMid, ridgeZ),
-            isoPoint(x0, y0, eaveZ),
-          ])}
-          fill={isEc ? '#0ea5e9' : '#e2e8f0'}
-          fillOpacity={isEc ? '0.28' : '0.85'}
-          stroke="#475569"
-          strokeWidth="1.3"
-        />
-
-        {/* Interior Brooder Rings & Feeder/Drinker Rows on Slab */}
-        {[-L * 0.25, 0, L * 0.25].map((bx, i) => {
-          const [cx, cy] = isoPoint(bx, 0, baseZ + 1)
-          return (
-            <ellipse
-              key={`iso-ring-${i}`}
-              cx={cx}
-              cy={cy}
-              rx="18"
-              ry="9"
-              fill="rgba(251, 146, 60, 0.16)"
-              stroke="#ea580c"
-              strokeWidth="1.2"
-              strokeDasharray="3 2"
-            />
-          )
-        })}
-
-        {[-L * 0.32, -L * 0.12, L * 0.12, L * 0.32].map((fx, i) => {
-          const [fx1, fy1] = isoPoint(fx, -W * 0.24, baseZ + 4)
-          const [dx1, dy1] = isoPoint(fx, 0, baseZ + 4)
-          const [fx2, fy2] = isoPoint(fx, W * 0.24, baseZ + 4)
-          return (
-            <g key={`iso-equip-${i}`}>
-              <circle cx={fx1} cy={fy1} r="3.4" fill="#f59e0b" stroke="#b45309" strokeWidth="0.9" />
-              <circle cx={dx1} cy={dy1} r="3.1" fill="#38bdf8" stroke="#0369a1" strokeWidth="0.9" />
-              <circle cx={fx2} cy={fy2} r="3.4" fill="#f59e0b" stroke="#b45309" strokeWidth="0.9" />
-            </g>
-          )
-        })}
-
-        {/* Open-Sided Front Dwarf Brick Wall + Wire Mesh vs EC Insulated Front Wall */}
-        {isEc ? (
-          <polygon
-            points={pts([isoPoint(x0, y1, baseZ), isoPoint(x1, y1, baseZ), isoPoint(x1, y1, eaveZ), isoPoint(x0, y1, eaveZ)])}
-            fill="rgba(226, 232, 240, 0.55)"
-            stroke="#334155"
-            strokeWidth="1.3"
-          />
-        ) : (
-          <>
-            {/* 3ft Brick Dwarf Wall */}
-            <polygon
-              points={pts([
-                isoPoint(x0, y1, baseZ),
-                isoPoint(x1, y1, baseZ),
-                isoPoint(x1, y1, baseZ + 14),
-                isoPoint(x0, y1, baseZ + 14),
-              ])}
-              fill="#d97706"
-              fillOpacity="0.65"
-              stroke="#92400e"
-              strokeWidth="1.1"
-            />
-            {/* Wire Mesh Zone */}
-            <polygon
-              points={pts([
-                isoPoint(x0, y1, baseZ + 14),
-                isoPoint(x1, y1, baseZ + 14),
-                isoPoint(x1, y1, eaveZ),
-                isoPoint(x0, y1, eaveZ),
-              ])}
-              fill="rgba(22, 163, 74, 0.08)"
-              stroke="#15803d"
-              strokeWidth="1"
-              strokeDasharray="3 3"
-            />
-          </>
-        )}
-
-        {/* East Front Gable Wall (with Tunnel Fans in EC Mode) */}
-        <polygon
-          points={pts([
-            isoPoint(x1, y0, baseZ),
-            isoPoint(x1, y1, baseZ),
-            isoPoint(x1, y1, eaveZ),
-            isoPoint(x1, yMid, ridgeZ),
-            isoPoint(x1, y0, eaveZ),
-          ])}
-          fill={isEc ? '#cbd5e1' : '#f1f5f9'}
-          fillOpacity="0.72"
-          stroke="#475569"
-          strokeWidth="1.3"
-        />
-
-        {isEc && (
-          <>
-            {[-20, 4, 28].filter((_, idx) => idx < Math.min(3, design.exhaustFansCount)).map((fy, idx) => {
-              const [cx, cy] = isoPoint(x1 + 1, fy - 5, baseZ + 22)
-              return (
-                <circle key={`fan-${idx}`} cx={cx} cy={cy} r="7.5" fill="#1e293b" stroke="#94a3b8" strokeWidth="1.3" />
-              )
-            })}
-          </>
-        )}
-
-        {/* Back Roof Slope (Solid) */}
-        <polygon
-          points={pts([
-            isoPoint(x0 - overhang, y0 - overhang, eaveZ - 2),
-            isoPoint(x1 + overhang, y0 - overhang, eaveZ - 2),
-            isoPoint(x1 + overhang, yMid, ridgeZ),
-            isoPoint(x0 - overhang, yMid, ridgeZ),
-          ])}
-          fill={isEc ? '#334155' : '#166534'}
-          fillOpacity="0.82"
-          stroke="#0f172a"
-          strokeWidth="1.2"
-        />
-
-        {/* Front Roof Slope (Cutaway Semi-Transparent so inside stays visible) */}
-        <polygon
-          points={pts([
-            isoPoint(x0 - overhang, yMid, ridgeZ),
-            isoPoint(x1 + overhang, yMid, ridgeZ),
-            isoPoint(x1 + overhang, y1 + overhang, eaveZ - 2),
-            isoPoint(x0 - overhang, y1 + overhang, eaveZ - 2),
-          ])}
-          fill={isEc ? 'rgba(51, 65, 85, 0.25)' : 'rgba(22, 101, 52, 0.22)'}
-          stroke={isEc ? '#334155' : '#15803d'}
-          strokeWidth="1.2"
-          strokeDasharray="4 3"
-        />
-
-        {/* Animated 3D Airflow Streamlines */}
-        {isEc ? (
-          <>
-            {[-12, 12].map((ay, idx) => {
-              const [sx, sy] = isoPoint(x0 + 8, ay, baseZ + 24)
-              const [ex, ey] = isoPoint(x1 - 8, ay, baseZ + 24)
-              return (
-                <line
-                  key={`air3d-ec-${idx}`}
-                  x1={sx}
-                  y1={sy}
-                  x2={ex}
-                  y2={ey}
-                  stroke="#0284c7"
-                  strokeWidth="2.2"
-                  className="blueprint-airflow-line"
-                  markerEnd="url(#air-arrow-3d)"
-                />
-              )
-            })}
-          </>
-        ) : (
-          <>
-            {[-L * 0.28, 0, L * 0.28].map((ax, idx) => {
-              const [sx, sy] = isoPoint(ax, y0 - 24, baseZ + 28)
-              const [ex, ey] = isoPoint(ax, y1 + 26, baseZ + 26)
-              return (
-                <line
-                  key={`air3d-open-${idx}`}
-                  x1={sx}
-                  y1={sy}
-                  x2={ex}
-                  y2={ey}
-                  stroke="#0284c7"
-                  strokeWidth="2"
-                  className="blueprint-airflow-line"
-                  markerEnd="url(#air-arrow-3d)"
-                />
-              )
-            })}
-          </>
-        )}
-
-        {/* 3D Architectural Dimension Lines: Length, Width, Side Wall Height & Ridge Height */}
-        <g>
-          {/* Side Wall Height (Front-Left Vertical) */}
-          <line x1={wallFloorCorner[0]} y1={wallFloorCorner[1]} x2={wallB[0]} y2={wallB[1]} stroke="#94a3b8" strokeWidth="1" strokeDasharray="3 2" />
-          <line x1={wallEaveCorner[0]} y1={wallEaveCorner[1]} x2={wallT[0]} y2={wallT[1]} stroke="#94a3b8" strokeWidth="1" strokeDasharray="3 2" />
-          <line x1={wallB[0]} y1={wallB[1]} x2={wallT[0]} y2={wallT[1]} stroke="#0f766e" strokeWidth="1.6" />
-          <line x1={wallB[0] - 4} y1={wallB[1]} x2={wallB[0] + 4} y2={wallB[1]} stroke="#0f766e" strokeWidth="1.6" />
-          <line x1={wallT[0] - 4} y1={wallT[1]} x2={wallT[0] + 4} y2={wallT[1]} stroke="#0f766e" strokeWidth="1.6" />
-          <rect x={Math.max(8, wallB[0] - 90)} y={(wallB[1] + wallT[1]) / 2 - 11} width="84" height="20" rx="4" fill="#ecfdf5" stroke="#6ee7b7" />
-          <text x={Math.max(50, wallB[0] - 48)} y={(wallB[1] + wallT[1]) / 2 + 2.5} textAnchor="middle" fontSize="9" fontWeight="800" fill="#065f46">
-            {isBn ? `পাশ: ${design.wallHeightFt} ফু` : `Wall H: ${design.wallHeightFt} ft`}
-          </text>
-
-          {/* Center Ridge Height (East Peak Vertical) */}
-          <line x1={ridgeFloorAnchor[0]} y1={ridgeFloorAnchor[1]} x2={ridgeB[0]} y2={ridgeB[1]} stroke="#94a3b8" strokeWidth="1" strokeDasharray="3 2" />
-          <line x1={ridgePeakAnchor[0]} y1={ridgePeakAnchor[1]} x2={ridgeT[0]} y2={ridgeT[1]} stroke="#94a3b8" strokeWidth="1" strokeDasharray="3 2" />
-          <line x1={ridgeB[0]} y1={ridgeB[1]} x2={ridgeT[0]} y2={ridgeT[1]} stroke="#0f766e" strokeWidth="1.6" />
-          <line x1={ridgeB[0] - 4} y1={ridgeB[1]} x2={ridgeB[0] + 4} y2={ridgeB[1]} stroke="#0f766e" strokeWidth="1.6" />
-          <line x1={ridgeT[0] - 4} y1={ridgeT[1]} x2={ridgeT[0] + 4} y2={ridgeT[1]} stroke="#0f766e" strokeWidth="1.6" />
-          <rect x={Math.min(454, ridgeB[0] + 8)} y={(ridgeB[1] + ridgeT[1]) / 2 - 10} width="98" height="20" rx="4" fill="#ecfdf5" stroke="#6ee7b7" />
-          <text x={Math.min(503, ridgeB[0] + 57)} y={(ridgeB[1] + ridgeT[1]) / 2 + 3.5} textAnchor="middle" fontSize="9" fontWeight="800" fill="#065f46">
-            {isBn ? `চূড়া: ${design.ridgeHeightFt} ফু` : `Ridge H: ${design.ridgeHeightFt} ft`}
-          </text>
-
-          {/* Length Dimension (South Front Edge) */}
-          <line x1={lenA[0]} y1={lenA[1]} x2={lenB[0]} y2={lenB[1]} stroke="#15803d" strokeWidth="1.6" />
-          <rect x={lenMidX - 54} y={Math.min(296, lenMidY + 8)} width="108" height="19" rx="4" fill="#f0fdf4" stroke="#86efac" />
-          <text x={lenMidX} y={Math.min(309, lenMidY + 20.5)} textAnchor="middle" fontSize="9" fontWeight="800" fill="#166534">
-            {isBn ? `দৈর্ঘ্য: ${design.lengthFt} ফু` : `Length: ${design.lengthFt} ft`}
-          </text>
-
-          {/* Width Dimension (East End Edge) */}
-          <line x1={widA[0]} y1={widA[1]} x2={widB[0]} y2={widB[1]} stroke="#15803d" strokeWidth="1.6" />
-          <rect x={Math.min(460, widMidX + 10)} y={widMidY - 8} width="86" height="19" rx="4" fill="#f0fdf4" stroke="#86efac" />
-          <text x={Math.min(503, widMidX + 53)} y={widMidY + 4.5} textAnchor="middle" fontSize="9" fontWeight="800" fill="#166534">
-            {isBn ? `প্রস্থ: ${design.widthFt} ফু` : `Width: ${design.widthFt} ft`}
-          </text>
-        </g>
-
-        {/* Key Callout Badges inside SVG */}
-        <g transform="translate(16, 20)">
-          <rect x="0" y="0" width="174" height="22" rx="6" fill="#f0fdf4" stroke="#86efac" />
-          <text x="10" y="14.5" fontSize="9.5" fontWeight="800" fill="#166534">
-            {isBn
-              ? `উচ্চতা: পাশ ${design.wallHeightFt} ফু / চূড়া ${design.ridgeHeightFt} ফু`
-              : `Height: Wall ${design.wallHeightFt}ft · Ridge ${design.ridgeHeightFt}ft`}
-          </text>
-        </g>
-
-        <g transform="translate(358, 20)">
-          <rect x="0" y="0" width="186" height="22" rx="6" fill="#eff6ff" stroke="#bfdbfe" />
-          <text x="10" y="14.5" fontSize="9.5" fontWeight="700" fill="#1e40af">
-            {isEc
-              ? (isBn ? `কুলিং প্যাড (${design.coolingPadSqFt} ব.ফু) + ${design.exhaustFansCount} ফ্যান` : `Cooling Pad (${design.coolingPadSqFt} sq ft) + ${design.exhaustFansCount} Fans`)
-              : (isBn ? `৩ ফুট ইটের গাঁথুনি + ${design.overhangFt} ফু কার্নিশ` : `3ft Brick Wall + Net + ${design.overhangFt}ft Overhang`)}
-          </text>
-        </g>
-      </svg>
-    </figure>
-  )
-}
-
 export default function ShedBlueprintVisualizer({
   flockSize,
   onFlockSizeChange,
@@ -664,33 +299,23 @@ export default function ShedBlueprintVisualizer({
   onFarmTypeChange,
   isBn,
 }) {
+  const { t } = useLanguage()
   const [shedMode, setShedMode] = useState('auto')
   const [viewMode, setViewMode] = useState('both') // 'both' | '2d' | '3d'
-  const [customFlockDraft, setCustomFlockDraft] = useState(() => String(flockSize))
+  const [insightMode, setInsightMode] = usePlannerViewMode('shed')
+  // null = follow the recommended count for the flock; a number = the farmer's own equipment.
+  const [feedersOverride, setFeedersOverride] = useState(null)
+  const [drinkersOverride, setDrinkersOverride] = useState(null)
+  const [outsideTemp, setOutsideTemp] = useState(30)
+  const [shedChecked, setShedChecked] = useState(() => new Set())
 
-  function applyFlockSize(nextValue) {
-    const clamped = Math.max(10, Math.min(100000, Math.round(Number(nextValue)) || 1000))
-    setCustomFlockDraft(String(clamped))
-    onFlockSizeChange(clamped)
-  }
-
-  function handleCustomFlockChange(rawValue) {
-    const digits = String(rawValue).replace(/\D/g, '').slice(0, 6)
-    setCustomFlockDraft(digits)
-    if (!digits) return
-    const parsed = Number.parseInt(digits, 10)
-    if (Number.isFinite(parsed) && parsed >= 10) {
-      onFlockSizeChange(Math.min(100000, parsed))
-    }
-  }
-
-  function handleCustomFlockBlur() {
-    const parsed = Number.parseInt(customFlockDraft, 10)
-    if (!Number.isFinite(parsed) || parsed < 10) {
-      applyFlockSize(10)
-    } else {
-      applyFlockSize(parsed)
-    }
+  function toggleShedItem(id) {
+    setShedChecked((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
   }
 
   const design = useMemo(
@@ -708,13 +333,15 @@ export default function ShedBlueprintVisualizer({
   )
 
   const isRecommendedEc = design.recommendedType === 'ec'
+  const feeders = feedersOverride ?? design.feedersCount
+  const drinkers = drinkersOverride ?? design.drinkersCount
 
   return (
     <section className="blueprint-card dark:bg-gray-800 dark:border-gray-700" aria-labelledby="shed-blueprint-heading">
       <div className="blueprint-section-head">
         <div>
           <span className="veterinary-kicker">
-            {isBn ? '১ · ২ডি ফ্লোর প্ল্যান ও ৩ডি আইসোমেট্রিক শেড' : '1 · INTERACTIVE 2D & 3D SHED ARCHITECT'}
+            {isBn ? '১ · ২ডি ফ্লোর প্ল্যান ও ৩৬০° থ্রিডি শেড' : '1 · INTERACTIVE 2D & 360° 3D SHED ARCHITECT'}
           </span>
           <h2 id="shed-blueprint-heading">
             {isBn ? 'আধুনিক পোল্ট্রি শেড নকশা ও সরঞ্জামের হিসাব' : '2D Architectural Floor Plan & 3D Shed Visualizer'}
@@ -747,60 +374,16 @@ export default function ShedBlueprintVisualizer({
       {/* Controls: Target Flock Size + Farm Type */}
       <div className="blueprint-controls-grid">
         <div>
-          <label className="blueprint-control-label" htmlFor="custom-flock-size-input">
-            {isBn ? 'লক্ষ্যমাত্রা পাখির সংখ্যা — কাস্টম লিখুন বা বাছুন (Flock Size)' : 'Target Flock Size — Enter Custom Count or Select Preset'}
-          </label>
-          <div className="blueprint-custom-flock-row">
-            <button
-              type="button"
-              className="blueprint-step-btn dark:bg-gray-900 dark:border-gray-700 dark:text-gray-200"
-              aria-label={isBn ? '১০০ পাখি কমান' : 'Decrease flock size by 100'}
-              onClick={() => applyFlockSize(Math.max(10, (Number(flockSize) || 1000) - 100))}
-            >
-              -100
-            </button>
-            <div className="blueprint-custom-input-wrap dark:bg-gray-900 dark:border-gray-700">
-              <input
-                id="custom-flock-size-input"
-                type="text"
-                inputMode="numeric"
-                className="blueprint-custom-flock-input dark:text-white"
-                value={customFlockDraft}
-                onChange={(e) => handleCustomFlockChange(e.target.value)}
-                onBlur={handleCustomFlockBlur}
-                placeholder="1000"
-                aria-label={isBn ? 'কাস্টম পাখির সংখ্যা লিখুন' : 'Enter custom bird count'}
-              />
-              <span className="blueprint-custom-unit">{isBn ? 'টি পাখি' : 'birds'}</span>
-            </div>
-            <button
-              type="button"
-              className="blueprint-step-btn dark:bg-gray-900 dark:border-gray-700 dark:text-gray-200"
-              aria-label={isBn ? '১০০ পাখি বাড়ান' : 'Increase flock size by 100'}
-              onClick={() => applyFlockSize((Number(flockSize) || 1000) + 100)}
-            >
-              +100
-            </button>
-          </div>
-          <div className="blueprint-chip-row" role="radiogroup" aria-label={isBn ? 'দ্রুত পাখির সংখ্যা নির্বাচন' : 'Quick Flock Size Presets'}>
-            {FLOCK_SIZE_PRESETS.map((size) => (
-              <button
-                key={size}
-                type="button"
-                role="radio"
-                aria-checked={flockSize === size}
-                className={`blueprint-chip${flockSize === size ? ' is-active' : ''}`}
-                onClick={() => applyFlockSize(size)}
-              >
-                {size.toLocaleString()} {isBn ? 'টি' : 'birds'}
-              </button>
-            ))}
-          </div>
-          <small className="blueprint-custom-hint dark:text-gray-400">
-            {isBn
-              ? '১০ থেকে ১,০০,০০০ পর্যন্ত যেকোনো সংখ্যা লিখলে মাপ, ফ্যান, ফিডার ও খরচ স্বয়ংক্রিয়ভাবে হিসাব হবে।'
-              : 'Enter any number from 10 to 100,000 birds — shed size, equipment & DAM costs recalculate live.'}
-          </small>
+          <PlannerNumberField
+            id="custom-flock-size-input"
+            label={t('fpFlockSize')}
+            value={flockSize}
+            onChange={onFlockSizeChange}
+            spec={PLANNER_FIELDS.flockSize}
+            unit={t('fpBirdsUnit')}
+            presets={FLOCK_SIZE_PRESETS}
+            hint={t('fpFlockHint')}
+          />
         </div>
 
         <div>
@@ -868,7 +451,7 @@ export default function ShedBlueprintVisualizer({
       {/* 2D & 3D SVG Canvas Grid */}
       <div className={`blueprint-visualizer-grid${viewMode !== 'both' ? ' is-single' : ''}`}>
         {(viewMode === 'both' || viewMode === '2d') && <FloorPlan2D design={design} isBn={isBn} />}
-        {(viewMode === 'both' || viewMode === '3d') && <ShedIsometric3D design={design} isBn={isBn} />}
+        {(viewMode === 'both' || viewMode === '3d') && <Shed3DView design={design} feeders={feeders} drinkers={drinkers} />}
       </div>
 
       {/* Exact Auto-Calculated Equipment & Structural Specs Strip */}
@@ -910,6 +493,28 @@ export default function ShedBlueprintVisualizer({
           </small>
         </div>
       </div>
+
+      {/* Graphical meters or Text guidelines + tick-list for the shed design */}
+      <ShedInsights
+        mode={insightMode}
+        onModeChange={setInsightMode}
+        design={design}
+        farmType={farmType}
+        feeders={feeders}
+        drinkers={drinkers}
+        overridden={feedersOverride !== null || drinkersOverride !== null}
+        onFeedersChange={setFeedersOverride}
+        onDrinkersChange={setDrinkersOverride}
+        onUseRecommended={() => {
+          setFeedersOverride(null)
+          setDrinkersOverride(null)
+        }}
+        outsideTemp={outsideTemp}
+        onOutsideTempChange={setOutsideTemp}
+        checked={shedChecked}
+        onToggle={toggleShedItem}
+        isBn={isBn}
+      />
 
       {/* Compact Side-by-Side Open-Sided vs EC Comparison Summary */}
       <div className="blueprint-compare-note dark:bg-gray-900/40 dark:border-gray-700 dark:text-gray-300">

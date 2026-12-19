@@ -769,61 +769,153 @@ html[data-theme="dark"] .pmx-hb-toc-link.is-active {
   filter: brightness(0.95);
 }
 
-.pmx-hb-mark.is-yellow { background: #fef08a; }
-.pmx-hb-mark.is-mint { background: #bbf7d0; }
-.pmx-hb-mark.is-blue { background: #bae6fd; }
-.pmx-hb-mark.is-rose { background: #fecdd3; }
+/* Highlight background (swatch at its own opacity) comes inline from markStyle(); text colours come
+   in as --hb-tc (day) / --hb-tc-dark (night). */
 .pmx-hb-mark.is-bold { font-weight: 700; }
 .pmx-hb-mark.is-underline { text-decoration: underline; text-underline-offset: 2px; }
 /* Bold / text colour / note without a highlight: no background, the text keeps its own colour. */
 .pmx-hb-mark.is-none { padding: 0; border-radius: 0; background: transparent; color: inherit; }
-.pmx-hb-mark.is-text-red { color: #b91c1c; }
-.pmx-hb-mark.is-text-green { color: #15803d; }
-.pmx-hb-mark.is-text-blue { color: #1d4ed8; }
-.pmx-hb-mark.is-text-orange { color: #c2410c; }
+.pmx-hb-mark[class*="is-text-"] { color: var(--hb-tc, inherit); }
+.pmx-hb-fmt-btn.is-text-color[style] { color: var(--hb-tc, inherit); }
 
-/* Text colour palette (selection toolbar) and the colour chips of the tap-a-mark popover. */
-.pmx-hb-text-palette {
+/* Colour plates of the toolbar (HandbookColorPlates.jsx): circular swatches, no text labels. */
+.pmx-hb-plate {
+  box-sizing: border-box;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-width: min(296px, calc(100vw - 40px));
   margin-top: 6px;
-  padding-top: 6px;
+  padding-top: 8px;
   border-top: 1px solid #e2e8f0;
 }
 
-.pmx-hb-text-dot {
+.pmx-hb-mark-popover > .pmx-hb-plate:first-child {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.pmx-hb-mark-popover > .pmx-hb-float-row {
+  margin-top: 8px;
+}
+
+.pmx-hb-plate-dots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pmx-hb-swatch {
+  --hb-sw: #e2e8f0;
+  box-sizing: border-box;
   display: inline-grid;
   place-items: center;
+  flex: 0 0 auto;
   width: 26px;
   height: 26px;
   padding: 0;
-  border: 1px solid #dce5df;
-  border-radius: 7px;
-  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.18);
+  border-radius: 999px;
+  background: var(--hb-sw);
+  color: #334155;
   font: inherit;
-  font-size: 14px;
+  cursor: pointer;
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.pmx-hb-swatch:hover:not(:disabled) { transform: scale(1.08); }
+
+.pmx-hb-swatch.is-selected {
+  box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #1e7e53;
+}
+
+.pmx-hb-swatch:focus-visible {
+  outline: 2px solid #1e7e53;
+  outline-offset: 3px;
+}
+
+.pmx-hb-swatch:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pmx-hb-swatch.is-clear,
+.pmx-hb-swatch.is-reset {
+  background: #f8faf9;
+  border-style: dashed;
+  border-color: #94a3b8;
+  color: #64748b;
+}
+
+.pmx-hb-swatch.is-reset {
+  width: 20px;
+  height: 20px;
+}
+
+/* Default / Auto: half ink, half paper with an "A". */
+.pmx-hb-swatch.is-auto {
+  background: linear-gradient(135deg, #ffffff 0 50%, #0f172a 50% 100%);
+  border-color: #94a3b8;
+  font-size: 11px;
   font-weight: 800;
+}
+
+.pmx-hb-swatch.is-auto > span {
+  color: #ffffff;
+  mix-blend-mode: difference;
+}
+
+.pmx-hb-plate-opacity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.pmx-hb-plate-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.pmx-hb-plate-range {
+  flex: 1 1 120px;
+  min-width: 110px;
+  margin: 0;
+  accent-color: #1e7e53;
   cursor: pointer;
 }
 
-.pmx-hb-text-dot.is-red { color: #b91c1c; }
-.pmx-hb-text-dot.is-green { color: #15803d; }
-.pmx-hb-text-dot.is-blue { color: #1d4ed8; }
-.pmx-hb-text-dot.is-orange { color: #c2410c; }
-
-.pmx-hb-text-dot.is-selected,
-.pmx-hb-text-dot:hover {
-  border-color: #0f172a;
-  box-shadow: 0 0 0 1px #0f172a;
+.pmx-hb-plate-preview {
+  display: inline-grid;
+  place-items: center;
+  min-width: 34px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid #dce5df;
+  border-radius: 999px;
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 700;
 }
 
-.pmx-hb-fmt-btn.is-text-color.is-text-red { color: #b91c1c; }
-.pmx-hb-fmt-btn.is-text-color.is-text-green { color: #15803d; }
-.pmx-hb-fmt-btn.is-text-color.is-text-blue { color: #1d4ed8; }
-.pmx-hb-fmt-btn.is-text-color.is-text-orange { color: #c2410c; }
+.pmx-hb-plate-pct {
+  min-width: 34px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: #475569;
+  text-align: end;
+}
 
+.pmx-hb-fmt-swatch {
+  width: 10px;
+  height: 10px;
+  border: 1px solid rgba(15, 23, 42, 0.25);
+  border-radius: 999px;
+}
 
 .pmx-hb-mark-note-pip {
   display: inline-flex;
@@ -852,27 +944,6 @@ html[data-theme="dark"] .pmx-hb-toc-link.is-active {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-}
-
-.pmx-hb-color-dots {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.pmx-hb-color-dot {
-  width: 20px;
-  height: 20px;
-  border: 2px solid;
-  border-radius: 999px;
-  cursor: pointer;
-  transition: transform 120ms ease;
-}
-
-.pmx-hb-color-dot:hover,
-.pmx-hb-color-dot.is-selected {
-  transform: scale(1.15);
-  box-shadow: 0 0 0 2px #0f172a;
 }
 
 .pmx-hb-float-sep {
@@ -1281,10 +1352,9 @@ html[data-theme="dark"] .pmx-hb-toc-link.is-active {
   margin-top: 4px;
 }
 
-html[data-theme="dark"] .pmx-hb-mark.is-yellow { background: rgba(234, 179, 8, 0.34); color: #fef9c3; }
-html[data-theme="dark"] .pmx-hb-mark.is-mint { background: rgba(34, 197, 94, 0.3); color: #dcfce7; }
-html[data-theme="dark"] .pmx-hb-mark.is-blue { background: rgba(14, 165, 233, 0.32); color: #e0f2fe; }
-html[data-theme="dark"] .pmx-hb-mark.is-rose { background: rgba(244, 63, 94, 0.32); color: #ffe4e6; }
+/* Night: light letters on a faint highlight, dark letters once it is strong (highlightNeedsDarkText). */
+html[data-theme="dark"] .pmx-hb-mark { color: #f8fafc; }
+html[data-theme="dark"] .pmx-hb-mark.is-hl-strong { color: #0f172a; }
 html[data-theme="dark"] .pmx-hb-bookmark-btn {
   background: #1f2f24;
   border-color: #354c3b;
@@ -1704,15 +1774,17 @@ html[data-theme="dark"] .pmx-se-confirm p {
 
 /* Dark mode: text colour wins over the highlight text tint (kept last on purpose). */
 html[data-theme="dark"] .pmx-hb-mark.is-none { color: inherit; }
-html[data-theme="dark"] .pmx-hb-mark.is-text-red,
-html[data-theme="dark"] .pmx-hb-text-dot.is-red { color: #fca5a5; }
-html[data-theme="dark"] .pmx-hb-mark.is-text-green,
-html[data-theme="dark"] .pmx-hb-text-dot.is-green { color: #86efac; }
-html[data-theme="dark"] .pmx-hb-mark.is-text-blue,
-html[data-theme="dark"] .pmx-hb-text-dot.is-blue { color: #93c5fd; }
-html[data-theme="dark"] .pmx-hb-mark.is-text-orange,
-html[data-theme="dark"] .pmx-hb-text-dot.is-orange { color: #fdba74; }
-html[data-theme="dark"] .pmx-hb-text-dot { border-color: #374151; background: #111827; }
-html[data-theme="dark"] .pmx-hb-text-dot.is-selected,
-html[data-theme="dark"] .pmx-hb-text-dot:hover { border-color: #e5e7eb; box-shadow: 0 0 0 1px #e5e7eb; }
-html[data-theme="dark"] .pmx-hb-text-palette { border-top-color: #374151; }
+html[data-theme="dark"] .pmx-hb-mark[class*="is-text-"] { color: var(--hb-tc-dark, inherit); }
+html[data-theme="dark"] .pmx-hb-mark.is-hl-strong[class*="is-text-"] { color: var(--hb-tc, inherit); }
+html[data-theme="dark"] .pmx-hb-fmt-btn.is-text-color[style] { color: var(--hb-tc-dark, inherit); }
+html[data-theme="dark"] .pmx-hb-plate { border-top-color: #354c3b; }
+html[data-theme="dark"] .pmx-hb-plate-label { color: #e2eee5; }
+html[data-theme="dark"] .pmx-hb-plate-pct { color: #a9bdae; }
+html[data-theme="dark"] .pmx-hb-plate-preview { border-color: #354c3b; color: #f8fafc; }
+html[data-theme="dark"] .pmx-hb-plate-preview.is-strong { color: #0f172a; }
+html[data-theme="dark"] .pmx-hb-swatch { border-color: rgba(226, 238, 229, 0.25); }
+html[data-theme="dark"] .pmx-hb-swatch.is-text-swatch { background: var(--hb-sw-dark, var(--hb-sw)); }
+html[data-theme="dark"] .pmx-hb-swatch.is-selected { box-shadow: 0 0 0 2px #111a14, 0 0 0 4px #86efac; }
+html[data-theme="dark"] .pmx-hb-swatch.is-clear,
+html[data-theme="dark"] .pmx-hb-swatch.is-reset { background: #1f2f24; border-color: #5b7a63; color: #a9bdae; }
+html[data-theme="dark"] .pmx-hb-swatch.is-auto { background: linear-gradient(135deg, #f8fafc 0 50%, #111a14 50% 100%); border-color: #5b7a63; }

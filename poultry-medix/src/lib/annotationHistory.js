@@ -1,5 +1,6 @@
 /**
- * Undo / Redo for Handbook highlights (colour, bold, underline, sticky note, delete).
+ * Undo / Redo for Handbook highlights (colour + opacity, bold, text colour, underline, sticky note,
+ * clearing a highlight, delete).
  *
  * One history per reader (DiseaseHandbook instance). Every change to ONE highlight record pushes
  * { scope, before, after } — before = null on create, after = null on delete; scope = the record's
@@ -26,12 +27,24 @@ export function annotationScope(record) {
   return `${record.diseaseId || ''}|${record.sectionKey || ''}`
 }
 
-const COMPARED_FIELDS = ['id', 'diseaseId', 'sectionKey', 'startOffset', 'endOffset', 'text', 'color', 'bold', 'underline', 'note', 'lang']
+const COMPARED_FIELDS = [
+  'id', 'diseaseId', 'sectionKey', 'startOffset', 'endOffset', 'text',
+  'color', 'colorHex', 'opacity', 'bold', 'underline', 'textColor', 'note', 'lang',
+]
+
+// Fields where '' and a missing value mean the same thing.
+const BLANK_EQUAL = new Set(['note', 'textColor', 'colorHex'])
 
 /** Same record content (timestamps ignored)? */
 export function sameAnnotation(a, b) {
   if (!a || !b) return a === b
-  return COMPARED_FIELDS.every((key) => (a[key] ?? null) === (b[key] ?? null) || (key === 'note' && (a[key] || '') === (b[key] || '')))
+  return COMPARED_FIELDS.every((key) => (a[key] ?? null) === (b[key] ?? null)
+    || (BLANK_EQUAL.has(key) && (a[key] || '') === (b[key] || '')))
+}
+
+// Entries hold frozen copies, so nothing outside can change a snapshot after it is recorded.
+function snapshot(record) {
+  return record ? Object.freeze({ ...record }) : null
 }
 
 /** Records one change; a no-op (before equals after) is ignored. Clears the redo stack. */
@@ -39,11 +52,11 @@ export function recordAnnotationChange(history, { before = null, after = null } 
   const current = history || createAnnotationHistory()
   if (!before && !after) return current
   if (before && after && sameAnnotation(before, after)) return current
-  const entry = {
+  const entry = Object.freeze({
     scope: annotationScope(after || before),
-    before: before ? { ...before } : null,
-    after: after ? { ...after } : null,
-  }
+    before: snapshot(before),
+    after: snapshot(after),
+  })
   return { undo: [...current.undo, entry].slice(-limit), redo: [] }
 }
 

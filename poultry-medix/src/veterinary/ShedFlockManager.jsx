@@ -26,6 +26,7 @@ import {
   formatPlacementDateInput,
   POULTRYMEDIX_SHEDS_UPDATED_EVENT,
 } from '../lib/shedManager.js'
+import AnalyticsView from '../components/analytics/AnalyticsView.jsx'
 import './ShedFlockManager.css'
 
 function severityBadgeStyles(severity, coldWarning) {
@@ -48,7 +49,7 @@ function severityBadgeStyles(severity, coldWarning) {
 }
 
 export default function ShedFlockManager({ weather, isOpen, onToggle }) {
-  const { language } = useLanguage()
+  const { language, t } = useLanguage()
   const isBn = language === 'bn'
 
   const [internalOpen, setInternalOpen] = useState(false)
@@ -122,6 +123,46 @@ export default function ShedFlockManager({ weather, isOpen, onToggle }) {
       humidity: humToUse,
     })
   }, [quickSpecies, quickAge, quickTempC, quickHumidity, activeWeather])
+
+  // Graphical analysis of the saved sheds (components/analytics/AnalyticsView.jsx): real sheds only.
+  const shedAnalytics = useMemo(() => {
+    const locale = isBn ? 'bn-BD' : 'en-US'
+    const num = (n) => Number(n).toLocaleString(locale, { maximumFractionDigits: 1 })
+    const heatLabels = {}
+    for (const report of evaluation.reports) {
+      const key = report.coldWarning && report.severity === 'normal' ? 'cold' : report.severity
+      heatLabels[key] = isBn ? report.severityLabelBn : report.severityLabelEn
+    }
+    return {
+      fields: [
+        { key: 'shed', label: t('anShedName'), type: 'category', get: (r) => `#${r.shed.serialNumber} ${r.shed.name}` },
+        {
+          key: 'species',
+          label: t('anShedSpecies'),
+          type: 'category',
+          get: (r) => r.shed.species,
+          format: (k) => (isBn ? SHED_SPECIES.find((s) => s.id === k)?.labelBn || k : k),
+        },
+        { key: 'birds', label: t('anBirds'), type: 'number', get: (r) => r.shed.birdCount, format: num },
+        { key: 'age', label: t('anShedAge'), type: 'number', get: (r) => r.shed.currentAgeDays, format: num },
+        { key: 'weight', label: t('anShedWeight'), type: 'number', get: (r) => (Number(r.shed.avgWeightG) > 0 ? Number(r.shed.avgWeightG) : null), format: num },
+        {
+          key: 'heat',
+          label: t('anShedHeat'),
+          type: 'category',
+          get: (r) => (r.coldWarning && r.severity === 'normal' ? 'cold' : r.severity),
+          format: (k) => heatLabels[k] || k,
+        },
+      ],
+      charts: [
+        { kind: 'bar', field: 'shed', valueField: 'birds', agg: 'sum', title: t('anShedBirdsPerShed') },
+        { kind: 'pie', field: 'species', valueField: 'birds', agg: 'sum', title: t('anShedBirdsBySpecies') },
+        { kind: 'histogram', field: 'age', title: t('anShedAgeDist') },
+        { kind: 'histogram', field: 'weight', title: t('anShedWeightDist'), where: (r) => Number(r.shed.avgWeightG) > 0 },
+        { kind: 'pie', field: 'heat', title: t('anShedHeatShare') },
+      ],
+    }
+  }, [evaluation, isBn, t])
 
   const totalBirds = useMemo(
     () => sheds.reduce((sum, s) => sum + (Number(s.birdCount) || 0), 0),
@@ -471,8 +512,15 @@ export default function ShedFlockManager({ weather, isOpen, onToggle }) {
         </form>
       )}
 
-      {/* Shed-by-Shed Serial Heat-Stress Report View */}
-      {evaluation.reports.length === 0 ? (
+      {/* Shed-by-Shed Serial Heat-Stress Report View (Table / Plain) or its Graphical analysis */}
+      <AnalyticsView
+        id="sheds"
+        records={evaluation.reports}
+        fields={shedAnalytics.fields}
+        charts={shedAnalytics.charts}
+        summaryField="birds"
+        emptyText={t('anShedEmpty')}
+        table={evaluation.reports.length === 0 ? (
         <div className="shed-empty-state">
           <Building2 size={28} color="#15803d" aria-hidden="true" />
           <h3>
@@ -592,6 +640,7 @@ export default function ShedFlockManager({ weather, isOpen, onToggle }) {
           })}
         </div>
       )}
+      />
 
       {/* Quick Check Any Age Simulator Collapsible Sub-Drawer */}
       <div className={`shed-simulator-panel${quickSimOpen ? '' : ' is-collapsed'}`}>

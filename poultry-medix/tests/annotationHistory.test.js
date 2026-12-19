@@ -9,6 +9,7 @@ import {
   canUndo,
   createAnnotationHistory,
   recordAnnotationChange,
+  sameAnnotation,
   takeRedo,
   takeUndo,
 } from '../src/lib/annotationHistory.js'
@@ -106,4 +107,59 @@ test('scope: the selection toolbar undoes only its own section', () => {
   assert.equal(canRedo(step.history, annotationScope(b)), false)
   assert.equal(takeUndo(createAnnotationHistory()), null)
   assert.equal(annotationChangeToApply(null), null)
+})
+
+test('highlight colour, opacity, clearing and text colour undo / redo exactly', () => {
+  const created = hl({ color: 'yellow', colorHex: '#facc15', opacity: 0.45, textColor: '' })
+  const recoloured = hl({ color: 'teal', colorHex: '#2dd4bf', opacity: 0.45, textColor: '', updatedAt: 'b' })
+  const stronger = hl({ color: 'teal', colorHex: '#2dd4bf', opacity: 0.8, textColor: '', updatedAt: 'c' })
+  const inked = hl({ color: 'teal', colorHex: '#2dd4bf', opacity: 0.8, textColor: 'purple', updatedAt: 'd' })
+  const cleared = hl({ color: 'none', colorHex: '', opacity: null, textColor: 'purple', updatedAt: 'e' })
+  const other = hl({ id: 'note-2', sectionKey: 'pm_lesions:en', note: 'keep me' })
+  const steps = [[null, created], [created, recoloured], [recoloured, stronger], [stronger, inked], [inked, cleared]]
+  let history = createAnnotationHistory()
+  for (const [before, after] of steps) history = recordAnnotationChange(history, { before, after })
+  assert.equal(history.undo.length, 5, 'opacity-only and text-colour-only changes are real changes')
+
+  let store = [cleared, other]
+  const seen = []
+  for (let i = 0; i < 5; i += 1) {
+    const step = takeUndo(history)
+    store = applyTo(store, annotationChangeToApply(step.entry, 'undo'))
+    history = step.history
+    seen.push(store.find((r) => r.id === 'hl-1') || null)
+    assert.deepEqual(store.find((r) => r.id === 'note-2'), other, 'unrelated note untouched')
+  }
+  assert.deepEqual(seen, [inked, stronger, recoloured, created, null])
+  assert.equal(takeUndo(history), null, 'nothing left: no out-of-range step')
+
+  for (const expected of [created, recoloured, stronger, inked, cleared]) {
+    const step = takeRedo(history)
+    store = applyTo(store, annotationChangeToApply(step.entry, 'redo'))
+    history = step.history
+    assert.deepEqual(store.find((r) => r.id === 'hl-1'), expected)
+  }
+  assert.equal(takeRedo(history), null)
+})
+
+test('snapshots are frozen copies: later edits to the caller objects do not leak in', () => {
+  const before = hl({ color: 'yellow', opacity: 0.45 })
+  const after = hl({ color: 'mint', opacity: 0.6 })
+  const history = recordAnnotationChange(createAnnotationHistory(), { before, after })
+  before.color = 'rose'
+  after.opacity = 0.2
+  const entry = history.undo[0]
+  assert.equal(entry.before.color, 'yellow')
+  assert.equal(entry.after.opacity, 0.6)
+  assert.equal(Object.isFrozen(entry.before), true)
+  const change = annotationChangeToApply(entry, 'undo')
+  change.record.color = 'teal'
+  assert.equal(entry.before.color, 'yellow', 'applying a change hands out a copy')
+})
+
+test('sameAnnotation compares colour hex, opacity and text colour', () => {
+  assert.equal(sameAnnotation(hl({ opacity: 0.45 }), hl({ opacity: 0.6 })), false)
+  assert.equal(sameAnnotation(hl({ textColor: '' }), hl({ textColor: 'red' })), false)
+  assert.equal(sameAnnotation(hl({ textColor: '' }), hl()), true, "'' and missing text colour are the same")
+  assert.equal(sameAnnotation(hl({ colorHex: '#facc15' }), hl({ colorHex: '#2dd4bf' })), false)
 })

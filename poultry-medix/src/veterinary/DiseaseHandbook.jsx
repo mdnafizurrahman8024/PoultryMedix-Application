@@ -33,13 +33,17 @@ import {
 } from 'lucide-react'
 import { supabase } from '../lib/supabase.js'
 import {
-  TEXT_COLORS,
   applyMarkAction,
+  highlightHex,
   isEmptyMark,
   markClassName,
   markMenuItems,
   markState,
+  markStyle,
+  normalizeHighlightOpacity,
+  rgbaOf,
 } from '../lib/handbookMarkLogic.js'
+import { HighlightPlate, TextColorPlate } from './HandbookColorPlates.jsx'
 import {
   annotationChangeToApply,
   annotationScope,
@@ -76,14 +80,15 @@ import {
 } from '../lib/handbookChaptersStore.js'
 import {
   HANDBOOK_ANNOTATIONS_UPDATED_EVENT,
-  HIGHLIGHT_COLORS,
   buildStudyNotesMarkdown,
   buildStudyNotesPrintHtml,
   deleteHighlightAnnotation,
   findHighlightAnnotation,
   loadHandbookAnnotations,
+  loadHighlightPrefs,
   resolveAnnotationUserId,
   restoreHighlightAnnotation,
+  saveHighlightPrefs,
   splitTextWithAnnotations,
   toggleChapterBookmark,
   upsertHighlightAnnotation,
@@ -122,6 +127,12 @@ function draftStorage() {
   } catch {
     return memoryDraftStorage
   }
+}
+
+// Opacity the highlight slider starts at: the span's own highlight, else the one remembered on this device.
+function draftOpacityFor(record) {
+  const state = markState(record)
+  return record && state.color !== 'none' ? state.opacity : loadHighlightPrefs().opacity
 }
 
 function AnnotatedTextBlock({
@@ -170,6 +181,7 @@ function AnnotatedTextBlock({
             key={`${ann.id}-${idx}`}
             data-hl-id={ann.id}
             className={markClassName(ann)}
+            style={markStyle(ann)}
             data-hb-mark={markMenuItems(ann).join(' ')}
             onClick={(event) => {
               event.stopPropagation()
@@ -221,6 +233,11 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
   // Formatting of the span the toolbar sits on (see lib/handbookMarkLogic.js).
   const [toolbarMark, setToolbarMark] = useState(() => markState(null))
   const [toolbarPaletteOpen, setToolbarPaletteOpen] = useState(false)
+  // Highlight plate (swatches + opacity). The last colour / opacity picked on this device is the
+  // default of the next highlight; the slider value lives here while it moves.
+  const [hlPlateOpen, setHlPlateOpen] = useState(false)
+  const [hlPrefs, setHlPrefs] = useState(loadHighlightPrefs)
+  const [hlDraftOpacity, setHlDraftOpacity] = useState(() => loadHighlightPrefs().opacity)
 
   // Undo / Redo of highlight changes in this reader (lib/annotationHistory.js).
   const [annotationHistory, setAnnotationHistory] = useState(createAnnotationHistory)
@@ -463,6 +480,8 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
       })
       setToolbarMark(markState(existing))
       setToolbarPaletteOpen(false)
+      setHlPlateOpen(false)
+      setHlDraftOpacity(draftOpacityFor(existing))
       setToolbarNoteText(existing?.note || '')
       setToolbarNoteOpen(false)
     }
@@ -481,6 +500,7 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
         setFloatingToolbar(null)
         setToolbarNoteOpen(false)
         setToolbarPaletteOpen(false)
+        setHlPlateOpen(false)
       }
     }
 
@@ -511,7 +531,26 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
     if (top < margin) top = Math.min(viewportH - height - margin, floatingToolbar.anchorBottom + margin)
     el.style.left = `${left}px`
     el.style.top = `${Math.max(margin, top)}px`
-  }, [floatingToolbar, toolbarNoteOpen, toolbarPaletteOpen])
+  }, [floatingToolbar, toolbarNoteOpen, toolbarPaletteOpen, hlPlateOpen])
+
+  // Escape closes an open colour plate first, then the toolbar. The listener exists only while the
+  // toolbar is open and is removed with it.
+  useEffect(() => {
+    if (!floatingToolbar) return undefined
+    function handleToolbarEsc(event) {
+      if (event.key !== 'Escape') return
+      if (hlPlateOpen || toolbarPaletteOpen) {
+        setHlPlateOpen(false)
+        setToolbarPaletteOpen(false)
+        return
+      }
+      window.getSelection?.()?.removeAllRanges?.()
+      setFloatingToolbar(null)
+      setToolbarNoteOpen(false)
+    }
+    document.addEventListener('keydown', handleToolbarEsc)
+    return () => document.removeEventListener('keydown', handleToolbarEsc)
+  }, [floatingToolbar, hlPlateOpen, toolbarPaletteOpen])
 
   function handleJumpToChapter(chapterId) {
     setActiveChapterId(chapterId)
@@ -572,6 +611,8 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
     })
     setToolbarMark(markState(ann))
     setToolbarPaletteOpen(false)
+    setHlPlateOpen(false)
+    setHlDraftOpacity(draftOpacityFor(ann))
     setToolbarNoteText(ann.note || '')
     setToolbarNoteOpen(false)
   }
@@ -589,6 +630,7 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
     setFloatingToolbar(null)
     setToolbarNoteOpen(false)
     setToolbarPaletteOpen(false)
+    setHlPlateOpen(false)
   }
 
   // Saves the span with `nextMark`. A span left with no mark at all is deleted instead (Undo puts it back).
@@ -618,6 +660,7 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
       endOffset: floatingToolbar.endOffset,
       text: floatingToolbar.text,
       color: nextMark.color,
+      opacity: nextMark.opacity,
       bold: nextMark.bold,
       underline: nextMark.underline,
       textColor: nextMark.textColor,
@@ -643,6 +686,28 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
     commitToolbarHighlight(next, closeAfter)
   }
 
+  function rememberHighlight(prefs) {
+    setHlPrefs(saveHighlightPrefs(prefs))
+  }
+
+  // Highlight plate: a swatch applies that colour at the slider's opacity (and becomes the default).
+  function pickHighlightColor(colorId) {
+    const opacity = normalizeHighlightOpacity(hlDraftOpacity)
+    applyToolbarAction('set-highlight-color', { color: colorId, opacity })
+    rememberHighlight({ color: colorId, opacity })
+  }
+
+  // Slider released: saved on the highlight (one Undo step), or only remembered when there is none yet.
+  function commitHighlightOpacity(value) {
+    const opacity = normalizeHighlightOpacity(value)
+    setHlDraftOpacity(opacity)
+    const color = toolbarMark.color !== 'none' ? toolbarMark.color : hlPrefs.color
+    if (toolbarMark.color !== 'none' && opacity !== toolbarMark.opacity) {
+      applyToolbarAction('set-highlight-opacity', opacity)
+    }
+    if (color !== hlPrefs.color || opacity !== hlPrefs.opacity) rememberHighlight({ color, opacity })
+  }
+
   function deleteHighlightWithHistory(annotationId) {
     const before = findHighlightAnnotation(annotationUserId, annotationId)
     deleteHighlightAnnotation(annotationUserId, annotationId)
@@ -665,6 +730,7 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
       if (sameRecord) {
         setFloatingToolbar((prev) => (prev ? { ...prev, mode: 'edit', id: record.id } : null))
         setToolbarMark(markState(record))
+        setHlDraftOpacity(draftOpacityFor(record))
         setToolbarNoteText(record.note || '')
       } else if (change.type === 'delete' && floatingToolbar.id === change.id) {
         if (floatingToolbar.kind === 'mark') closeFloatingToolbar()
@@ -1424,94 +1490,65 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
           data-hb="selection-toolbar"
         >
           {floatingToolbar.kind === 'mark' ? (
-            <div className="pmx-hb-float-row" data-hb="mark-popover" data-hb-mark-id={floatingToolbar.id || ''}>
+            <div className="pmx-hb-mark-popover" data-hb="mark-popover" data-hb-mark-id={floatingToolbar.id || ''}>
               {toolbarMarkItems.includes('highlight-colors') && (
-                <div className="pmx-hb-color-dots" role="group" aria-label={t('handbookHighlightColorsLabel')}>
-                  {HIGHLIGHT_COLORS.map((colorObj) => (
-                    <button
-                      key={colorObj.id}
-                      type="button"
-                      className={`pmx-hb-color-dot${toolbarMark.color === colorObj.id ? ' is-selected' : ''}`}
-                      style={{ backgroundColor: colorObj.hex, borderColor: colorObj.border }}
-                      title={isBn ? colorObj.labelBn : colorObj.labelEn}
-                      aria-label={isBn ? colorObj.labelBn : colorObj.labelEn}
-                      aria-pressed={toolbarMark.color === colorObj.id}
-                      data-hb-color={colorObj.id}
-                      onClick={() => applyToolbarAction('set-highlight-color', colorObj.id)}
-                    />
-                  ))}
-                </div>
-              )}
-              {toolbarMarkItems.includes('remove-highlight') && (
-                <button type="button" className="pmx-hb-fmt-btn is-danger" data-hb-action="remove-highlight" onClick={() => applyToolbarAction('remove-highlight')}>
-                  <Highlighter size={13} aria-hidden="true" />
-                  <span>{t('handbookRemoveHighlight')}</span>
-                </button>
-              )}
-              {toolbarMarkItems.includes('remove-bold') && (
-                <button type="button" className="pmx-hb-fmt-btn is-danger" data-hb-action="remove-bold" onClick={() => applyToolbarAction('remove-bold')}>
-                  <Bold size={13} aria-hidden="true" />
-                  <span>{t('handbookRemoveBold')}</span>
-                </button>
+                <HighlightPlate
+                  t={t}
+                  isBn={isBn}
+                  color={toolbarMark.color}
+                  previewColor={hlPrefs.color}
+                  opacity={hlDraftOpacity}
+                  onPick={pickHighlightColor}
+                  onClear={() => applyToolbarAction('remove-highlight')}
+                  onOpacityInput={setHlDraftOpacity}
+                  onOpacityCommit={commitHighlightOpacity}
+                />
               )}
               {toolbarMarkItems.includes('text-colors') && (
-                <div className="pmx-hb-color-dots" role="group" aria-label={t('handbookTextColorBtn')}>
-                  {TEXT_COLORS.map((colorObj) => (
-                    <button
-                      key={colorObj.id}
-                      type="button"
-                      className={`pmx-hb-text-dot is-${colorObj.id}${toolbarMark.textColor === colorObj.id ? ' is-selected' : ''}`}
-                      title={t(colorObj.labelKey)}
-                      aria-label={t(colorObj.labelKey)}
-                      aria-pressed={toolbarMark.textColor === colorObj.id}
-                      data-hb-text-color={colorObj.id}
-                      onClick={() => applyToolbarAction('text-color', colorObj.id)}
-                    >
-                      A
-                    </button>
-                  ))}
-                </div>
+                <TextColorPlate t={t} textColor={toolbarMark.textColor} onPick={(id) => applyToolbarAction('text-color', id)} />
               )}
-              {toolbarMarkItems.includes('remove-text-color') && (
-                <button type="button" className="pmx-hb-fmt-btn is-danger" data-hb-action="remove-text-color" onClick={() => applyToolbarAction('remove-text-color')}>
-                  <Baseline size={13} aria-hidden="true" />
-                  <span>{t('handbookRemoveTextColor')}</span>
-                </button>
-              )}
-              {toolbarMarkItems.includes('remove-underline') && (
-                <button type="button" className="pmx-hb-fmt-btn is-danger" data-hb-action="remove-underline" onClick={() => applyToolbarAction('remove-underline')}>
-                  <span style={{ textDecoration: 'underline' }} aria-hidden="true">U</span>
-                  <span>{t('handbookRemoveUnderline')}</span>
-                </button>
-              )}
-              {toolbarMarkItems.includes('edit-note') && (
+              <div className="pmx-hb-float-row">
+                {toolbarMarkItems.includes('remove-bold') && (
+                  <button type="button" className="pmx-hb-fmt-btn is-danger" data-hb-action="remove-bold" onClick={() => applyToolbarAction('remove-bold')}>
+                    <Bold size={13} aria-hidden="true" />
+                    <span>{t('handbookRemoveBold')}</span>
+                  </button>
+                )}
+                {toolbarMarkItems.includes('remove-underline') && (
+                  <button type="button" className="pmx-hb-fmt-btn is-danger" data-hb-action="remove-underline" onClick={() => applyToolbarAction('remove-underline')}>
+                    <span style={{ textDecoration: 'underline' }} aria-hidden="true">U</span>
+                    <span>{t('handbookRemoveUnderline')}</span>
+                  </button>
+                )}
+                {toolbarMarkItems.includes('edit-note') && (
+                  <button
+                    type="button"
+                    className={`pmx-hb-fmt-btn${toolbarNoteOpen ? ' is-on' : ''}`}
+                    data-hb-action="edit-note"
+                    aria-pressed={toolbarNoteOpen}
+                    onClick={() => setToolbarNoteOpen((open) => !open)}
+                  >
+                    <StickyNote size={13} aria-hidden="true" />
+                    <span>{t('handbookEditNote')}</span>
+                  </button>
+                )}
+                {toolbarMarkItems.includes('delete-note') && (
+                  <button type="button" className="pmx-hb-fmt-btn is-danger" data-hb-action="delete-note" onClick={() => applyToolbarAction('delete-note')}>
+                    <Trash2 size={13} aria-hidden="true" />
+                    <span>{t('handbookDeleteNote')}</span>
+                  </button>
+                )}
                 <button
                   type="button"
-                  className={`pmx-hb-fmt-btn${toolbarNoteOpen ? ' is-on' : ''}`}
-                  data-hb-action="edit-note"
-                  aria-pressed={toolbarNoteOpen}
-                  onClick={() => setToolbarNoteOpen((open) => !open)}
+                  className="pmx-hb-fmt-btn"
+                  data-hb-action="close"
+                  onClick={closeFloatingToolbar}
+                  aria-label={t('close')}
+                  title={t('close')}
                 >
-                  <StickyNote size={13} aria-hidden="true" />
-                  <span>{t('handbookEditNote')}</span>
+                  <X size={13} />
                 </button>
-              )}
-              {toolbarMarkItems.includes('delete-note') && (
-                <button type="button" className="pmx-hb-fmt-btn is-danger" data-hb-action="delete-note" onClick={() => applyToolbarAction('delete-note')}>
-                  <Trash2 size={13} aria-hidden="true" />
-                  <span>{t('handbookDeleteNote')}</span>
-                </button>
-              )}
-              <button
-                type="button"
-                className="pmx-hb-fmt-btn"
-                data-hb-action="close"
-                onClick={closeFloatingToolbar}
-                aria-label={t('close')}
-                title={t('close')}
-              >
-                <X size={13} />
-              </button>
+              </div>
             </div>
           ) : (
           <div className="pmx-hb-float-row">
@@ -1519,13 +1556,22 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
               type="button"
               className={`pmx-hb-fmt-btn is-highlight${toolbarMark.color !== 'none' ? ' is-on' : ''}`}
               data-hb-action="highlight"
-              aria-pressed={toolbarMark.color !== 'none'}
+              aria-expanded={hlPlateOpen}
               aria-label={t('handbookHighlightBtn')}
               title={t('handbookHighlightBtn')}
-              onClick={() => applyToolbarAction('highlight')}
+              onClick={() => {
+                setHlPlateOpen((open) => !open)
+                setToolbarPaletteOpen(false)
+                setToolbarNoteOpen(false)
+              }}
             >
               <Highlighter size={13} aria-hidden="true" />
               <span>{t('handbookHighlightBtn')}</span>
+              <span
+                className="pmx-hb-fmt-swatch"
+                style={{ backgroundColor: rgbaOf(highlightHex(toolbarMark.color !== 'none' ? toolbarMark.color : hlPrefs.color), toolbarMark.color !== 'none' ? toolbarMark.opacity : hlPrefs.opacity) }}
+                aria-hidden="true"
+              />
             </button>
 
             <button
@@ -1547,7 +1593,12 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
               aria-expanded={toolbarPaletteOpen}
               aria-label={t('handbookTextColorBtn')}
               title={t('handbookTextColorBtn')}
-              onClick={() => setToolbarPaletteOpen((open) => !open)}
+              style={markStyle({ color: 'none', textColor: toolbarMark.textColor })}
+              onClick={() => {
+                setToolbarPaletteOpen((open) => !open)
+                setHlPlateOpen(false)
+                setToolbarNoteOpen(false)
+              }}
             >
               <Baseline size={13} aria-hidden="true" />
               <span>{t('handbookTextColorBtn')}</span>
@@ -1559,7 +1610,11 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
               data-hb-action="sticky-note"
               aria-pressed={toolbarNoteOpen}
               title={t('handbookAddStickyNoteBtn')}
-              onClick={() => setToolbarNoteOpen((open) => !open)}
+              onClick={() => {
+                setToolbarNoteOpen((open) => !open)
+                setHlPlateOpen(false)
+                setToolbarPaletteOpen(false)
+              }}
             >
               <StickyNote size={13} aria-hidden="true" />
               <span>{t('handbookAddStickyNoteBtn')}</span>
@@ -1641,38 +1696,22 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
           </div>
           )}
 
+          {floatingToolbar.kind !== 'mark' && hlPlateOpen && (
+            <HighlightPlate
+              t={t}
+              isBn={isBn}
+              color={toolbarMark.color}
+              previewColor={hlPrefs.color}
+              opacity={hlDraftOpacity}
+              onPick={pickHighlightColor}
+              onClear={() => applyToolbarAction('remove-highlight')}
+              onOpacityInput={setHlDraftOpacity}
+              onOpacityCommit={commitHighlightOpacity}
+            />
+          )}
+
           {floatingToolbar.kind !== 'mark' && toolbarPaletteOpen && (
-            <div className="pmx-hb-text-palette" role="group" aria-label={t('handbookTextColorBtn')} data-hb="text-color-palette">
-              {TEXT_COLORS.map((colorObj) => (
-                <button
-                  key={colorObj.id}
-                  type="button"
-                  className={`pmx-hb-text-dot is-${colorObj.id}${toolbarMark.textColor === colorObj.id ? ' is-selected' : ''}`}
-                  title={t(colorObj.labelKey)}
-                  aria-label={t(colorObj.labelKey)}
-                  aria-pressed={toolbarMark.textColor === colorObj.id}
-                  data-hb-text-color={colorObj.id}
-                  onClick={() => {
-                    setToolbarPaletteOpen(false)
-                    applyToolbarAction('text-color', colorObj.id)
-                  }}
-                >
-                  A
-                </button>
-              ))}
-              <button
-                type="button"
-                className={`pmx-hb-fmt-btn${toolbarMark.textColor ? '' : ' is-on'}`}
-                data-hb-text-color="default"
-                aria-pressed={!toolbarMark.textColor}
-                onClick={() => {
-                  setToolbarPaletteOpen(false)
-                  applyToolbarAction('text-color', '')
-                }}
-              >
-                {t('handbookTextColorDefault')}
-              </button>
-            </div>
+            <TextColorPlate t={t} textColor={toolbarMark.textColor} onPick={(id) => applyToolbarAction('text-color', id)} />
           )}
 
           {toolbarNoteOpen && (
@@ -1803,7 +1842,7 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
                             </button>
                           </div>
                           <p className="pmx-hb-drawer-quote">
-                            <span className={markClassName(hl)}>
+                            <span className={markClassName(hl)} style={markStyle(hl)}>
                               {hl.text}
                             </span>
                           </p>
