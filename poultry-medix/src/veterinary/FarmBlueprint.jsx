@@ -26,7 +26,9 @@ import {
   GRADE_A_CHICK_CHECKLIST,
   UPCOMING_MENTORSHIP_WORKSHOPS,
   calculateFcrAndBreakEven,
+  calculateShedDesign,
 } from '../lib/farmBlueprintData.js'
+import AnalyticsView from '../components/analytics/AnalyticsView.jsx'
 import {
   ANALYTICS_UPDATED_EVENT,
   getLiveOutbreakDistricts,
@@ -57,6 +59,12 @@ import {
   workshopSeatBookingId,
 } from '../lib/mfsPaymentsApp.js'
 import ShedBlueprintVisualizer from './ShedBlueprintVisualizer.jsx'
+import { PLANNER_FIELDS } from '../lib/plannerNumber.js'
+import { BIOSECURITY_CHECKLIST } from '../lib/plannerGuides.js'
+import PlannerNumberField from './planner/PlannerNumberField.jsx'
+import BiosecurityGraphics from './planner/BiosecurityGraphics.jsx'
+import { PlannerChecklist, ViewModeToggle } from './planner/PlannerUi.jsx'
+import { usePlannerViewMode } from './planner/usePlannerViewMode.js'
 import ToolGrid from '../components/ToolGrid.jsx'
 // Workshop seats are paid with the personal MFS / bank checkout (docs/MFS_PAYMENTS.md, purpose 'workshop').
 import MfsCheckoutModal from './MfsCheckoutModal.jsx'
@@ -200,9 +208,34 @@ export default function FarmBlueprint() {
     [flockSize, costInputs]
   )
 
+  // Budget & equipment breakdown (real planner figures only): one row per cost line / equipment kind.
+  const budgetRows = useMemo(() => {
+    const equip = calculateShedDesign({ flockSize, farmType })
+    return [
+      { kind: 'cost', group: 'chicks', value: costEstimate.totalChickCost },
+      { kind: 'cost', group: 'feed', value: costEstimate.totalFeedCost },
+      { kind: 'cost', group: 'misc', value: costEstimate.totalMiscCost },
+      { kind: 'equip', group: 'feeders', value: equip.feedersCount },
+      { kind: 'equip', group: 'chickTrays', value: equip.chickTraysCount },
+      { kind: 'equip', group: 'drinkers', value: equip.drinkersCount },
+      { kind: 'equip', group: 'nipples', value: equip.nippleDrinkersCount },
+      { kind: 'equip', group: 'chickDrinkers', value: equip.chickDrinkersCount },
+      { kind: 'equip', group: 'brooderGuards', value: equip.brooderGuardsCount },
+    ].filter((row) => Number.isFinite(row.value) && row.value > 0)
+  }, [costEstimate, flockSize, farmType])
+  const budgetLabels = {
+    chicks: t('fpBudgetChicks'), feed: t('fpBudgetFeed'), misc: t('fpBudgetMisc'),
+    feeders: t('fpEquipFeeders'), chickTrays: t('fpEquipChickTrays'), drinkers: t('fpEquipDrinkers'),
+    nipples: t('fpEquipNipples'), chickDrinkers: t('fpEquipChickDrinkers'), brooderGuards: t('fpEquipBrooderGuards'),
+  }
+  const isCostRow = (row) => row.kind === 'cost'
+  const isEquipRow = (row) => row.kind === 'equip'
+
   // Interactive Grade-A Chick & DLS Checklists
   const [checkedChicks, setCheckedChicks] = useState(() => new Set(['hatchery-dls']))
   const [checkedDocs, setCheckedDocs] = useState(() => new Set(['nid-photo']))
+  const [checkedBio, setCheckedBio] = useState(() => new Set())
+  const [bioMode, setBioMode] = usePlannerViewMode('biosecurity')
 
   function toggleChecklistItem(setter, id) {
     setter((prev) => {
@@ -512,11 +545,12 @@ export default function FarmBlueprint() {
                 : 'Verify FAO/WOAH site separation rules, Red/Amber/Green farm zones, and live One-Health disease alerts in your district before building.'}
             </p>
           </div>
+          <ViewModeToggle mode={bioMode} onChange={setBioMode} />
         </div>
 
         <div className="blueprint-radar-layout">
           <div className="blueprint-radar-left">
-            <BiosecurityRadarSvg isBn={isBn} hasAlert={Boolean(districtRisk?.isZoonotic)} />
+            {bioMode === 'graphical' && <BiosecurityRadarSvg isBn={isBn} hasAlert={Boolean(districtRisk?.isZoonotic)} />}
 
             {/* Live Neighborhood Risk Scanner */}
             <div className="blueprint-risk-scanner dark:bg-gray-900/70 dark:border-gray-700">
@@ -597,6 +631,10 @@ export default function FarmBlueprint() {
           </div>
 
           <div className="blueprint-radar-right">
+            {bioMode === 'graphical' ? (
+              <BiosecurityGraphics checked={checkedBio} isBn={isBn} />
+            ) : (
+            <>
             <h3 className="blueprint-subheading">
               {isBn ? 'বাধ্যতামূলক দূরত্ব বিধি (সূত্র: FAO ও WOAH)' : 'Mandatory Separation Rules (Source: FAO & WOAH)'}
             </h3>
@@ -625,6 +663,16 @@ export default function FarmBlueprint() {
                 </article>
               ))}
             </div>
+            <PlannerChecklist
+              title={t('fpBioCheckTitle')}
+              items={BIOSECURITY_CHECKLIST}
+              checked={checkedBio}
+              onToggle={(id) => toggleChecklistItem(setCheckedBio, id)}
+              isBn={isBn}
+              Icon={ShieldCheck}
+            />
+            </>
+            )}
           </div>
         </div>
       </section>
@@ -658,86 +706,63 @@ export default function FarmBlueprint() {
         <div className="blueprint-cost-layout">
           {/* Editable Inputs */}
           <div className="blueprint-cost-inputs dark:bg-gray-900/60 dark:border-gray-700">
-            <div className="blueprint-inputs-grid">
-              <label className="surveillance-field">
-                <span>{isBn ? `লক্ষ্যমাত্রা FCR (${DAM_COST_DEFAULTS[farmType]?.cycleDays || '32-35'} দিন)` : `Target FCR (${DAM_COST_DEFAULTS[farmType]?.cycleDays || '32-35'} days)`}</span>
-                <input
-                  type="number"
-                  step="0.05"
-                  min="0.8"
-                  max="5"
-                  value={costInputs.fcr}
-                  onChange={(e) => updateCostField('fcr', Number(e.target.value))}
-                />
-              </label>
-
-              <label className="surveillance-field">
-                <span>{isBn ? 'গড় বিক্রয় ওজন (কেজি/পাখি)' : 'Target Harvest Weight (kg/bird)'}</span>
-                <input
-                  type="number"
-                  step="0.05"
-                  min="0.3"
-                  max="5"
-                  value={costInputs.targetWeightKg}
-                  onChange={(e) => updateCostField('targetWeightKg', Number(e.target.value))}
-                />
-              </label>
-
-              <label className="surveillance-field">
-                <span>{isBn ? 'একদিনের বাচ্চার দাম (৳/বাচ্চা)' : 'Day-Old Chick Price (BDT/bird)'}</span>
-                <input
-                  type="number"
-                  step="1"
-                  min="0"
-                  value={costInputs.docPriceBdt}
-                  onChange={(e) => updateCostField('docPriceBdt', Number(e.target.value))}
-                />
-              </label>
-
-              <label className="surveillance-field">
-                <span>{isBn ? 'ফিড প্রতি ৫০ কেজি বস্তা (৳)' : 'Feed Price per 50 kg Bag (BDT)'}</span>
-                <input
-                  type="number"
-                  step="25"
-                  min="0"
-                  value={costInputs.feedBagPriceBdt}
-                  onChange={(e) => updateCostField('feedBagPriceBdt', Number(e.target.value))}
-                />
-              </label>
-
-              <label className="surveillance-field">
-                <span>{isBn ? 'টিকা, ওষুধ, লিটার ও বিদ্যুৎ (৳/পাখি)' : 'Vaccine, Vet, Litter & Utility (BDT/bird)'}</span>
-                <input
-                  type="number"
-                  step="1"
-                  min="0"
-                  value={costInputs.miscPerBirdBdt}
-                  onChange={(e) => updateCostField('miscPerBirdBdt', Number(e.target.value))}
-                />
-              </label>
-
-              <label className="surveillance-field">
-                <span>{isBn ? 'সুরক্ষা হার (% বেঁচে থাকা)' : 'Expected Survival Rate (%)'}</span>
-                <input
-                  type="number"
-                  step="0.5"
-                  min="70"
-                  max="100"
-                  value={costInputs.survivalPct}
-                  onChange={(e) => updateCostField('survivalPct', Number(e.target.value))}
-                />
-              </label>
-
-              <label className="surveillance-field" style={{ gridColumn: '1 / -1' }}>
-                <span>{isBn ? 'সম্ভাব্য স্থানীয় বাজার দর (৳/কেজি লাইভ ওজন)' : 'Reference Local Market Sale Price (BDT/kg live weight)'}</span>
-                <input
-                  type="number"
-                  step="2"
-                  min="0"
-                  value={costInputs.marketSaleBdtPerKg}
-                  onChange={(e) => updateCostField('marketSaleBdtPerKg', Number(e.target.value))}
-                />
-              </label>
+            <div className="fp-cost-grid">
+              <PlannerNumberField
+                label={isBn ? 'পাখির সংখ্যা' : 'Flock size (birds)'}
+                value={flockSize}
+                onChange={setFlockSize}
+                spec={PLANNER_FIELDS.flockSize}
+                unit={t('fpBirdsUnit')}
+              />
+              <PlannerNumberField
+                label={isBn ? `লক্ষ্যমাত্রা FCR (${DAM_COST_DEFAULTS[farmType]?.cycleDays || '32-35'} দিন)` : `Target FCR (${DAM_COST_DEFAULTS[farmType]?.cycleDays || '32-35'} days)`}
+                value={costInputs.fcr}
+                onChange={(v) => updateCostField('fcr', v)}
+                spec={PLANNER_FIELDS.fcr}
+              />
+              <PlannerNumberField
+                label={isBn ? 'গড় বিক্রয় ওজন (কেজি/পাখি)' : 'Target Harvest Weight (kg/bird)'}
+                value={costInputs.targetWeightKg}
+                onChange={(v) => updateCostField('targetWeightKg', v)}
+                spec={PLANNER_FIELDS.targetWeightKg}
+                unit="kg"
+              />
+              <PlannerNumberField
+                label={isBn ? 'একদিনের বাচ্চার দাম (৳/বাচ্চা)' : 'Day-Old Chick Price (BDT/bird)'}
+                value={costInputs.docPriceBdt}
+                onChange={(v) => updateCostField('docPriceBdt', v)}
+                spec={PLANNER_FIELDS.docPriceBdt}
+                unit="৳"
+              />
+              <PlannerNumberField
+                label={isBn ? 'ফিড প্রতি ৫০ কেজি বস্তা (৳)' : 'Feed Price per 50 kg Bag (BDT)'}
+                value={costInputs.feedBagPriceBdt}
+                onChange={(v) => updateCostField('feedBagPriceBdt', v)}
+                spec={PLANNER_FIELDS.feedBagPriceBdt}
+                unit="৳"
+              />
+              <PlannerNumberField
+                label={isBn ? 'টিকা, ওষুধ, লিটার ও বিদ্যুৎ (৳/পাখি)' : 'Vaccine, Vet, Litter & Utility (BDT/bird)'}
+                value={costInputs.miscPerBirdBdt}
+                onChange={(v) => updateCostField('miscPerBirdBdt', v)}
+                spec={PLANNER_FIELDS.miscPerBirdBdt}
+                unit="৳"
+              />
+              <PlannerNumberField
+                label={isBn ? 'সুরক্ষা হার (% বেঁচে থাকা)' : 'Expected Survival Rate (%)'}
+                value={costInputs.survivalPct}
+                onChange={(v) => updateCostField('survivalPct', v)}
+                spec={PLANNER_FIELDS.survivalPct}
+                unit="%"
+              />
+              <PlannerNumberField
+                wide
+                label={isBn ? 'সম্ভাব্য স্থানীয় বাজার দর (৳/কেজি লাইভ ওজন)' : 'Reference Local Market Sale Price (BDT/kg live weight)'}
+                value={costInputs.marketSaleBdtPerKg}
+                onChange={(v) => updateCostField('marketSaleBdtPerKg', v)}
+                spec={PLANNER_FIELDS.marketSaleBdtPerKg}
+                unit="৳"
+              />
             </div>
           </div>
 
@@ -757,35 +782,54 @@ export default function FarmBlueprint() {
               </div>
             </div>
 
-            <div className="blueprint-cost-breakdown">
-              <div>
-                <span>{isBn ? `বাচ্চা বাবদ খরচ (${flockSize}টি)` : `Day-Old Chicks (${flockSize} birds)`}</span>
-                <strong>৳ {costEstimate.totalChickCost.toLocaleString()}</strong>
-              </div>
-              <div>
-                <span>{isBn ? `মোট ফিড খরচ (${costEstimate.feedBagsExact} বস্তা)` : `Feed Cost (${costEstimate.feedBagsExact} bags)`}</span>
-                <strong>৳ {costEstimate.totalFeedCost.toLocaleString()}</strong>
-              </div>
-              <div>
-                <span>{isBn ? 'ভ্যাকসিন, ভেট ও পরিচালনা ব্যয়' : 'Vaccine, Biosecurity & Utilities'}</span>
-                <strong>৳ {costEstimate.totalMiscCost.toLocaleString()}</strong>
-              </div>
-              <div className="is-total">
-                <span>{isBn ? 'মোট নগদ ব্যাচ মূলধন প্রয়োজন' : 'Total Cash Batch Capital Required'}</span>
-                <strong>৳ {costEstimate.totalProductionCost.toLocaleString()}</strong>
-              </div>
-              <div className={costEstimate.estimatedMargin >= 0 ? 'is-margin-pos' : 'is-margin-neg'}>
-                <span>
-                  <Calculator size={13} aria-hidden="true" style={{ display: 'inline', verticalAlign: '-2px', marginRight: '4px' }} />
-                  {isBn
-                    ? `৳ ${costInputs.marketSaleBdtPerKg}/কেজি দরে সম্ভাব্য নিট মার্জিন`
-                    : `Est. Cash Batch Margin @ ৳${costInputs.marketSaleBdtPerKg}/kg`}
-                </span>
-                <strong>
-                  {costEstimate.estimatedMargin >= 0 ? '+' : ''}৳ {costEstimate.estimatedMargin.toLocaleString()}
-                </strong>
-              </div>
-            </div>
+            <h3 className="blueprint-cost-analytics-title">{t('fpBudgetAnalytics')}</h3>
+            <AnalyticsView
+              id="planner-budget"
+              records={budgetRows}
+              summaryField="cost"
+              emptyText={t('fpBudgetEmpty')}
+              fields={[
+                { key: 'group', label: t('fpBudgetItem'), type: 'category', format: (k) => budgetLabels[k] || k },
+                { key: 'cost', label: t('fpBudgetCost'), type: 'number', get: (row) => (isCostRow(row) ? row.value : null), format: (n) => `৳${Math.round(n).toLocaleString()}` },
+                { key: 'units', label: t('fpEquipCount'), type: 'number', get: (row) => (isEquipRow(row) ? row.value : null) },
+              ]}
+              charts={[
+                { kind: 'pie', field: 'group', valueField: 'cost', agg: 'sum', title: t('fpBudgetShare'), where: isCostRow },
+                { kind: 'bar', field: 'group', valueField: 'cost', agg: 'sum', title: t('fpBudgetByItem'), where: isCostRow },
+                { kind: 'bar', field: 'group', valueField: 'units', agg: 'sum', title: t('fpEquipCount'), where: isEquipRow },
+              ]}
+              table={(
+                <div className="blueprint-cost-breakdown">
+                  <div>
+                    <span>{isBn ? `বাচ্চা বাবদ খরচ (${flockSize}টি)` : `Day-Old Chicks (${flockSize} birds)`}</span>
+                    <strong>৳ {costEstimate.totalChickCost.toLocaleString()}</strong>
+                  </div>
+                  <div>
+                    <span>{isBn ? `মোট ফিড খরচ (${costEstimate.feedBagsExact} বস্তা)` : `Feed Cost (${costEstimate.feedBagsExact} bags)`}</span>
+                    <strong>৳ {costEstimate.totalFeedCost.toLocaleString()}</strong>
+                  </div>
+                  <div>
+                    <span>{isBn ? 'ভ্যাকসিন, ভেট ও পরিচালনা ব্যয়' : 'Vaccine, Biosecurity & Utilities'}</span>
+                    <strong>৳ {costEstimate.totalMiscCost.toLocaleString()}</strong>
+                  </div>
+                  <div className="is-total">
+                    <span>{isBn ? 'মোট নগদ ব্যাচ মূলধন প্রয়োজন' : 'Total Cash Batch Capital Required'}</span>
+                    <strong>৳ {costEstimate.totalProductionCost.toLocaleString()}</strong>
+                  </div>
+                  <div className={costEstimate.estimatedMargin >= 0 ? 'is-margin-pos' : 'is-margin-neg'}>
+                    <span>
+                      <Calculator size={13} aria-hidden="true" style={{ display: 'inline', verticalAlign: '-2px', marginRight: '4px' }} />
+                      {isBn
+                        ? `৳ ${costInputs.marketSaleBdtPerKg}/কেজি দরে সম্ভাব্য নিট মার্জিন`
+                        : `Est. Cash Batch Margin @ ৳${costInputs.marketSaleBdtPerKg}/kg`}
+                    </span>
+                    <strong>
+                      {costEstimate.estimatedMargin >= 0 ? '+' : ''}৳ {costEstimate.estimatedMargin.toLocaleString()}
+                    </strong>
+                  </div>
+                </div>
+              )}
+            />
 
             {farmType === 'Layer' && (
               <p className="blueprint-layer-note">

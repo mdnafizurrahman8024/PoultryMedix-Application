@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { AlertTriangle, MapPin, Stethoscope } from 'lucide-react'
+import { AlertTriangle, Info, MapPin, Stethoscope } from 'lucide-react'
 import { supabase } from './lib/supabase.js'
 import { runSmartDiagnosisPipeline, findLocalClinicalMatches, scanPrescription, confirmPrescriptionMedicines, searchMedicineWithdrawal, canonicalDiseaseName } from './lib/ai.js'
 import { auditMedicineOffline } from './lib/knowledgeBase.js'
@@ -32,6 +32,8 @@ import { isRxContextComplete, loadRxContext, toRxContextPayload } from './lib/rx
 import RxMedicineCard from './components/RxMedicineCard.jsx'
 import RxConfirmStep from './components/RxConfirmStep.jsx'
 import RxSafeDates from './components/RxSafeDates.jsx'
+import FoldSection from './components/FoldSection.jsx'
+import './components/RxScanLayout.css'
 import DxResultPanel, { DxImageRejection } from './components/DxResultPanel.jsx'
 import EthicalCareBar from './veterinary/EthicalCareBar.jsx'
 import { saveHistoryEntry, saveLocalPrescriptionAttachment, saveUnifiedLog } from './veterinary/historyStore.js'
@@ -1125,172 +1127,184 @@ export default function DiagnosisHub({
 
         {isRxOpen && (
           <div id="prescription-analyzer-panel" className="diagnosis-accordion-panel">
+        {/* Primary actions first, in Disease Check's card look (mint surface, muted icon badges);
+            the flock questions and the how-it-works notes sit below, so nothing needs scrolling. */}
+        <div className="rx-ui-actions-card">
+          <div className="rx-ui-actions-head">
+            <h4>{t('rxUiActionsTitle')}</h4>
+            <p>{t('rxUiActionsHint')}</p>
+          </div>
+          <div className="rx-ui-actions" role="group" aria-label={t('rxUiActionsTitle')}>
+            <button
+              type="button"
+              className="rx-ui-action"
+              disabled={prescriptionLoading || Boolean(rxDraft)}
+              onClick={() => {
+                setRxMode('scan')
+                prescriptionCameraInput.current?.click()
+              }}
+            >
+              <span className="rx-ui-badge rx-ui-badge--scan" aria-hidden="true"><Icon name="camera" size={19} /></span>
+              <span className="rx-ui-action__text"><strong>{t('takePhotoScan')}</strong><small>{t('rxUiScanSub')}</small></span>
+            </button>
+            <button
+              type="button"
+              className="rx-ui-action"
+              disabled={prescriptionLoading || Boolean(rxDraft)}
+              onClick={() => {
+                setRxMode('scan')
+                prescriptionInput.current?.click()
+              }}
+            >
+              <span className="rx-ui-badge rx-ui-badge--upload" aria-hidden="true"><Icon name="upload" size={19} /></span>
+              <span className="rx-ui-action__text"><strong>{t('rxUiUploadTitle')}</strong><small>{t('rxUiUploadSub')}</small></span>
+            </button>
+            <button
+              type="button"
+              className={`rx-ui-action${rxMode === 'search' ? ' is-active' : ''}`}
+              aria-pressed={rxMode === 'search'}
+              onClick={() => setRxMode(rxMode === 'search' ? 'scan' : 'search')}
+            >
+              <span className="rx-ui-badge rx-ui-badge--search" aria-hidden="true"><Icon name="search" size={19} /></span>
+              <span className="rx-ui-action__text"><strong>{t('rxModeSearch')}</strong><small>{t('rxUiSearchSub')}</small></span>
+            </button>
+          </div>
 
-        <RxContextForm value={rxContext} onChange={setRxContext} t={t} language={language} profile={profile} showErrors={rxContextErrors} />
+          {/* Always mounted: the Scan / Upload cards open them from either mode. */}
+          <input
+            ref={prescriptionInput}
+            className="visually-hidden-input"
+            type="file"
+            accept="application/pdf,.pdf,image/jpeg,image/png,image/webp"
+            aria-label={t('uploadPrescription')}
+            onChange={(event) => {
+              handlePrescriptionSelect(event.target.files?.[0])
+              event.target.value = ''
+            }}
+          />
+          <input
+            ref={prescriptionCameraInput}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            style={{ display: 'none' }}
+            aria-label={t('useLiveCamera')}
+            onChange={(event) => {
+              handlePrescriptionSelect(event.target.files?.[0])
+              event.target.value = ''
+            }}
+          />
 
-        <div className="rx-mode-tabs" role="tablist" aria-label={t('prescriptionWithdrawal')}>
-          <button type="button" role="tab" aria-selected={rxMode === 'scan'} className={rxMode === 'scan' ? 'is-active' : ''} onClick={() => setRxMode('scan')}>
-            <Icon name="camera" size={15} /> {t('rxModeScan')}
-          </button>
-          <button type="button" role="tab" aria-selected={rxMode === 'search'} className={rxMode === 'search' ? 'is-active' : ''} onClick={() => setRxMode('search')}>
-            <Icon name="search" size={15} /> {t('rxModeSearch')}
-          </button>
+          {rxMode === 'search' && (
+            <div className="rx-search-panel rx-ui-inline-panel">
+              <form className="rx-search-form" onSubmit={runDrugSearch}>
+                <input
+                  type="search"
+                  value={drugQuery}
+                  maxLength={120}
+                  placeholder={t('rxSearchPlaceholder')}
+                  aria-label={t('rxSearchPlaceholder')}
+                  onChange={(event) => setDrugQuery(event.target.value)}
+                />
+                <button type="submit" className="diagnosis-submit" disabled={drugSearchLoading || drugQuery.trim().length < 2}>
+                  {drugSearchLoading ? <span className="ai-spinner" /> : <Icon name="search" size={16} />}
+                  <span>{t('rxSearchButton')}</span>
+                </button>
+              </form>
+              <p className="rx-context-hint">{t('rxSearchHint')}</p>
+            </div>
+          )}
+
+          {rxMode === 'scan' && prescription && (
+            <div className="prescription-staged-box rx-ui-inline-panel dark:bg-gray-900/60 dark:border-gray-700">
+              <div className="prescription-preview-row">
+                <div className="prescription-preview-thumb">
+                  {prescriptionPreview ? (
+                    <img src={prescriptionPreview} alt={prescription.name} className="prescription-preview-img" />
+                  ) : (
+                    <div className="prescription-preview-doc-icon">
+                      <Icon name="pdf" size={24} />
+                    </div>
+                  )}
+                </div>
+                <div className="prescription-preview-meta">
+                  <span className="prescription-preview-filename" title={prescription.name}>
+                    {prescription.name}
+                  </span>
+                  <span className="prescription-preview-filesize">
+                    {(prescription.size / 1024).toFixed(1)} KB • {prescription.type.startsWith('image/') ? (language === 'bn' ? 'প্রেসক্রিপশন ছবি' : 'Prescription Image') : 'PDF Document'}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  className="prescription-remove-btn"
+                  onClick={removePrescription}
+                  aria-label={language === 'bn' ? 'ছবি সরিয়ে ফেলুন' : 'Remove prescription image'}
+                  title={language === 'bn' ? 'ছবি সরিয়ে ফেলুন' : 'Remove image'}
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="prescription-action-row">
+                <button
+                  type="button"
+                  className="diagnosis-submit prescription-analyze-btn"
+                  onClick={runPrescriptionAnalysis}
+                  disabled={prescriptionLoading || Boolean(rxDraft)}
+                >
+                  {prescriptionLoading ? (
+                    <>
+                      <span className="ai-spinner" />
+                      <span>{language === 'bn' ? 'প্রেসক্রিপশন বিশ্লেষণ হচ্ছে…' : 'Analyzing Prescription…'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Icon name="stethoscope" size={17} />
+                      <span>{language === 'bn' ? 'প্রেসক্রিপশন বিশ্লেষণ করুন' : 'Analyze Prescription'}</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className="diagnosis-reset"
+                  onClick={() => prescriptionInput.current?.click()}
+                  disabled={prescriptionLoading || Boolean(rxDraft)}
+                  style={{ fontSize: '13px', padding: '8px 14px' }}
+                >
+                  {language === 'bn' ? 'অন্য ছবি দিন' : 'Change Image'}
+                </button>
+              </div>
+
+              {prescriptionLoading && (
+                <div className="prescription-rag-loading" role="status" style={{ marginTop: '10px' }}>
+                  <span className="ai-spinner" />
+                  <span>
+                    {language === 'bn'
+                      ? 'AI ভিশন মডেল ও স্থানীয় ড্রাগ উইথড্রয়াল ডাটাবেস যাচাই করা হচ্ছে…'
+                      : 'Reading prescription and extracting drug withdrawal periods…'}
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
-        {rxMode === 'search' && (
-          <div className="rx-search-panel">
-            <form className="rx-search-form" onSubmit={runDrugSearch}>
-              <input
-                type="search"
-                value={drugQuery}
-                maxLength={120}
-                placeholder={t('rxSearchPlaceholder')}
-                aria-label={t('rxSearchPlaceholder')}
-                onChange={(event) => setDrugQuery(event.target.value)}
-              />
-              <button type="submit" className="diagnosis-submit" disabled={drugSearchLoading || drugQuery.trim().length < 2}>
-                {drugSearchLoading ? <span className="ai-spinner" /> : <Icon name="search" size={16} />}
-                <span>{t('rxSearchButton')}</span>
-              </button>
-            </form>
-            <p className="rx-context-hint">{t('rxSearchHint')}</p>
-            <p className="rx-dates-prompt"><Icon name="calculator" size={15} /> <span>{t('rxDatesPrompt')}</span></p>
-            {drugSearchError && <p className="diagnosis-error" role="alert">{drugSearchError}</p>}
-            {drugSearchResult && (
-              <div className="prescription-medicines-list">
-                {drugSearchResult.offline && <p className="rx-alert is-info">{t('rxOfflineResult')}</p>}
-                <RxMedicineCard drug={drugSearchResult} t={t} language={language} />
-                <RxSafeDates medicines={[drugSearchResult]} productionType={rxContext.productionType} t={t} language={language} />
-              </div>
-            )}
+        {rxMode === 'search' && drugSearchError && <p className="diagnosis-error" role="alert">{drugSearchError}</p>}
+        {rxMode === 'search' && drugSearchResult && (
+          <div className="prescription-inline-card dark:bg-gray-900/90 dark:border-gray-700">
+            <div className="prescription-inline-header">
+              <h4 className="prescription-inline-title dark:text-white">{t('rxUiSearchResultTitle')}</h4>
+            </div>
+            <div className="prescription-medicines-list">
+              {drugSearchResult.offline && <p className="rx-alert is-info">{t('rxOfflineResult')}</p>}
+              <RxMedicineCard drug={drugSearchResult} t={t} language={language} />
+              <RxSafeDates medicines={[drugSearchResult]} productionType={rxContext.productionType} t={t} language={language} />
+            </div>
           </div>
         )}
 
         {rxMode === 'scan' && (<>
-
-        {!rxDraft && !prescriptionResult && (
-          <p className="rx-dates-prompt"><Icon name="calculator" size={15} /> <span>{t('rxDatesPrompt')}</span></p>
-        )}
-
-        <input
-          ref={prescriptionInput}
-          className="visually-hidden-input"
-          type="file"
-          accept="application/pdf,.pdf,image/jpeg,image/png,image/webp"
-          aria-label={t('uploadPrescription')}
-          onChange={(event) => {
-            handlePrescriptionSelect(event.target.files?.[0])
-            event.target.value = ''
-          }}
-        />
-        <input
-          ref={prescriptionCameraInput}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          style={{ display: 'none' }}
-          aria-label={t('useLiveCamera')}
-          onChange={(event) => {
-            handlePrescriptionSelect(event.target.files?.[0])
-            event.target.value = ''
-          }}
-        />
-
-        {!prescription && (
-          <div className="diagnosis-prescription-actions">
-            <button
-              className="diagnosis-glass-button diagnosis-glass-button--primary dark:text-gray-100 dark:border-gray-600 dark:hover:bg-gray-700"
-              type="button"
-              onClick={() => prescriptionCameraInput.current?.click()}
-            >
-              <Icon name="camera" size={17} />
-              {t('takePhotoScan')}
-            </button>
-            <button
-              className="diagnosis-glass-button dark:text-gray-100 dark:border-gray-600 dark:hover:bg-gray-700"
-              type="button"
-              onClick={() => prescriptionInput.current?.click()}
-            >
-              <Icon name="upload" size={17} />
-              {t('uploadPrescriptionPhoto')}
-            </button>
-          </div>
-        )}
-
-        {prescription && (
-          <div className="prescription-staged-box dark:bg-gray-900/60 dark:border-gray-700">
-            <div className="prescription-preview-row">
-              <div className="prescription-preview-thumb">
-                {prescriptionPreview ? (
-                  <img src={prescriptionPreview} alt={prescription.name} className="prescription-preview-img" />
-                ) : (
-                  <div className="prescription-preview-doc-icon">
-                    <Icon name="pdf" size={24} />
-                  </div>
-                )}
-              </div>
-              <div className="prescription-preview-meta">
-                <span className="prescription-preview-filename" title={prescription.name}>
-                  {prescription.name}
-                </span>
-                <span className="prescription-preview-filesize">
-                  {(prescription.size / 1024).toFixed(1)} KB • {prescription.type.startsWith('image/') ? (language === 'bn' ? 'প্রেসক্রিপশন ছবি' : 'Prescription Image') : 'PDF Document'}
-                </span>
-              </div>
-              <button
-                type="button"
-                className="prescription-remove-btn"
-                onClick={removePrescription}
-                aria-label={language === 'bn' ? 'ছবি সরিয়ে ফেলুন' : 'Remove prescription image'}
-                title={language === 'bn' ? 'ছবি সরিয়ে ফেলুন' : 'Remove image'}
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="prescription-action-row">
-              <button
-                type="button"
-                className="diagnosis-submit prescription-analyze-btn"
-                onClick={runPrescriptionAnalysis}
-                disabled={prescriptionLoading || Boolean(rxDraft)}
-              >
-                {prescriptionLoading ? (
-                  <>
-                    <span className="ai-spinner" />
-                    <span>{language === 'bn' ? 'প্রেসক্রিপশন বিশ্লেষণ হচ্ছে…' : 'Analyzing Prescription…'}</span>
-                  </>
-                ) : (
-                  <>
-                    <Icon name="stethoscope" size={17} />
-                    <span>{language === 'bn' ? 'প্রেসক্রিপশন বিশ্লেষণ করুন' : 'Analyze Prescription'}</span>
-                  </>
-                )}
-              </button>
-              <button
-                type="button"
-                className="diagnosis-reset"
-                onClick={() => prescriptionInput.current?.click()}
-                disabled={prescriptionLoading || Boolean(rxDraft)}
-                style={{ fontSize: '13px', padding: '8px 14px' }}
-              >
-                {language === 'bn' ? 'অন্য ছবি দিন' : 'Change Image'}
-              </button>
-            </div>
-
-            {prescriptionLoading && (
-              <div className="prescription-rag-loading" role="status" style={{ marginTop: '10px' }}>
-                <span className="ai-spinner" />
-                <span>
-                  {language === 'bn'
-                    ? 'AI ভিশন মডেল ও স্থানীয় ড্রাগ উইথড্রয়াল ডাটাবেস যাচাই করা হচ্ছে…'
-                    : 'Reading prescription and extracting drug withdrawal periods…'}
-                </span>
-              </div>
-            )}
-          </div>
-        )}
-
         {rxDraft && (
           <RxConfirmStep
             key={rxDraft.recordId}
@@ -1328,11 +1342,24 @@ export default function DiagnosisHub({
               </button>
             </div>
 
+            {/* Never folded: a banned medicine is flagged above the list as well as on its own card. */}
+            {prescriptionResult.medicines?.some((drug) => drug.withdrawalStatus === 'banned_bd') && (
+              <p className="rx-alert is-critical rx-ui-banned-summary" role="alert">
+                <Icon name="alert" size={15} /> <span>{t('rxUiBannedSummary')}</span>
+              </p>
+            )}
+
             {prescriptionResult.transcription && (
               <p className="prescription-transcription-note dark:text-gray-300 dark:bg-gray-800/80">
                 <Icon name="book" size={14} />
                 <span>{prescriptionResult.transcription}</span>
               </p>
+            )}
+
+            {prescriptionResult.medicines?.length > 0 && (
+              <h5 className="rx-ui-results-title">
+                {t('rxUiResultsTitle')} <span className="rx-ui-count">{prescriptionResult.medicines.length}</span>
+              </h5>
             )}
 
             <div className="prescription-medicines-list">
@@ -1365,6 +1392,16 @@ export default function DiagnosisHub({
           </div>
         )}
         </>)}
+
+        {/* Required before any scan or search: the validation above scrolls here and flags it. */}
+        <RxContextForm value={rxContext} onChange={setRxContext} t={t} language={language} profile={profile} showErrors={rxContextErrors} />
+
+        {/* Secondary guidance, folded to one line each (Disease Check's "How it works" + safety note). */}
+        <FoldSection id="rx-how" icon={Info} title={t('dxHowItWorks')} summary={t('rxUiHowSummary')} className="rx-ui-fold">
+          <p className="rx-context-hint">{t('rxUiHowBody')}</p>
+          <p className="rx-dates-prompt"><Icon name="calculator" size={15} /> <span>{t('rxDatesPrompt')}</span></p>
+        </FoldSection>
+        <div className="rx-ui-safety"><AiSafetyBanner /></div>
           </div>
         )}
       </section>}

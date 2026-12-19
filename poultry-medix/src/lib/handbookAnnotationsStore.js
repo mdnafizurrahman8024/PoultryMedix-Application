@@ -1,26 +1,31 @@
 /**
  * Local-First Study Annotations & Bookmarks Store for the PoultryMedix Handbook
  *
- * Persists user-scoped highlights (Yellow, Mint, Sky Blue, Rose Pink, or none), plain bold,
- * text colour (red, green, blue, orange), legacy underline, sticky notes, and disease chapter bookmarks
- * inside `localStorage` without mutating medical reference text.
+ * Persists user-scoped highlights (a colour of HIGHLIGHT_PALETTE + its hex and opacity, or none),
+ * plain bold, text colour, legacy underline, sticky notes, and disease chapter bookmarks inside
+ * `localStorage` without mutating medical reference text. The last highlight colour / opacity
+ * picked on this device is kept separately (loadHighlightPrefs / saveHighlightPrefs).
  */
 
-import { TEXT_COLORS, TEXT_COLOR_IDS } from './handbookMarkLogic.js'
+import {
+  HIGHLIGHT_PALETTE,
+  highlightHex,
+  markState,
+  normalizeHighlightColor,
+  normalizeHighlightOpacity,
+  normalizeHighlightPrefs,
+  normalizeTextColor,
+  rgbaOf,
+  textColorById,
+} from './handbookMarkLogic.js'
 
 export const HANDBOOK_ANNOTATIONS_PREFIX = 'poultrymedix_handbook_annotations_v1'
 export const HANDBOOK_ANNOTATIONS_UPDATED_EVENT = 'poultrymedix:handbook-annotations-updated'
+export const HANDBOOK_HIGHLIGHT_PREFS_KEY = 'poultrymedix_handbook_highlight_prefs_v1'
 
-export const HIGHLIGHT_COLORS = [
-  { id: 'yellow', labelEn: 'Soft Yellow', labelBn: 'হালকা হলুদ', hex: '#fef08a', border: '#eab308', darkBg: 'rgba(234, 179, 8, 0.34)' },
-  { id: 'mint', labelEn: 'Mint Green', labelBn: 'মিন্ট সবুজ', hex: '#bbf7d0', border: '#22c55e', darkBg: 'rgba(34, 197, 94, 0.32)' },
-  { id: 'blue', labelEn: 'Sky Blue', labelBn: 'আকাশি নীল', hex: '#bae6fd', border: '#0ea5e9', darkBg: 'rgba(14, 165, 233, 0.32)' },
-  { id: 'rose', labelEn: 'Rose Pink', labelBn: 'গোলাপি', hex: '#fecdd3', border: '#f43f5e', darkBg: 'rgba(244, 63, 94, 0.32)' },
-]
+/** The highlight swatches (kept under the older export name). */
+export const HIGHLIGHT_COLORS = HIGHLIGHT_PALETTE
 
-const VALID_COLORS = new Set(HIGHLIGHT_COLORS.map((c) => c.id))
-const VALID_TEXT_COLORS = new Set(TEXT_COLOR_IDS)
-const TEXT_COLOR_HEX = new Map(TEXT_COLORS.map((c) => [c.id, c.hex]))
 const memoryFallback = new Map()
 
 function getStorage() {
@@ -30,6 +35,35 @@ function getStorage() {
   } catch {
     return null
   }
+}
+
+/** Last highlight colour / opacity picked on this device (default for the next highlight). */
+export function loadHighlightPrefs() {
+  const storage = getStorage()
+  let raw = memoryFallback.get(HANDBOOK_HIGHLIGHT_PREFS_KEY) || null
+  if (storage) {
+    try {
+      const stored = storage.getItem(HANDBOOK_HIGHLIGHT_PREFS_KEY)
+      if (stored) raw = JSON.parse(stored)
+    } catch {
+      // Unreadable: defaults below.
+    }
+  }
+  return normalizeHighlightPrefs(raw)
+}
+
+export function saveHighlightPrefs(prefs) {
+  const next = normalizeHighlightPrefs(prefs)
+  memoryFallback.set(HANDBOOK_HIGHLIGHT_PREFS_KEY, next)
+  const storage = getStorage()
+  if (storage) {
+    try {
+      storage.setItem(HANDBOOK_HIGHLIGHT_PREFS_KEY, JSON.stringify(next))
+    } catch {
+      // Memory mirror keeps it for this session.
+    }
+  }
+  return next
 }
 
 export function resolveAnnotationUserId(profile, fallbackId = 'local-device') {
@@ -112,6 +146,13 @@ export function toggleChapterBookmark(userId, chapter) {
   return saveHandbookAnnotations(userId, { ...current, bookmarks })
 }
 
+/** Stored colour fields: id + swatch hex + opacity (hex '' and opacity null when there is no highlight). */
+export function highlightFields(color, opacity) {
+  const resolved = normalizeHighlightColor(color)
+  if (resolved === 'none') return { color: 'none', colorHex: '', opacity: null }
+  return { color: resolved, colorHex: highlightHex(resolved), opacity: normalizeHighlightOpacity(opacity) }
+}
+
 export function upsertHighlightAnnotation(userId, payload) {
   const {
     id,
@@ -124,6 +165,7 @@ export function upsertHighlightAnnotation(userId, payload) {
     endOffset,
     text = '',
     color = 'yellow',
+    opacity,
     bold = false,
     underline = false,
     textColor = '',
@@ -140,8 +182,9 @@ export function upsertHighlightAnnotation(userId, payload) {
 
   const current = loadHandbookAnnotations(userId)
   // 'none' = no background (bold / text colour / note only); unknown → yellow as in older saves.
-  const resolvedColor = color === 'none' ? 'none' : (VALID_COLORS.has(color) ? color : 'yellow')
-  const resolvedTextColor = VALID_TEXT_COLORS.has(textColor) ? textColor : ''
+  const resolvedColor = normalizeHighlightColor(color)
+  const colorFields = highlightFields(resolvedColor, opacity)
+  const resolvedTextColor = normalizeTextColor(textColor)
   const nowIso = new Date().toISOString()
 
   let updated = false
@@ -153,7 +196,8 @@ export function upsertHighlightAnnotation(userId, payload) {
     updated = true
     return {
       ...item,
-      color: resolvedColor,
+      // An edit without an opacity keeps the record's own.
+      ...highlightFields(resolvedColor, opacity ?? item.opacity),
       bold: Boolean(bold),
       underline: Boolean(underline),
       textColor: resolvedTextColor,
@@ -173,7 +217,7 @@ export function upsertHighlightAnnotation(userId, payload) {
       startOffset: start,
       endOffset: end,
       text: String(text || '').slice(0, 500),
-      color: resolvedColor,
+      ...colorFields,
       bold: Boolean(bold),
       underline: Boolean(underline),
       textColor: resolvedTextColor,
@@ -288,7 +332,9 @@ export function buildStudyNotesMarkdown({ annotations, language = 'en', userName
       ? store.highlights.map((h) => {
           const title = isBn ? (h.diseaseTitleBn || h.diseaseTitleEn) : h.diseaseTitleEn
           const noteTxt = h.note ? `\n  - ${isBn ? 'নোট' : 'Note'}: ${h.note}` : ''
-          return `- **${title}** (${h.sectionLabel || h.sectionKey} · ${h.color}): "${h.text}"${noteTxt}`
+          const mark = markState(h)
+          const colorTxt = mark.color === 'none' ? 'none' : `${mark.color} ${Math.round(mark.opacity * 100)}%`
+          return `- **${title}** (${h.sectionLabel || h.sectionKey} · ${colorTxt}): "${h.text}"${noteTxt}`
         })
       : [`- ${isBn ? 'কোনো হাইলাইট নেই' : 'None saved'}`]),
     '',
@@ -301,7 +347,6 @@ export function buildStudyNotesPrintHtml({ annotations, language = 'en', userNam
   const isBn = language === 'bn'
   const store = normalizeStore(annotations)
   const bookmarks = Object.values(store.bookmarks)
-  const colorMap = new Map(HIGHLIGHT_COLORS.map((c) => [c.id, c.hex]))
 
   const bookmarkHtml = bookmarks.length > 0
     ? `<ul>${bookmarks.map((b) => `<li><strong>${escapeHtml(isBn ? (b.titleBn || b.titleEn) : b.titleEn)}</strong> — <span>${escapeHtml(b.category)}</span></li>`).join('')}</ul>`
@@ -309,12 +354,14 @@ export function buildStudyNotesPrintHtml({ annotations, language = 'en', userNam
 
   const highlightHtml = store.highlights.length > 0
     ? store.highlights.map((h) => {
-        const bg = h.color === 'none' ? '' : (colorMap.get(h.color) || '#fef08a')
+        const mark = markState(h)
+        const bg = mark.color === 'none' ? '' : rgbaOf(mark.colorHex, mark.opacity)
         const title = isBn ? (h.diseaseTitleBn || h.diseaseTitleEn) : h.diseaseTitleEn
         const styleParts = bg ? [`background:${bg}`, 'padding:2px 4px', 'border-radius:4px'] : []
-        if (TEXT_COLOR_HEX.has(h.textColor)) styleParts.push(`color:${TEXT_COLOR_HEX.get(h.textColor)}`)
-        if (h.bold) styleParts.push('font-weight:700')
-        if (h.underline) styleParts.push('text-decoration:underline')
+        const tc = textColorById(mark.textColor)
+        if (tc) styleParts.push(`color:${tc.hex}`)
+        if (mark.bold) styleParts.push('font-weight:700')
+        if (mark.underline) styleParts.push('text-decoration:underline')
         return `<div class="card">`
           + `<div class="meta"><strong>${escapeHtml(title)}</strong> · ${escapeHtml(h.sectionLabel || h.sectionKey)}</div>`
           + `<blockquote><span style="${styleParts.join(';')}">${escapeHtml(h.text)}</span></blockquote>`

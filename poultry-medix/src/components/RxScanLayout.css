@@ -1,0 +1,173 @@
+/* Prescription Check layout (DiagnosisHub only="prescription"): the three actions first, in Disease
+   Check's card look (mint surface, muted semantic icon badges); results as cards; the flock form and
+   the folded guidance below. Phone: one column; wider: auto-fit grid. */
+
+.rx-ui-actions-card {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  margin: 0 0 14px;
+  padding: 14px;
+  border: 1px solid #cfe5d7;
+  border-radius: 18px;
+  background: #f2f8f4;
+  box-shadow: 0 3px 12px rgba(54, 91, 58, 0.06);
+}
+
+.rx-ui-actions-head h4 {
+  margin: 0;
+  color: #14532d;
+  font-size: 0.98rem;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.rx-ui-actions-head p {
+  margin: 3px 0 0;
+  color: #5b6b61;
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.rx-ui-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 9px;
+}
+
+.rx-ui-action {
+  display: flex;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 60px;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid #dfe9dc;
+  border-radius: 14px;
+  color: inherit;
+  background: #fff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease, transform 150ms ease;
+}
+
+.rx-ui-action:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: rgba(73, 145, 96, 0.5);
+  background: #f2faf1;
+}
+
+.rx-ui-action:focus-visible {
+  outline: 3px solid rgba(21, 128, 61, 0.45);
+  outline-offset: 2px;
+}
+
+.rx-ui-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.rx-ui-action.is-active {
+  border-color: #2f7d4f;
+  background: #eaf6ee;
+  box-shadow: inset 0 0 0 1px #2f7d4f;
+}
+
+.rx-ui-badge {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  place-items: center;
+  border-radius: 11px;
+}
+
+/* Muted semantic fills with a white icon (ROLE_NAVIGATION_SPEC "Card look"). */
+.rx-ui-badge { color: #fff; box-shadow: 0 2px 6px rgba(20, 60, 40, 0.18); }
+.rx-ui-badge--scan { background: #3b5b92; }
+.rx-ui-badge--upload { background: #1a7585; }
+.rx-ui-badge--search { background: #2f7d3e; }
+
+.rx-ui-action__text {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rx-ui-action__text strong {
+  color: #26402f;
+  font-size: 0.88rem;
+  font-weight: 700;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+
+.rx-ui-action__text small {
+  color: #6b7a70;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.rx-ui-inline-panel { margin-top: 0; }
+
+.rx-ui-results-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #1f3d2b;
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
+.rx-ui-count {
+  display: inline-grid;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  place-items: center;
+  border-radius: 999px;
+  color: #1f6b3d;
+  background: #e5f4ea;
+  font-size: 0.75rem;
+}
+
+.rx-ui-banned-summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  font-weight: 700;
+}
+
+.rx-ui-banned-summary svg { flex: none; margin-top: 2px; }
+
+.rx-ui-fold { margin: 0 0 12px; }
+.rx-ui-fold .rx-context-hint { margin: 0; }
+.rx-ui-safety .ai-safety-banner { margin: 0; }
+
+@media (max-width: 420px) {
+  .rx-ui-actions-card { padding: 12px; }
+  .rx-ui-action { min-height: 56px; padding: 9px 10px; }
+}
+
+/* Dark mode */
+.dark .rx-ui-actions-card { border-color: #25402f; background: #16251d; box-shadow: none; }
+.dark .rx-ui-actions-head h4 { color: #e3f2e8; }
+.dark .rx-ui-results-title,
+.dark .rx-ui-action__text strong { color: #dfe9dd; }
+.dark .rx-ui-actions-head p,
+.dark .rx-ui-action__text small { color: #a1b0a1; }
+.dark .rx-ui-action { border-color: #344739; background: #1b2620; }
+.dark .rx-ui-action:hover:not(:disabled) { border-color: #55785a; background: #223127; }
+.dark .rx-ui-action.is-active { border-color: #4caf74; background: #1d3325; box-shadow: inset 0 0 0 1px #4caf74; }
+.dark .rx-ui-badge { box-shadow: none; }
+.dark .rx-ui-badge--scan { background: #4a6aa0; }
+.dark .rx-ui-badge--upload { background: #2a8494; }
+.dark .rx-ui-badge--search { background: #3d8c4c; }
+.dark .rx-ui-count { color: #bfe3cb; background: #1b3022; }

@@ -48,6 +48,7 @@ import {
   statusTone,
 } from '../lib/activityHistory.js'
 import { RecordDetailModal } from './ClinicalLog.jsx'
+import AnalyticsView from '../components/analytics/AnalyticsView.jsx'
 import './ActivityHistory.css'
 
 const KIND_ICONS = {
@@ -70,6 +71,61 @@ const todayKey = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 const EMPTY_FLOCK_FORM = { flockLabel: '', species: 'Broiler', birds: '', observedOn: '', signs: '', outcome: '' }
+const PAYMENT_METHOD_LABELS = { bkash: 'bKash', nagad: 'Nagad', rocket: 'Rocket', upay: 'Upay', card: 'Card', cash: 'Cash' }
+
+/**
+ * "Graphical analysis" of the rows the chip shows (components/analytics/AnalyticsView.jsx): records
+ * by type / status / over time everywhere; Payments adds method and amounts (৳), Flock & Health the
+ * birds per log, Disease & Rx the conditions found. Real rows only.
+ */
+function historyAnalytics(chip, { t, titleOf, money, num }) {
+  const fields = [
+    { key: 'kind', label: t('anHistKind'), type: 'category', format: (k) => t(`historyKind_${k}`) },
+    { key: 'status', label: t('anHistStatus'), type: 'category', get: (r) => r.status || 'saved', format: (k) => t(`historyStatus_${k}`) },
+    { key: 'at', label: t('anHistDate'), type: 'date' },
+  ]
+  const byKind = { kind: 'pie', field: 'kind', title: t('anHistByKind') }
+  const byStatus = { kind: 'bar', field: 'status', title: t('anHistByStatus') }
+  const overTime = { kind: 'histogram', field: 'at', title: t('anHistOverTime') }
+  if (chip === 'payments') {
+    fields.push(
+      { key: 'amount', label: t('anPayAmount'), type: 'number', get: (r) => (r.kind === 'payment' ? r.data?.amount : null), format: money },
+      {
+        key: 'method',
+        label: t('anPayMethod'),
+        type: 'category',
+        get: (r) => (r.kind === 'voucher' ? 'voucher' : String(r.data?.method || '').trim().toLowerCase()),
+        format: (k) => (k === 'voucher' ? t('anPayVoucher') : PAYMENT_METHOD_LABELS[k] || k),
+      },
+    )
+    return {
+      fields,
+      summaryField: 'amount',
+      charts: [
+        { kind: 'pie', field: 'method', title: t('anPayByMethod') },
+        { kind: 'bar', field: 'status', title: t('anPayByStatus') },
+        { kind: 'histogram', field: 'amount', title: t('anPayAmounts'), where: (r) => r.kind === 'payment' },
+        overTime,
+      ],
+    }
+  }
+  if (chip === 'flock') {
+    fields.push({ key: 'birds', label: t('anBirds'), type: 'number', get: (r) => (Number(r.data?.birds) > 0 ? Number(r.data.birds) : null), format: num })
+    return {
+      fields,
+      summaryField: 'birds',
+      charts: [byKind, byStatus, { kind: 'histogram', field: 'birds', title: t('anFlockBirds'), where: (r) => Number(r.data?.birds) > 0 }, overTime],
+    }
+  }
+  if (chip === 'dxrx') {
+    fields.push({ key: 'condition', label: t('anHistCondition'), type: 'category', get: titleOf })
+    return {
+      fields,
+      charts: [byKind, { kind: 'bar', field: 'condition', title: t('anHistByCondition'), where: (r) => r.kind === 'diagnosis' }, byStatus, overTime],
+    }
+  }
+  return { fields, charts: [byKind, byStatus, overTime] }
+}
 
 /**
  * Activity & History hub (footer tab "History" / "ইতিহাস", docs/ROLE_NAVIGATION_SPEC.md): the user's
@@ -146,6 +202,12 @@ export default function ActivityHistory() {
   const counts = useMemo(() => countByChip(rows), [rows])
   const visible = useMemo(() => filterActivity(rows, chip), [rows, chip])
   const num = (value) => (language === 'bn' ? toBnDigits(value) : String(value))
+  const analytics = historyAnalytics(chip, {
+    t,
+    titleOf: (row) => rowTitle(row),
+    money: (n) => `৳${Number(n).toLocaleString(locale, { maximumFractionDigits: 2 })}`,
+    num: (n) => Number(n).toLocaleString(locale, { maximumFractionDigits: 1 }),
+  })
   const fmtDay = (value) => {
     const date = new Date(/^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? `${value}T12:00:00` : value)
     return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' })
@@ -273,7 +335,14 @@ export default function ActivityHistory() {
       {notice && <p className="pm-history-note" role="status">{notice}</p>}
       {server.loading && <p className="pm-history-note" role="status">{t('historySyncLoading')}</p>}
 
-      {visible.length === 0 ? (
+      <AnalyticsView
+        id="history"
+        records={visible}
+        fields={analytics.fields}
+        charts={analytics.charts}
+        summaryField={analytics.summaryField}
+        emptyText={t('anHistEmpty')}
+        table={visible.length === 0 ? (
         <div className="pm-history-empty">
           <History size={28} aria-hidden="true" />
           <strong>{t('historyEmptyTitle')}</strong>
@@ -313,6 +382,7 @@ export default function ActivityHistory() {
           })}
         </ul>
       )}
+      />
 
       {selected?.record && (
         <RecordDetailModal
