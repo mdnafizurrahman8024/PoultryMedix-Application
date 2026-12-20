@@ -55,9 +55,9 @@ export const LECTURE_STANDARDS = Object.freeze({
     value: true, unit: null, status: V, source_label: 'FAO housing guidance (hot climates): east–west long axis limits direct sun',
     note: 'FAO adds that cross-flow ventilation may need the side to face the prevailing wind.',
   }),
-  farmToFarmDistance: Object.freeze({ value: { min: 0.5, max: 1, km: '0.8–1.6' }, unit: 'mile', status: R, source_label: LECTURE('Biosecurity.pdf'), note: 'Not confirmed against DLS Bangladesh rules; vet / DLS review needed before showing.' }),
-  parentStockDistance: Object.freeze({ value: { value: 5, km: '≈8' }, unit: 'mile', status: R, source_label: LECTURE('Biosecurity.pdf'), note: 'Parent stock from commercial farms. Not confirmed against DLS rules.' }),
-  grandParentStockDistance: Object.freeze({ value: { value: 30, km: '≈48' }, unit: 'mile', status: R, source_label: LECTURE('Biosecurity.pdf'), note: 'Grand parent stock from commercial farms. Not confirmed against DLS rules.' }),
+  farmToFarmDistance: Object.freeze({ value: { min: 0.5, max: 1, km: '0.8–1.6' }, unit: 'mile', status: P, source_label: LECTURE('Biosecurity.pdf'), note: 'Lecture rule of thumb; not an FAO / WOAH or DLS figure. Shown only as BD Lecture — Provisional.' }),
+  parentStockDistance: Object.freeze({ value: { value: 5, km: '≈8' }, unit: 'mile', status: P, source_label: LECTURE('Biosecurity.pdf'), note: 'Parent stock from commercial farms. Lecture figure; not confirmed against DLS rules.' }),
+  grandParentStockDistance: Object.freeze({ value: { value: 30, km: '≈48' }, unit: 'mile', status: P, source_label: LECTURE('Biosecurity.pdf'), note: 'Grand parent stock from commercial farms. Lecture figure; not confirmed against DLS rules.' }),
   southGate: Object.freeze({ value: true, unit: null, status: P, source_label: LECTURE('Biosecurity.pdf'), note: 'Gate on the south side.' }),
   roomWidthMax: Object.freeze({
     value: 30, unit: 'ft', status: R, source_label: LECTURE('Biosecurity.pdf'),
@@ -136,3 +136,57 @@ export const AIR_SPACE_PER_BIRD_CFT = LECTURE_STANDARDS.airSpacePerBird
 export function isDisplayable(entry) {
   return Boolean(entry) && entry.status !== R
 }
+
+// ------------------------------------------------------------------ Biosecurity radar: separation standards
+// Verified 2026-12-21: WOAH Terrestrial Code ch. 6.5 asks for a 'suitably isolated' site (other poultry
+// and livestock establishments, wild birds, poultry-transport roads) but gives NO distance. No FAO km
+// figure was found. So the 0.5 / 1.0 / 2–3 km figures the planner showed under an 'FAO / WOAH' label are
+// kept as the 'Planner guide' with status needs_vet_review — they are not FAO / WOAH numbers.
+
+const MILE_M = 1609.344
+const WOAH_SITE = 'WOAH Terrestrial Animal Health Code, ch. 6.5 (location of poultry establishments)'
+const BD_POLICY_2026 = 'Bangladesh National Poultry Development Policy 2026 — as reported by The Daily Star / BSS (official text not seen)'
+const PLANNER_GUIDE = 'Planner guide (earlier shown as FAO / WOAH — no FAO / WOAH source found)'
+
+export const MILE_IN_METERS = MILE_M
+
+/** Verified principle shown on every standard: isolation matters, but WOAH sets no number. */
+export const WOAH_SITE_PRINCIPLE = Object.freeze({
+  value: null, unit: null, status: V, source_label: WOAH_SITE,
+  note: 'Choose a suitably isolated site: consider other poultry and livestock establishments, wild-bird concentrations and roads used to move poultry. No fixed distance is set.',
+})
+
+/**
+ * Rings per standard, inner → outer after the shed zones. meters: { min, max? } (null = no figure).
+ * appliesTo: neighbour farm types the ring is the minimum for ('cross' = broiler ↔ layer).
+ */
+export const SEPARATION_STANDARDS = Object.freeze({
+  guide: Object.freeze({
+    id: 'guide',
+    rings: Object.freeze([
+      Object.freeze({ id: 'gate', kind: 'gate', meters: { min: 100, max: 200 }, appliesTo: [], status: R, source_label: PLANNER_GUIDE, note: 'Setback from public roads, live-bird markets and houses. Source not identified.' }),
+      Object.freeze({ id: 'commercial', kind: 'commercial', meters: { min: 500 }, appliesTo: ['broiler', 'layer', 'mixed'], status: R, source_label: PLANNER_GUIDE, note: 'Any other poultry farm.' }),
+      Object.freeze({ id: 'cross', kind: 'commercial', meters: { min: 1000 }, appliesTo: ['cross'], status: R, source_label: PLANNER_GUIDE, note: 'Broiler ↔ layer / multi-age.' }),
+      Object.freeze({ id: 'breeder', kind: 'breeder', meters: { min: 2000, max: 3000 }, appliesTo: ['breeder', 'hatchery'], status: R, source_label: PLANNER_GUIDE, note: 'Breeder farms and hatcheries. The 2008 BD poultry policy reportedly used 2 km for hatchery / parent-stock sites.' }),
+    ]),
+  }),
+  policy: Object.freeze({
+    id: 'policy',
+    rings: Object.freeze([
+      Object.freeze({ id: 'populated', kind: 'gate', meters: { min: 300 }, appliesTo: [], status: P, source_label: BD_POLICY_2026, note: 'Commercial farms ≥ 300 m from schools, homes and other populated areas (two news reports).' }),
+      Object.freeze({ id: 'farms', kind: 'commercial', meters: { min: 200 }, appliesTo: ['broiler', 'layer', 'mixed', 'cross'], status: P, source_label: BD_POLICY_2026, note: '≥ 200 m between farms (one news report).' }),
+      Object.freeze({ id: 'breeder', kind: 'breeder', meters: { min: 2000 }, appliesTo: ['breeder'], status: R, source_label: 'Earlier draft poultry policy, reported by The Daily Star', note: 'No farm within 2 km of grandparent / parent-stock farms — draft wording; the 2026 text was not seen.' }),
+    ]),
+  }),
+  lecture: Object.freeze({
+    id: 'lecture',
+    rings: Object.freeze([
+      Object.freeze({ id: 'gate', kind: 'gate', meters: null, appliesTo: [], status: P, source_label: LECTURE('Biosecurity.pdf'), note: 'Gate on the south side; no distance given.' }),
+      Object.freeze({ id: 'commercial', kind: 'commercial', meters: { min: 0.5 * MILE_M, max: 1 * MILE_M }, appliesTo: ['broiler', 'layer', 'mixed', 'cross'], status: P, source_label: LECTURE('Biosecurity.pdf'), note: '0.5–1 mile (≈0.8–1.6 km) between commercial farms.' }),
+      Object.freeze({ id: 'ps', kind: 'breeder', meters: { min: 5 * MILE_M }, appliesTo: ['breeder'], status: P, source_label: LECTURE('Biosecurity.pdf'), note: '5 miles (≈8 km) — Parent Stock.' }),
+      Object.freeze({ id: 'gps', kind: 'breeder', meters: { min: 30 * MILE_M }, appliesTo: [], status: P, source_label: LECTURE('Biosecurity.pdf'), note: '30 miles (≈48 km) — Grand Parent Stock.' }),
+    ]),
+  }),
+})
+
+export const SEPARATION_STANDARD_IDS = Object.freeze(['guide', 'policy', 'lecture'])

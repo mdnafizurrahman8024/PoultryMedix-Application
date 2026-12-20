@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import {
   AlertTriangle,
   Building2,
@@ -19,7 +19,6 @@ import {
 import { useLanguage } from '../context/useLanguage.js'
 import { useUser } from '../context/user-context.js'
 import {
-  BIOSECURITY_DISTANCES,
   BIOSECURITY_ZONES,
   DAM_COST_DEFAULTS,
   DLS_REGISTRATION_CHECKLIST,
@@ -63,6 +62,8 @@ import { PLANNER_FIELDS } from '../lib/plannerNumber.js'
 import { BIOSECURITY_CHECKLIST } from '../lib/plannerGuides.js'
 import PlannerNumberField from './planner/PlannerNumberField.jsx'
 import BiosecurityGraphics from './planner/BiosecurityGraphics.jsx'
+import BiosecurityRadar from './planner/BiosecurityRadar.jsx'
+import { ownFarmType } from '../lib/biosecurityRadar.js'
 import { PlannerChecklist, ViewModeToggle } from './planner/PlannerUi.jsx'
 import { usePlannerViewMode } from './planner/usePlannerViewMode.js'
 import ToolGrid from '../components/ToolGrid.jsx'
@@ -72,6 +73,9 @@ import DigitalReceiptModal from './DigitalReceiptModal.jsx'
 import LiveMediaStage from './LiveMediaStage.jsx'
 import LiveQaHandRaisePanel from './LiveQaHandRaisePanel.jsx'
 
+// Leaflet loads only when the neighbour map is opened.
+const NeighborFarmMap = lazy(() => import('./planner/NeighborFarmMap.jsx'))
+
 /** Latest MFS seat payment per Farm Blueprint workshop, from the Clinical Log (newest first). */
 function readWorkshopSeatPayments() {
   const map = {}
@@ -80,71 +84,6 @@ function readWorkshopSeatPayments() {
     map[log.workshopId] = { paymentId: log.paymentId, status: log.paymentStatus || log.status, ref: log.trxId, record: log }
   }
   return map
-}
-
-function BiosecurityRadarSvg({ isBn, hasAlert }) {
-  return (
-    <figure className="blueprint-svg-card dark:bg-gray-900 dark:border-gray-700" style={{ margin: 0 }}>
-      <figcaption className="blueprint-svg-caption dark:text-gray-200">
-        <span>{isBn ? 'জৈব-নিরাপত্তা দূরত্ব ও জোন রাডার' : 'FAO / WOAH Separation & Zone Radar'}</span>
-        <strong>{isBn ? 'লাল · হলুদ · সবুজ জোন' : 'Red · Amber · Green Zones'}</strong>
-      </figcaption>
-
-      <svg
-        viewBox="0 0 360 330"
-        className="blueprint-svg-canvas"
-        role="img"
-        aria-label={isBn ? 'জৈব-নিরাপত্তা দূরত্ব ও জোন রাডার' : 'Biosecurity separation distance radar'}
-      >
-        {/* Concentric Zones */}
-        {/* Outer 2.0-3.0 km Hatchery/Breeder separation */}
-        <circle cx="180" cy="162" r="144" fill="rgba(248, 250, 252, 0.7)" stroke="#64748b" strokeWidth="1.2" strokeDasharray="5 4" />
-        {/* 1.0 km Broiler-Layer buffer */}
-        <circle cx="180" cy="162" r="112" fill="rgba(254, 242, 242, 0.45)" stroke="#dc2626" strokeWidth="1.2" strokeDasharray="4 3" />
-        {/* 0.5 km Poultry Farm buffer / Red Public Perimeter */}
-        <circle cx="180" cy="162" r="80" fill="rgba(254, 226, 226, 0.72)" stroke="#b91c1c" strokeWidth="1.8" />
-        {/* Amber Transition Buffer */}
-        <circle cx="180" cy="162" r="52" fill="rgba(254, 243, 199, 0.9)" stroke="#d97706" strokeWidth="1.8" />
-        {/* Green Production Core (Shed) */}
-        <circle cx="180" cy="162" r="26" fill={hasAlert ? '#dcfce7' : '#bbf7d0'} stroke="#15803d" strokeWidth="2.5" />
-
-        {/* Radar crosshairs */}
-        <line x1="36" y1="162" x2="324" y2="162" stroke="#cbd5e1" strokeWidth="1" strokeDasharray="2 3" />
-        <line x1="180" y1="18" x2="180" y2="306" stroke="#cbd5e1" strokeWidth="1" strokeDasharray="2 3" />
-
-        {/* Core & Ring Labels */}
-        <text x="180" y="159" textAnchor="middle" fontSize="9" fontWeight="800" fill="#14532d">
-          {isBn ? 'শেড' : 'GREEN'}
-        </text>
-        <text x="180" y="170" textAnchor="middle" fontSize="7.5" fontWeight="700" fill="#166534">
-          {isBn ? 'সবুজ' : 'SHED'}
-        </text>
-
-        <text x="180" y="121" textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#92400e">
-          {isBn ? 'হলুদ: বাফার জোন' : 'AMBER · Transition'}
-        </text>
-        <text x="180" y="95" textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#991b1b">
-          {isBn ? 'লাল: গেট ≥ ১০০-২০০ মি.' : 'RED · Gate ≥100–200m'}
-        </text>
-        <text x="180" y="63" textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#b91c1c">
-          {isBn ? '≥ ০.৫ কি.মি. (অন্য খামার) · ≥ ১.০ কি.মি. (ব্রয়লার-লেয়ার)' : '≥ 0.5 km Poultry Farm · ≥ 1.0 km Broiler-Layer'}
-        </text>
-        <text x="180" y="29" textAnchor="middle" fontSize="9" fontWeight="800" fill="#334155">
-          {isBn ? '≥ ২.০–৩.০ কি.মি. (ব্রিডার ও হ্যাচারি)' : '≥ 2.0 – 3.0 km (Breeder & Hatchery)'}
-        </text>
-
-        {/* Legend at bottom */}
-        <g transform="translate(26, 316)">
-          <circle cx="8" cy="-3" r="4" fill="#15803d" />
-          <text x="16" y="0" fontSize="8.5" fontWeight="700" fill="#166534">{isBn ? 'সবুজ (নিরাপদ)' : 'Green Core'}</text>
-          <circle cx="114" cy="-3" r="4" fill="#d97706" />
-          <text x="122" y="0" fontSize="8.5" fontWeight="700" fill="#92400e">{isBn ? 'হলুদ (স্যানিটেশন)' : 'Amber Buffer'}</text>
-          <circle cx="222" cy="-3" r="4" fill="#b91c1c" />
-          <text x="230" y="0" fontSize="8.5" fontWeight="700" fill="#991b1b">{isBn ? 'লাল (সীমানা গেট)' : 'Red Gate'}</text>
-        </g>
-      </svg>
-    </figure>
-  )
 }
 
 export default function FarmBlueprint() {
@@ -236,6 +175,8 @@ export default function FarmBlueprint() {
   const [checkedDocs, setCheckedDocs] = useState(() => new Set(['nid-photo']))
   const [checkedBio, setCheckedBio] = useState(() => new Set())
   const [bioMode, setBioMode] = usePlannerViewMode('biosecurity')
+  const [radarStandard, setRadarStandard] = useState('guide')
+  const [neighborOpen, setNeighborOpen] = useState(false)
 
   function toggleChecklistItem(setter, id) {
     setter((prev) => {
@@ -534,15 +475,15 @@ export default function FarmBlueprint() {
         <div className="blueprint-section-head">
           <div>
             <span className="veterinary-kicker">
-              {isBn ? '২ · FAO ও WOAH বায়োসিকিউরিটি রাডার ও ঝুঁকি যাচাই' : '2 · BIOSECURITY DISTANCE RADAR & NEIGHBORHOOD RISK CHECK'}
+              {isBn ? '২ · বায়োসিকিউরিটি দূরত্ব রাডার ও ঝুঁকি যাচাই' : '2 · BIOSECURITY DISTANCE RADAR & NEIGHBORHOOD RISK CHECK'}
             </span>
             <h2 id="biosecurity-radar-heading">
-              {isBn ? 'বাধ্যতামূলক খামার দূরত্ব ও রিয়েল-টাইম জেলা ঝুঁকি যাচাই' : 'Mandatory Separation Radar & Live Neighborhood Outbreak Check'}
+              {isBn ? 'খামার দূরত্ব রাডার ও রিয়েল-টাইম জেলা ঝুঁকি যাচাই' : 'Separation Radar & Live Neighborhood Outbreak Check'}
             </h2>
             <p>
               {isBn
                 ? 'খামারের জায়গা নির্বাচনের আগে পাশের খামার, হ্যাচারি ও রাস্তার দূরত্ব এবং জেলার বর্তমান রোগের পরিস্থিতি যাচাই করুন।'
-                : 'Verify FAO/WOAH site separation rules, Red/Amber/Green farm zones, and live One-Health disease alerts in your district before building.'}
+                : 'Check site separation distances (each with its source badge), Red/Amber/Green farm zones, and live One-Health disease alerts in your district before building.'}
             </p>
           </div>
           <ViewModeToggle mode={bioMode} onChange={setBioMode} />
@@ -550,7 +491,26 @@ export default function FarmBlueprint() {
 
         <div className="blueprint-radar-layout">
           <div className="blueprint-radar-left">
-            {bioMode === 'graphical' && <BiosecurityRadarSvg isBn={isBn} hasAlert={Boolean(districtRisk?.isZoonotic)} />}
+            <BiosecurityRadar
+              t={t}
+              isBn={isBn}
+              hasAlert={Boolean(districtRisk?.isZoonotic)}
+              showRadar={bioMode === 'graphical'}
+              standard={radarStandard}
+              onStandardChange={setRadarStandard}
+              onOpenMap={() => setNeighborOpen(true)}
+            />
+            {neighborOpen && (
+              <Suspense fallback={<p className="fp-radar-note">…</p>}>
+                <NeighborFarmMap
+                  t={t}
+                  standard={radarStandard}
+                  onStandardChange={setRadarStandard}
+                  ownType={ownFarmType(farmType)}
+                  onClose={() => setNeighborOpen(false)}
+                />
+              </Suspense>
+            )}
 
             {/* Live Neighborhood Risk Scanner */}
             <div className="blueprint-risk-scanner dark:bg-gray-900/70 dark:border-gray-700">
@@ -599,8 +559,8 @@ export default function FarmBlueprint() {
                           ? 'উচ্চ সতর্কতা: এই জেলায় জুনোটিক রোগ শনাক্ত আছে। নতুন শেড অন্তত ১–২ কি.মি. দূরত্বে স্থাপন করুন, বন্যপাখি-রোধী জাল ও প্রবেশপথে ফুটবাথ বাধ্যতামূলক করুন এবং সরকারি ULO কর্মকর্তার সাইট ভিজিট নিন।'
                           : 'Heightened Warning: Zoonotic pathogens active nearby. Enforce >=1.0–2.0 km farm isolation, closed wild-bird netting, perimeter vehicle dips, and ULO site clearance before placement.')
                       : (isBn
-                          ? 'মাঝারি/উচ্চ সতর্কতা: আশেপাশের খামার থেকে কমপক্ষে ০.৫–১.০ কি.মি. দূরত্ব বজায় রাখুন এবং ১ম দিন থেকে নিয়মিত ভ্যাকসিন ও জীবাণুনাশক মেনে চলুন।'
-                          : 'Neighborhood Alert: Maintain full >=0.5–1.0 km farm separation and strict biosecurity zoning from Day 1.')}
+                          ? 'মাঝারি/উচ্চ সতর্কতা: রাডারের দূরত্বগুলো (প্রতিটির সূত্র-ব্যাজ দেখে) বজায় রাখুন এবং ১ম দিন থেকে নিয়মিত ভ্যাকসিন ও জীবাণুনাশক মেনে চলুন।'
+                          : 'Neighborhood Alert: Keep the separation distances on the radar (check each source badge) and strict biosecurity zoning from Day 1.')}
                   </p>
                   <button
                     type="button"
@@ -622,8 +582,8 @@ export default function FarmBlueprint() {
                   </strong>
                   <p>
                     {isBn
-                      ? 'বর্তমানে বড় প্রাদুর্ভাব না থাকলেও FAO ও WOAH অনুযায়ী ০.৫–৩.০ কি.মি. নিরাপদ দূরত্ব বজায় রেখে শেড নির্মাণ করুন।'
-                      : 'No active epidemic clusters recorded here right now. Continue observing all mandatory 0.5–3.0 km FAO/WOAH site buffers.'}
+                      ? 'বর্তমানে বড় প্রাদুর্ভাব না থাকলেও রাডারের দূরত্বগুলো (প্রতিটির সূত্র-ব্যাজ দেখে) মেনে শেড নির্মাণ করুন।'
+                      : 'No active epidemic clusters recorded here right now. Keep observing the site buffers on the radar (check each source badge).'}
                   </p>
                 </div>
               )}
@@ -636,19 +596,6 @@ export default function FarmBlueprint() {
             ) : (
             <>
             <h3 className="blueprint-subheading">
-              {isBn ? 'বাধ্যতামূলক দূরত্ব বিধি (সূত্র: FAO ও WOAH)' : 'Mandatory Separation Rules (Source: FAO & WOAH)'}
-            </h3>
-            <div className="blueprint-distance-list">
-              {BIOSECURITY_DISTANCES.map((rule) => (
-                <article key={rule.id} className="blueprint-distance-card dark:bg-gray-900/60 dark:border-gray-700">
-                  <span className="blueprint-distance-pill">{isBn ? rule.metricBn : rule.metric}</span>
-                  <strong>{isBn ? rule.titleBn : rule.titleEn}</strong>
-                  <p>{isBn ? rule.detailBn : rule.detailEn}</p>
-                </article>
-              ))}
-            </div>
-
-            <h3 className="blueprint-subheading" style={{ marginTop: '14px' }}>
               {isBn ? 'খামারের ৩ স্তরের জৈব-নিরাপত্তা জোন' : '3-Tier Farm Biosecurity Zones'}
             </h3>
             <div className="blueprint-zone-list">

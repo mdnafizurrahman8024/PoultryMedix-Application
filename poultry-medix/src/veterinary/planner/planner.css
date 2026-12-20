@@ -1004,3 +1004,245 @@ html[data-theme="dark"] .fp-legend--unified {
 html[data-theme="dark"] .fp-extras summary {
   color: #6ee7b7;
 }
+
+/* ---------------------------------------------------------------- Biosecurity radar + neighbour map */
+.fp-radar-card {
+  display: grid;
+  gap: 8px;
+}
+
+.fp-radar-toggle {
+  justify-self: start;
+  flex-wrap: wrap;
+}
+
+.fp-radar-svg {
+  max-width: 420px;
+  justify-self: center;
+  aspect-ratio: 1 / 1;
+}
+
+.fp-radar-note {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #475569;
+}
+
+.fp-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+
+.fp-badge.is-verified {
+  background: #dcfce7;
+  color: #14532d;
+}
+
+.fp-badge.is-provisional {
+  background: #fef3c7;
+  color: #78350f;
+}
+
+.fp-badge.is-needs_vet_review {
+  background: #fee2e2;
+  color: #7f1d1d;
+}
+
+.fp-ring-list,
+.fp-neighbor-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: #1f2937;
+}
+
+.fp-ring-list li,
+.fp-neighbor-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.fp-ring-list li > div,
+.fp-neighbor-list li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.fp-ring-list small,
+.fp-neighbor-list small {
+  display: block;
+  margin-top: 2px;
+  color: #64748b;
+  font-size: 11px;
+}
+
+.fp-ring-dot {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: #475569;
+}
+
+.fp-ring-list .is-gate .fp-ring-dot { background: #b91c1c; }
+.fp-ring-list .is-commercial .fp-ring-dot { background: #dc2626; }
+.fp-ring-list .is-breeder .fp-ring-dot { background: #475569; }
+
+.fp-neighbor-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: #15803d;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.fp-neighbor {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid #d5e7da;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.fp-neighbor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fp-neighbor-head strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #14532d;
+}
+
+.fp-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.fp-neighbor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.fp-neighbor-map {
+  height: 340px;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+}
+
+.fp-neighbor-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.fp-neighbor-form label {
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.fp-neighbor-form select {
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #0f172a;
+}
+
+.fp-neighbor-dist {
+  font-weight: 800;
+  color: #0369a1;
+  padding-bottom: 8px;
+}
+
+.fp-neighbor-empty {
+  margin: 0;
+  padding: 12px;
+  border: 1px dashed #cbd5e1;
+  border-radius: 10px;
+  font-size: 12.5px;
+  color: #475569;
+  text-align: center;
+}
+
+.fp-status {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.fp-status.is-risk { color: #b91c1c; }
+.fp-status.is-caution { color: #b45309; }
+.fp-status.is-safe { color: #15803d; }
+.fp-status.is-unknown { color: #64748b; }
+
+html[data-theme="dark"] .fp-radar-note,
+html[data-theme="dark"] .fp-neighbor-empty,
+html[data-theme="dark"] .fp-ring-list small,
+html[data-theme="dark"] .fp-neighbor-list small {
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .fp-ring-list,
+html[data-theme="dark"] .fp-neighbor-list {
+  color: #e2e8f0;
+}
+
+html[data-theme="dark"] .fp-badge.is-verified { background: #14532d; color: #dcfce7; }
+html[data-theme="dark"] .fp-badge.is-provisional { background: #78350f; color: #fef3c7; }
+html[data-theme="dark"] .fp-badge.is-needs_vet_review { background: #7f1d1d; color: #fee2e2; }
+
+html[data-theme="dark"] .fp-neighbor {
+  border-color: #2b4434;
+  background: #111c16;
+}
+
+html[data-theme="dark"] .fp-neighbor-head strong { color: #bbf7d0; }
+html[data-theme="dark"] .fp-neighbor-form select { background: #0f172a; color: #e2e8f0; border-color: #334155; }
+html[data-theme="dark"] .fp-neighbor-dist { color: #7dd3fc; }
+html[data-theme="dark"] .fp-status.is-risk { color: #f87171; }
+html[data-theme="dark"] .fp-status.is-caution { color: #fbbf24; }
+html[data-theme="dark"] .fp-status.is-safe { color: #4ade80; }
+html[data-theme="dark"] .fp-status.is-unknown { color: #94a3b8; }
+html[data-theme="dark"] .fp-neighbor-btn { background: #22c55e; color: #052e16; }

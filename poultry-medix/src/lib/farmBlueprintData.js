@@ -225,8 +225,8 @@ export const BIOSECURITY_DISTANCES = [
     metricBn: '≥ ২.০ – ৩.০ কি.মি.',
     titleEn: 'Distance from Breeder Farms & Commercial Hatcheries',
     titleBn: 'ব্রিডার খামার ও হ্যাচারি থেকে আবশ্যক দূরত্ব',
-    detailEn: 'Strict FAO/WOAH biosecurity shield protecting high-value genetic breeding stock.',
-    detailBn: 'মূল্যবান ব্রিডার স্টক ও হ্যাচারির রোগমুক্তি নিশ্চিত করতে FAO/WOAH-এর বাধ্যতামূলক নিয়ম।',
+    detailEn: 'Protects high-value breeding stock and hatcheries. Planner guide figure — not an FAO/WOAH number; needs vet review.',
+    detailBn: 'মূল্যবান ব্রিডার স্টক ও হ্যাচারি সুরক্ষার জন্য। পরিকল্পনা-নির্দেশিকার সংখ্যা — FAO/WOAH-এর নয়; ভেট পর্যালোচনা প্রয়োজন।',
   },
   {
     id: 'roads-homes',
