@@ -751,3 +751,256 @@ html[data-theme="dark"] .fp-3d-card {
 [data-theme="dark"] .blueprint-cost-analytics-title {
   color: #6ee7b7;
 }
+
+/* ---------------------------------------------------------------- Shed header strip + ventilation */
+.fp-3d-btn.is-active {
+  border-color: #15803d;
+  background: #15803d;
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .fp-3d-btn.is-active {
+  border-color: #6ee7b7;
+  background: #6ee7b7;
+  color: #0b1a12;
+}
+
+.fp-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 12px 0 8px;
+  padding: 10px 12px;
+  border: 1px solid #d5e7da;
+  border-radius: 12px;
+  background: #f4faf6;
+}
+
+.fp-strip-main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-size: 12px;
+  color: #475569;
+}
+
+.fp-strip-main strong {
+  font-size: 13.5px;
+  color: #14532d;
+}
+
+.fp-strip-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.fp-seg {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.fp-seg button {
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fp-seg button.is-active {
+  background: #0369a1;
+  color: #ffffff;
+}
+
+.fp-air-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid #bae6fd;
+  border-radius: 999px;
+  background: #f0f9ff;
+  color: #075985;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.fp-air-badge.is-low {
+  border-color: #fcd34d;
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.fp-air-note {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 11.5px;
+  color: #475569;
+}
+
+.fp-air-note.is-low {
+  color: #92400e;
+}
+
+.fp-air-note em,
+.fp-vent-caption em {
+  font-style: normal;
+  font-weight: 700;
+  color: #b45309;
+}
+
+.fp-vent {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+
+.fp-vent-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: #14532d;
+}
+
+.fp-vent-scroll {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  scrollbar-width: thin;
+  -webkit-overflow-scrolling: touch;
+}
+
+.fp-vent-chip {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 5px 12px;
+  border: 1px solid #cfe0d4;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #1f2937;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.fp-vent-chip small {
+  font-weight: 600;
+  opacity: 0.8;
+}
+
+.fp-vent-chip.is-active {
+  border-color: #0284c7;
+  background: #0284c7;
+  color: #ffffff;
+}
+
+.fp-vent-caption {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #334155;
+}
+
+.fp-legend--unified {
+  margin: 10px 0 4px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+.fp-extras {
+  margin: 0 0 12px;
+  font-size: 12px;
+}
+
+.fp-extras summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: #1e7e53;
+  padding: 4px 0;
+}
+
+.fp-extras .fp-legend {
+  padding: 4px 0 0 14px;
+}
+
+html[data-theme="dark"] .fp-strip {
+  border-color: #2b4434;
+  background: #111c16;
+}
+
+html[data-theme="dark"] .fp-strip-main,
+html[data-theme="dark"] .fp-air-note,
+html[data-theme="dark"] .fp-vent-caption {
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .fp-strip-main strong,
+html[data-theme="dark"] .fp-vent-title {
+  color: #bbf7d0;
+}
+
+html[data-theme="dark"] .fp-seg {
+  border-color: #334155;
+  background: #0f172a;
+}
+
+html[data-theme="dark"] .fp-seg button {
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .fp-seg button.is-active {
+  background: #38bdf8;
+  color: #082f49;
+}
+
+html[data-theme="dark"] .fp-air-badge {
+  border-color: #0c4a6e;
+  background: #082f49;
+  color: #bae6fd;
+}
+
+html[data-theme="dark"] .fp-air-badge.is-low {
+  border-color: #92400e;
+  background: #3b2405;
+  color: #fde68a;
+}
+
+html[data-theme="dark"] .fp-air-note.is-low,
+html[data-theme="dark"] .fp-air-note em,
+html[data-theme="dark"] .fp-vent-caption em {
+  color: #fbbf24;
+}
+
+html[data-theme="dark"] .fp-vent-chip {
+  border-color: #334155;
+  background: #132219;
+  color: #e2e8f0;
+}
+
+html[data-theme="dark"] .fp-vent-chip.is-active {
+  border-color: #38bdf8;
+  background: #38bdf8;
+  color: #082f49;
+}
+
+html[data-theme="dark"] .fp-legend--unified {
+  background: #0f172a;
+}
+
+html[data-theme="dark"] .fp-extras summary {
+  color: #6ee7b7;
+}

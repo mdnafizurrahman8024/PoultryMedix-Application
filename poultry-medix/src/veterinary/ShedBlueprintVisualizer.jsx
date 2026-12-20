@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Compass, Info, Layers, Sparkles, Wind } from 'lucide-react'
+import { Sparkles, Wind } from 'lucide-react'
 import {
   FARM_TYPES,
   FLOCK_SIZE_PRESETS,
@@ -7,13 +7,24 @@ import {
 } from '../lib/farmBlueprintData.js'
 import { useLanguage } from '../context/useLanguage.js'
 import { PLANNER_FIELDS } from '../lib/plannerNumber.js'
+import { AIR_SPACE_PER_BIRD_CFT } from '../lib/provisionalLectureStandards.js'
+import { SHED_PALETTE, birdMarkerCount } from '../lib/shed3dScene.js'
+import {
+  VENTILATION_MODES,
+  airSpacePerBird,
+  airSpaceStatus,
+  defaultVentilationMode,
+  normalizeVentilationMode,
+  ventilationPlan,
+} from '../lib/shedVentilation.js'
 import PlannerNumberField from './planner/PlannerNumberField.jsx'
 import Shed3DView from './planner/Shed3DView.jsx'
 import ShedInsights from './planner/ShedInsights.jsx'
 import { usePlannerViewMode } from './planner/usePlannerViewMode.js'
 
-function FloorPlan2D({ design, isBn }) {
+function FloorPlan2D({ design, isBn, ventMode, drinkerType, t }) {
   const isEc = design.activeType === 'ec'
+  const plan = ventilationPlan(ventMode)
 
   // Scaled shed box inside SVG: preserve aspect ratio cleanly within max 440x155 box
   const maxBoxW = 430
@@ -165,13 +176,23 @@ function FloorPlan2D({ design, isBn }) {
           {isBn ? 'স্টোর' : 'FEED'}
         </text>
 
-        {/* EC Mode: Evaporative Cooling Pads (West) & Exhaust Tunnel Fans (East) */}
+        {/* EC cooling pads (west); fans where the ventilation mode puts them (east exhaust / west supply) */}
         {isEc && (
+          <rect x={startX + vestibuleW - 3} y={startY + 10} width="8" height={drawH - 20} rx="2" fill="#06b6d4" stroke="#0e7490" strokeWidth="1" />
+        )}
+        {plan.fans === 'east' && (
           <>
-            <rect x={startX + vestibuleW - 3} y={startY + 10} width="8" height={drawH - 20} rx="2" fill="#06b6d4" stroke="#0e7490" strokeWidth="1" />
             <rect x={startX + drawW - 8} y={startY + 12} width="8" height={drawH - 24} rx="2" fill="#334155" />
             <text x={startX + drawW + 10} y={startY + drawH / 2 - 4} fontSize="8.5" fontWeight="800" fill="#1e293b">
-              {design.exhaustFansCount}× Fans
+              {design.activeType === 'ec' ? design.exhaustFansCount : design.roofFansCount}× {t('fpLegendFans')}
+            </text>
+          </>
+        )}
+        {plan.fans === 'west' && (
+          <>
+            <rect x={startX + vestibuleW + 6} y={startY + 12} width="8" height={drawH - 24} rx="2" fill="#334155" />
+            <text x={startX - 4} y={startY + drawH + 16} fontSize="8.5" fontWeight="800" fill="#1e293b">
+              {design.activeType === 'ec' ? design.exhaustFansCount : design.roofFansCount}× {t('fpLegendFans')}
             </text>
           </>
         )}
@@ -204,54 +225,42 @@ function FloorPlan2D({ design, isBn }) {
           return (
             <g key={`col-${cIdx}`}>
               <circle cx={x} cy={topY} r="5" fill="#f59e0b" stroke="#b45309" strokeWidth="1" />
-              <circle cx={x} cy={midY} r="4.5" fill="#38bdf8" stroke="#0369a1" strokeWidth="1" />
+              {drinkerType !== 'nipple' && <circle cx={x} cy={midY} r="4.5" fill="#38bdf8" stroke="#0369a1" strokeWidth="1" />}
               <circle cx={x} cy={botY} r="5" fill="#f59e0b" stroke="#b45309" strokeWidth="1" />
             </g>
           )
         })}
+        {drinkerType === 'nipple' && [0.38, 0.62].map((ratio) => (
+          <g key={`nipple-${ratio}`}>
+            <line x1={interiorX + 10} y1={startY + drawH * ratio} x2={startX + drawW - 12} y2={startY + drawH * ratio} stroke="#1d4ed8" strokeWidth="2" />
+            {Array.from({ length: 12 }).map((_, i) => (
+              <circle key={i} cx={interiorX + 14 + (i * (interiorW - 26)) / 11} cy={startY + drawH * ratio} r="1.8" fill="#38bdf8" />
+            ))}
+          </g>
+        ))}
 
-        {/* Animated Airflow Vectors */}
-        {isEc ? (
-          // Longitudinal tunnel ventilation (West Cooling Pad -> East Exhaust Fans)
-          <>
-            {[0.28, 0.5, 0.72].map((ratio, idx) => {
-              const ay = startY + drawH * ratio
-              return (
-                <line
-                  key={`ec-air-${idx}`}
-                  x1={interiorX + 6}
-                  y1={ay}
-                  x2={startX + drawW - 14}
-                  y2={ay}
-                  stroke="#0284c7"
-                  strokeWidth="2"
-                  className="blueprint-airflow-line"
-                  markerEnd="url(#air-arrow)"
-                />
-              )
-            })}
-          </>
-        ) : (
-          // Natural North <-> South cross-ventilation
-          <>
-            {[0.25, 0.5, 0.75].map((ratio, idx) => {
-              const ax = interiorX + interiorW * ratio
-              return (
-                <line
-                  key={`open-air-${idx}`}
-                  x1={ax}
-                  y1={startY - 22}
-                  x2={ax}
-                  y2={startY + drawH + 22}
-                  stroke="#0284c7"
-                  strokeWidth="1.8"
-                  className="blueprint-airflow-line"
-                  markerEnd="url(#air-arrow)"
-                />
-              )
-            })}
-          </>
-        )}
+        {/* Airflow for the active ventilation mode (plan view; ⊙ = air leaving up through the roof) */}
+        {plan.arrows.map((path, idx) => (
+          <polyline
+            key={`air-${ventMode}-${idx}`}
+            points={path.map(([u, v]) => `${interiorX + u * interiorW},${startY + v * drawH}`).join(' ')}
+            fill="none"
+            stroke="#0284c7"
+            strokeWidth="1.9"
+            strokeLinejoin="round"
+            className="blueprint-airflow-line"
+            markerEnd="url(#air-arrow)"
+          />
+        ))}
+        {plan.ducts.map(([u, v], idx) => (
+          <rect key={`duct-${idx}`} x={interiorX + u * interiorW - 6} y={startY + v * drawH - 6} width="12" height="12" rx="2" fill="#e2e8f0" stroke="#64748b" strokeWidth="1.2" />
+        ))}
+        {plan.up.map(([u, v], idx) => (
+          <g key={`up-${idx}`}>
+            <circle cx={interiorX + u * interiorW} cy={startY + v * drawH} r="6.5" fill="#e0f2fe" stroke="#0284c7" strokeWidth="1.4" />
+            <circle cx={interiorX + u * interiorW} cy={startY + v * drawH} r="2" fill="#0284c7" />
+          </g>
+        ))}
 
         {/* Elevation / Height Callout Strip inside 2D Blueprint */}
         <g transform={`translate(${startX + drawW / 2 - 128}, 264)`}>
@@ -263,29 +272,18 @@ function FloorPlan2D({ design, isBn }) {
           </text>
         </g>
 
-        {/* Bottom Legend Strip inside SVG */}
+        {/* Bottom key inside the SVG: symbols only — the counts are listed once under the views */}
         <g transform="translate(96, 306)">
           <circle cx="8" cy="0" r="5" fill="#f59e0b" stroke="#b45309" strokeWidth="1" />
-          <text x="18" y="3" fontSize="9.5" fontWeight="700" fill="#475569">
-            {isBn ? `ফিডার: ${design.feedersCount}টি` : `Feeders: ${design.feedersCount}`}
-          </text>
-
+          <text x="18" y="3" fontSize="9.5" fontWeight="700" fill="#475569">{t('fpLegendFeeders')}</text>
           <circle cx="116" cy="0" r="4.5" fill="#38bdf8" stroke="#0369a1" strokeWidth="1" />
           <text x="125" y="3" fontSize="9.5" fontWeight="700" fill="#475569">
-            {isBn ? `ড্রিংকার: ${design.drinkersCount}টি` : `Drinkers: ${design.drinkersCount}`}
+            {drinkerType === 'nipple' ? t('fpDrinkerNipple') : t('fpDrinkerBell')}
           </text>
-
           <circle cx="228" cy="0" r="6" fill="none" stroke="#ea580c" strokeWidth="1.5" strokeDasharray="3 2" />
-          <text x="239" y="3" fontSize="9.5" fontWeight="700" fill="#475569">
-            {isBn ? `চিক-গার্ড: ${design.brooderGuardsCount}টি` : `Brooder Rings: ${design.brooderGuardsCount}`}
-          </text>
-
-          <line x1="348" y1="0" x2="368" y2="0" stroke="#0284c7" strokeWidth="2" markerEnd="url(#air-arrow)" />
-          <text x="374" y="3" fontSize="9.5" fontWeight="700" fill="#0369a1">
-            {isEc
-              ? (isBn ? 'টানেল বায়ুপ্রবাহ' : 'Tunnel Airflow')
-              : (isBn ? 'উত্তর–দক্ষিণ বাতাস' : 'Cross Ventilation')}
-          </text>
+          <text x="239" y="3" fontSize="9.5" fontWeight="700" fill="#475569">{t('fpLegendBrooders')}</text>
+          <line x1="330" y1="0" x2="350" y2="0" stroke="#0284c7" strokeWidth="2" markerEnd="url(#air-arrow)" />
+          <text x="356" y="3" fontSize="9.5" fontWeight="700" fill="#0369a1">{t(`fpVent_${ventMode}`)}</text>
         </g>
       </svg>
     </figure>
@@ -302,6 +300,8 @@ export default function ShedBlueprintVisualizer({
   const { t } = useLanguage()
   const [shedMode, setShedMode] = useState('auto')
   const [viewMode, setViewMode] = useState('both') // 'both' | '2d' | '3d'
+  const [drinkerType, setDrinkerType] = useState('bell') // 'bell' | 'nipple'
+  const [ventChoice, setVentChoice] = useState(null) // null = default for the shed type
   const [insightMode, setInsightMode] = usePlannerViewMode('shed')
   // null = follow the recommended count for the flock; a number = the farmer's own equipment.
   const [feedersOverride, setFeedersOverride] = useState(null)
@@ -335,6 +335,18 @@ export default function ShedBlueprintVisualizer({
   const isRecommendedEc = design.recommendedType === 'ec'
   const feeders = feedersOverride ?? design.feedersCount
   const drinkers = drinkersOverride ?? design.drinkersCount
+  const isEc = design.activeType === 'ec'
+  const ventMode = normalizeVentilationMode(ventChoice, design.activeType)
+  const defaultVent = defaultVentilationMode(design.activeType)
+  const shownDrinkers = drinkerType === 'nipple' ? design.nippleDrinkersCount : drinkers
+  const fans = isEc ? design.exhaustFansCount : design.roofFansCount
+  // Air space = shed volume (gable roof included) ÷ birds; guarded against 0 / NaN.
+  const airSpace = airSpacePerBird(design, flockSize)
+  const airStatus = airSpaceStatus(airSpace)
+  const airRange = { min: AIR_SPACE_PER_BIRD_CFT.value.min, max: AIR_SPACE_PER_BIRD_CFT.value.max }
+  const markers = birdMarkerCount(flockSize)
+  const birdsPerDot = markers > 0 ? Math.round((flockSize / markers) * 10) / 10 : 0
+  const areaM2 = Number.isFinite(design.totalAreaSqM) ? design.totalAreaSqM : Math.round(design.totalAreaSqFt * 0.0929 * 10) / 10
 
   return (
     <section className="blueprint-card dark:bg-gray-800 dark:border-gray-700" aria-labelledby="shed-blueprint-heading">
@@ -353,22 +365,6 @@ export default function ShedBlueprintVisualizer({
           </p>
         </div>
 
-        <div className="blueprint-view-pills" role="group" aria-label={isBn ? 'ভিউ পরিবর্তন' : 'Visualizer layout'}>
-          {[
-            ['both', isBn ? '২ডি + ৩ডি' : '2D + 3D'],
-            ['2d', '2D'],
-            ['3d', '3D'],
-          ].map(([mode, label]) => (
-            <button
-              key={mode}
-              type="button"
-              className={viewMode === mode ? 'is-active' : undefined}
-              onClick={() => setViewMode(mode)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
       </div>
 
       {/* Controls: Target Flock Size + Farm Type */}
@@ -440,7 +436,10 @@ export default function ShedBlueprintVisualizer({
               key={mode}
               type="button"
               className={shedMode === mode ? 'is-active' : undefined}
-              onClick={() => setShedMode(mode)}
+              onClick={() => {
+                setShedMode(mode)
+                setVentChoice(null)
+              }}
             >
               {label}
             </button>
@@ -448,51 +447,89 @@ export default function ShedBlueprintVisualizer({
         </div>
       </div>
 
-      {/* 2D & 3D SVG Canvas Grid */}
+      {/* Compact header strip: shed + size + axis, drinker type, air space and the view switch */}
+      <div className="fp-strip">
+        <div className="fp-strip-main">
+          <strong>
+            {isEc ? t('fpShedEc') : t('fpShedOpen')} · {design.lengthFt} × {design.widthFt} ft ({design.lengthM} × {design.widthM} m)
+          </strong>
+          <span>
+            {design.totalAreaSqFt.toLocaleString()} ft² ({areaM2} m²) · {design.sqFtPerBird} ft²/{isBn ? 'পাখি' : 'bird'} · {t('fpEwAxis')}
+          </span>
+        </div>
+        <div className="fp-strip-controls">
+          <div className="fp-seg" role="radiogroup" aria-label={t('fpDrinkerType')}>
+            {[['bell', t('fpDrinkerBell')], ['nipple', t('fpDrinkerNipple')]].map(([id, label]) => (
+              <button key={id} type="button" role="radio" aria-checked={drinkerType === id} className={drinkerType === id ? 'is-active' : undefined} onClick={() => setDrinkerType(id)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <span className={`fp-air-badge is-${airStatus}`} title={t('fpProvisional')}>
+            <Wind size={13} aria-hidden="true" />
+            {t('fpAirSpace')}: {airSpace == null ? t('fpAirSpaceNone') : t('fpAirSpaceValue', { n: airSpace })}
+          </span>
+          <div className="blueprint-view-pills" role="group" aria-label={isBn ? 'ভিউ পরিবর্তন' : 'Visualizer layout'}>
+            {[
+              ['both', isBn ? '২ডি + ৩ডি' : '2D + 3D'],
+              ['2d', '2D'],
+              ['3d', '3D'],
+            ].map(([mode, label]) => (
+              <button key={mode} type="button" className={viewMode === mode ? 'is-active' : undefined} onClick={() => setViewMode(mode)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {airStatus !== 'unknown' && (
+          <p className={`fp-air-note is-${airStatus}`}>
+            {t(airStatus === 'low' ? 'fpAirSpaceLow' : airStatus === 'high' ? 'fpAirSpaceHigh' : 'fpAirSpaceOk', airRange)} · <em>{t('fpProvisional')}</em>
+          </p>
+        )}
+      </div>
+
+      {/* Ventilation mode bar: the 2D arrows and the 3D airflow follow it */}
+      <div className="fp-vent">
+        <span className="fp-vent-title" id="fp-vent-title">{t('fpVentTitle')}</span>
+        <div className="fp-vent-scroll" role="radiogroup" aria-labelledby="fp-vent-title">
+          {VENTILATION_MODES.map((mode) => (
+            <button key={mode} type="button" role="radio" aria-checked={ventMode === mode} className={`fp-vent-chip${ventMode === mode ? ' is-active' : ''}`} onClick={() => setVentChoice(mode)}>
+              {t(`fpVent_${mode}`)}
+              {mode === defaultVent && <small> · {t('fpVentDefault')}</small>}
+            </button>
+          ))}
+        </div>
+        <p className="fp-vent-caption" aria-live="polite">
+          {t(`fpVentCap_${ventMode}`)} <em>({t('fpProvisional')})</em>
+        </p>
+      </div>
+
+      {/* 2D & 3D views */}
       <div className={`blueprint-visualizer-grid${viewMode !== 'both' ? ' is-single' : ''}`}>
-        {(viewMode === 'both' || viewMode === '2d') && <FloorPlan2D design={design} isBn={isBn} />}
-        {(viewMode === 'both' || viewMode === '3d') && <Shed3DView design={design} feeders={feeders} drinkers={drinkers} />}
+        {(viewMode === 'both' || viewMode === '2d') && <FloorPlan2D design={design} isBn={isBn} ventMode={ventMode} drinkerType={drinkerType} t={t} />}
+        {(viewMode === 'both' || viewMode === '3d') && (
+          <Shed3DView design={design} feeders={feeders} drinkers={shownDrinkers} drinkerType={drinkerType} ventMode={ventMode} />
+        )}
       </div>
 
-      {/* Exact Auto-Calculated Equipment & Structural Specs Strip */}
-      <div className="blueprint-specs-grid">
-        <div className="blueprint-spec-tile dark:bg-gray-900/60 dark:border-gray-700">
-          <span><Compass size={14} aria-hidden="true" /> {isBn ? 'শেডের মাপ (দৈর্ঘ্য × প্রস্থ × উচ্চতা)' : 'Shed Dimensions (L × W × H)'}</span>
-          <strong>{design.lengthFt} × {design.widthFt} × {design.wallHeightFt}/{design.ridgeHeightFt} ft</strong>
-          <small>
-            {design.totalAreaSqFt.toLocaleString()} sq ft ({design.sqFtPerBird} sq ft/{isBn ? 'পাখি' : 'bird'}) ·{' '}
-            {isBn ? 'পাশ/চূড়া · পূর্ব–পশ্চিম অক্ষ' : 'Wall/Ridge H · East–West Axis'}
-          </small>
-        </div>
-
-        <div className="blueprint-spec-tile dark:bg-gray-900/60 dark:border-gray-700">
-          <span><Layers size={14} aria-hidden="true" /> {isBn ? 'মোট খাবার পাত্র (Feeders)' : 'Feeders Required'}</span>
-          <strong>{design.feedersCount} {isBn ? 'টি বড় ফিডার' : 'Round / Pan'}</strong>
-          <small>
-            + {design.chickTraysCount} {isBn ? 'টি চিক ট্রে (সপ্তাহ ১)' : 'Chick Trays (Week 1)'}
-          </small>
-        </div>
-
-        <div className="blueprint-spec-tile dark:bg-gray-900/60 dark:border-gray-700">
-          <span><Wind size={14} aria-hidden="true" /> {isBn ? 'পানির পাত্র (Drinkers)' : 'Drinkers Required'}</span>
-          <strong>{design.drinkersCount} {isBn ? 'টি বেল ড্রিংকার' : 'Auto Bell'}</strong>
-          <small>
-            {isBn
-              ? `অথবা ${design.nippleDrinkersCount}টি নিপল + ${design.chickDrinkersCount}টি চিক পাত্র`
-              : `Or ${design.nippleDrinkersCount} Nipples + ${design.chickDrinkersCount} Chick Pots`}
-          </small>
-        </div>
-
-        <div className="blueprint-spec-tile dark:bg-gray-900/60 dark:border-gray-700">
-          <span><Info size={14} aria-hidden="true" /> {isBn ? 'ব্রুডার গার্ড ও বাতাস' : 'Brooders & Airflow'}</span>
-          <strong>{design.brooderGuardsCount} {isBn ? 'টি চিক-গার্ড রিং' : 'Brooder Guards'}</strong>
-          <small>
-            {design.activeType === 'ec'
-              ? (isBn ? `${design.exhaustFansCount}টি টানেল ফ্যান · ${design.coolingPadSqFt} ব.ফু প্যাড` : `${design.exhaustFansCount} Tunnel Fans · ${design.coolingPadSqFt} sq ft Pad`)
-              : (isBn ? `${design.roofFansCount}টি সিলিং ফ্যান · ${design.overhangFt} ফু কার্নিশ` : `${design.roofFansCount} Stir Fans · ${design.overhangFt}ft Roof Overhang`)}
-          </small>
-        </div>
-      </div>
+      {/* Equipment counts, listed once: the selected drinker type only */}
+      <ul className="fp-legend fp-legend--unified">
+        <li><i style={{ background: SHED_PALETTE.light.feeder }} />{t('fpLegendFeeders')}: {feeders}</li>
+        <li><i style={{ background: SHED_PALETTE.light.drinker }} />{drinkerType === 'nipple' ? t('fpLegendNipples') : t('fpLegendBell')}: {shownDrinkers}</li>
+        <li><i className="is-ring" style={{ borderColor: SHED_PALETTE.light.brooder }} />{t('fpLegendBrooders')}: {design.brooderGuardsCount}</li>
+        <li><i style={{ background: SHED_PALETTE.light.fan }} />{t('fpLegendFans')}: {fans}</li>
+        <li><i style={{ background: SHED_PALETTE.light.footbath }} />{t('fpFootbath')}</li>
+        {birdsPerDot > 0 && <li><i className="is-bird" />{t('fpLegendBirds', { n: birdsPerDot })}</li>}
+      </ul>
+      <details className="fp-extras">
+        <summary>{t('fpBroodingExtras')}</summary>
+        <ul className="fp-legend">
+          <li>{t('fpEquipChickTrays')}: {design.chickTraysCount}</li>
+          <li>{t('fpEquipChickDrinkers')}: {design.chickDrinkersCount}</li>
+          <li>{t('fpEquipBrooderGuards')}: {design.brooderGuardsCount}</li>
+          {isEc ? <li>{t('fpLegendPad', { n: design.coolingPadSqFt })}</li> : <li>{t('fpRoofOverhang', { n: design.overhangFt })}</li>}
+        </ul>
+      </details>
 
       {/* Graphical meters or Text guidelines + tick-list for the shed design */}
       <ShedInsights

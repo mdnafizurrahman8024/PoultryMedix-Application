@@ -108,7 +108,8 @@ test('bird markers are capped so 100k birds never freezes the view', () => {
   const big = sceneFor(100000)
   assert.equal(big.meta.birdMarkers, MAX_BIRD_MARKERS)
   assert.equal(big.meta.birdsPerMarker, 250)
-  assert.ok(big.items.length < 700)
+  // Detailed low-poly shed (pillars, trusses, mesh, feeder tubes) stays within a fixed budget.
+  assert.ok(big.items.length < 1200)
 })
 
 test('scenes for 0 / 1 / 85 / 100k birds and garbage input contain no NaN', () => {

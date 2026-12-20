@@ -1,15 +1,17 @@
-import { useEffect, useMemo, useRef } from 'react'
-import { Box, Eye, RotateCcw, ScanLine } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Box, Eye, Home, Pause, Play, RotateCcw, ScanLine } from 'lucide-react'
 import { useLanguage } from '../../context/useLanguage.js'
 import {
   SHED_PALETTE,
   VIEW_PRESETS,
+  autoRotateCamera,
   buildRenderList,
   buildShedScene,
   compassNorthAngle,
   formatFeet,
   orbitCamera,
   panCamera,
+  resolveLabelOverlaps,
   shadeColor,
   zoomCamera,
 } from '../../lib/shed3dScene.js'
@@ -19,10 +21,13 @@ function isDarkTheme() {
   return typeof document !== 'undefined' && document.documentElement?.dataset?.theme === 'dark'
 }
 
+const LABEL_FONT = '700 11px system-ui, -apple-system, "Segoe UI", sans-serif'
+const LABEL_H = 18
+
 function drawLabel(ctx, text, x, y, pal) {
-  ctx.font = '700 11px system-ui, -apple-system, "Segoe UI", sans-serif'
+  ctx.font = LABEL_FONT
   const w = ctx.measureText(text).width + 10
-  const h = 18
+  const h = LABEL_H
   ctx.fillStyle = shadeColor(pal.labelBg, 1, 0.88)
   ctx.strokeStyle = shadeColor(pal.dim, 1, 0.55)
   ctx.lineWidth = 1
@@ -75,11 +80,66 @@ function drawCompass(ctx, view, pal, north, width) {
   ctx.fillText(north, Math.min(width - 6, Math.max(6, lx)), Math.max(6, ly))
 }
 
-function paintScene(ctx, scene, cam, w, h, dark, labels) {
+function drawArrow(ctx, it, pal) {
+  const dx = it.b.x - it.a.x
+  const dy = it.b.y - it.a.y
+  const len = Math.hypot(dx, dy)
+  ctx.strokeStyle = shadeColor(pal[it.color], 1, it.alpha)
+  ctx.lineWidth = it.width
+  ctx.beginPath()
+  ctx.moveTo(it.a.x, it.a.y)
+  ctx.lineTo(it.b.x, it.b.y)
+  ctx.stroke()
+  if (len < 3) return
+  const ux = dx / len
+  const uy = dy / len
+  const size = Math.min(7, 3 + len * 0.25)
+  ctx.fillStyle = shadeColor(pal[it.color], 1, it.alpha)
+  ctx.beginPath()
+  ctx.moveTo(it.b.x + ux * 2, it.b.y + uy * 2)
+  ctx.lineTo(it.b.x - ux * size - uy * size * 0.55, it.b.y - uy * size + ux * size * 0.55)
+  ctx.lineTo(it.b.x - ux * size + uy * size * 0.55, it.b.y - uy * size - ux * size * 0.55)
+  ctx.closePath()
+  ctx.fill()
+}
+
+/** Low-poly bird: body + head (+ comb when large enough); a dot when far away. */
+function drawBird(ctx, it, pal) {
+  const r = it.r
+  ctx.fillStyle = pal.bird
+  ctx.strokeStyle = shadeColor(pal.birdEdge, 1, 0.85)
+  ctx.lineWidth = 0.7
+  if (r < 1.4) {
+    ctx.beginPath()
+    ctx.arc(it.x, it.y, r, 0, Math.PI * 2)
+    ctx.fill()
+    return
+  }
+  ctx.beginPath()
+  if (ctx.ellipse) ctx.ellipse(it.x, it.y, r * 1.25, r * 0.85, 0, 0, Math.PI * 2)
+  else ctx.arc(it.x, it.y, r, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.stroke()
+  const hx = it.x + it.facing * r * 1.05
+  const hy = it.y - r * 0.6
+  ctx.beginPath()
+  ctx.arc(hx, hy, r * 0.55, 0, Math.PI * 2)
+  ctx.fill()
+  ctx.stroke()
+  if (r > 2.2) {
+    ctx.fillStyle = pal.comb
+    ctx.beginPath()
+    ctx.arc(hx, hy - r * 0.5, r * 0.22, 0, Math.PI * 2)
+    ctx.fill()
+  }
+}
+
+function paintScene(ctx, scene, cam, w, h, dark, labels, phase) {
   const pal = SHED_PALETTE[dark ? 'dark' : 'light']
   ctx.fillStyle = pal.bg
   ctx.fillRect(0, 0, w, h)
-  const { list, view } = buildRenderList(scene, cam, w, h)
+  const { list, view } = buildRenderList(scene, cam, w, h, phase)
+  const pending = []
   ctx.lineJoin = 'round'
   ctx.lineCap = 'round'
   for (const it of list) {
@@ -114,10 +174,20 @@ function paintScene(ctx, scene, cam, w, h, dark, labels) {
         ctx.lineWidth = 0.8
         ctx.stroke()
       }
+    } else if (it.type === 'arrow') {
+      drawArrow(ctx, it, pal)
+    } else if (it.type === 'bird') {
+      drawBird(ctx, it, pal)
     } else if (it.type === 'label') {
-      drawLabel(ctx, labels.format(it.key, it.value), it.x, it.y, pal)
+      pending.push(it)
     }
   }
+  // Labels last, nudged apart so "Wall 9 ft" never sits on "Width 25 ft" (or the compass).
+  ctx.font = LABEL_FONT
+  const texts = pending.map((it) => labels.format(it.key, it.value))
+  const boxes = pending.map((it, i) => ({ x: it.x, y: it.y, w: ctx.measureText(texts[i]).width + 10, h: LABEL_H }))
+  const placed = resolveLabelOverlaps(boxes, w, h, [{ x: w - 30, y: 30, w: 46, h: 46 }])
+  placed.forEach((p, i) => drawLabel(ctx, texts[i], p.x, p.y, pal))
   drawCompass(ctx, view, pal, labels.north, w)
 }
 
@@ -125,12 +195,15 @@ function paintScene(ctx, scene, cam, w, h, dark, labels) {
  * True 360° shed view on a <canvas>: drag = rotate, wheel / pinch = zoom, Shift-drag / right-drag /
  * two fingers = pan. Page scroll is blocked only while the wheel is over the canvas.
  */
-export default function Shed3DView({ design, feeders, drinkers }) {
+export default function Shed3DView({ design, feeders, drinkers, drinkerType = 'bell', ventMode }) {
   const { t } = useLanguage()
   const canvasRef = useRef(null)
   const camRef = useRef({ ...VIEW_PRESETS.reset })
-  const stateRef = useRef({ scene: null, labels: null, w: 0, h: 0, dpr: 1, dark: false })
+  const stateRef = useRef({ scene: null, labels: null, w: 0, h: 0, dpr: 1, dark: false, auto: false, visible: true, reduced: false })
   const requestRef = useRef(() => {})
+  const loopRef = useRef(() => {})
+  const [autoRotate, setAutoRotate] = useState(false)
+  const [showRoof, setShowRoof] = useState(true)
 
   const isEc = design.activeType === 'ec'
   const fans = isEc ? design.exhaustFansCount : design.roofFansCount
@@ -149,8 +222,11 @@ export default function Shed3DView({ design, feeders, drinkers }) {
       brooders: design.brooderGuardsCount,
       fans,
       type: design.activeType,
+      drinkerType,
+      ventMode,
+      showRoof,
     }),
-    [design.lengthFt, design.widthFt, design.wallHeightFt, design.ridgeHeightFt, design.overhangFt, design.flockSize, design.brooderGuardsCount, design.activeType, feederCount, drinkerCount, fans],
+    [design.lengthFt, design.widthFt, design.wallHeightFt, design.ridgeHeightFt, design.overhangFt, design.flockSize, design.brooderGuardsCount, design.activeType, feederCount, drinkerCount, fans, drinkerType, ventMode, showRoof],
   )
 
   const labels = useMemo(() => {
@@ -167,18 +243,49 @@ export default function Shed3DView({ design, feeders, drinkers }) {
     if (!canvas) return undefined
     const st = stateRef.current
     let frame = 0
+    let last = 0
+    const media = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null
+    st.reduced = Boolean(media?.matches)
 
-    function paint() {
+    // Fans and airflow move while the canvas is on screen (not with reduced motion); auto-rotate
+    // turns the camera. Nothing runs while the canvas is scrolled away or the tab is hidden.
+    const animating = () => st.visible && !document.hidden && (st.auto || !st.reduced)
+    function paint(now) {
       frame = 0
       const ctx = canvas.getContext('2d')
       if (!ctx || !st.scene || !st.labels || !(st.w > 0) || !(st.h > 0)) return
+      const time = Number.isFinite(now) ? now : performance.now()
+      if (st.auto && last) camRef.current = autoRotateCamera(camRef.current, (time - last) / 1000)
+      last = time
       ctx.setTransform(st.dpr, 0, 0, st.dpr, 0, 0)
-      paintScene(ctx, st.scene, camRef.current, st.w, st.h, st.dark, st.labels)
+      const phase = st.reduced ? 0 : (time / 2000) % 1
+      paintScene(ctx, st.scene, camRef.current, st.w, st.h, st.dark, st.labels, phase)
+      if (animating()) frame = window.requestAnimationFrame(paint)
+      else last = 0
     }
     function request() {
       if (!frame) frame = window.requestAnimationFrame(paint)
     }
     requestRef.current = request
+    loopRef.current = request
+    const io = typeof IntersectionObserver === 'function'
+      ? new IntersectionObserver((entries) => {
+        st.visible = entries.some((e) => e.isIntersecting)
+        if (st.visible) request()
+      })
+      : null
+    io?.observe(canvas)
+    function onVisibility() {
+      if (!document.hidden) request()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    // Any touch / drag / wheel / key on the canvas pauses auto-rotate.
+    function stopAuto() {
+      if (st.auto) {
+        st.auto = false
+        setAutoRotate(false)
+      }
+    }
 
     function resize() {
       const w = canvas.clientWidth
@@ -210,6 +317,7 @@ export default function Shed3DView({ design, feeders, drinkers }) {
     const minDim = () => Math.min(st.w, st.h) || 1
 
     function onPointerDown(e) {
+      stopAuto()
       canvas.setPointerCapture?.(e.pointerId)
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, pan: e.button === 1 || e.button === 2 })
       pinch = null
@@ -245,6 +353,7 @@ export default function Shed3DView({ design, feeders, drinkers }) {
     }
     function onWheel(e) {
       e.preventDefault()
+      stopAuto()
       const lines = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1
       camRef.current = zoomCamera(camRef.current, Math.exp(-e.deltaY * lines * 0.0015))
       request()
@@ -265,6 +374,7 @@ export default function Shed3DView({ design, feeders, drinkers }) {
       const fn = keys[e.key]
       if (!fn) return
       e.preventDefault()
+      stopAuto()
       camRef.current = fn()
       request()
     }
@@ -278,7 +388,12 @@ export default function Shed3DView({ design, feeders, drinkers }) {
     canvas.addEventListener('keydown', onKeyDown)
     return () => {
       if (frame) window.cancelAnimationFrame(frame)
+      frame = 0
       requestRef.current = () => {}
+      loopRef.current = () => {}
+      st.auto = false
+      io?.disconnect()
+      document.removeEventListener('visibilitychange', onVisibility)
       ro?.disconnect()
       mo?.disconnect()
       canvas.removeEventListener('pointerdown', onPointerDown)
@@ -298,12 +413,17 @@ export default function Shed3DView({ design, feeders, drinkers }) {
     requestRef.current()
   }, [scene, labels])
 
+  // Auto-rotate (Play / Pause) runs inside the canvas loop.
+  useEffect(() => {
+    stateRef.current.auto = autoRotate
+    if (autoRotate) loopRef.current()
+  }, [autoRotate])
+
   function applyPreset(name) {
     camRef.current = { ...VIEW_PRESETS[name] }
     requestRef.current()
   }
 
-  const birdsPerMarker = scene.meta.birdsPerMarker
   const presets = [
     ['reset', t('fpViewReset'), RotateCcw],
     ['top', t('fpViewTop'), ScanLine],
@@ -327,24 +447,27 @@ export default function Shed3DView({ design, feeders, drinkers }) {
         aria-label={t('fp3dAria', { length: design.lengthFt, width: design.widthFt, birds: design.flockSize })}
       />
       <div className="fp-3d-toolbar" role="group" aria-label={t('fpViewControls')}>
+        <button
+          type="button"
+          className={`fp-3d-btn${autoRotate ? ' is-active' : ''}`}
+          aria-pressed={autoRotate}
+          onClick={() => setAutoRotate((on) => !on)}
+        >
+          {autoRotate ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
+          <span>{t('fpAutoRotate')}</span>
+        </button>
         {presets.map(([name, label, Icon]) => (
           <button key={name} type="button" className="fp-3d-btn" onClick={() => applyPreset(name)}>
             <Icon size={14} aria-hidden="true" />
             <span>{label}</span>
           </button>
         ))}
+        <button type="button" className={`fp-3d-btn${showRoof ? '' : ' is-active'}`} aria-pressed={!showRoof} onClick={() => setShowRoof((on) => !on)}>
+          <Home size={14} aria-hidden="true" />
+          <span>{showRoof ? t('fpHideRoof') : t('fpShowRoof')}</span>
+        </button>
       </div>
       <p className="fp-3d-hint">{t('fp3dHint')}</p>
-      <ul className="fp-legend">
-        <li><i style={{ background: SHED_PALETTE.light.feeder }} />{t('fpLegendFeeders')}: {feederCount}</li>
-        <li><i style={{ background: SHED_PALETTE.light.drinker }} />{t('fpLegendDrinkers')}: {drinkerCount}</li>
-        <li><i className="is-ring" style={{ borderColor: SHED_PALETTE.light.brooder }} />{t('fpLegendBrooders')}: {design.brooderGuardsCount}</li>
-        <li><i style={{ background: SHED_PALETTE.light.fan }} />{t('fpLegendFans')}: {fans}</li>
-        <li><i style={{ background: SHED_PALETTE.light.footbath }} />{t('fpFootbath')}</li>
-        {birdsPerMarker > 0 && (
-          <li><i className="is-bird" />{t('fpLegendBirds', { n: Math.round(birdsPerMarker * 10) / 10 })}</li>
-        )}
-      </ul>
     </figure>
   )
 }
