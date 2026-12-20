@@ -3547,5 +3547,8 @@
   "fpTip_safe": "Keep your usual biosecurity: footbath, visitor log and clean vehicles.",
   "fpTip_unknown": "Switch the standard or ask your vet about a safe distance for this farm type.",
   "fpRemovePin": "Remove pin",
-  "fpNeighborDeviceOnly": "Your pins are saved on this device only."
+  "fpNeighborDeviceOnly": "Your pins are saved on this device only.",
+  "fpFarmType_sonali": "Sonali",
+  "fpFarmType_duck": "Duck",
+  "fpRegisteredTyped": "Registered {{type}} farm"
 }

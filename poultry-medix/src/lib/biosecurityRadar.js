@@ -139,3 +139,49 @@ export function ringValueLabel(ring, standardId) {
   }
   return `≥ ${fmt(min)}`
 }
+
+/** Farm types a registered farmer profile can carry (get_neighbor_farm_points returns these or null). */
+export const REGISTERED_FARM_TYPES = Object.freeze(['broiler', 'layer', 'sonali', 'duck', 'mixed'])
+export const NEIGHBOR_RPC_RADIUS_KM = 50
+
+/** null / '' / non-numbers → NaN (Number(null) would be 0, a real coordinate). */
+function toCoordinate(v) {
+  return v == null || v === '' ? NaN : Number(v)
+}
+
+/** Rows of get_neighbor_farm_points (already ~150 m-blurred on the server, caller excluded) → map entries. */
+export function registeredFromNeighborRows(rows) {
+  const out = []
+  ;(Array.isArray(rows) ? rows : []).forEach((row, i) => {
+    const lat = toCoordinate(row?.latitude)
+    const lng = toCoordinate(row?.longitude)
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return
+    const type = REGISTERED_FARM_TYPES.includes(row.farm_type) ? row.farm_type : null
+    const count = Math.max(1, Math.trunc(Number(row.farm_count)) || 1)
+    out.push({ id: `reg-${i}`, lat, lng, type, count, source: 'registered' })
+  })
+  return out
+}
+
+/**
+ * Fallback for databases without get_neighbor_farm_points: rows of get_public_farm_location_points.
+ * Precise (consented) points are blurred here and typeless; ~5 km cells within areaKm only add to a count.
+ */
+export function registeredFromLegacyRows(rows, center, own, areaKm = 10) {
+  const points = []
+  let areaFarms = 0
+  ;(Array.isArray(rows) ? rows : []).forEach((row, i) => {
+    const lat = toCoordinate(row?.latitude)
+    const lng = toCoordinate(row?.longitude)
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return
+    if (row.is_precise) {
+      if (own && Math.abs(own.lat - lat) < 1e-6 && Math.abs(own.lng - lng) < 1e-6) return // the user's own farm
+      const b = blurPoint(lat, lng)
+      if (b) points.push({ id: `reg-${i}`, ...b, type: null, count: Math.max(1, Number(row.farm_count) || 1), source: 'registered' })
+    } else {
+      const km = (haversineMeters(center, { lat, lng }) ?? Infinity) / 1000
+      if (km <= areaKm) areaFarms += Number(row.farm_count) || 0
+    }
+  })
+  return { points, areaFarms }
+}

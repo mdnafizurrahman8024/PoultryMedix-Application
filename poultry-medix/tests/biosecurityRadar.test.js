@@ -121,3 +121,55 @@ test('map ring radii: min and dashed max, none for distance-less rings', () => {
   assert.equal(mapRingRadii('lecture').length, 4) // gate has no distance
   assert.ok(mapRingRadii('policy').every((r) => r.meters > 0 && Number.isFinite(r.meters)))
 })
+
+import { readFileSync } from 'node:fs'
+import { registeredFromLegacyRows, registeredFromNeighborRows } from '../src/lib/biosecurityRadar.js'
+
+test('get_neighbor_farm_points rows: type category, count, bad rows dropped', () => {
+  const out = registeredFromNeighborRows([
+    { latitude: 23.8013, longitude: 90.4011, farm_type: 'layer', farm_count: 2 },
+    { latitude: '23.81', longitude: '90.41', farm_type: 'Sonali', farm_count: 1 }, // not a category → null
+    { latitude: 23.82, longitude: 90.42, farm_type: 'duck', farm_count: 0 },
+    { latitude: null, longitude: 90.4, farm_type: 'broiler', farm_count: 1 },
+    { latitude: 123, longitude: 90.4, farm_type: 'broiler', farm_count: 1 },
+  ])
+  assert.equal(out.length, 3)
+  assert.deepEqual(out.map((p) => [p.type, p.count]), [['layer', 2], [null, 1], ['duck', 1]])
+  assert.ok(out.every((p) => p.source === 'registered'))
+  assert.deepEqual(registeredFromNeighborRows(null), [])
+  // sonali / duck neighbours are judged by the general farm-to-farm ring
+  assert.equal(separationRule('guide', 'broiler', 'duck').id, 'commercial')
+})
+
+test('legacy rows: precise blurred + own farm skipped, area cells only counted', () => {
+  const center = { lat: 23.8, lng: 90.4 }
+  const { points, areaFarms } = registeredFromLegacyRows([
+    { latitude: 23.8, longitude: 90.4, farm_count: 1, is_precise: true }, // own farm
+    { latitude: 23.8031, longitude: 90.4022, farm_count: 1, is_precise: true },
+    { latitude: 23.8, longitude: 90.4, farm_count: 4, is_precise: false },
+    { latitude: 24.5, longitude: 90.4, farm_count: 9, is_precise: false }, // > 10 km
+  ], center, { lat: 23.8, lng: 90.4 }, 10)
+  assert.equal(points.length, 1)
+  assert.equal(points[0].type, null)
+  assert.ok(haversineMeters({ lat: 23.8031, lng: 90.4022 }, points[0]) < 110)
+  assert.equal(areaFarms, 4)
+})
+
+test('neighbour migration: server-side blur, consent, signed-in only, no identifiers', () => {
+  const sql = readFileSync(new URL('../supabase/migrations/202612270001_neighbor_farm_points.sql', import.meta.url), 'utf8')
+  const body = sql.replace(/--[^\n]*/g, '')
+  assert.match(body, /security definer/)
+  assert.match(body, /set search_path = public, pg_temp/)
+  assert.match(body, /p\.precise_location_consent/)
+  assert.match(body, /auth\.uid\(\) is not null/)
+  assert.match(body, /p\.id <> auth\.uid\(\)/)
+  assert.match(body, /150\.0 \/ 111320\.0/)
+  assert.match(body, /least\(60\.0, greatest\(1\.0/)
+  assert.match(body, /revoke all on function public\.get_neighbor_farm_points\([^)]*\) from anon/)
+  assert.match(body, /grant execute on function public\.get_neighbor_farm_points\([^)]*\) to authenticated/)
+  const returns = body.slice(body.indexOf('returns table'), body.indexOf('language sql'))
+  for (const leak of ['id', 'full_name', 'phone', 'email', 'farm_name']) {
+    assert.doesNotMatch(returns, new RegExp(`\\b${leak}\\b`))
+  }
+  assert.doesNotMatch(body, /alter table|drop |create policy/i)
+})

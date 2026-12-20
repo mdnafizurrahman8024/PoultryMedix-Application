@@ -8,13 +8,15 @@ import { getCurrentGpsPosition, getProfileCoordinates } from '../../lib/geoLocat
 import { SEPARATION_STANDARD_IDS } from '../../lib/provisionalLectureStandards.js'
 import {
   NEIGHBOR_FARM_TYPES,
-  blurPoint,
+  NEIGHBOR_RPC_RADIUS_KM,
   formatMeters,
   formatMiles,
   haversineMeters,
   mapRingRadii,
   normalizeStandard,
   rankNeighbors,
+  registeredFromLegacyRows,
+  registeredFromNeighborRows,
 } from '../../lib/biosecurityRadar.js'
 import { SourceBadge } from './BiosecurityRadar.jsx'
 import './planner.css'
@@ -81,39 +83,31 @@ export default function NeighborFarmMap({ t, standard, onStandardChange, ownType
   const [pendingType, setPendingType] = useState('broiler')
   const [registered, setRegistered] = useState({ points: [], areaFarms: 0, state: 'idle' })
 
-  // Registered farms: authenticated RPC; precise (owner-consented) points only, snapped to ~150 m.
+  // Registered farms (signed-in only): get_neighbor_farm_points blurs consented pins to ~150 m on the
+  // server and adds the farm type; databases without it fall back to get_public_farm_location_points.
   useEffect(() => {
     if (!center || isGuest || !profile) return undefined
     let cancelled = false
+    const own = saved ? { lat: Number(profile.latitude), lng: Number(profile.longitude) } : null
+    const fail = () => {
+      if (!cancelled) setRegistered({ points: [], areaFarms: 0, state: 'unavailable' })
+    }
     supabase
-      .rpc('get_public_farm_location_points')
+      .rpc('get_neighbor_farm_points', { p_latitude: center.lat, p_longitude: center.lng, p_radius_km: NEIGHBOR_RPC_RADIUS_KM })
       .then(({ data, error }) => {
-        if (cancelled) return
-        if (error || !Array.isArray(data)) {
-          setRegistered({ points: [], areaFarms: 0, state: 'unavailable' })
-          return
+        if (cancelled) return undefined
+        if (!error && Array.isArray(data)) {
+          setRegistered({ points: registeredFromNeighborRows(data), areaFarms: 0, state: 'ready' })
+          return undefined
         }
-        const own = saved ? { lat: Number(profile.latitude), lng: Number(profile.longitude) } : null
-        const points = []
-        let areaFarms = 0
-        data.forEach((row, i) => {
-          const lat = Number(row.latitude)
-          const lng = Number(row.longitude)
-          if (!Number.isFinite(lat) || !Number.isFinite(lng)) return
-          if (row.is_precise) {
-            if (own && Math.abs(own.lat - lat) < 1e-6 && Math.abs(own.lng - lng) < 1e-6) return // the user's own farm
-            const b = blurPoint(lat, lng)
-            if (b) points.push({ id: `reg-${i}`, ...b, type: null, source: 'registered' })
-          } else {
-            const km = (haversineMeters(center, { lat, lng }) ?? Infinity) / 1000
-            if (km <= AREA_CELL_KM) areaFarms += Number(row.farm_count) || 0
-          }
+        return supabase.rpc('get_public_farm_location_points').then((legacy) => {
+          if (cancelled) return
+          if (legacy.error || !Array.isArray(legacy.data)) return fail()
+          const { points, areaFarms } = registeredFromLegacyRows(legacy.data, center, own, AREA_CELL_KM)
+          setRegistered({ points, areaFarms, state: 'ready' })
         })
-        setRegistered({ points, areaFarms, state: 'ready' })
       })
-      .catch(() => {
-        if (!cancelled) setRegistered({ points: [], areaFarms: 0, state: 'unavailable' })
-      })
+      .catch(fail)
     return () => {
       cancelled = true
     }
@@ -149,6 +143,11 @@ export default function NeighborFarmMap({ t, standard, onStandardChange, ownType
     return rankNeighbors(center, [...pins.map((p) => ({ ...p, source: 'pin' })), ...registered.points], { standard: std, ownType })
   }, [center, pins, registered.points, std, ownType])
   const radii = mapRingRadii(std)
+  const farmLabel = (n) => {
+    if (n.source !== 'registered') return t(`fpFarmType_${n.type}`)
+    const base = n.type ? t('fpRegisteredTyped', { type: t(`fpFarmType_${n.type}`) }) : t('fpRegisteredFarm')
+    return n.count > 1 ? `${base} ×${n.count}` : base
+  }
   // Open at a zoom that shows the commercial ring; outer rings (up to 48 km) are reached by zooming out.
   const firstCommercial = radii.find((r) => r.kind === 'commercial')?.meters || 1000
   const zoom = firstCommercial > 1500 ? 13 : firstCommercial > 600 ? 14 : 15
@@ -216,7 +215,7 @@ export default function NeighborFarmMap({ t, standard, onStandardChange, ownType
                   radius={7}
                   pathOptions={{ color: '#0f172a', weight: 1, fillColor: STATUS_COLOR[n.status], fillOpacity: 0.9, dashArray: n.source === 'registered' ? '3 2' : undefined }}
                 >
-                  <Tooltip>{`${n.type ? t(`fpFarmType_${n.type}`) : t('fpRegisteredFarm')} · ${formatMeters(n.meters)}`}</Tooltip>
+                  <Tooltip>{`${farmLabel(n)} · ${formatMeters(n.meters)}`}</Tooltip>
                 </CircleMarker>
               ))}
               {pending && (
@@ -254,7 +253,7 @@ export default function NeighborFarmMap({ t, standard, onStandardChange, ownType
                   <span className="fp-ring-dot" style={{ background: STATUS_COLOR[n.status] }} aria-hidden="true" />
                   <div>
                     <strong>
-                      {n.type ? t(`fpFarmType_${n.type}`) : t('fpRegisteredFarm')} · {formatMeters(n.meters)} ({formatMiles(n.meters)})
+                      {farmLabel(n)} · {formatMeters(n.meters)} ({formatMiles(n.meters)})
                     </strong>
                     <span className={`fp-status is-${n.status}`}>{t(`fpStatus_${n.status}`)}</span>
                     {n.rule && <SourceBadge status={n.rule.status} standard={std} t={t} />}
