@@ -108,6 +108,7 @@ import { requestTelemedicineReferral } from '../lib/uloDirectory.js'
 import { useLanguage } from '../context/useLanguage.js'
 import { useUser } from '../context/user-context.js'
 import './DiseaseHandbook.css'
+import { buildHandbookCitation, handbookAnchor, withHandbookCitation } from '../lib/handbookCitation.js'
 
 const FONT_SCALES = [0.92, 1, 1.12, 1.24]
 const NO_CREDITS = []
@@ -742,8 +743,23 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
     showToast(t(direction === 'redo' ? 'handbookRedone' : 'handbookUndone'), 2200)
   }
 
+  /** Selected text with the Handbook citation footer (chapter, section, anchor, content status). */
+  function citedSelectionText() {
+    if (!floatingToolbar?.text) return ''
+    const chapter = chaptersRaw.find((c) => c.id === floatingToolbar.diseaseId) || null
+    const titleEn = chapter?.title_en || floatingToolbar.diseaseTitleEn
+    const titleBn = chapter?.title_bn || floatingToolbar.diseaseTitleBn
+    const citation = buildHandbookCitation({
+      chapterTitle: isBn ? (titleBn || titleEn) : titleEn,
+      sectionLabel: floatingToolbar.sectionLabel,
+      anchor: handbookAnchor(chapter || { id: floatingToolbar.diseaseId }, floatingToolbar.sectionKey),
+      chapter,
+    }, { verified: t('handbookCiteVerified'), provisional: t('handbookCiteProvisional') })
+    return withHandbookCitation(floatingToolbar.text, citation)
+  }
+
   async function handleCopySelection() {
-    const text = floatingToolbar?.text || ''
+    const text = citedSelectionText()
     if (!text) return
     try {
       await navigator.clipboard.writeText(text)
@@ -764,7 +780,7 @@ export default function DiseaseHandbook({ onConsultVet, onSendToRxBuilder, initi
 
   // Share sheet of the device (phones, some desktops); the button is hidden where there is none.
   async function handleShareSelection() {
-    const text = floatingToolbar?.text || ''
+    const text = citedSelectionText()
     if (!text || typeof navigator === 'undefined' || typeof navigator.share !== 'function') return
     try {
       await navigator.share({ text })

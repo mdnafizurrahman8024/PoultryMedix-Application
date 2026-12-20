@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { AlertTriangle, Info, MapPin, Stethoscope } from 'lucide-react'
 import { supabase } from './lib/supabase.js'
 import { runSmartDiagnosisPipeline, findLocalClinicalMatches, scanPrescription, confirmPrescriptionMedicines, searchMedicineWithdrawal, canonicalDiseaseName } from './lib/ai.js'
-import { auditMedicineOffline } from './lib/knowledgeBase.js'
+import { auditMedicineOffline, autocompleteMedicinesOffline, classifyMedicineOffline } from './lib/knowledgeBase.js'
 import { saveDiagnosisLog, savePrescriptionLog } from './lib/clinicalLogsStore.js'
 import { recordActivity } from './lib/activityStore.js'
 import { isLocalDevGuestAllowed, requestSignIn } from './lib/devAccess.js'
@@ -27,8 +27,8 @@ import Icon from './components/Icon.jsx'
 import VoiceRecorder from './components/VoiceRecorder.jsx'
 import { ENABLE_AUDIO_DIAGNOSIS } from './config/features.js'
 import AiSafetyBanner from './components/AiSafetyBanner.jsx'
-import RxContextForm from './components/RxContextForm.jsx'
-import { isRxContextComplete, loadRxContext, toRxContextPayload } from './lib/rxContext.js'
+import RxContextSheet, { RxPurposePrompt } from './components/RxContextSheet.jsx'
+import { isRxContextComplete, isRxContextReusable, loadRxContext, rxLocationLabel, saveRxContext, toRxContextPayload } from './lib/rxContext.js'
 import RxMedicineCard from './components/RxMedicineCard.jsx'
 import RxConfirmStep from './components/RxConfirmStep.jsx'
 import RxSafeDates from './components/RxSafeDates.jsx'
@@ -81,6 +81,37 @@ function mergeSources(...sourceArrays) {
     }
   }
   return result
+}
+
+const RX_MISSING_KEY = 'poultrymedix:rx-missing-medicines'
+
+/**
+ * "Not in database": one concise card instead of stacked warnings — no withdrawal or ban status is
+ * guessed. Actions: search by generic name, scan the packet, or note the medicine for review.
+ */
+function RxNotFoundCard({ name, t, onSearchGeneric, onScanPacket }) {
+  const [reported, setReported] = useState(false)
+  function report() {
+    try {
+      const list = JSON.parse(localStorage.getItem(RX_MISSING_KEY) || '[]')
+      const next = [{ name, at: new Date().toISOString() }, ...(Array.isArray(list) ? list : [])].slice(0, 50)
+      localStorage.setItem(RX_MISSING_KEY, JSON.stringify(next))
+    } catch { /* storage unavailable */ }
+    setReported(true)
+  }
+  return (
+    <div className="rx-notfound" role="status">
+      <h5>{name ? `${name} — ${t('rxNotFoundTitle')}` : t('rxNotFoundTitle')}</h5>
+      <p>{t('rxNotFoundBody')}</p>
+      <div className="rx-context-chips">
+        <button type="button" className="rx-context-chip" onClick={onSearchGeneric}><Icon name="search" size={14} /> {t('rxNotFoundGeneric')}</button>
+        <button type="button" className="rx-context-chip" onClick={onScanPacket}><Icon name="camera" size={14} /> {t('rxNotFoundScan')}</button>
+        <button type="button" className="rx-context-chip" onClick={report} disabled={reported}>
+          <Icon name={reported ? 'check' : 'alert'} size={14} /> {reported ? t('rxNotFoundReported') : t('rxNotFoundReport')}
+        </button>
+      </div>
+    </div>
+  )
 }
 
 export default function DiagnosisHub({
@@ -150,7 +181,13 @@ export default function DiagnosisHub({
   const [prescriptionResult, setPrescriptionResult] = useState(null)
   const [prescriptionPreview, setPrescriptionPreview] = useState(null)
   const [rxContext, setRxContext] = useState(() => loadRxContext())
-  const [rxContextErrors, setRxContextErrors] = useState(false)
+  // Flock sheet: { purpose: 'scan', file } | { purpose: 'search', query } | { purpose: 'edit' } | null
+  const [rxSheet, setRxSheet] = useState(null)
+  // Antibiotic search waiting for "used on a flock" / "just viewing info": { query } | null
+  const [rxPurpose, setRxPurpose] = useState(null)
+  const [drugInfoOnly, setDrugInfoOnly] = useState(false)
+  const [drugSuggestions, setDrugSuggestions] = useState([])
+  const suggestSeq = useRef(0)
   const [rxMode, setRxMode] = useState(initialRxMode === 'search' ? 'search' : 'scan')
   const [rxDraft, setRxDraft] = useState(null)
   const [rxConfirming, setRxConfirming] = useState(false)
@@ -245,14 +282,46 @@ export default function DiagnosisHub({
     setSaveMessage(databaseSaved ? t('rxSavedCloud') : t('rxSavedDevice'))
   }
 
-  function requireRxContext() {
-    if (isRxContextComplete(rxContext)) {
-      setRxContextErrors(false)
-      return true
+  /** Writes the confirmed flock details, then continues the scan / search that asked for them. */
+  function confirmRxSheet(next) {
+    const pending = rxSheet
+    setRxContext(next)
+    saveRxContext(next)
+    setRxSheet(null)
+    if (pending?.purpose === 'scan' && pending.file) runPrescriptionAnalysis(pending.file, next)
+    if (pending?.purpose === 'search' && pending.query) runSearch(pending.query, true, next)
+  }
+
+  function cancelRxSheet() {
+    // A photo stays staged: its Analyze button opens the flock questions again.
+    setRxSheet(null)
+  }
+
+  function cancelRxPurpose() {
+    setRxPurpose(null)
+  }
+
+  /** Search-box suggestions from the verified offline database only (latest keystroke wins). */
+  function updateDrugQuery(value) {
+    setDrugQuery(value)
+    const seq = ++suggestSeq.current
+    if (value.trim().length < 2) {
+      setDrugSuggestions([])
+      return
     }
-    setRxContextErrors(true)
-    document.querySelector('.rx-context-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    return false
+    autocompleteMedicinesOffline(value)
+      .then((list) => { if (seq === suggestSeq.current) setDrugSuggestions(list) })
+      .catch(() => { if (seq === suggestSeq.current) setDrugSuggestions([]) })
+  }
+
+  function searchByGeneric() {
+    suggestSeq.current += 1
+    setDrugQuery('')
+    setDrugSuggestions([])
+    setDrugSearchResult(null)
+    const input = document.querySelector('.rx-ui-search input')
+    input?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    input?.focus()
   }
 
   /** History hub (Disease & Rx): the medicine check the user was just shown. */
@@ -269,27 +338,49 @@ export default function DiagnosisHub({
     })
   }
 
-  async function runDrugSearch(event) {
-    event?.preventDefault()
-    const query = drugQuery.trim()
-    if (query.length < 2) return
-    if (!requireRxContext()) {
-      setDrugSearchError(t('rxContextRequired'))
-      return
-    }
+  /**
+   * Search: ordinary medicines open at once with no questions; an antibiotic / antimicrobial (from
+   * the verified database) first asks "used on a flock" or "just viewing info".
+   */
+  async function runDrugSearch(picked) {
+    const query = String(typeof picked === 'string' ? picked : drugQuery).trim()
+    if (query.length < 2 || drugSearchLoading) return
+    suggestSeq.current += 1
+    setDrugSuggestions([])
+    if (typeof picked === 'string') setDrugQuery(picked)
+    const kind = await classifyMedicineOffline(query).catch(() => 'unknown')
+    if (kind === 'antimicrobial') setRxPurpose({ query })
+    else runSearch(query, false)
+  }
+
+  function chooseSearchPurpose(query, flock) {
+    setRxPurpose(null)
+    if (!flock) return runSearch(query, false)
+    if (isRxContextReusable(rxContext)) return runSearch(query, true, rxContext)
+    setRxSheet({ purpose: 'search', query })
+  }
+
+  /** flockUse: logged for antibiotic-use surveillance with the flock details; else info only. */
+  async function runSearch(query, flockUse, context = rxContext) {
+    setRxMode('search')
+    setDrugInfoOnly(!flockUse)
     setDrugSearchLoading(true)
     setDrugSearchError('')
     setDrugSearchResult(null)
+    const productionType = flockUse ? context.productionType : ''
     try {
-      const response = await searchMedicineWithdrawal(query, { context: toRxContextPayload(rxContext, language) })
+      const response = await searchMedicineWithdrawal(query, flockUse
+        ? { context: toRxContextPayload(context, language) }
+        : { infoOnly: true, context: { platform: 'web', appLanguage: language === 'bn' ? 'bn' : 'en' } })
       setDrugSearchResult(response.result)
-      recordDrugCheck(query, response.result)
+      if (flockUse) recordDrugCheck(query, response.result)
     } catch (searchError) {
-      // No connection to the gateway: answer from the offline Bangladesh baseline instead.
-      if (searchError instanceof TypeError) {
-        const offline = await auditMedicineOffline(query, { productionType: rxContext.productionType })
+      // No connection, or an older server without info-only lookups: the same verified offline
+      // database answers instead (no online references, nothing logged).
+      if (searchError instanceof TypeError || (!flockUse && searchError?.status === 400)) {
+        const offline = await auditMedicineOffline(query, { productionType })
         setDrugSearchResult(offline)
-        recordDrugCheck(query, offline)
+        if (flockUse) recordDrugCheck(query, offline)
       } else {
         setDrugSearchError(searchError?.message || t('rxSearchFailed'))
       }
@@ -313,6 +404,18 @@ export default function DiagnosisHub({
     } else {
       setPrescriptionPreview(null)
     }
+    if (acceptedFile) {
+      setRxMode('scan')
+      if (rxDraft) cancelPrescriptionDraft()
+      // Photo first, then the flock questions (skipped when reused for the session), then the scan.
+      startPrescriptionAnalysis(acceptedFile)
+    }
+  }
+
+  function startPrescriptionAnalysis(file) {
+    if (!file) return
+    if (isRxContextReusable(rxContext)) runPrescriptionAnalysis(file, rxContext)
+    else setRxSheet({ purpose: 'scan', file })
   }
 
   function removePrescription() {
@@ -328,10 +431,10 @@ export default function DiagnosisHub({
     if (prescriptionCameraInput.current) prescriptionCameraInput.current.value = ''
   }
 
-  async function runPrescriptionAnalysis() {
-    if (!prescription) return
-    if (!requireRxContext()) {
-      setPrescriptionError(t('rxContextRequired'))
+  async function runPrescriptionAnalysis(file = prescription, context = rxContext) {
+    if (!file) return
+    if (!isRxContextComplete(context)) {
+      setRxSheet({ purpose: 'scan', file })
       return
     }
     setPrescriptionLoading(true)
@@ -340,11 +443,11 @@ export default function DiagnosisHub({
     const recordId = crypto.randomUUID()
     let storagePath = null
     try {
-      storagePath = await uploadPrescriptionImage(prescription, recordId)
+      storagePath = await uploadPrescriptionImage(file, recordId)
       // Step 1: read the prescription; the user confirms the names before anything is audited.
-      const result = await scanPrescription(prescription, language, { context: toRxContextPayload(rxContext, language), confirmFirst: true })
+      const result = await scanPrescription(file, language, { context: toRxContextPayload(context, language), confirmFirst: true })
       if (result.stage === 'confirm') {
-        setRxDraft({ ...result, recordId, storagePath, file: prescription })
+        setRxDraft({ ...result, recordId, storagePath, file })
       } else {
         // No medicine could be read: nothing to confirm.
         if (storagePath) await supabase.storage.from('clinical-submissions').remove([storagePath]).catch(() => {})
@@ -1127,50 +1230,27 @@ export default function DiagnosisHub({
 
         {isRxOpen && (
           <div id="prescription-analyzer-panel" className="diagnosis-accordion-panel">
-        {/* Primary actions first, in Disease Check's card look (mint surface, muted icon badges);
-            the flock questions and the how-it-works notes sit below, so nothing needs scrolling. */}
+        {/* Same order as Disease Check: folded safety note, folded "How it checks", the two photo
+            tiles, then the full-width medicine search. Flock questions open in a sheet when needed. */}
+        <div className="rx-ui-safety rx-ui-safety--top"><AiSafetyBanner /></div>
+        <FoldSection id="rx-how" icon={Info} title={t('rxUiHowChecksTitle')} summary={t('rxUiHowSummary')} className="rx-ui-fold">
+          <p className="rx-context-hint">{t('rxUiHowBody')}</p>
+          <p className="rx-dates-prompt"><Icon name="calculator" size={15} /> <span>{t('rxDatesPrompt')}</span></p>
+        </FoldSection>
+
         <div className="rx-ui-actions-card">
-          <div className="rx-ui-actions-head">
-            <h4>{t('rxUiActionsTitle')}</h4>
-            <p>{t('rxUiActionsHint')}</p>
-          </div>
-          <div className="rx-ui-actions" role="group" aria-label={t('rxUiActionsTitle')}>
-            <button
-              type="button"
-              className="rx-ui-action"
-              disabled={prescriptionLoading || Boolean(rxDraft)}
-              onClick={() => {
-                setRxMode('scan')
-                prescriptionCameraInput.current?.click()
-              }}
-            >
+          <div className="rx-ui-actions rx-ui-grid2" role="group" aria-label={t('rxUiActionsTitle')}>
+            <button type="button" className="rx-ui-action" onClick={() => prescriptionCameraInput.current?.click()}>
               <span className="rx-ui-badge rx-ui-badge--scan" aria-hidden="true"><Icon name="camera" size={19} /></span>
               <span className="rx-ui-action__text"><strong>{t('takePhotoScan')}</strong><small>{t('rxUiScanSub')}</small></span>
             </button>
-            <button
-              type="button"
-              className="rx-ui-action"
-              disabled={prescriptionLoading || Boolean(rxDraft)}
-              onClick={() => {
-                setRxMode('scan')
-                prescriptionInput.current?.click()
-              }}
-            >
+            <button type="button" className="rx-ui-action" onClick={() => prescriptionInput.current?.click()}>
               <span className="rx-ui-badge rx-ui-badge--upload" aria-hidden="true"><Icon name="upload" size={19} /></span>
               <span className="rx-ui-action__text"><strong>{t('rxUiUploadTitle')}</strong><small>{t('rxUiUploadSub')}</small></span>
             </button>
-            <button
-              type="button"
-              className={`rx-ui-action${rxMode === 'search' ? ' is-active' : ''}`}
-              aria-pressed={rxMode === 'search'}
-              onClick={() => setRxMode(rxMode === 'search' ? 'scan' : 'search')}
-            >
-              <span className="rx-ui-badge rx-ui-badge--search" aria-hidden="true"><Icon name="search" size={19} /></span>
-              <span className="rx-ui-action__text"><strong>{t('rxModeSearch')}</strong><small>{t('rxUiSearchSub')}</small></span>
-            </button>
           </div>
 
-          {/* Always mounted: the Scan / Upload cards open them from either mode. */}
+          {/* Always mounted: the Scan / Upload tiles open them. */}
           <input
             ref={prescriptionInput}
             className="visually-hidden-input"
@@ -1195,25 +1275,56 @@ export default function DiagnosisHub({
             }}
           />
 
-          {rxMode === 'search' && (
-            <div className="rx-search-panel rx-ui-inline-panel">
-              <form className="rx-search-form" onSubmit={runDrugSearch}>
-                <input
-                  type="search"
-                  value={drugQuery}
-                  maxLength={120}
-                  placeholder={t('rxSearchPlaceholder')}
-                  aria-label={t('rxSearchPlaceholder')}
-                  onChange={(event) => setDrugQuery(event.target.value)}
-                />
-                <button type="submit" className="diagnosis-submit" disabled={drugSearchLoading || drugQuery.trim().length < 2}>
-                  {drugSearchLoading ? <span className="ai-spinner" /> : <Icon name="search" size={16} />}
-                  <span>{t('rxSearchButton')}</span>
-                </button>
-              </form>
-              <p className="rx-context-hint">{t('rxSearchHint')}</p>
-            </div>
+          {isRxContextReusable(rxContext) && (
+            <p className="rx-session-flock">
+              <Icon name="bird" size={15} />
+              <span>{t('rxSheetUsing')}: {[t(`rxPrescriber_${rxContext.prescribedBy}`), t(`rxProduction_${rxContext.productionType}`), rxLocationLabel(rxContext.location, language)].filter(Boolean).join(' · ')}</span>
+              <button type="button" className="rx-sheet-link" onClick={() => setRxSheet({ purpose: 'edit' })}>{t('rxSheetEdit')}</button>
+            </p>
           )}
+
+          <div className="rx-ui-search">
+            <form className="rx-search-form" onSubmit={(event) => { event.preventDefault(); runDrugSearch() }} role="search">
+              <input
+                type="search"
+                value={drugQuery}
+                maxLength={120}
+                placeholder={t('rxSearchPlaceholder')}
+                aria-label={t('rxModeSearch')}
+                aria-autocomplete="list"
+                aria-expanded={drugSuggestions.length > 0}
+                aria-controls="rx-suggest-list"
+                autoComplete="off"
+                onChange={(event) => updateDrugQuery(event.target.value)}
+                onBlur={() => setDrugSuggestions([])}
+                onKeyDown={(event) => { if (event.key === 'Escape') setDrugSuggestions([]) }}
+              />
+              <button type="submit" className="diagnosis-submit" disabled={drugSearchLoading || drugQuery.trim().length < 2}>
+                {drugSearchLoading ? <span className="ai-spinner" /> : <Icon name="search" size={16} />}
+                <span>{t('rxSearchButton')}</span>
+              </button>
+            </form>
+            {drugSuggestions.length > 0 && (
+              <ul className="rx-suggest" id="rx-suggest-list" role="listbox" aria-label={t('rxModeSearch')}>
+                {drugSuggestions.map((item) => (
+                  <li key={`${item.kind}:${item.name}`} role="option" aria-selected="false">
+                    {/* mousedown (not click) so the input's blur does not close the list first */}
+                    <button type="button" onMouseDown={(event) => { event.preventDefault(); runDrugSearch(item.name) }}>
+                      <Icon name={item.kind === 'brand' ? 'pill' : 'search'} size={15} />
+                      <span className="rx-suggest__name">
+                        {item.name}
+                        {item.kind === 'brand' && item.genericNames?.length > 0 && <small>{item.genericNames.join(' + ')}</small>}
+                      </span>
+                      {item.banned
+                        ? <span className="rx-suggest__tag is-banned">{t('rxSuggestBanned')}</span>
+                        : item.antimicrobial && <span className="rx-suggest__tag">{t('rxSuggestAntibiotic')}</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="rx-context-hint">{t('rxSearchHint')}</p>
+          </div>
 
           {rxMode === 'scan' && prescription && (
             <div className="prescription-staged-box rx-ui-inline-panel dark:bg-gray-900/60 dark:border-gray-700">
@@ -1246,35 +1357,14 @@ export default function DiagnosisHub({
                 </button>
               </div>
 
-              <div className="prescription-action-row">
-                <button
-                  type="button"
-                  className="diagnosis-submit prescription-analyze-btn"
-                  onClick={runPrescriptionAnalysis}
-                  disabled={prescriptionLoading || Boolean(rxDraft)}
-                >
-                  {prescriptionLoading ? (
-                    <>
-                      <span className="ai-spinner" />
-                      <span>{language === 'bn' ? 'প্রেসক্রিপশন বিশ্লেষণ হচ্ছে…' : 'Analyzing Prescription…'}</span>
-                    </>
-                  ) : (
-                    <>
-                      <Icon name="stethoscope" size={17} />
-                      <span>{language === 'bn' ? 'প্রেসক্রিপশন বিশ্লেষণ করুন' : 'Analyze Prescription'}</span>
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  className="diagnosis-reset"
-                  onClick={() => prescriptionInput.current?.click()}
-                  disabled={prescriptionLoading || Boolean(rxDraft)}
-                  style={{ fontSize: '13px', padding: '8px 14px' }}
-                >
-                  {language === 'bn' ? 'অন্য ছবি দিন' : 'Change Image'}
-                </button>
-              </div>
+              {!prescriptionLoading && !rxDraft && !prescriptionResult && (
+                <div className="prescription-action-row">
+                  <button type="button" className="diagnosis-submit prescription-analyze-btn" onClick={() => startPrescriptionAnalysis(prescription)}>
+                    <Icon name="stethoscope" size={17} />
+                    <span>{language === 'bn' ? 'প্রেসক্রিপশন বিশ্লেষণ করুন' : 'Analyze Prescription'}</span>
+                  </button>
+                </div>
+              )}
 
               {prescriptionLoading && (
                 <div className="prescription-rag-loading" role="status" style={{ marginTop: '10px' }}>
@@ -1298,8 +1388,25 @@ export default function DiagnosisHub({
             </div>
             <div className="prescription-medicines-list">
               {drugSearchResult.offline && <p className="rx-alert is-info">{t('rxOfflineResult')}</p>}
-              <RxMedicineCard drug={drugSearchResult} t={t} language={language} />
-              <RxSafeDates medicines={[drugSearchResult]} productionType={rxContext.productionType} t={t} language={language} />
+              {drugSearchResult.withdrawalStatus === 'unknown_drug' ? (
+                <RxNotFoundCard
+                  name={drugSearchResult.inputName || drugSearchResult.tradeName || drugQuery}
+                  t={t}
+                  onSearchGeneric={searchByGeneric}
+                  onScanPacket={() => prescriptionCameraInput.current?.click()}
+                />
+              ) : (
+                <>
+                  <RxMedicineCard drug={drugSearchResult} t={t} language={language} />
+                  {drugInfoOnly && drugSearchResult.antimicrobials?.length > 0 && (
+                    <p className="rx-info-note">
+                      <span>{t('rxInfoOnlyNote')}</span>
+                      <button type="button" className="rx-sheet-link" onClick={() => chooseSearchPurpose(drugSearchResult.inputName || drugQuery, true)}>{t('rxPurposeFlock')}</button>
+                    </p>
+                  )}
+                  <RxSafeDates medicines={[drugSearchResult]} productionType={drugInfoOnly ? '' : rxContext.productionType} t={t} language={language} />
+                </>
+              )}
             </div>
           </div>
         )}
@@ -1368,21 +1475,20 @@ export default function DiagnosisHub({
                   {prescriptionResult.message || (language === 'bn' ? 'কোনো ওষুধের নাম নির্ভরযোগ্যভাবে পড়া যায়নি। আরও পরিষ্কার ছবি দিন।' : 'No medicine names could be reliably identified. Please try a clearer image.')}
                 </p>
               )}
-              {prescriptionResult.medicines?.map((drug, index) => (
+              {prescriptionResult.medicines?.map((drug, index) => (drug.withdrawalStatus === 'unknown_drug' ? (
+                <RxNotFoundCard
+                  key={`${drug.inputName || drug.tradeName}-${index}`}
+                  name={drug.inputName || drug.tradeName || ''}
+                  t={t}
+                  onSearchGeneric={searchByGeneric}
+                  onScanPacket={() => prescriptionCameraInput.current?.click()}
+                />
+              ) : (
                 <RxMedicineCard key={`${drug.inputName || drug.tradeName}-${index}`} drug={drug} t={t} language={language} />
-              ))}
-              {prescriptionResult.medicines?.length > 0 && (
-                <RxSafeDates medicines={prescriptionResult.medicines} productionType={rxContext.productionType} t={t} language={language} />
+              )))}
+              {prescriptionResult.medicines?.some((drug) => drug.withdrawalStatus !== 'unknown_drug') && (
+                <RxSafeDates medicines={prescriptionResult.medicines.filter((drug) => drug.withdrawalStatus !== 'unknown_drug')} productionType={rxContext.productionType} t={t} language={language} />
               )}
-            </div>
-
-            <div className="prescription-inline-safety-notice dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-200">
-              <Icon name="alert-triangle" size={16} />
-              <span>
-                {language === 'bn'
-                  ? 'সতর্কতা: অ্যান্টিবায়োটিকের অবশিষ্টাংশ মানবদেহে প্রবেশ রোধে উইথড্রয়াল সময়সীমা মেনে চলা বাধ্যতামূলক। কোনো অবস্থাতেই নিবন্ধিত ভেটেরিনারি চিকিৎসকের প্রেসক্রিপশন ছাড়া অ্যান্টিবায়োটিক ব্যবহার করবেন না।'
-                  : 'Notice: Strictly adhere to withdrawal periods to prevent chemical and antimicrobial residues in human food chains. Never self-prescribe antibiotics without a registered veterinarian’s direct examination.'}
-              </span>
             </div>
 
             <EthicalCareBar
@@ -1393,15 +1499,25 @@ export default function DiagnosisHub({
         )}
         </>)}
 
-        {/* Required before any scan or search: the validation above scrolls here and flags it. */}
-        <RxContextForm value={rxContext} onChange={setRxContext} t={t} language={language} profile={profile} showErrors={rxContextErrors} />
-
-        {/* Secondary guidance, folded to one line each (Disease Check's "How it works" + safety note). */}
-        <FoldSection id="rx-how" icon={Info} title={t('dxHowItWorks')} summary={t('rxUiHowSummary')} className="rx-ui-fold">
-          <p className="rx-context-hint">{t('rxUiHowBody')}</p>
-          <p className="rx-dates-prompt"><Icon name="calculator" size={15} /> <span>{t('rxDatesPrompt')}</span></p>
-        </FoldSection>
-        <div className="rx-ui-safety"><AiSafetyBanner /></div>
+        {rxSheet && (
+          <RxContextSheet
+            initial={rxContext}
+            onConfirm={confirmRxSheet}
+            onCancel={cancelRxSheet}
+            t={t}
+            language={language}
+            profile={profile}
+            sheds={shedsList}
+          />
+        )}
+        {rxPurpose && (
+          <RxPurposePrompt
+            t={t}
+            onFlock={() => chooseSearchPurpose(rxPurpose.query, true)}
+            onInfo={() => chooseSearchPurpose(rxPurpose.query, false)}
+            onCancel={cancelRxPurpose}
+          />
+        )}
           </div>
         )}
       </section>}

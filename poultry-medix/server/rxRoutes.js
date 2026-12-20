@@ -46,8 +46,9 @@ export function parseRxContext(raw, { required = true } = {}) {
   const prescribedBy = PRESCRIBER_TYPES.includes(input.prescribedBy) ? input.prescribedBy : null
   const productionType = PRODUCTION_TYPES.includes(input.productionType) ? input.productionType : null
   const targetDisease = text(input.targetDisease, 300)
-  if (required && (!prescribedBy || !productionType || targetDisease.length < 2)) {
-    return { ok: false, error: 'Tell us who prescribed the medicine, the disease or signs, and the bird type before checking.' }
+  // Required: who gave the medicine and the bird type. Signs / suspected disease are optional.
+  if (required && (!prescribedBy || !productionType)) {
+    return { ok: false, error: 'Tell us who gave the medicine and the bird type before checking.' }
   }
   const location = input.location && typeof input.location === 'object' ? input.location : {}
   const lat = Number(location.latitude)
@@ -512,12 +513,15 @@ export function registerRxRoutes(app, deps) {
     try {
       const query = text(request.body?.query, 120)
       if (query.length < 2) return response.status(400).json({ error: 'Type a medicine (brand or generic) name.' })
-      const parsed = parseRxContext(request.body?.context, { required: true })
+      // infoOnly: a 'just viewing info' lookup — no flock context needed and never written to
+      // prescription_analysis_logs (it is not antibiotic use on a flock).
+      const infoOnly = request.body?.infoOnly === true
+      const parsed = parseRxContext(request.body?.context, { required: !infoOnly })
       if (!parsed.ok) return response.status(400).json({ error: parsed.error, code: 'context_required' })
       const { index, source: kbSource } = await getKnowledgeBase()
       const result = await auditMedicineName(request, { name: query }, parsed.context, 'manual_search', index, [])
-      const saved = await logAnalysis(request, parsed.context, { requestSource: 'manual_search', searchQuery: query, medicines: [result] })
-      return response.json({ saved, query, knowledgeBase: kbSource, result })
+      const saved = infoOnly ? false : await logAnalysis(request, parsed.context, { requestSource: 'manual_search', searchQuery: query, medicines: [result] })
+      return response.json({ saved, infoOnly, query, knowledgeBase: kbSource, result })
     } catch (error) {
       return next(error)
     }

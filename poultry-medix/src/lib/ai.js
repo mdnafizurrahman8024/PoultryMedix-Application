@@ -294,6 +294,7 @@ export async function confirmPrescriptionMedicines({ medicines, context, transcr
 }
 
 /** Manual drug search: one brand or generic name → deterministic match + withdrawal audit. */
-export async function searchMedicineWithdrawal(query, { accessToken, context } = {}) {
-  return postToAiGateway('/api/rx/withdrawal', { query, context }, { accessToken })
+export async function searchMedicineWithdrawal(query, { accessToken, context, infoOnly = false } = {}) {
+  // infoOnly: "just viewing info" — no flock context, never logged as antibiotic use on a flock.
+  return postToAiGateway('/api/rx/withdrawal', infoOnly ? { query, context, infoOnly: true } : { query, context }, { accessToken })
 }

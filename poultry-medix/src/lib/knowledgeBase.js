@@ -5,7 +5,7 @@
  * matches the database seed. Loaded lazily so it does not grow the main bundle.
  * BANNED (DGDA) overrides every withdrawal value.
  */
-import { alert, auditAntimicrobial, buildIndex, matchMedicine, previewMatch, summarizeAudit } from './rxAudit.js'
+import { alert, auditAntimicrobial, autocompleteMedicines, buildIndex, classifyMedicine, matchMedicine, previewMatch, summarizeAudit } from './rxAudit.js'
 
 let snapshotPromise = null
 let indexPromise = null
@@ -18,6 +18,16 @@ export function loadKnowledgeBaseSnapshot() {
 function loadIndex() {
   indexPromise ??= loadKnowledgeBaseSnapshot().then(buildIndex)
   return indexPromise
+}
+
+/** Search-box suggestions from the verified offline database only (see autocompleteMedicines). */
+export async function autocompleteMedicinesOffline(input, options) {
+  return autocompleteMedicines(await loadIndex(), input, options)
+}
+
+/** 'antimicrobial' | 'other' | 'unknown' for a medicine name, from the verified offline database. */
+export async function classifyMedicineOffline(name) {
+  return classifyMedicine(await loadIndex(), name)
 }
 
 /** Finds an antimicrobial by trade name, generic name or synonym (offline, deterministic). */

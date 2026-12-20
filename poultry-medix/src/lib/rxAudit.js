@@ -195,6 +195,61 @@ export function suggestMedicines(index, rawName, { limit = 3 } = {}) {
 }
 
 /**
+ * Live search suggestions from the verified local database ONLY (Bangladesh brand names and
+ * antimicrobial generics / synonyms) — never online or AI guesses. Matching ignores case, extra
+ * spaces, strengths and form words ("Enrocin 10% solution" → "enrocin"): a name whose key starts with
+ * what was typed ranks first, then names with a word starting with it (from 3 characters).
+ * [{ name, kind: 'brand'|'generic', genericNames[], antimicrobial, banned }], best first.
+ * Same rules as the Android autocompleteMedicines (lib/features/rxscan/rx_audit.dart).
+ */
+export function autocompleteMedicines(index, input, { limit = 8 } = {}) {
+  const key = normalizeName(input)
+  if (key.length < 2) return []
+  const compact = key.replace(/ /g, '')
+  const rank = (candidate) => {
+    if (candidate.startsWith(key) || candidate.replace(/ /g, '').startsWith(compact)) return 0
+    if (key.length >= 3 && candidate.split(' ').some((word) => word.startsWith(key))) return 1
+    return null
+  }
+  const found = new Map()
+  const add = (candidateKey, entry) => {
+    const r = rank(candidateKey)
+    if (r === null) return
+    const id = `${entry.kind}:${entry.name.toLowerCase()}`
+    if (!found.has(id) || found.get(id).rank > r) found.set(id, { entry, rank: r })
+  }
+  for (const [tradeKey, product] of index.tradeIndex) {
+    const antimicrobial = product.antimicrobial_slug ? index.antimicrobialsBySlug.get(product.antimicrobial_slug) : null
+    add(tradeKey, {
+      name: index.tradeLabels?.get(tradeKey) || tradeKey,
+      kind: 'brand',
+      genericNames: antimicrobial ? [antimicrobial.generic_name] : (product.generic_label ? [product.generic_label] : []),
+      antimicrobial: Boolean(antimicrobial),
+      banned: antimicrobial?.bd_status === 'banned',
+    })
+  }
+  for (const [genericKey, item] of index.genericIndex) {
+    add(genericKey, { name: item.generic_name, kind: 'generic', genericNames: [item.generic_name], antimicrobial: true, banned: item.bd_status === 'banned' })
+  }
+  return [...found.values()]
+    .sort((a, b) => a.rank - b.rank || a.entry.name.length - b.entry.name.length || a.entry.name.toLowerCase().localeCompare(b.entry.name.toLowerCase()))
+    .slice(0, limit)
+    .map((item) => item.entry)
+}
+
+/**
+ * How a typed / picked medicine name is classed from the verified local database (the audit's own
+ * match): 'antimicrobial' (an antibiotic / antimicrobial generic, DGDA-banned ones included), 'other'
+ * (a listed product with no antimicrobial) or 'unknown' (not in the database — no guess is made).
+ * Only 'antimicrobial' asks whether the check is for a flock.
+ */
+export function classifyMedicine(index, name) {
+  const match = matchMedicine(index, name)
+  if (match.method === 'none') return 'unknown'
+  return match.antimicrobials.length ? 'antimicrobial' : 'other'
+}
+
+/**
  * What the confirmation screen shows for one name: the brand and/or generic it matched, or, for
  * an unclear / misspelled name, the closest suggestions. Shared by the gateway and offline preview.
  */

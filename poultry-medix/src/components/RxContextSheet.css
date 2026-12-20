@@ -1,0 +1,212 @@
+/* Prescription Check flock sheet + antibiotic purpose prompt (RxContextSheet.jsx).
+   Phones: a bottom sheet; tablets / desktop: a centred dialog. Mint card look, light + dark. */
+.rx-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(15, 23, 20, 0.45);
+}
+.rx-sheet {
+  width: 100%;
+  max-width: 560px;
+  max-height: 92vh;
+  max-height: 92dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+  border-radius: 18px 18px 0 0;
+  background: #ffffff;
+  color: #1f2d25;
+  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.18);
+  outline: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.rx-sheet--small { max-width: 420px; }
+@media (min-width: 640px) {
+  .rx-sheet-backdrop { align-items: center; padding: 24px; }
+  .rx-sheet { border-radius: 18px; padding-bottom: 18px; }
+}
+.rx-sheet h3 { margin: 0; font-size: 1.05rem; font-weight: 800; color: #145a3a; }
+.rx-sheet-sub,
+.rx-sheet-head p { margin: 2px 0 0; font-size: 0.82rem; color: #5f6f66; }
+.rx-sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.rx-sheet-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid #d4e0d7;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.rx-sheet-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.rx-sheet-label { font-size: 0.86rem; font-weight: 700; }
+.rx-sheet-label em { font-style: normal; font-weight: 400; color: #6b7a70; }
+.rx-sheet-field input[type='text'],
+.rx-sheet-field select {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid #cfdcd3;
+  border-radius: 10px;
+  background: #ffffff;
+  color: inherit;
+  font: inherit;
+}
+.rx-sheet-field.has-error select,
+.rx-sheet-field.has-error .rx-sheet-grid { outline: 1px solid #b42318; outline-offset: 2px; border-radius: 10px; }
+.rx-sheet-error { margin: 0; font-size: 0.78rem; color: #b42318; }
+.rx-sheet-help { font-size: 0.78rem; color: #8a5a00; }
+.rx-sheet-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.rx-sheet-choice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 46px;
+  padding: 8px 10px;
+  border: 1px solid #cfdcd3;
+  border-radius: 10px;
+  background: #ffffff;
+  color: inherit;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.rx-sheet-choice svg { flex: none; color: #7a8a80; }
+.rx-sheet-choice span { min-width: 0; overflow-wrap: anywhere; }
+.rx-sheet-choice.is-selected { border: 1.6px solid #1e7e53; background: #eef7f0; font-weight: 800; }
+.rx-sheet-choice.is-selected svg { color: #1e7e53; }
+.rx-sheet-sheds { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.rx-sheet-sheds .rx-context-chip { flex: none; white-space: nowrap; }
+.rx-sheet-place { display: flex; align-items: center; gap: 6px; font-size: 0.86rem; min-width: 0; }
+.rx-sheet-place > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.rx-sheet-place .is-muted { color: #6b7a70; }
+.rx-sheet-place svg { flex: none; color: #6b7a70; }
+.rx-sheet-link {
+  flex: none;
+  border: 0;
+  background: none;
+  color: #1e7e53;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 6px 4px;
+}
+.rx-sheet-location-fields { display: flex; flex-direction: column; gap: 8px; }
+.rx-sheet-check { display: flex; align-items: center; gap: 8px; font-size: 0.86rem; cursor: pointer; }
+.rx-sheet-check input { width: 18px; height: 18px; accent-color: #1e7e53; }
+.rx-sheet-actions { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; }
+.rx-sheet-actions--stack { grid-template-columns: 1fr; }
+.rx-sheet-actions .diagnosis-submit,
+.rx-sheet-actions .diagnosis-reset { width: 100%; justify-content: center; }
+
+html[data-theme='dark'] .rx-sheet,
+.dark .rx-sheet { background: #16201b; color: #e3eee7; }
+html[data-theme='dark'] .rx-sheet h3,
+.dark .rx-sheet h3 { color: #8fd9b0; }
+html[data-theme='dark'] .rx-sheet-sub,
+html[data-theme='dark'] .rx-sheet-head p,
+html[data-theme='dark'] .rx-sheet-label em,
+html[data-theme='dark'] .rx-sheet-place .is-muted,
+.dark .rx-sheet-sub,
+.dark .rx-sheet-head p,
+.dark .rx-sheet-label em,
+.dark .rx-sheet-place .is-muted { color: #a3b5aa; }
+html[data-theme='dark'] .rx-sheet-field input[type='text'],
+html[data-theme='dark'] .rx-sheet-field select,
+html[data-theme='dark'] .rx-sheet-choice,
+.dark .rx-sheet-field input[type='text'],
+.dark .rx-sheet-field select,
+.dark .rx-sheet-choice { background: #1b2620; border-color: #34463b; color: #e3eee7; }
+html[data-theme='dark'] .rx-sheet-choice.is-selected,
+.dark .rx-sheet-choice.is-selected { background: #1f3a2c; border-color: #4fbf86; }
+html[data-theme='dark'] .rx-sheet-choice.is-selected svg,
+html[data-theme='dark'] .rx-sheet-link,
+.dark .rx-sheet-choice.is-selected svg,
+.dark .rx-sheet-link { color: #6ee7b7; }
+html[data-theme='dark'] .rx-sheet-close,
+.dark .rx-sheet-close { border-color: #34463b; }
+html[data-theme='dark'] .rx-sheet-error,
+.dark .rx-sheet-error { color: #fca5a5; }
+html[data-theme='dark'] .rx-sheet-help,
+.dark .rx-sheet-help { color: #fcd34d; }
+
+/* Search box autocomplete + not-in-database card + 2-column scan grid (DiagnosisHub Rx panel). */
+.rx-ui-grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.rx-ui-grid2 .rx-ui-action { flex-direction: column; align-items: flex-start; min-height: 128px; }
+.rx-ui-grid2 .rx-ui-action > svg:last-child { display: none; }
+.rx-ui-search { position: relative; margin-top: 12px; }
+.rx-ui-search .rx-search-form { display: flex; gap: 8px; }
+.rx-ui-search .rx-search-form input { flex: 1; min-width: 0; }
+.rx-suggest {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  max-height: 300px;
+  overflow-y: auto;
+  border: 1px solid #cfdcd3;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.12);
+}
+.rx-suggest button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rx-suggest button:hover,
+.rx-suggest button.is-active { background: #eef7f0; }
+.rx-suggest__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.rx-suggest__name small { display: block; font-weight: 400; color: #6b7a70; overflow: hidden; text-overflow: ellipsis; }
+.rx-suggest__tag { flex: none; font-size: 0.72rem; font-weight: 800; color: #8a5a00; }
+.rx-suggest__tag.is-banned { color: #b42318; }
+.rx-notfound { padding: 12px; border: 1px solid #f1d9a7; border-radius: 12px; background: #fffaf0; }
+.rx-notfound h5 { margin: 0 0 4px; font-size: 0.92rem; }
+.rx-notfound p { margin: 0 0 8px; font-size: 0.84rem; }
+.rx-info-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; padding: 8px 10px; border-radius: 10px; background: #eef7f0; font-size: 0.82rem; }
+.rx-info-note span { flex: 1; min-width: 180px; }
+.rx-session-flock { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 0.82rem; color: #5f6f66; }
+.rx-session-flock span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+html[data-theme='dark'] .rx-suggest,
+.dark .rx-suggest { background: #16201b; border-color: #34463b; }
+html[data-theme='dark'] .rx-suggest button:hover,
+html[data-theme='dark'] .rx-suggest button.is-active,
+html[data-theme='dark'] .rx-info-note,
+.dark .rx-suggest button:hover,
+.dark .rx-suggest button.is-active,
+.dark .rx-info-note { background: #1f3a2c; }
+html[data-theme='dark'] .rx-suggest__name small,
+html[data-theme='dark'] .rx-session-flock,
+.dark .rx-suggest__name small,
+.dark .rx-session-flock { color: #a3b5aa; }
+html[data-theme='dark'] .rx-suggest__tag,
+.dark .rx-suggest__tag { color: #fcd34d; }
+html[data-theme='dark'] .rx-suggest__tag.is-banned,
+.dark .rx-suggest__tag.is-banned { color: #fca5a5; }
+html[data-theme='dark'] .rx-notfound,
+.dark .rx-notfound { background: #2a2312; border-color: #6b5520; color: #f3e6c4; }
