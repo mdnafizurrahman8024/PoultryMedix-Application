@@ -3550,5 +3550,7 @@
   "fpNeighborDeviceOnly": "আপনার পিন শুধু এই ডিভাইসে সংরক্ষিত থাকে।",
   "fpFarmType_sonali": "সোনালী",
   "fpFarmType_duck": "হাঁস",
-  "fpRegisteredTyped": "নিবন্ধিত {{type}} খামার"
+  "fpRegisteredTyped": "নিবন্ধিত {{type}} খামার",
+  "fpAppendix12Title": "পরিশিষ্ট ১২ — নিয়মিত উন্নতির চেকলিস্ট",
+  "fpAppendix12Source": "সূত্র: জৈব-নিরাপত্তা লেকচার নোট — পরিশিষ্ট ১২ (অস্থায়ী)। উপরের জৈব-নিরাপত্তা স্কোরে গণনা হয় না।"
 }

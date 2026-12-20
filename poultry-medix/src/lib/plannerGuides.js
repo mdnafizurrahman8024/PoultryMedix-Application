@@ -115,3 +115,27 @@ export const BIOSECURITY_CHECKLIST = Object.freeze([
 ])
 
 export const BIOSECURITY_BARRIERS = Object.freeze(['vehicles', 'visitors', 'pests'])
+
+/** Source label for the Appendix 12 checklist (shown in the UI). */
+export const APPENDIX12_SOURCE = 'Biosecurity Lecture Note — Appendix 12 (Provisional)'
+
+/**
+ * Biosecurity Checklist for Continuous Improvement — Appendix 12 of the biosecurity lecture note
+ * (13 items; the table's first column, GROWER/OWNER, is the farm name, not an item). Its own ids,
+ * so the biosecurity score (BIOSECURITY_CHECKLIST only) is unchanged. Provisional.
+ */
+export const APPENDIX12_CHECKLIST = Object.freeze([
+  { id: 'a12-visitor-quarantine', titleEn: 'Visitor/contractors quarantine record book', titleBn: 'দর্শনার্থী/ঠিকাদারদের কোয়ারেন্টাইন রেকর্ড খাতা' },
+  { id: 'a12-bird-proof', titleEn: 'Sheds bird proof', titleBn: 'শেড পাখি-রোধী' },
+  { id: 'a12-no-wild-entry', titleEn: 'No entry of wild birds/other animals into sheds', titleBn: 'শেডে বন্য পাখি/অন্য প্রাণীর প্রবেশ নেই' },
+  { id: 'a12-footbath', titleEn: 'Disinfectant footbaths at shed doors', titleBn: 'শেডের দরজায় জীবাণুনাশক ফুটবাথ' },
+  { id: 'a12-hand-sanitizer', titleEn: 'Handwash sanitizer at shed entry', titleBn: 'শেডের প্রবেশমুখে হাত ধোয়ার স্যানিটাইজার' },
+  { id: 'a12-rodent', titleEn: 'Shed rodent proof / rodent baiting stations programme', titleBn: 'শেড ইঁদুর-রোধী / ইঁদুরের টোপ স্টেশন কর্মসূচি' },
+  { id: 'a12-surround-clean', titleEn: 'Shed surround clean/tidy', titleBn: 'শেডের চারপাশ পরিষ্কার-পরিচ্ছন্ন' },
+  { id: 'a12-water-treated', titleEn: 'Water supply treated (if other than mains water)', titleBn: 'পানি শোধন করা (সরবরাহ লাইনের পানি না হলে)' },
+  { id: 'a12-no-other-avian', titleEn: 'No other avian species on property', titleBn: 'খামার এলাকায় অন্য কোনো প্রজাতির পাখি নেই' },
+  { id: 'a12-pickup-equipment', titleEn: 'Pick up equipment cleaned daily', titleBn: 'পিকআপ সরঞ্জাম প্রতিদিন পরিষ্কার করা হয়' },
+  { id: 'a12-pickup-clothing', titleEn: 'Pickup personnel clean protective clothing daily', titleBn: 'পিকআপ কর্মীরা প্রতিদিন পরিষ্কার সুরক্ষা পোশাক পরেন' },
+  { id: 'a12-no-feed-spills', titleEn: 'No feed spills', titleBn: 'খাদ্য ছড়িয়ে পড়ে না' },
+  { id: 'a12-dead-bird-disposal', titleEn: 'Secure dead bird disposal (no access to birds or animals)', titleBn: 'মৃত পাখির নিরাপদ নিষ্পত্তি (পাখি বা প্রাণী নাগাল পায় না)' },
+])

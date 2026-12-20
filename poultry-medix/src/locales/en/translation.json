@@ -3550,5 +3550,7 @@
   "fpNeighborDeviceOnly": "Your pins are saved on this device only.",
   "fpFarmType_sonali": "Sonali",
   "fpFarmType_duck": "Duck",
-  "fpRegisteredTyped": "Registered {{type}} farm"
+  "fpRegisteredTyped": "Registered {{type}} farm",
+  "fpAppendix12Title": "Appendix 12 — Checklist for continuous improvement",
+  "fpAppendix12Source": "Source: Biosecurity Lecture Note — Appendix 12 (Provisional). Not counted in the biosecurity score above."
 }

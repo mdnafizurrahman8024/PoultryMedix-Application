@@ -59,7 +59,7 @@ import {
 } from '../lib/mfsPaymentsApp.js'
 import ShedBlueprintVisualizer from './ShedBlueprintVisualizer.jsx'
 import { PLANNER_FIELDS } from '../lib/plannerNumber.js'
-import { BIOSECURITY_CHECKLIST } from '../lib/plannerGuides.js'
+import { APPENDIX12_CHECKLIST, BIOSECURITY_CHECKLIST } from '../lib/plannerGuides.js'
 import PlannerNumberField from './planner/PlannerNumberField.jsx'
 import BiosecurityGraphics from './planner/BiosecurityGraphics.jsx'
 import BiosecurityRadar from './planner/BiosecurityRadar.jsx'
@@ -618,6 +618,15 @@ export default function FarmBlueprint() {
               isBn={isBn}
               Icon={ShieldCheck}
             />
+            <PlannerChecklist
+              title={t('fpAppendix12Title')}
+              items={APPENDIX12_CHECKLIST}
+              checked={checkedBio}
+              onToggle={(id) => toggleChecklistItem(setCheckedBio, id)}
+              isBn={isBn}
+              Icon={ShieldCheck}
+            />
+            <p className="fp-radar-note">{t('fpAppendix12Source')}</p>
             </>
             )}
           </div>
