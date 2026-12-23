@@ -12,13 +12,6 @@ const leadContactLinks = [
 
 const teamMembers = [
   {
-    id: 'sojib',
-    name: 'Md. Sojib Hossain',
-    role: 'Intern Doctor, AMR Researcher, Field Data Collector, Database & Information Collector, Data Management & Validation, Research Documentation, Application Development Support.',
-    bioKey: 'teamBioSojib',
-    image: '/images/sojib.jpeg',
-  },
-  {
     id: 'fathynul',
     name: 'Md Fathynul Islam',
     role: 'Veterinary Student, AMR Researcher, Field Data Collector, Database & Information Collector, Data Management & Validation, Research Documentation, Application Development Support.',

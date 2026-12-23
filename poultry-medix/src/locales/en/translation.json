@@ -314,8 +314,8 @@
   "teamImageTooLarge": "Choose an image that is 2 MB or smaller.",
   "teamImageReadError": "The selected image could not be read.",
   "teamCoMembersTitle": "Co-Members",
-  "teamCoMembersDescription": "Meet the four collaborators supporting this project.",
-  "teamMemberCount": "4 CO-MEMBERS",
+  "teamCoMembersDescription": "Meet the three collaborators supporting this project.",
+  "teamMemberCount": "3 CO-MEMBERS",
   "teamMemberNumber": "MEMBER {number}",
   "teamImagePlaceholder": "Image placeholder",
   "teamMemberImageAlt": "Co-member {number} profile image",
@@ -645,7 +645,6 @@
   "ai_diagnostic": "AI Diagnostic",
   "calculate_dose": "Calculate Dose",
   "take_photo": "Take Photo / Scan",
-  "teamBioSojib": "I'm interested in Microbiology, Poultry, AMR, One Health, Animal Health, Wildlife Conservation, and Entomology.",
   "teamBioFathynul": "Passionate about scientific research, animal health, One Health, wildlife conservation, and human rights.",
   "teamBioTika": "Passionate about scientific research, animal health, One Health, public health, wildlife conservation, and animal rights. I believe animals cannot express their feelings... science should give a voice to those who cannot speak.",
   "roleOptions": {
@@ -1167,7 +1166,6 @@
   "proWorkshopTitle": "Live Expert Q&A & Farm Setup Workshop (Pro)",
   "proWorkshopSubtitle": "Upcoming interactive mentorship sessions hosted by the PoultryMedix Veterinary Team for new and young poultry entrepreneurs.",
   "teamMemberRoles": {
-    "sojib": "Intern Doctor, AMR Researcher, Field Data Collector, Database & Information Collector, Data Management & Validation, Research Documentation, Application Development Support.",
     "fathynul": "Veterinary Student, AMR Researcher, Field Data Collector, Database & Information Collector, Data Management & Validation, Research Documentation, Application Development Support.",
     "tika": "Veterinary Student, AMR Researcher, Field Data Collector, Database & Information Collector, Data Management & Validation, Research Documentation, Application Development Support.",
     "afia-anjum-eisha": "Dedicated and compassionate third-year Doctor of Veterinary Medicine (DVM) student at University of Rajshahi. Operational proficiency assisting in small animal clinical settings, emergency triage, and basic diagnostic procedures."
