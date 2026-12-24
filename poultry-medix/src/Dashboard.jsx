@@ -1771,7 +1771,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
           </>
         ) : activeView === 'blueprint' ? (
           <Suspense fallback={<div className="p-4 text-center">{t('pleaseWait')}</div>}>
-            <FarmBlueprint />
+            <FarmBlueprint liveWeather={weather} />
           </Suspense>
         ) : activeView === 'seminars' ? (
           <Suspense fallback={<div className="p-4 text-center">{t('pleaseWait')}</div>}>

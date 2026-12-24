@@ -86,7 +86,7 @@ function readWorkshopSeatPayments() {
   return map
 }
 
-export default function FarmBlueprint() {
+export default function FarmBlueprint({ liveWeather = null }) {
   const { language, t } = useLanguage()
   const isBn = language === 'bn'
 
@@ -466,6 +466,7 @@ export default function FarmBlueprint() {
           farmType={farmType}
           onFarmTypeChange={handleFarmTypeChange}
           isBn={isBn}
+          liveWeather={liveWeather}
         />
       )}
 
@@ -659,6 +660,7 @@ export default function FarmBlueprint() {
           </button>
         </div>
 
+        {farmType === 'Quail' && <p className="fp-cost-note">{t('fpQuailCostNote')}</p>}
         <div className="blueprint-cost-layout">
           {/* Editable Inputs */}
           <div className="blueprint-cost-inputs dark:bg-gray-900/60 dark:border-gray-700">
@@ -732,7 +734,7 @@ export default function FarmBlueprint() {
               <div>
                 <span>{isBn ? 'মোট প্রয়োজনীয় ৫০ কেজি ফিডের বস্তা' : 'Total 50 kg Feed Bags Needed'}</span>
                 <strong>{costEstimate.feedBagsRounded} <small>{isBn ? 'বস্তা' : 'bags'}</small></strong>
-                <small style={{ display: 'block', fontSize: '11px', color: '#475569' }}>
+                <small className="blueprint-cost-sub">
                   ({costEstimate.totalFeedKg.toLocaleString()} kg · {costEstimate.survivingBirds.toLocaleString()} {isBn ? 'জীবিত পাখি' : 'marketable birds'})
                 </small>
               </div>

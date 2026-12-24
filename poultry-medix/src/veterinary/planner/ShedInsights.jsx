@@ -31,6 +31,7 @@ export default function ShedInsights({
   onUseRecommended,
   outsideTemp,
   onOutsideTempChange,
+  climate,
   checked,
   onToggle,
   isBn,
@@ -41,7 +42,9 @@ export default function ShedInsights({
   const density = stockingDensity({ flock: birds, areaSqFt: design.totalAreaSqFt, sqFtPerBird: design.sqFtPerBird })
   const heat = heatComfort(outsideTemp, farmType)
   const isEc = design.activeType === 'ec'
-  const vent = ventilationAdvice(design.activeType, outsideTemp, isEc ? design.exhaustFansCount : design.roofFansCount)
+  const advice = ventilationAdvice(design.activeType, outsideTemp, isEc ? design.exhaustFansCount : design.roofFansCount)
+  // Same fans, pads and curtains as the 3D shed shows (it also knows the birds' age and the humidity).
+  const vent = climate ? { ...advice, fansOn: isEc ? climate.fansOn : advice.fansOn, padsOn: climate.padsOn, curtainPct: isEc ? null : climate.curtainPct } : advice
   const ratios = [
     ['fpPerFeeder', equipmentRatio(birds, feeders, EQUIPMENT_TARGETS.feeder), EQUIPMENT_TARGETS.feeder],
     ['fpPerDrinker', equipmentRatio(birds, drinkers, EQUIPMENT_TARGETS.drinker), EQUIPMENT_TARGETS.drinker],

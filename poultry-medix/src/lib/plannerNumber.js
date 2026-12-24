@@ -10,8 +10,8 @@
 /** Per-field limits. `step` is the −/+ fine adjuster; caps keep the planner maths and 3D view safe. */
 export const PLANNER_FIELDS = Object.freeze({
   flockSize: Object.freeze({ min: 10, max: 100000, decimals: 0, step: 10 }),
-  fcr: Object.freeze({ min: 0.8, max: 5, decimals: 2, step: 0.05 }),
-  targetWeightKg: Object.freeze({ min: 0.2, max: 10, decimals: 2, step: 0.05 }),
+  fcr: Object.freeze({ min: 0.8, max: 8, decimals: 2, step: 0.05 }),
+  targetWeightKg: Object.freeze({ min: 0.05, max: 10, decimals: 2, step: 0.05 }),
   survivalPct: Object.freeze({ min: 50, max: 100, decimals: 1, step: 1 }),
   docPriceBdt: Object.freeze({ min: 0, max: 1000, decimals: 2, step: 1 }),
   feedBagPriceBdt: Object.freeze({ min: 0, max: 20000, decimals: 2, step: 10 }),

@@ -4,9 +4,11 @@ import {
   VENTILATION_MODES,
   airSpacePerBird,
   airSpaceStatus,
+  coolingPadAreaSqFt,
   defaultVentilationMode,
   fanPlacement,
   normalizeVentilationMode,
+  padLayout,
   shedVolumeCuFt,
   ventilationFlowPaths,
   ventilationPlan,
@@ -18,7 +20,6 @@ import {
   autoRotateCamera,
   buildRenderList,
   buildShedScene,
-  flowDashes,
   resolveLabelOverlaps,
 } from '../src/lib/shed3dScene.js'
 
@@ -88,6 +89,13 @@ test('switching ventilation mode changes the 2D and 3D airflow', () => {
   const ex = ventilationFlowPaths('extraction', dims).paths[0]
   assert.ok(ex[ex.length - 1][0] > ex[0][0])
   assert.equal(ventilationFlowPaths('kings', dims).ducts.length, 2)
+  // Bangladesh's hot-season wind comes from the south: natural and cross flow run south → north.
+  for (const mode of ['natural', 'horizontal']) {
+    const p = ventilationFlowPaths(mode, dims).paths[0]
+    assert.ok(p[0][1] < 0 && p[p.length - 1][1] > 0, mode)
+    const [[, v0], [, v1]] = ventilationPlan(mode).arrows[0]
+    assert.ok(v0 > v1, mode)
+  }
   // Scene meta follows the mode, and a bad mode falls back to the type default.
   assert.equal(buildShedScene({ ...dims, type: 'ec' }).meta.ventMode, 'extraction')
   assert.equal(buildShedScene({ ...dims, type: 'open', ventMode: 'vertical' }).meta.ventMode, 'vertical')
@@ -97,7 +105,7 @@ test('only the selected drinker type is modelled', () => {
   const base = { ...dims, flockSize: 2000, drinkers: 40, feeders: 30 }
   const bell = buildShedScene({ ...base, drinkerType: 'bell' })
   const nipple = buildShedScene({ ...base, drinkerType: 'nipple' })
-  const pipes = (s) => s.items.filter((it) => it.kind === 'line' && it.color === 'pipe' && it.width === 2.2).length
+  const pipes = (s) => s.items.filter((it) => it.key === 'nippleLine').length
   assert.equal(bell.meta.drinkerType, 'bell')
   assert.equal(pipes(bell), 0)
   assert.ok(pipes(nipple) >= 1 && pipes(nipple) <= 4)
@@ -105,30 +113,28 @@ test('only the selected drinker type is modelled', () => {
   assert.equal(buildShedScene({ ...base, drinkers: 0, drinkerType: 'nipple' }).meta.drinkerMarkers, 0)
 })
 
-test('roof can be hidden; fans spin and airflow moves with the phase', () => {
-  const withRoof = buildShedScene({ ...dims, type: 'ec', fans: 4 })
-  const noRoof = buildShedScene({ ...dims, type: 'ec', fans: 4, showRoof: false })
-  const roofs = (s) => s.items.filter((it) => it.fill === 'roof').length
-  assert.equal(roofs(withRoof), 2)
-  assert.equal(roofs(noRoof), 0)
-  const a = buildRenderList(withRoof, VIEW_PRESETS.reset, 400, 300, 0).list
-  const b = buildRenderList(withRoof, VIEW_PRESETS.reset, 400, 300, 0.13).list
+test('fans spin and the air moves with time', () => {
+  const scene = buildShedScene({ ...dims, type: 'ec', fans: 4 })
+  const a = buildRenderList(scene, VIEW_PRESETS.iso, 400, 300, 0).list
+  const b = buildRenderList(scene, VIEW_PRESETS.iso, 400, 300, 0.13).list
   const blades = (l) => l.filter((it) => it.fill === 'fanBlade')
-  assert.equal(blades(a).length, 12)
+  assert.ok(blades(a).length >= 4 * 6)
   assert.notDeepEqual(blades(a)[0].pts, blades(b)[0].pts)
-  assert.ok(a.some((it) => it.type === 'arrow'))
+  assert.ok(a.some((it) => it.type === 'streak'))
   for (const it of [...a, ...b]) assert.ok(Number.isFinite(it.depth))
 })
 
-test('flow dashes stay on the path and survive degenerate input', () => {
-  const path = [[0, 0, 0], [40, 0, 0]]
-  const dashes = flowDashes(path, 0.5)
-  assert.ok(dashes.length > 0)
-  for (const [p, q] of dashes) {
-    assert.ok(p[0] >= 0 && q[0] <= 40 && q[0] > p[0])
-  }
-  assert.deepEqual(flowDashes([[1, 1, 1], [1, 1, 1]], 0.2), [])
-  assert.ok(flowDashes(path, Number.NaN).length > 0)
+test('pad area follows the air the fans pull; the end wall fills first, both sides share the rest', () => {
+  assert.equal(coolingPadAreaSqFt(4), 229) // 4 × 20,000 ft³/min ÷ 350 ft/min
+  assert.equal(coolingPadAreaSqFt(0), 0)
+  assert.equal(coolingPadAreaSqFt(Number.NaN), 0)
+  const small = padLayout({ lengthFt: 100, widthFt: 38, wallHeightFt: 8, padSqFt: 60 })
+  assert.equal(small.sideLengthFt, 0)
+  const big = padLayout({ lengthFt: 132, widthFt: 38, wallHeightFt: 8, padSqFt: 229 })
+  assert.equal(big.endWidthFt, 16) // as far as the door allows
+  assert.ok(big.sideLengthFt > 0 && big.heightFt <= 6)
+  assert.ok(Math.abs(big.areaSqFt - 229) < 1)
+  assert.equal(padLayout({}).areaSqFt, 0)
 })
 
 test('auto-rotate turns the camera and clamps big frame gaps', () => {

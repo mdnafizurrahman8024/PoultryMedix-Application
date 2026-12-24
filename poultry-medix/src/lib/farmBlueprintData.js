@@ -6,7 +6,9 @@
  * Strictly excludes any interest-based loans or financial lending calculations.
  */
 
-export const FLOCK_SIZE_PRESETS = [500, 1000, 3000, 5000]
+import { coolingPadAreaSqFt } from './shedVentilation.js'
+
+export const FLOCK_SIZE_PRESETS = [500, 1000, 2000, 5000]
 
 export const FARM_TYPES = [
   { id: 'Broiler', labelEn: 'Broiler', labelBn: 'ব্রয়লার' },
@@ -14,6 +16,7 @@ export const FARM_TYPES = [
   { id: 'Sonali', labelEn: 'Sonali', labelBn: 'সোনালী' },
   { id: 'Desi / Native', labelEn: 'Desi / Native', labelBn: 'দেশি / নেটিভ' },
   { id: 'Duck', labelEn: 'Duck', labelBn: 'হাঁস' },
+  { id: 'Quail', labelEn: 'Quail', labelBn: 'কোয়েল' },
 ]
 
 // Space allowances (sq ft / bird) aligned with DLS Bangladesh & Cobb/Aviagen Housing Manuals
@@ -23,6 +26,9 @@ const SPACE_SQFT_PER_BIRD = {
   Sonali: { open: 1.2, ec: 1.0 },
   'Desi / Native': { open: 1.75, ec: 1.4 },
   Duck: { open: 2.25, ec: 1.8 },
+  // Deep litter 210–240 cm² per quail (Birsa Agricultural University study); feeder and drinker
+  // counts below still give at least the 2–3 cm feeder space per quail that TNAU recommends.
+  Quail: { open: 0.26, ec: 0.23 },
 }
 
 export function calculateShedDesign({
@@ -38,10 +44,14 @@ export function calculateShedDesign({
   const sqFtPerBird = activeType === 'ec' ? spaceRates.ec : spaceRates.open
   const rawAreaSqFt = Math.round(safeFlock * sqFtPerBird)
 
-  const widthFt = activeType === 'open'
+  const usualWidthFt = activeType === 'open'
     ? (safeFlock <= 150 ? 14 : safeFlock <= 350 ? 18 : safeFlock <= 500 ? 22 : safeFlock <= 1000 ? 25 : 30)
     : (safeFlock <= 500 ? 24 : safeFlock <= 1000 ? 28 : 38)
 
+  // Small birds or flocks: narrow the shed so it stays longer (east–west) than it is wide.
+  const widthFt = rawAreaSqFt / usualWidthFt < usualWidthFt * 1.25
+    ? Math.min(usualWidthFt, Math.max(10, Math.round(Math.sqrt(rawAreaSqFt / 1.6))))
+    : usualWidthFt
   const lengthFt = Math.max(12, Math.ceil(rawAreaSqFt / widthFt / 2) * 2)
   const totalAreaSqFt = widthFt * lengthFt
   const widthM = Number((widthFt * 0.3048).toFixed(1))
@@ -63,9 +73,8 @@ export function calculateShedDesign({
   const exhaustFansCount = activeType === 'ec'
     ? Math.max(2, Math.ceil(safeFlock / 1250))
     : 0
-  const coolingPadSqFt = activeType === 'ec'
-    ? Math.max(40, Math.round((widthFt * 5.5) / 2))
-    : 0
+  // Enough pad for the air the fans pull (see coolingPadAreaSqFt for the sources).
+  const coolingPadSqFt = activeType === 'ec' ? coolingPadAreaSqFt(exhaustFansCount) : 0
   const roofFansCount = activeType === 'open'
     ? Math.max(2, Math.ceil(lengthFt / 25))
     : 0
@@ -120,6 +129,19 @@ export const DAM_COST_DEFAULTS = {
     marketSaleBdtPerKg: 265,
     cycleDays: '60–68',
   },
+  // Quail: weight and feed ratio of Japanese quail at 5 weeks (Islam et al. 2014, BLRI Savar), survival
+  // from 6.66 % chick mortality in 0–5 weeks (Faruque et al. 2018, BLRI). No checked price was found,
+  // so every price starts at 0 and the screen asks the farmer for their own.
+  Quail: {
+    fcr: 5.08,
+    targetWeightKg: 0.1,
+    survivalPct: 93.3,
+    docPriceBdt: 0,
+    feedBagPriceBdt: 0,
+    miscPerBirdBdt: 0,
+    marketSaleBdtPerKg: 0,
+    cycleDays: '35',
+  },
   'Desi / Native': {
     fcr: 3.1,
     targetWeightKg: 1.15,
@@ -164,7 +186,7 @@ export function calculateFcrAndBreakEven({
 }) {
   const birds = Math.max(1, Number(flockSize) || 1000)
   const safeFcr = Math.max(0.5, Number(fcr) || 1.55)
-  const safeWeight = Math.max(0.2, Number(targetWeightKg) || 1.8)
+  const safeWeight = Math.max(0.05, Number(targetWeightKg) || 1.8)
   const safeSurvival = Math.min(100, Math.max(50, Number(survivalPct) || 96))
 
   const survivingBirds = Math.round(birds * (safeSurvival / 100))

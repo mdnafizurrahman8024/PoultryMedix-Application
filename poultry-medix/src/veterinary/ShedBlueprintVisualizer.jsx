@@ -6,8 +6,11 @@ import {
   calculateShedDesign,
 } from '../lib/farmBlueprintData.js'
 import { useLanguage } from '../context/useLanguage.js'
+import { localDigits } from '../lib/plural.js'
 import { PLANNER_FIELDS } from '../lib/plannerNumber.js'
 import { AIR_SPACE_PER_BIRD_CFT } from '../lib/provisionalLectureStandards.js'
+import { BIRD_STAGES } from '../lib/shedBirds.js'
+import { shedClimate } from '../lib/shedClimate.js'
 import { SHED_PALETTE, birdMarkerCount } from '../lib/shed3dScene.js'
 import {
   VENTILATION_MODES,
@@ -15,16 +18,19 @@ import {
   airSpaceStatus,
   defaultVentilationMode,
   normalizeVentilationMode,
+  padLayout,
   ventilationPlan,
 } from '../lib/shedVentilation.js'
 import PlannerNumberField from './planner/PlannerNumberField.jsx'
 import Shed3DView from './planner/Shed3DView.jsx'
+import ShedClimateBar from './planner/ShedClimateBar.jsx'
 import ShedInsights from './planner/ShedInsights.jsx'
 import { usePlannerViewMode } from './planner/usePlannerViewMode.js'
 
 function FloorPlan2D({ design, isBn, ventMode, drinkerType, t }) {
   const isEc = design.activeType === 'ec'
   const plan = ventilationPlan(ventMode)
+  const num = (v) => localDigits(v, isBn ? 'bn' : 'en')
 
   // Scaled shed box inside SVG: preserve aspect ratio cleanly within max 440x155 box
   const maxBoxW = 430
@@ -38,6 +44,12 @@ function FloorPlan2D({ design, isBn, ventMode, drinkerType, t }) {
   const vestibuleW = 38
   const interiorX = startX + vestibuleW
   const interiorW = drawW - vestibuleW - 8
+  // Pads: outside the west end wall on both sides of the door, the rest on both side walls.
+  const pads = isEc && ventMode === 'extraction' ? padLayout({ ...design, padSqFt: design.coolingPadSqFt }) : null
+  const padEndH = pads ? Math.min(drawH * 0.4, (pads.endWidthFt / design.widthFt) * drawH) : 0
+  // In the tunnel shed the entry takes only the middle: a store room there would block the pads.
+  const entryH = pads ? Math.max(34, drawH - 2 * padEndH - 16) : drawH
+  const padSideW = pads ? (pads.sideLengthFt / design.lengthFt) * drawW : 0
 
   // Visual sample counts for crisp blueprint layout (proportional, never cluttered)
   const visibleBrooders = Math.min(4, Math.max(1, Math.min(design.brooderGuardsCount, 4)))
@@ -48,7 +60,7 @@ function FloorPlan2D({ design, isBn, ventMode, drinkerType, t }) {
       <figcaption className="blueprint-svg-caption dark:text-gray-200">
         <span>{isBn ? '২ডি আর্কিটেকচারাল ফ্লোর প্ল্যান (পূর্ব–পশ্চিম অক্ষ)' : '2D Architectural Floor Plan (East–West Axis)'}</span>
         <strong>
-          {design.lengthFt} × {design.widthFt} × {design.wallHeightFt}/{design.ridgeHeightFt} ft ({design.totalAreaSqFt.toLocaleString()} sq ft)
+          {num(`${design.lengthFt} × ${design.widthFt} × ${design.wallHeightFt}/${design.ridgeHeightFt}`)} {t('fpFt')} ({num(design.totalAreaSqFt.toLocaleString())} {t('fpSqFt')})
         </strong>
       </figcaption>
 
@@ -99,7 +111,7 @@ function FloorPlan2D({ design, isBn, ventMode, drinkerType, t }) {
           <line x1={startX + drawW} y1={startY - 22} x2={startX + drawW} y2={startY - 10} stroke="#15803d" strokeWidth="1.5" />
           <rect x={startX + drawW / 2 - 78} y={startY - 26} width="156" height="18" rx="4" fill="#f0fdf4" stroke="#86efac" />
           <text x={startX + drawW / 2} y={startY - 14} textAnchor="middle" fontSize="10" fontWeight="800" fill="#166534">
-            {isBn ? `দৈর্ঘ্য: ${design.lengthFt} ফু (${design.lengthM} মি)` : `L: ${design.lengthFt} ft (${design.lengthM} m)`}
+            {isBn ? `দৈর্ঘ্য: ${num(design.lengthFt)} ফু (${num(design.lengthM)} মি)` : `L: ${design.lengthFt} ft (${design.lengthM} m)`}
           </text>
         </g>
 
@@ -110,7 +122,7 @@ function FloorPlan2D({ design, isBn, ventMode, drinkerType, t }) {
           <line x1={startX - 24} y1={startY + drawH} x2={startX - 12} y2={startY + drawH} stroke="#15803d" strokeWidth="1.5" />
           <rect x="10" y={startY + drawH / 2 - 14} width="74" height="28" rx="4" fill="#f0fdf4" stroke="#86efac" />
           <text x="47" y={startY + drawH / 2 - 2} textAnchor="middle" fontSize="9.5" fontWeight="800" fill="#166534">
-            {isBn ? `প্রস্থ: ${design.widthFt} ফু` : `W: ${design.widthFt} ft`}
+            {isBn ? `প্রস্থ: ${num(design.widthFt)} ফু` : `W: ${design.widthFt} ft`}
           </text>
           <text x="47" y={startY + drawH / 2 + 10} textAnchor="middle" fontSize="8.5" fontWeight="700" fill="#15803d">
             ({design.widthM} m)
@@ -153,7 +165,7 @@ function FloorPlan2D({ design, isBn, ventMode, drinkerType, t }) {
         )}
 
         {/* West Entry Biosecurity Footbath & Feed Store Vestibule */}
-        <rect x={startX} y={startY} width={vestibuleW} height={drawH} fill="#fef3c7" stroke="#d97706" strokeWidth="1.2" />
+        <rect x={startX} y={startY + (drawH - entryH) / 2} width={vestibuleW} height={entryH} fill="#fef3c7" stroke="#d97706" strokeWidth="1.2" />
         <rect x={startX + 4} y={startY + drawH / 2 - 14} width="28" height="28" rx="3" fill="#bbf7d0" stroke="#15803d" strokeWidth="1" />
         <text
           x={startX + 19}
@@ -165,21 +177,20 @@ function FloorPlan2D({ design, isBn, ventMode, drinkerType, t }) {
         >
           DIP
         </text>
-        <text
-          x={startX + 19}
-          y={startY + 14}
-          textAnchor="middle"
-          fontSize="7.5"
-          fontWeight="700"
-          fill="#92400e"
-        >
-          {isBn ? 'স্টোর' : 'FEED'}
-        </text>
-
-        {/* EC cooling pads (west); fans where the ventilation mode puts them (east exhaust / west supply) */}
-        {isEc && (
-          <rect x={startX + vestibuleW - 3} y={startY + 10} width="8" height={drawH - 20} rx="2" fill="#06b6d4" stroke="#0e7490" strokeWidth="1" />
+        {!pads && (
+          <text x={startX + 19} y={startY + 14} textAnchor="middle" fontSize="7.5" fontWeight="700" fill="#92400e">
+            {isBn ? 'স্টোর' : 'FEED'}
+          </text>
         )}
+
+        {/* EC cooling pads (air-intake end, west); fans where the ventilation mode puts them (east exhaust / west supply) */}
+        {pads && [
+          [startX - 9, startY + 4, 8, padEndH],
+          [startX - 9, startY + drawH - 4 - padEndH, 8, padEndH],
+          ...(padSideW > 4 ? [[startX + 4, startY - 9, padSideW, 8], [startX + 4, startY + drawH + 1, padSideW, 8]] : []),
+        ].map(([x, y, w, h], i) => (
+          <rect key={`pad-${i}`} x={x} y={y} width={w} height={h} rx="2" fill="#06b6d4" stroke="#0e7490" strokeWidth="1" />
+        ))}
         {plan.fans === 'east' && (
           <>
             <rect x={startX + drawW - 8} y={startY + 12} width="8" height={drawH - 24} rx="2" fill="#334155" />
@@ -267,7 +278,7 @@ function FloorPlan2D({ design, isBn, ventMode, drinkerType, t }) {
           <rect x="0" y="0" width="256" height="20" rx="5" fill="#ecfdf5" stroke="#6ee7b7" />
           <text x="128" y="13.5" textAnchor="middle" fontSize="9.5" fontWeight="800" fill="#065f46">
             {isBn
-              ? `উচ্চতা: পাশ ${design.wallHeightFt} ফু · মাঝের চূড়া ${design.ridgeHeightFt} ফু`
+              ? `উচ্চতা: পাশ ${num(design.wallHeightFt)} ফু · মাঝের চূড়া ${num(design.ridgeHeightFt)} ফু`
               : `Height (Elevation): Side ${design.wallHeightFt} ft · Center Ridge ${design.ridgeHeightFt} ft`}
           </text>
         </g>
@@ -296,8 +307,10 @@ export default function ShedBlueprintVisualizer({
   farmType,
   onFarmTypeChange,
   isBn,
+  liveWeather,
 }) {
   const { t } = useLanguage()
+  const num = (v) => localDigits(v, isBn ? 'bn' : 'en')
   const [shedMode, setShedMode] = useState('auto')
   const [viewMode, setViewMode] = useState('both') // 'both' | '2d' | '3d'
   const [drinkerType, setDrinkerType] = useState('bell') // 'bell' | 'nipple'
@@ -306,7 +319,11 @@ export default function ShedBlueprintVisualizer({
   // null = follow the recommended count for the flock; a number = the farmer's own equipment.
   const [feedersOverride, setFeedersOverride] = useState(null)
   const [drinkersOverride, setDrinkersOverride] = useState(null)
+  const [feederType, setFeederType] = useState('round') // 'round' | 'linear'
+  const [layerColor, setLayerColor] = useState('brown') // 'brown' | 'white'
+  const [stage, setStage] = useState(2) // 0 brooding · 1 growing · 2 ready for market / laying
   const [outsideTemp, setOutsideTemp] = useState(30)
+  const [humidity, setHumidity] = useState(70)
   const [shedChecked, setShedChecked] = useState(() => new Set())
 
   function toggleShedItem(id) {
@@ -340,10 +357,15 @@ export default function ShedBlueprintVisualizer({
   const defaultVent = defaultVentilationMode(design.activeType)
   const shownDrinkers = drinkerType === 'nipple' ? design.nippleDrinkersCount : drinkers
   const fans = isEc ? design.exhaustFansCount : design.roofFansCount
+  const ageDays = (BIRD_STAGES[farmType] ?? BIRD_STAGES.Broiler)[stage]
+  const climate = useMemo(
+    () => shedClimate({ species: farmType, ageDays, tempC: outsideTemp, humidity, type: design.activeType, fans, ventMode }),
+    [farmType, ageDays, outsideTemp, humidity, design.activeType, fans, ventMode]
+  )
   // Air space = shed volume (gable roof included) ÷ birds; guarded against 0 / NaN.
   const airSpace = airSpacePerBird(design, flockSize)
   const airStatus = airSpaceStatus(airSpace)
-  const airRange = { min: AIR_SPACE_PER_BIRD_CFT.value.min, max: AIR_SPACE_PER_BIRD_CFT.value.max }
+  const airRange = { min: num(AIR_SPACE_PER_BIRD_CFT.value.min), max: num(AIR_SPACE_PER_BIRD_CFT.value.max) }
   const markers = birdMarkerCount(flockSize)
   const birdsPerDot = markers > 0 ? Math.round((flockSize / markers) * 10) / 10 : 0
   const areaM2 = Number.isFinite(design.totalAreaSqM) ? design.totalAreaSqM : Math.round(design.totalAreaSqFt * 0.0929 * 10) / 10
@@ -417,10 +439,10 @@ export default function ShedBlueprintVisualizer({
             <p>
               {isRecommendedEc
                 ? (isBn
-                    ? `বড় ব্যাচের (${flockSize} পাখি) হিট-স্ট্রেস কমাতে ইসি/টানেল শেড উত্তম; চাইলে নিচের বাটনে খোলা শেডের সাথে তুলনা করতে পারেন।`
+                    ? `বড় ব্যাচের (${num(flockSize)} পাখি) হিট-স্ট্রেস কমাতে ইসি/টানেল শেড উত্তম; চাইলে নিচের বাটনে খোলা শেডের সাথে তুলনা করতে পারেন।`
                     : `Recommended for commercial heat control at ${flockSize.toLocaleString()} birds. Toggle below to compare Open-Sided vs. EC dimensions.`)
                 : (isBn
-                    ? `নতুন ও মাঝারি উদ্যোক্তাদের (${flockSize} পাখি) জন্য কম খরচে ও বিদ্যুৎ সাশ্রয়ী খোলামেলা প্রাকৃতিক শেড সবচেয়ে উপযোগী।`
+                    ? `নতুন ও মাঝারি উদ্যোক্তাদের (${num(flockSize)} পাখি) জন্য কম খরচে ও বিদ্যুৎ সাশ্রয়ী খোলামেলা প্রাকৃতিক শেড সবচেয়ে উপযোগী।`
                     : `Lower build cost and electrical resilience for ${flockSize.toLocaleString()} birds. Toggle below to compare with EC / Tunnel specs.`)}
             </p>
           </div>
@@ -451,10 +473,10 @@ export default function ShedBlueprintVisualizer({
       <div className="fp-strip">
         <div className="fp-strip-main">
           <strong>
-            {isEc ? t('fpShedEc') : t('fpShedOpen')} · {design.lengthFt} × {design.widthFt} ft ({design.lengthM} × {design.widthM} m)
+            {isEc ? t('fpShedEc') : t('fpShedOpen')} · {num(design.lengthFt)} × {num(design.widthFt)} ft ({num(design.lengthM)} × {num(design.widthM)} m)
           </strong>
           <span>
-            {design.totalAreaSqFt.toLocaleString()} ft² ({areaM2} m²) · {design.sqFtPerBird} ft²/{isBn ? 'পাখি' : 'bird'} · {t('fpEwAxis')}
+            {num(design.totalAreaSqFt.toLocaleString())} ft² ({num(areaM2)} m²) · {num(design.sqFtPerBird)} ft²/{isBn ? 'পাখি' : 'bird'} · {t('fpEwAxis')}
           </span>
         </div>
         <div className="fp-strip-controls">
@@ -467,7 +489,7 @@ export default function ShedBlueprintVisualizer({
           </div>
           <span className={`fp-air-badge is-${airStatus}`} title={t('fpProvisional')}>
             <Wind size={13} aria-hidden="true" />
-            {t('fpAirSpace')}: {airSpace == null ? t('fpAirSpaceNone') : t('fpAirSpaceValue', { n: airSpace })}
+            {t('fpAirSpace')}: {airSpace == null ? t('fpAirSpaceNone') : t('fpAirSpaceValue', { n: num(airSpace) })}
           </span>
           <div className="blueprint-view-pills" role="group" aria-label={isBn ? 'ভিউ পরিবর্তন' : 'Visualizer layout'}>
             {[
@@ -504,30 +526,60 @@ export default function ShedBlueprintVisualizer({
         </p>
       </div>
 
-      {/* 2D & 3D views */}
-      <div className={`blueprint-visualizer-grid${viewMode !== 'both' ? ' is-single' : ''}`}>
-        {(viewMode === 'both' || viewMode === '2d') && <FloorPlan2D design={design} isBn={isBn} ventMode={ventMode} drinkerType={drinkerType} t={t} />}
+      {/* The 3D shed, its weather right under it, then the 2D plan */}
+      <div className="blueprint-visualizer-grid is-single">
         {(viewMode === 'both' || viewMode === '3d') && (
-          <Shed3DView design={design} feeders={feeders} drinkers={shownDrinkers} drinkerType={drinkerType} ventMode={ventMode} />
+          <Shed3DView
+            design={design}
+            feeders={feeders}
+            feederType={feederType}
+            drinkers={shownDrinkers}
+            drinkerType={drinkerType}
+            ventMode={ventMode}
+            species={farmType}
+            ageDays={ageDays}
+            layerColor={layerColor}
+            climate={climate}
+          />
         )}
+        <ShedClimateBar
+          species={farmType}
+          stage={stage}
+          onStageChange={setStage}
+          layerColor={layerColor}
+          onLayerColorChange={setLayerColor}
+          feederType={feederType}
+          onFeederTypeChange={setFeederType}
+          tempC={outsideTemp}
+          onTempChange={setOutsideTemp}
+          humidity={humidity}
+          onHumidityChange={setHumidity}
+          climate={climate}
+          isEc={isEc}
+          fans={fans}
+          ventMode={ventMode}
+          liveWeather={liveWeather}
+        />
+        {(viewMode === 'both' || viewMode === '2d') && <FloorPlan2D design={design} isBn={isBn} ventMode={ventMode} drinkerType={drinkerType} t={t} />}
       </div>
 
       {/* Equipment counts, listed once: the selected drinker type only */}
       <ul className="fp-legend fp-legend--unified">
-        <li><i style={{ background: SHED_PALETTE.light.feeder }} />{t('fpLegendFeeders')}: {feeders}</li>
-        <li><i style={{ background: SHED_PALETTE.light.drinker }} />{drinkerType === 'nipple' ? t('fpLegendNipples') : t('fpLegendBell')}: {shownDrinkers}</li>
-        <li><i className="is-ring" style={{ borderColor: SHED_PALETTE.light.brooder }} />{t('fpLegendBrooders')}: {design.brooderGuardsCount}</li>
-        <li><i style={{ background: SHED_PALETTE.light.fan }} />{t('fpLegendFans')}: {fans}</li>
-        <li><i style={{ background: SHED_PALETTE.light.footbath }} />{t('fpFootbath')}</li>
-        {birdsPerDot > 0 && <li><i className="is-bird" />{t('fpLegendBirds', { n: birdsPerDot })}</li>}
+        <li><i style={{ background: SHED_PALETTE.day.feeder }} />{t('fpLegendFeeders')}: {num(feeders)}</li>
+        <li><i style={{ background: SHED_PALETTE.day.drinker }} />{drinkerType === 'nipple' ? t('fpLegendNipples') : t('fpLegendBell')}: {num(shownDrinkers)}</li>
+        <li><i className="is-ring" style={{ borderColor: SHED_PALETTE.day.heat }} />{t('fpLegendBrooders')}: {num(design.brooderGuardsCount)}</li>
+        <li><i style={{ background: SHED_PALETTE.day.fanHub }} />{t('fpLegendFans')}: {num(fans)}</li>
+        <li><i style={{ background: SHED_PALETTE.day.footbath }} />{t('fpFootbath')}</li>
+        {isEc && <li><i style={{ background: SHED_PALETTE.day.pad }} />{t('fpLegendPad', { n: num(design.coolingPadSqFt) })}</li>}
+        {birdsPerDot > 0 && <li><i className="is-bird" />{t('fpLegendBirds', { n: num(birdsPerDot) })}</li>}
       </ul>
       <details className="fp-extras">
         <summary>{t('fpBroodingExtras')}</summary>
         <ul className="fp-legend">
-          <li>{t('fpEquipChickTrays')}: {design.chickTraysCount}</li>
-          <li>{t('fpEquipChickDrinkers')}: {design.chickDrinkersCount}</li>
-          <li>{t('fpEquipBrooderGuards')}: {design.brooderGuardsCount}</li>
-          {isEc ? <li>{t('fpLegendPad', { n: design.coolingPadSqFt })}</li> : <li>{t('fpRoofOverhang', { n: design.overhangFt })}</li>}
+          <li>{t('fpEquipChickTrays')}: {num(design.chickTraysCount)}</li>
+          <li>{t('fpEquipChickDrinkers')}: {num(design.chickDrinkersCount)}</li>
+          <li>{t('fpEquipBrooderGuards')}: {num(design.brooderGuardsCount)}</li>
+          {!isEc && <li>{t('fpRoofOverhang', { n: num(design.overhangFt) })}</li>}
         </ul>
       </details>
 
@@ -548,6 +600,7 @@ export default function ShedBlueprintVisualizer({
         }}
         outsideTemp={outsideTemp}
         onOutsideTempChange={setOutsideTemp}
+        climate={climate}
         checked={shedChecked}
         onToggle={toggleShedItem}
         isBn={isBn}
@@ -557,8 +610,8 @@ export default function ShedBlueprintVisualizer({
       <div className="blueprint-compare-note dark:bg-gray-900/40 dark:border-gray-700 dark:text-gray-300">
         <span>
           <strong>{isBn ? 'তুলনা: ' : 'Design Comparison: '}</strong>
-          {isBn ? 'খোলামেলা শেড' : 'Open-Sided'}: {openComparison.lengthFt}×{openComparison.widthFt} ft ({openComparison.totalAreaSqFt} sq ft) ·{' '}
-          {isBn ? 'ইসি / টানেল শেড' : 'EC Tunnel'}: {ecComparison.lengthFt}×{ecComparison.widthFt} ft ({ecComparison.totalAreaSqFt} sq ft)
+          {isBn ? 'খোলামেলা শেড' : 'Open-Sided'}: {num(`${openComparison.lengthFt}×${openComparison.widthFt}`)} {t('fpFt')} ({num(openComparison.totalAreaSqFt)} {t('fpSqFt')}) ·{' '}
+          {isBn ? 'ইসি / টানেল শেড' : 'EC Tunnel'}: {num(`${ecComparison.lengthFt}×${ecComparison.widthFt}`)} {t('fpFt')} ({num(ecComparison.totalAreaSqFt)} {t('fpSqFt')})
         </span>
         <small>
           {isBn

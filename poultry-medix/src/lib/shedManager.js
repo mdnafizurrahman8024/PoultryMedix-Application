@@ -80,7 +80,7 @@ export function formatPlacementDateInput(timestamp) {
  */
 export function getIdealEnvironmentTargets(species = 'Broiler', rawAgeDays = 1) {
   const ageDays = Math.max(1, Math.floor(Number(rawAgeDays) || 1))
-  const normalizedSpecies = SHED_SPECIES.some((s) => s.id === species) ? species : 'Broiler'
+  const normalizedSpecies = species === 'Quail' || SHED_SPECIES.some((s) => s.id === species) ? species : 'Broiler'
 
   let minTempC
   let maxTempC
@@ -110,6 +110,15 @@ export function getIdealEnvironmentTargets(species = 'Broiler', rawAgeDays = 1) 
       stageLabel = 'Week 3+ (Grower / Adult)'
       stageLabelBn = 'সপ্তাহ ৩+ (গ্রোয়ার / পূর্ণবয়স্ক)'
     }
+  } else if (normalizedSpecies === 'Quail') {
+    // Brooder 37 °C at first, about 2.7 °C less every week up to 4 weeks (TNAU, quail care and
+    // management); published comfort ranges for grown Japanese quail lie between 18 and 26 °C.
+    minRh = 50
+    maxRh = 65
+    const week = Math.min(5, Math.ceil(ageDays / 7))
+    ;[minTempC, maxTempC] = [[34, 37], [32, 34], [29, 32], [26, 29], [18, 26]][week - 1]
+    stageLabel = week < 5 ? `Week ${week} (Quail Brooding)` : 'Week 5+ (Adult Quail)'
+    stageLabelBn = week < 5 ? `সপ্তাহ ${'০১২৩৪'[week]} (কোয়েলের ব্রুডিং)` : 'সপ্তাহ ৫+ (পূর্ণবয়স্ক কোয়েল)'
   } else if (normalizedSpecies === 'Pigeon') {
     minRh = 50
     maxRh = 65

@@ -134,9 +134,9 @@ html[data-theme="dark"] .fp-number-hint.is-clamped {
 .fp-3d-canvas {
   display: block;
   width: 100%;
-  aspect-ratio: 4 / 3;
-  max-height: 520px;
-  border-radius: 10px;
+  aspect-ratio: 16 / 10;
+  max-height: 620px;
+  border-radius: 12px;
   touch-action: none;
   cursor: grab;
   outline: none;
@@ -184,6 +184,272 @@ html[data-theme="dark"] .fp-3d-btn {
   border-color: #334155;
   background: #132219;
   color: #6ee7b7;
+}
+
+.fp-3d-btn.is-active {
+  border-color: #1e7e53;
+  background: #1e7e53;
+  color: #ffffff;
+}
+
+html[data-theme="dark"] .fp-3d-btn.is-active {
+  border-color: #34d399;
+  background: #34d399;
+  color: #052e1c;
+}
+
+.fp-3d-btn:focus-visible,
+.fp-climate button:focus-visible {
+  outline: 2px solid #1e7e53;
+  outline-offset: 2px;
+}
+
+/* Full screen: only the shed; the controls fade while the pointer rests. */
+.fp-3d-card.is-full {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+.fp-3d-card.is-full .fp-3d-canvas {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+
+.fp-3d-card.is-full .blueprint-svg-caption,
+.fp-3d-card.is-full .fp-3d-hint {
+  display: none;
+}
+
+.fp-3d-card.is-full .fp-3d-toolbar {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  left: 16px;
+  justify-content: center;
+  transition: opacity 200ms ease-out;
+}
+
+.fp-3d-card.is-full.is-idle .fp-3d-toolbar:not(:focus-within) {
+  opacity: 0;
+}
+
+.fp-3d-card.is-full.is-idle {
+  cursor: none;
+}
+
+@media (max-width: 640px) {
+  .fp-3d-canvas {
+    aspect-ratio: 1 / 1;
+  }
+
+  .fp-3d-toolbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+  }
+
+  .fp-3d-card.is-full .fp-3d-toolbar {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
+  /* First in the row: it must not hide at the end of the sideways scroll. */
+  .fp-3d-btn--full {
+    order: -1;
+  }
+
+  .fp-3d-btn {
+    flex: 0 0 auto;
+    min-height: 40px;
+  }
+}
+
+.fp-cost-note {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #fdf6e0;
+  color: #713f12;
+  font-size: 13px;
+}
+
+html[data-theme="dark"] .fp-cost-note {
+  background: #33290f;
+  color: #fde68a;
+}
+
+/* Bird age, weather and feeder choice for the 3D shed */
+.fp-climate {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid #dbe7de;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.fp-climate-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+}
+
+.fp-climate-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.fp-climate-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.fp-climate-slider {
+  display: grid;
+  grid-template-columns: auto minmax(120px, 200px) 56px;
+  align-items: center;
+  gap: 12px;
+}
+
+.fp-climate-slider input {
+  width: 100%;
+  accent-color: #1e7e53;
+}
+
+.fp-climate-slider output {
+  color: #14532d;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.fp-climate-quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fp-climate-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #edf7f0;
+  color: #14532d;
+  font-size: 13px;
+}
+
+@media (max-width: 560px) {
+  .fp-climate {
+    padding: 12px;
+  }
+
+  .fp-climate-field,
+  .fp-climate-slider {
+    width: 100%;
+  }
+
+  .fp-climate-slider {
+    grid-template-columns: 112px minmax(0, 1fr) 48px;
+    gap: 8px;
+  }
+
+  .fp-climate-slider output {
+    text-align: end;
+  }
+
+  .fp-climate .fp-seg {
+    display: flex;
+    width: 100%;
+  }
+
+  .fp-climate .fp-seg button {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 4px 6px;
+    font-size: 12px;
+  }
+}
+
+.fp-climate-status.is-cold {
+  background: #eaf4fb;
+  color: #0c4a6e;
+}
+
+.fp-climate-status.is-low {
+  background: #fdf6e0;
+  color: #713f12;
+}
+
+.fp-climate-status.is-medium {
+  background: #fdeede;
+  color: #7c2d12;
+}
+
+.fp-climate-status.is-high {
+  background: #fdeaea;
+  color: #7f1d1d;
+}
+
+html[data-theme="dark"] .fp-climate {
+  border-color: #2a3b2e;
+  background: #141f18;
+}
+
+html[data-theme="dark"] .fp-climate-label {
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .fp-climate-slider output {
+  color: #d1fae5;
+}
+
+html[data-theme="dark"] .fp-climate-status {
+  background: #14301f;
+  color: #bbf7d0;
+}
+
+html[data-theme="dark"] .fp-climate-status.is-cold {
+  background: #10293b;
+  color: #bae6fd;
+}
+
+html[data-theme="dark"] .fp-climate-status.is-low {
+  background: #33290f;
+  color: #fde68a;
+}
+
+html[data-theme="dark"] .fp-climate-status.is-medium {
+  background: #3a2110;
+  color: #fed7aa;
+}
+
+html[data-theme="dark"] .fp-climate-status.is-high {
+  background: #3b1616;
+  color: #fecaca;
 }
 
 .fp-3d-hint {
@@ -819,7 +1085,7 @@ html[data-theme="dark"] .fp-3d-btn.is-active {
 }
 
 .fp-seg button.is-active {
-  background: #0369a1;
+  background: #1e7e53;
   color: #ffffff;
 }
 
@@ -902,8 +1168,8 @@ html[data-theme="dark"] .fp-3d-btn.is-active {
 }
 
 .fp-vent-chip.is-active {
-  border-color: #0284c7;
-  background: #0284c7;
+  border-color: #1e7e53;
+  background: #1e7e53;
   color: #ffffff;
 }
 
@@ -954,8 +1220,8 @@ html[data-theme="dark"] .fp-vent-title {
 }
 
 html[data-theme="dark"] .fp-seg {
-  border-color: #334155;
-  background: #0f172a;
+  border-color: #2a3b2e;
+  background: #0f1812;
 }
 
 html[data-theme="dark"] .fp-seg button {
@@ -963,8 +1229,8 @@ html[data-theme="dark"] .fp-seg button {
 }
 
 html[data-theme="dark"] .fp-seg button.is-active {
-  background: #38bdf8;
-  color: #082f49;
+  background: #6ee7b7;
+  color: #0b1a12;
 }
 
 html[data-theme="dark"] .fp-air-badge {
@@ -992,13 +1258,13 @@ html[data-theme="dark"] .fp-vent-chip {
 }
 
 html[data-theme="dark"] .fp-vent-chip.is-active {
-  border-color: #38bdf8;
-  background: #38bdf8;
-  color: #082f49;
+  border-color: #6ee7b7;
+  background: #6ee7b7;
+  color: #0b1a12;
 }
 
 html[data-theme="dark"] .fp-legend--unified {
-  background: #0f172a;
+  background: #141f18;
 }
 
 html[data-theme="dark"] .fp-extras summary {
@@ -1246,3 +1512,82 @@ html[data-theme="dark"] .fp-status.is-caution { color: #fbbf24; }
 html[data-theme="dark"] .fp-status.is-safe { color: #4ade80; }
 html[data-theme="dark"] .fp-status.is-unknown { color: #94a3b8; }
 html[data-theme="dark"] .fp-neighbor-btn { background: #22c55e; color: #052e16; }
+
+/* ---------------------------------------------------------------- Farm Planner cards in the dark theme
+   Their text already turned light there, but the cards themselves stayed white. */
+html[data-theme="dark"] .blueprint-card {
+  border-color: #2a3b2e;
+  background: #0f1812;
+}
+
+html[data-theme="dark"] .blueprint-svg-card,
+html[data-theme="dark"] .blueprint-spec-tile,
+html[data-theme="dark"] .blueprint-compare-note,
+html[data-theme="dark"] .blueprint-distance-card,
+html[data-theme="dark"] .blueprint-zone-card,
+html[data-theme="dark"] .blueprint-risk-scanner,
+html[data-theme="dark"] .blueprint-cost-inputs,
+html[data-theme="dark"] .blueprint-cost-outputs,
+html[data-theme="dark"] .blueprint-checklist-panel,
+html[data-theme="dark"] .blueprint-workshop-card {
+  border-color: #2a3b2e;
+  background: #141f18;
+}
+
+html[data-theme="dark"] .blueprint-recommend-bar {
+  border-color: #1f5136;
+  background: #12281b;
+}
+
+html[data-theme="dark"] .blueprint-svg-caption,
+html[data-theme="dark"] .blueprint-compare-note,
+html[data-theme="dark"] .blueprint-distance-card strong,
+html[data-theme="dark"] .blueprint-zone-card strong,
+html[data-theme="dark"] .blueprint-layer-note {
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .blueprint-view-pills button.is-active,
+html[data-theme="dark"] .blueprint-mode-toggle button.is-active {
+  background: #6ee7b7;
+  color: #0b1a12;
+}
+
+html[data-theme="dark"] .blueprint-risk-result.is-danger {
+  border-color: #7f1d1d;
+  background: #3a1717;
+}
+
+html[data-theme="dark"] .blueprint-risk-result.is-caution {
+  border-color: #78500f;
+  background: #33260d;
+}
+
+html[data-theme="dark"] .blueprint-risk-result.is-clear {
+  border-color: #1f5136;
+  background: #12281b;
+}
+
+.blueprint-cost-sub {
+  display: block;
+  font-size: 11px;
+  color: #475569;
+}
+
+html[data-theme="dark"] .blueprint-cost-outputs small {
+  color: #a3b3a7;
+}
+
+html[data-theme="dark"] .blueprint-cost-breakdown > div.is-margin-pos strong {
+  color: #6ee7b7;
+}
+
+html[data-theme="dark"] .blueprint-cost-breakdown > div.is-margin-neg strong {
+  color: #fca5a5;
+}
+
+/* The app-wide input colour is lighter than the box around it. */
+html[data-theme="dark"] .fp-number .fp-number-box input:not([type="file"]):not([type="checkbox"]) {
+  background: transparent;
+  color: #e2e8f0;
+}

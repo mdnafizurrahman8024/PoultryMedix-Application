@@ -15,6 +15,7 @@ export const COMFORT_BANDS = Object.freeze({
   Layer: Object.freeze([18, 22]),
   Sonali: Object.freeze([18, 22]),
   'Desi / Native': Object.freeze([18, 26]),
+  Quail: Object.freeze([18, 26]),
   Duck: Object.freeze([18, 24]),
 })
 

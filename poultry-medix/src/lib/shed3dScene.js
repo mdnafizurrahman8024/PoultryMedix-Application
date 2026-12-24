@@ -3,47 +3,69 @@
  * Mirrored line-for-line by Flutter lib/features/farm/planner/shed3d_scene.dart so the phone and the
  * web draw the same scene from the same camera.
  *
- *  1. buildShedScene(design) → world-space primitives (feet; x = East, y = North, z = up).
- *  2. buildRenderList(scene, camera, w, h) → orbit camera, perspective projection, cut-away walls
- *     (faces turned to the camera fade out) and a painter's-algorithm sort (layer, then far → near).
+ *  1. buildShedScene(design) → world-space primitives (feet; x = East, y = North, z = up; z 0 = litter).
+ *  2. buildRenderList(scene, camera, w, h, time) → orbit camera, perspective projection, cut-away
+ *     (walls and roof slope turned to the camera fade) and a painter's-algorithm sort.
  *  3. A thin renderer (web <canvas> / Flutter CustomPainter) strokes and fills the list as is.
  *
- * Animated parts (spinning fan blades, moving airflow dashes) are expanded per frame from a phase
- * 0..1, so a frame never rebuilds the static scene. Everything is clamped so phones stay smooth.
+ * Moving parts (fan blades, water on the pads, air, birds) are worked out per frame from the time in
+ * seconds, so a frame never rebuilds the static scene. Every count is capped so phones stay smooth.
+ *
+ * Shed facts and their sources:
+ *  - Low solid wall up to 1 m with 18 mm wire mesh above it, corrugated steel roof, overhang ≥ 0.5 m,
+ *    floor ≥ 150 mm above the ground, one bulb per 15 m² about 2.2 m up, curtain rolled on a pole
+ *    under the eave: FAO, Rural structures in the tropics (i2433e), poultry housing.
+ *  - Open sides with wire net and polythene curtains, foot bath at the door: broiler shed notes of
+ *    Sher-e-Bangla Agricultural University (Dhaka).
+ *  - East–west long axis, closed end walls, pan level with the birds' backs and at most one-third
+ *    full: FAO, Small-scale poultry production (Y5169E). The same book advises against ridge
+ *    ventilation in open sheds with free cross-flow, FAO i2433e expects it for layers: it is drawn as
+ *    an option, not as a rule.
+ *  - Pads on the end wall farthest from the fans, the rest across from each other on the side walls,
+ *    at most 6 ft high: University of Kentucky, Poultry Production Manual ch. 9.
  */
-import { fanPlacement, normalizeVentilationMode, ventilationFlowPaths } from './shedVentilation.js'
+import { fanPlacement, normalizeVentilationMode, padLayout, ventilationFlowPaths } from './shedVentilation.js'
+import { birdBackHeight, birdScale, buildFlock, isBrooding, normalizeHeat, normalizeSpecies, projectBird, hash01 } from './shedBirds.js'
 
-export const MAX_BIRD_MARKERS = 400
-export const MAX_FEEDER_MARKERS = 60
-export const MAX_DRINKER_MARKERS = 60
-export const MAX_BROODERS = 12
+export const MAX_BIRD_MARKERS = 1600
+export const MAX_FEEDER_MARKERS = 48
+export const MAX_DRINKER_MARKERS = 36
+export const MAX_NIPPLE_MARKERS = 90
+export const MAX_BROODERS = 10
 export const MAX_FANS = 8
-export const MAX_PILLARS_PER_SIDE = 30
-export const MAX_NIPPLE_MARKERS = 80
-export const MAX_FLOW_DASHES = 12
-/** Auto-rotate speed: one full turn in 15 s. */
-export const AUTO_ROTATE_DEG_PER_SEC = 24
-export const PITCH_MIN = 5
+export const MAX_LIGHTS = 24
+export const MAX_BAYS = 16
+/** Auto-rotate speed: one full turn in 30 s, calm enough for a screen recording. */
+export const AUTO_ROTATE_DEG_PER_SEC = 12
+export const PITCH_MIN = 3
 export const PITCH_MAX = 89
-export const ZOOM_MIN = 0.5
-export const ZOOM_MAX = 4
-export const PAN_LIMIT = 0.6
+export const ZOOM_MIN = 0.4
+export const ZOOM_MAX = 6
+export const PAN_LIMIT = 1.2
+/** Length of the trough drawn for linear feeders (ft); birds eat from both sides. */
+export const TROUGH_FT = 4
 
-/** Draw layers: ground decals → inner (far) faces → equipment & birds → cut-away near faces → labels. */
+/** Draw layers, back to front. */
 export const LAYER_GROUND = 0
 export const LAYER_BACK = 1
 export const LAYER_ITEMS = 2
+export const LAYER_OVERHEAD = 2.5
+export const LAYER_FAR_ROOF = 2.7
 export const LAYER_CUTAWAY = 3
+export const LAYER_NEAR_ROOF = 3.3
+export const LAYER_AIR = 3.6
 export const LAYER_LABELS = 4
 
 export const VIEW_PRESETS = Object.freeze({
-  reset: Object.freeze({ yaw: 35, pitch: 32, zoom: 1, panX: 0, panY: 0 }),
-  top: Object.freeze({ yaw: 0, pitch: 89, zoom: 1, panX: 0, panY: 0 }),
-  front: Object.freeze({ yaw: 0, pitch: 6, zoom: 1, panX: 0, panY: 0 }),
-  iso: Object.freeze({ yaw: 45, pitch: 35.26, zoom: 1, panX: 0, panY: 0 }),
+  reset: Object.freeze({ yaw: 328, pitch: 27, zoom: 1, panX: 0, panY: 0, dist: 1, tx: 0 }),
+  top: Object.freeze({ yaw: 0, pitch: 89, zoom: 1, panX: 0, panY: 0, dist: 1, tx: 0 }),
+  front: Object.freeze({ yaw: 0, pitch: 8, zoom: 1.05, panX: 0, panY: 0, dist: 1, tx: 0 }),
+  iso: Object.freeze({ yaw: 45, pitch: 35.26, zoom: 1, panX: 0, panY: 0, dist: 1, tx: 0 }),
 })
 
-const LIGHT = normalize([-0.35, -0.55, 0.76])
+const LIGHT = normalize([-0.38, -0.52, 0.78])
+const GROUND_Z = -0.6
+const NEAR = 0.6
 
 function finite(v, fallback) {
   const n = Number(v)
@@ -83,6 +105,9 @@ function centroid(pts) {
   const n = pts.length || 1
   return [x / n, y / n, z / n]
 }
+function lerp3(a, b, k) {
+  return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]
+}
 
 // ------------------------------------------------------------------------------------ camera
 
@@ -93,7 +118,7 @@ export function normalizeYaw(deg) {
   return out === 0 ? 0 : out
 }
 
-/** Pitch from a low side elevation (5°) to a near top-down bird's-eye (89°). */
+/** Pitch from eye level (3°) to a near top-down bird's-eye (89°). */
 export function clampPitch(deg) {
   return clamp(finite(deg, VIEW_PRESETS.reset.pitch), PITCH_MIN, PITCH_MAX)
 }
@@ -102,6 +127,7 @@ export function clampZoom(z) {
   return clamp(finite(z, 1), ZOOM_MIN, ZOOM_MAX)
 }
 
+/** dist = distance to the target against the normal one; tx = target along the shed (−1 west … 1 east). */
 export function normalizeCamera(cam) {
   const c = cam || {}
   return {
@@ -110,6 +136,8 @@ export function normalizeCamera(cam) {
     zoom: clampZoom(c.zoom),
     panX: clamp(finite(c.panX, 0), -PAN_LIMIT, PAN_LIMIT),
     panY: clamp(finite(c.panY, 0), -PAN_LIMIT, PAN_LIMIT),
+    dist: clamp(finite(c.dist, 1), 0.01, 1.5),
+    tx: clamp(finite(c.tx, 0), -1, 1),
   }
 }
 
@@ -123,7 +151,7 @@ export function autoRotateCamera(cam, dtSeconds, degPerSec = AUTO_ROTATE_DEG_PER
 /** One-finger / mouse drag: right → the shed turns right; down → look more from above. */
 export function orbitCamera(cam, dxPx, dyPx) {
   const c = normalizeCamera(cam)
-  return { ...c, yaw: normalizeYaw(c.yaw - finite(dxPx, 0) * 0.45), pitch: clampPitch(c.pitch + finite(dyPx, 0) * 0.35) }
+  return { ...c, yaw: normalizeYaw(c.yaw - finite(dxPx, 0) * 0.35), pitch: clampPitch(c.pitch + finite(dyPx, 0) * 0.28) }
 }
 
 export function zoomCamera(cam, factor) {
@@ -143,16 +171,88 @@ export function panCamera(cam, dxPx, dyPx, minDim) {
   }
 }
 
+/** Glide from the drawn camera toward the wanted one (shortest way round); returns the target when close. */
+export function easeCamera(cur, target, dtSeconds, rate = 9) {
+  const a = normalizeCamera(cur)
+  const b = normalizeCamera(target)
+  const k = 1 - Math.exp(-clamp(finite(dtSeconds, 0), 0, 0.1) * rate)
+  let dy = b.yaw - a.yaw
+  if (dy > 180) dy -= 360
+  if (dy < -180) dy += 360
+  const far = Math.abs(dy) > 0.02 || Math.abs(b.pitch - a.pitch) > 0.02 || Math.abs(b.zoom / a.zoom - 1) > 0.0005
+    || Math.abs(b.panX - a.panX) > 0.0003 || Math.abs(b.panY - a.panY) > 0.0003 || Math.abs(b.dist / a.dist - 1) > 0.0005 || Math.abs(b.tx - a.tx) > 0.0003
+  if (!far) return b
+  return {
+    yaw: normalizeYaw(a.yaw + dy * k),
+    pitch: a.pitch + (b.pitch - a.pitch) * k,
+    zoom: a.zoom * (b.zoom / a.zoom) ** k,
+    panX: a.panX + (b.panX - a.panX) * k,
+    panY: a.panY + (b.panY - a.panY) * k,
+    dist: a.dist * (b.dist / a.dist) ** k,
+    tx: a.tx + (b.tx - a.tx) * k,
+  }
+}
+
+export function sameCamera(a, b) {
+  return a.yaw === b.yaw && a.pitch === b.pitch && a.zoom === b.zoom && a.panX === b.panX && a.panY === b.panY && a.dist === b.dist && a.tx === b.tx
+}
+
+/** Stand at the west door at eye level and look down the shed toward the fans. */
+export function insideCamera(scene) {
+  const L = scene?.meta?.lengthFt ?? 50
+  const radius = scene?.radius ?? 40
+  const ahead = Math.min(18, L * 0.45)
+  return { yaw: 263, pitch: 4 + clamp((44 - L) * 0.5, 0, 16), zoom: 0.62, panX: 0, panY: -0.04, dist: ahead / (radius * 3.2), tx: clamp((-L / 2 + 2.5 + ahead) / (L / 2), -1, 1) }
+}
+
+/**
+ * A preset view fitted to the canvas: the whole shed in sight and as large as it goes. On a square or
+ * tall canvas (a phone) the first view looks more along the shed, so a long shed stays big too.
+ */
+export function frameCamera(scene, name, width, height) {
+  if (name === 'inside') return insideCamera(scene)
+  const cam = { ...(VIEW_PRESETS[name] ?? VIEW_PRESETS.reset) }
+  const m = scene?.meta
+  if (!m || !(width > 0) || !(height > 0)) return cam
+  if ((name === 'reset' || !VIEW_PRESETS[name]) && width < height * 1.25) cam.yaw = 304
+  const view = makeView(cam, scene.radius, width, height, scene.targetZ, scene.halfLength)
+  const over = m.type === 'ec' ? 2.5 : 4
+  let x0 = Infinity
+  let x1 = -Infinity
+  let y0 = Infinity
+  let y1 = -Infinity
+  for (const sx of [-1, 1]) {
+    const x = sx * (m.lengthFt / 2 + 2)
+    for (const p of [[x, 0, m.ridgeHeightFt], ...[-1, 1].flatMap((sy) => [[x, sy * (m.widthFt / 2 + over), m.wallHeightFt], [x, sy * (m.widthFt / 2 + 1), 0]])]) {
+      const q = projectPoint(view, p)
+      if (!q) return cam
+      x0 = Math.min(x0, q.x)
+      x1 = Math.max(x1, q.x)
+      y0 = Math.min(y0, q.y)
+      y1 = Math.max(y1, q.y)
+    }
+  }
+  const zoom = clampZoom(cam.zoom * Math.min((width * 0.94) / Math.max(1e-6, x1 - x0), (height * 0.76) / Math.max(1e-6, y1 - y0)))
+  const k = zoom / cam.zoom
+  const minDim = Math.min(width, height)
+  return normalizeCamera({
+    ...cam,
+    zoom,
+    panX: (width / 2 - (view.cx + ((x0 + x1) / 2 - view.cx) * k)) / minDim,
+    panY: (height * 0.54 - (view.cy + ((y0 + y1) / 2 - view.cy) * k)) / minDim,
+  })
+}
+
 /** Orbit camera basis + projection constants for one frame. */
-export function makeView(cam, radius, width, height, targetZ = 0) {
+export function makeView(cam, radius, width, height, targetZ = 0, halfLength = 0) {
   const c = normalizeCamera(cam)
   const w = width > 0 ? width : 1
   const h = height > 0 ? height : 1
   const r = radius > 0 && Number.isFinite(radius) ? radius : 1
-  const D = r * 3.2
+  const D = r * 3.2 * c.dist
   const yaw = (c.yaw * Math.PI) / 180
   const pitch = (c.pitch * Math.PI) / 180
-  const target = [0, 0, finite(targetZ, 0)]
+  const target = [c.tx * finite(halfLength, 0), 0, finite(targetZ, 0)]
   const eye = [
     target[0] + D * Math.cos(pitch) * Math.sin(yaw),
     target[1] - D * Math.cos(pitch) * Math.cos(yaw),
@@ -170,9 +270,9 @@ export function makeView(cam, radius, width, height, targetZ = 0) {
     right,
     up,
     D,
-    scale: (c.zoom * minDim * 0.46) / r,
+    scale: (c.zoom * Math.min(w * 0.46, h * 0.66)) / (r * c.dist),
     cx: w / 2 + c.panX * minDim,
-    cy: h / 2 + c.panY * minDim,
+    cy: h * 0.51 + c.panY * minDim,
     width: w,
     height: h,
   }
@@ -188,6 +288,28 @@ export function projectPoint(view, p) {
   const y = view.cy - dot(v, view.up) * k
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null
   return { x, y, depth, k }
+}
+
+/** Cut a polygon at the near plane, so floor and walls stay whole when the camera is inside the shed. */
+export function clipNear(view, pts, near = NEAR) {
+  const ds = pts.map((p) => dot(sub(p, view.eye), view.f))
+  if (ds.every((d) => d >= near)) return pts
+  const out = []
+  for (let i = 0; i < pts.length; i += 1) {
+    const j = (i + 1) % pts.length
+    if (ds[i] >= near) out.push(pts[i])
+    if ((ds[i] >= near) !== (ds[j] >= near)) out.push(lerp3(pts[i], pts[j], (near - ds[i]) / (ds[j] - ds[i])))
+  }
+  return out
+}
+
+function clipLine(view, a, b, near = NEAR) {
+  const da = dot(sub(a, view.eye), view.f)
+  const db = dot(sub(b, view.eye), view.f)
+  if (da >= near && db >= near) return [a, b]
+  if (da < near && db < near) return null
+  const m = lerp3(a, b, (near - da) / (db - da))
+  return da < near ? [m, b] : [a, m]
 }
 
 /** Screen angle (radians, y down) the compass "N" needle points to: world +y projected. */
@@ -215,45 +337,131 @@ export function sanitizeShedInput(input) {
   const lengthFt = clampNum(s.lengthFt, 50, 10, 1000)
   const widthFt = clampNum(s.widthFt, 25, 8, 200)
   const wallHeightFt = clampNum(s.wallHeightFt, 9, 4, 30)
-  const ridgeHeightFt = clampNum(s.ridgeHeightFt, wallHeightFt + 4, wallHeightFt, wallHeightFt + 25)
+  const type = s.type === 'ec' ? 'ec' : 'open'
+  const species = normalizeSpecies(s.species)
+  const fans = clampInt(s.fans, 0, 1000)
   return {
     lengthFt,
     widthFt,
     wallHeightFt,
-    ridgeHeightFt,
+    ridgeHeightFt: clampNum(s.ridgeHeightFt, wallHeightFt + 4, wallHeightFt, wallHeightFt + 25),
     overhangFt: clampNum(s.overhangFt, 2, 0, 6),
     flockSize: clampInt(s.flockSize, 0, 1000000),
+    species,
+    ageDays: clampInt(s.ageDays ?? 32, 1, 1000),
+    layerColor: s.layerColor === 'white' ? 'white' : 'brown',
     feeders: clampInt(s.feeders, 0, 100000),
+    feederType: s.feederType === 'linear' ? 'linear' : 'round',
     drinkers: clampInt(s.drinkers, 0, 100000),
-    brooders: clampInt(s.brooders, 0, 10000),
-    fans: clampInt(s.fans, 0, 1000),
-    type: s.type === 'ec' ? 'ec' : 'open',
-    orientationDeg: normalizeYaw(s.orientationDeg ?? 0),
     drinkerType: s.drinkerType === 'nipple' ? 'nipple' : 'bell',
-    ventMode: normalizeVentilationMode(s.ventMode, s.type === 'ec' ? 'ec' : 'open'),
-    showRoof: s.showRoof !== false,
+    brooders: clampInt(s.brooders, 0, 10000),
+    fans,
+    fansOn: clampInt(s.fansOn ?? fans, 0, fans),
+    padSqFt: clampNum(s.padSqFt, 0, 0, 100000),
+    padsOn: Boolean(s.padsOn),
+    curtainPct: clampNum(s.curtainPct, 100, 0, 100),
+    heat: normalizeHeat(s.heat),
+    type,
+    ventMode: normalizeVentilationMode(s.ventMode, type),
+    roof: ['cut', 'full', 'off'].includes(s.roof) ? s.roof : 'cut',
   }
 }
 
-/** Grid spacing (ft) so the floor never gets more than ~14 lines a side. */
-export function gridStep(spanFt) {
-  const span = Math.max(1, finite(spanFt, 1))
-  for (const step of [2, 5, 10, 20, 25, 50, 100]) {
-    if (span / step <= 14) return step
-  }
-  return 200
-}
-
-/** Deterministic 0..1 noise so bird markers do not jump between frames. */
-function hash01(i, salt) {
-  const x = Math.sin((i + 1) * 12.9898 + salt * 78.233) * 43758.5453
-  return x - Math.floor(x)
-}
-
-/** How many bird markers to draw: never more than MAX_BIRD_MARKERS, whatever the flock. */
+/**
+ * How many birds to draw: every bird of a small flock, then ever fewer of the extra ones, so 500,
+ * 2,000 and 5,000 birds look clearly different and 100,000 still never freezes the view.
+ */
 export function birdMarkerCount(flock) {
   const f = Math.max(0, Math.round(finite(flock, 0)))
-  return Math.min(MAX_BIRD_MARKERS, f)
+  if (f <= 300) return f
+  return Math.min(MAX_BIRD_MARKERS, Math.round(300 * (f / 300) ** 0.6))
+}
+
+/** Fan speed for the heat level: 0 = off … 1 = full. */
+export function fanSpeed(heat) {
+  return { cold: 0.12, ok: 0.35, low: 0.6, medium: 0.85, high: 1 }[normalizeHeat(heat)]
+}
+
+/** Diamond wire net clipped to a rectangle: [u0, v0, u1, v1] pieces. */
+export function netLattice(u0, u1, v0, v1, step) {
+  const out = []
+  const w = u1 - u0
+  const h = v1 - v0
+  if (!(w > 0) || !(h > 0) || !(step > 0)) return out
+  for (let c = step / 2 - h; c < w; c += step) {
+    const t0 = Math.max(0, -c)
+    const t1 = Math.min(h, w - c)
+    if (t1 - t0 < 0.05) continue
+    out.push([u0 + c + t0, v0 + t0, u0 + c + t1, v0 + t1])
+    out.push([u1 - c - t0, v0 + t0, u1 - c - t1, v0 + t1])
+  }
+  return out
+}
+
+/** Smooth a polyline (Catmull-Rom) and measure it: { pts, lens (running length), total }. */
+export function smoothPath(points, per = 7) {
+  const n = points.length
+  const pts = []
+  if (n < 3) pts.push(...points)
+  else {
+    for (let i = 0; i < n - 1; i += 1) {
+      const p0 = points[Math.max(0, i - 1)]
+      const p1 = points[i]
+      const p2 = points[i + 1]
+      const p3 = points[Math.min(n - 1, i + 2)]
+      for (let j = 0; j < per; j += 1) {
+        const t = j / per
+        const q = [0, 1, 2].map((a) => 0.5 * (2 * p1[a] + (p2[a] - p0[a]) * t + (2 * p0[a] - 5 * p1[a] + 4 * p2[a] - p3[a]) * t * t + (3 * p1[a] - p0[a] - 3 * p2[a] + p3[a]) * t * t * t))
+        pts.push(q)
+      }
+    }
+    pts.push(points[n - 1])
+  }
+  const lens = [0]
+  for (let i = 1; i < pts.length; i += 1) lens.push(lens[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2]))
+  return { pts, lens, total: lens[lens.length - 1] || 0 }
+}
+
+function pointAt(path, d) {
+  const { pts, lens, total } = path
+  const at = clamp(d, 0, total)
+  let i = 1
+  while (i < lens.length - 1 && lens[i] < at) i += 1
+  const span = lens[i] - lens[i - 1]
+  return span > 0 ? lerp3(pts[i - 1], pts[i], (at - lens[i - 1]) / span) : pts[i - 1]
+}
+
+/** Air streaks travelling along a path: [{ pts: world points tail → head, u: place 0..1, fade }]. */
+export function flowStreaks(path, time = 0, speed = 6) {
+  const out = []
+  if (!(path?.total > 0.5)) return out
+  const spacing = Math.max(9, path.total / 8)
+  const len = Math.min(5.5, spacing * 0.5)
+  const shift = (((finite(time, 0) * speed) % spacing) + spacing) % spacing
+  for (let head = shift; head < path.total + len; head += spacing) {
+    const a = Math.max(0, head - len)
+    const b = Math.min(path.total, head)
+    if (b - a < 0.4) continue
+    const pts = []
+    for (let i = 0; i <= 4; i += 1) pts.push(pointAt(path, a + ((b - a) * i) / 4))
+    out.push({ pts, u: b / path.total, fade: clamp(Math.min(head / 5, (path.total + len - head) / (len + 2)), 0, 1) })
+  }
+  return out
+}
+
+/** Fan blades (world quads) at a rotation angle; plane 'yz' = on a gable, 'xy' = under the ceiling. */
+export function fanBlades(it, angle) {
+  const out = []
+  for (let b = 0; b < it.blades; b += 1) {
+    const a = angle * (it.dir || 1) + (b * Math.PI * 2) / it.blades
+    const wide = it.plane === 'yz' ? 0.36 : 0.13
+    out.push([[-wide * 0.5, 0.18], [-wide, 0.98], [wide * 0.55, 1], [wide * 0.6, 0.18]].map(([da, rr]) => {
+      const u = Math.cos(a + da) * rr * it.r
+      const v = Math.sin(a + da) * rr * it.r
+      return it.plane === 'yz' ? [it.c[0], it.c[1] + u, it.c[2] + v] : [it.c[0] + u, it.c[1] + v, it.c[2]]
+    }))
+  }
+  return out
 }
 
 export function buildShedScene(design) {
@@ -262,386 +470,618 @@ export function buildShedScene(design) {
   const W = s.widthFt
   const H = s.wallHeightFt
   const R = s.ridgeHeightFt
+  const ec = s.type === 'ec'
   const hx = L / 2
   const hy = W / 2
   const o = Math.min(s.overhangFt, 4)
-  const rad = (s.orientationDeg * Math.PI) / 180
-  const cr = Math.cos(rad)
-  const sr = Math.sin(rad)
-  const P = (x, y, z) => [x * cr - y * sr, x * sr + y * cr, z]
+  const mode = s.ventMode
   const items = []
 
   const poly = (pts, fill, opts = {}) => {
-    items.push({
-      kind: 'poly',
-      pts: pts.map((p) => P(p[0], p[1], p[2])),
-      fill,
-      stroke: opts.stroke ?? null,
-      alpha: opts.alpha ?? 1,
-      lineWidth: opts.lineWidth ?? 1,
-      layer: opts.layer ?? LAYER_ITEMS,
-      normal: opts.normal ? normalize(P(opts.normal[0], opts.normal[1], opts.normal[2])) : null,
-      structural: Boolean(opts.structural),
-      cutawayAlpha: opts.cutawayAlpha ?? 0.2,
-    })
+    items.push({ kind: 'poly', pts, fill, stroke: null, alpha: 1, lineWidth: 1, layer: LAYER_ITEMS, normal: null, structural: false, cull: false, mount: null, roofSide: 0, cutawayAlpha: 0.2, ...opts, ...(opts.normal ? { normal: normalize(opts.normal) } : {}) })
   }
-  const line = (a, b, color, opts = {}) => {
-    items.push({ kind: 'line', a: P(a[0], a[1], a[2]), b: P(b[0], b[1], b[2]), color, width: opts.width ?? 1, alpha: opts.alpha ?? 1, dash: Boolean(opts.dash), layer: opts.layer ?? LAYER_ITEMS })
+  const segs = (list, color, opts = {}) => {
+    if (list.length) items.push({ kind: 'segs', list, color, w: 0.05, min: 0.5, alpha: 1, layer: LAYER_ITEMS, normal: null, structural: false, cull: false, mount: null, roofSide: 0, cutawayAlpha: 0.2, ...opts })
   }
-  const disc = (c, r, fill, opts = {}) => {
-    items.push({ kind: 'disc', c: P(c[0], c[1], c[2]), r, fill, stroke: opts.stroke ?? null, alpha: opts.alpha ?? 1, layer: opts.layer ?? LAYER_ITEMS })
+  // Upright round body: radius r0 at z0 to r1 at z1, with an optional top colour.
+  const cyl = (x, y, z0, r0, z1, r1, fill, opts = {}) => {
+    items.push({ kind: 'cyl', x, y, z0, r0, z1, r1, fill, top: fill, topShade: 1.12, alpha: 1, layer: LAYER_ITEMS, ...opts })
   }
-  const label = (p, key, value) => {
-    items.push({ kind: 'label', p: P(p[0], p[1], p[2]), key, value, layer: LAYER_LABELS })
+  const flat = (x, y, z, r, fill, opts = {}) => {
+    items.push({ kind: 'flat', c: [x, y, z], r, fill, stroke: null, alpha: 1, layer: LAYER_ITEMS, ...opts })
   }
-  // Fan blades spin at render time (plane 'yz' = on a gable, 'xy' = hanging from the ceiling).
-  const spinner = (c, r, plane, dir) => {
-    items.push({ kind: 'spinner', c: P(c[0], c[1], c[2]), r, plane, dir, cr, sr, layer: LAYER_ITEMS })
+  const ball = (x, y, z, r, fill, opts = {}) => {
+    items.push({ kind: 'ball', c: [x, y, z], r, fill, alpha: 1, layer: LAYER_ITEMS, ...opts })
   }
-  const ngon = (cx, cy, cz, r, n, plane) => {
-    const pts = []
-    for (let i = 0; i < n; i += 1) {
-      const a = (i / n) * Math.PI * 2
-      if (plane === 'yz') pts.push([cx, cy + Math.cos(a) * r, cz + Math.sin(a) * r])
-      else pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r, cz])
-    }
-    return pts
+  const glow = (x, y, z, r, color, opts = {}) => {
+    items.push({ kind: 'glow', c: [x, y, z], r, color, alpha: 0.6, flat: false, night: false, layer: LAYER_ITEMS, ...opts })
+  }
+  const label = (group, p, key, value, lift = 0) => {
+    items.push({ kind: 'label', group, p, key, value, lift })
+  }
+  /** Box from (x0, y0, z0) to (x1, y1, z1): only the faces turned to the camera are drawn. */
+  const box = (x0, y0, z0, x1, y1, z1, fill, opts = {}) => {
+    const q = (pts, n) => poly(pts, fill, { ...opts, normal: n, cull: true })
+    q([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [0, 0, 1])
+    q([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [0, -1, 0])
+    q([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], [0, 1, 0])
+    q([[x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [x0, y0, z1]], [-1, 0, 0])
+    q([[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]], [1, 0, 0])
   }
 
-  // Ground pad (room for the footbath at the west door), concrete floor and its joint grid.
-  poly([[-hx - 10, -hy - 5, 0], [hx + 5, -hy - 5, 0], [hx + 5, hy + 5, 0], [-hx - 10, hy + 5, 0]], 'ground', { layer: LAYER_GROUND })
-  poly([[-hx, -hy, 0.01], [hx, -hy, 0.01], [hx, hy, 0.01], [-hx, hy, 0.01]], 'floor', { layer: LAYER_GROUND + 0.1, stroke: 'edge', lineWidth: 1.2 })
-  const step = gridStep(Math.max(L, W))
-  for (let x = Math.ceil(-hx / step) * step; x <= hx + 1e-9; x += step) line([x, -hy, 0.02], [x, hy, 0.02], 'grid', { layer: LAYER_GROUND + 0.2 })
-  for (let y = Math.ceil(-hy / step) * step; y <= hy + 1e-9; y += step) line([-hx, y, 0.02], [hx, y, 0.02], 'grid', { layer: LAYER_GROUND + 0.2 })
-
-  // Dimension lines on the ground with their real sizes. The wall-height label sits at the west
-  // quarter of the south wall, away from the width label at the east end (no overlap on phones).
-  line([-hx, -hy - 3, 0.03], [hx, -hy - 3, 0.03], 'dim', { width: 1.6, layer: LAYER_GROUND + 0.3 })
-  line([-hx, -hy - 2, 0.03], [-hx, -hy - 4, 0.03], 'dim', { width: 1.6, layer: LAYER_GROUND + 0.3 })
-  line([hx, -hy - 2, 0.03], [hx, -hy - 4, 0.03], 'dim', { width: 1.6, layer: LAYER_GROUND + 0.3 })
-  line([hx + 3, -hy, 0.03], [hx + 3, hy, 0.03], 'dim', { width: 1.6, layer: LAYER_GROUND + 0.3 })
-  line([hx + 2, -hy, 0.03], [hx + 4, -hy, 0.03], 'dim', { width: 1.6, layer: LAYER_GROUND + 0.3 })
-  line([hx + 2, hy, 0.03], [hx + 4, hy, 0.03], 'dim', { width: 1.6, layer: LAYER_GROUND + 0.3 })
-  label([0, -hy - 3, 0.05], 'length', L)
-  label([hx + 3, 0, 0.05], 'width', W)
-  label([-hx * 0.5, -hy, H], 'wall', H)
-  label([-hx - o, 0, R + 0.6], 'ridge', R)
-
-  // Entry disinfection zone: footbath / vehicle dip in front of the west door.
+  // ---------------------------------------------------------------- ground, plinth, litter
+  const gx0 = -hx - 13
+  const gx1 = hx + 11
+  const gy = hy + 10
+  const soil = -2.4
+  poly([[gx0, -gy, GROUND_Z], [gx1, -gy, GROUND_Z], [gx1, gy, GROUND_Z], [gx0, gy, GROUND_Z]], 'grass', { layer: LAYER_GROUND })
+  for (const [a, b, n] of [[[gx0, -gy], [gx1, -gy], [0, -1, 0]], [[gx0, gy], [gx1, gy], [0, 1, 0]], [[gx0, -gy], [gx0, gy], [-1, 0, 0]], [[gx1, -gy], [gx1, gy], [1, 0, 0]]]) {
+    poly([[a[0], a[1], soil], [b[0], b[1], soil], [b[0], b[1], GROUND_Z], [a[0], a[1], GROUND_Z]], 'soil', { layer: LAYER_GROUND, normal: n, cull: true })
+  }
+  const tufts = []
+  for (let i = 0; i < 150; i += 1) {
+    const x = gx0 + (gx1 - gx0) * hash01(i, 61)
+    const y = (hash01(i, 62) < 0.5 ? -1 : 1) * (hy + 1.5 + (gy - hy - 2) * hash01(i, 63))
+    tufts.push([[x, y, GROUND_Z], [x + 0.25, y + 0.1, GROUND_Z + 0.35]])
+  }
+  segs(tufts, 'grassDark', { layer: LAYER_GROUND + 0.05, w: 0.1, alpha: 0.7 })
+  // Shade of the shed on the grass (sun from the south-west).
+  poly([[-hx - o + 3, -hy - o + 5, GROUND_Z], [hx + o + 4, -hy - o + 5, GROUND_Z], [hx + o + 4, hy + o + 4, GROUND_Z], [-hx - o + 3, hy + o + 4, GROUND_Z]], 'shadow', { layer: LAYER_GROUND + 0.06, alpha: 0.2, day: true })
+  // Path and foot bath at the west door.
   const doorHalf = Math.min(2, hy - 0.5)
-  const bathHalf = Math.min(3, hy)
-  poly([[-hx - 6, -bathHalf, 0.04], [-hx - 1, -bathHalf, 0.04], [-hx - 1, bathHalf, 0.04], [-hx - 6, bathHalf, 0.04]], 'footbath', { layer: LAYER_GROUND + 0.4, stroke: 'footbathEdge', lineWidth: 1.4, alpha: 0.9 })
-  label([-hx - 3.5, 0, 0.3], 'footbath', null)
-
-  // Brooder guards (ring on the litter + the guard's top edge) under warm heater canopies.
-  const brooders = Math.min(MAX_BROODERS, s.brooders)
-  const ringR = brooders > 0 ? Math.max(1, Math.min(5, hy / 2 - 0.5, L / (2 * brooders) - 0.5)) : 0
-  const canopyZ = Math.max(1.8, Math.min(3.2, H - 1.2))
-  for (let i = 0; i < brooders; i += 1) {
-    const bx = -hx + (L * (i + 0.5)) / brooders
-    poly(ngon(bx, 0, 0.05, ringR, 18, 'xy'), 'brooderFill', { layer: LAYER_GROUND + 0.5, stroke: 'brooder', lineWidth: 1.4, alpha: 0.35 })
-    poly(ngon(bx, 0, 1.4, ringR, 18, 'xy'), 'brooderFill', { stroke: 'brooder', lineWidth: 1.4, alpha: 0.1 })
-    line([bx, 0, canopyZ], [bx, 0, H], 'truss', { width: 1 })
-    poly(ngon(bx, 0, canopyZ, Math.min(1.6, ringR * 0.55), 10, 'xy'), 'canopy', { stroke: 'edge', alpha: 0.95 })
-    disc([bx, 0, canopyZ - 0.15], 0.6, 'heater', { stroke: 'brooder' })
+  poly([[gx0, -2.2, GROUND_Z + 0.02], [-hx - 0.9, -2.2, GROUND_Z + 0.02], [-hx - 0.9, 2.2, GROUND_Z + 0.02], [gx0, 2.2, GROUND_Z + 0.02]], 'path', { layer: LAYER_GROUND + 0.08 })
+  const lip = 0.9
+  poly([[-hx - lip, -hy - lip, GROUND_Z], [hx + lip, -hy - lip, GROUND_Z], [hx + lip, -hy - lip, 0], [-hx - lip, -hy - lip, 0]], 'plinth', { layer: LAYER_GROUND + 0.1, normal: [0, -1, 0], cull: true })
+  poly([[-hx - lip, hy + lip, GROUND_Z], [hx + lip, hy + lip, GROUND_Z], [hx + lip, hy + lip, 0], [-hx - lip, hy + lip, 0]], 'plinth', { layer: LAYER_GROUND + 0.1, normal: [0, 1, 0], cull: true })
+  poly([[-hx - lip, -hy - lip, GROUND_Z], [-hx - lip, hy + lip, GROUND_Z], [-hx - lip, hy + lip, 0], [-hx - lip, -hy - lip, 0]], 'plinth', { layer: LAYER_GROUND + 0.1, normal: [-1, 0, 0], cull: true })
+  poly([[hx + lip, -hy - lip, GROUND_Z], [hx + lip, hy + lip, GROUND_Z], [hx + lip, hy + lip, 0], [hx + lip, -hy - lip, 0]], 'plinth', { layer: LAYER_GROUND + 0.1, normal: [1, 0, 0], cull: true })
+  poly([[-hx - lip, -hy - lip, 0], [hx + lip, -hy - lip, 0], [hx + lip, hy + lip, 0], [-hx - lip, hy + lip, 0]], 'plinth', { layer: LAYER_GROUND + 0.11 })
+  poly([[-hx, -hy, 0.01], [hx, -hy, 0.01], [hx, hy, 0.01], [-hx, hy, 0.01]], 'litter', { layer: LAYER_GROUND + 0.2 })
+  for (const [color, salt] of [['litterDark', 71], ['litterLight', 74]]) {
+    const husk = []
+    for (let i = 0; i < 260; i += 1) {
+      const x = -hx + 0.4 + (L - 0.8) * hash01(i, salt)
+      const y = -hy + 0.4 + (W - 0.8) * hash01(i, salt + 1)
+      const a = hash01(i, salt + 2) * Math.PI
+      husk.push([[x, y, 0.02], [x + Math.cos(a) * 0.32, y + Math.sin(a) * 0.32, 0.02]])
+    }
+    segs(husk, color, { layer: LAYER_GROUND + 0.25, w: 0.08, alpha: 0.7 })
   }
+  const bathX = -hx - 5.6
+  box(bathX, -2, GROUND_Z, bathX + 3.4, 2, GROUND_Z + 0.35, 'plinth', { layer: LAYER_GROUND + 0.3 })
+  poly([[bathX + 0.3, -1.7, GROUND_Z + 0.36], [bathX + 3.1, -1.7, GROUND_Z + 0.36], [bathX + 3.1, 1.7, GROUND_Z + 0.36], [bathX + 0.3, 1.7, GROUND_Z + 0.36]], 'footbath', { layer: LAYER_GROUND + 0.32 })
+  label('names', [bathX + 1.7, 0, GROUND_Z + 0.4], 'footbath', null)
 
-  // Pillars at every bay along both long walls, plus roof trusses on them.
-  const bays = Math.max(1, Math.min(MAX_PILLARS_PER_SIDE - 1, Math.round(L / 10)))
-  const dwarf = Math.min(2, H)
+  // ---------------------------------------------------------------- dimensions on the ground
+  const dz = GROUND_Z + 0.03
+  const dy = -hy - o - 2.2
+  const dx = hx + o + 2.4
+  segs([[[-hx, dy, dz], [hx, dy, dz]], [[-hx, dy - 1, dz], [-hx, dy + 1, dz]], [[hx, dy - 1, dz], [hx, dy + 1, dz]], [[dx, -hy, dz], [dx, hy, dz]], [[dx - 1, -hy, dz], [dx + 1, -hy, dz]], [[dx - 1, hy, dz], [dx + 1, hy, dz]]], 'dim', { layer: LAYER_GROUND + 0.35, w: 0.12, min: 1.4, dims: true })
+  label('dims', [0, dy, dz], 'length', L)
+  label('dims', [dx, 0, dz], 'width', W)
+  label('dims', [-hx * 0.55, -hy, H], 'wall', H)
+  label('dims', [hx + o * 0.5, 0, R + 1], 'ridge', R)
+
+  // ---------------------------------------------------------------- posts, roof frame
+  const bays = clamp(Math.round(L / 10), 1, MAX_BAYS)
+  const bayAt = (i) => -hx + (L * i) / bays
+  const postHalf = 0.28
   for (let i = 0; i <= bays; i += 1) {
-    const x = -hx + (L * i) / bays
-    for (const side of [-1, 1]) line([x, side * hy, 0], [x, side * hy, H], 'pillar', { width: 2.4 })
-    line([x, -hy, H], [x, 0, R], 'truss', { width: 1.2 })
-    line([x, hy, H], [x, 0, R], 'truss', { width: 1.2 })
-    line([x, -hy, H], [x, hy, H], 'truss', { width: 1 })
-    line([x, 0, H], [x, 0, R], 'truss', { width: 1 })
+    const x = clamp(bayAt(i), -hx + postHalf, hx - postHalf)
+    if (!ec) {
+      for (const side of [-1, 1]) {
+        const y = side * hy
+        box(x - postHalf, y - postHalf, 0, x + postHalf, y + postHalf, H, 'post', { mount: [0, side, 0], mountAt: [x, y, H / 2] })
+      }
+    }
+    segs([
+      [[x, -hy, H], [x, 0, R - 0.15]], [[x, hy, H], [x, 0, R - 0.15]], [[x, -hy, H], [x, hy, H]],
+      [[x, 0, H], [x, 0, R - 0.15]], [[x, -hy / 2, H], [x, -hy / 2, (H + R) / 2]], [[x, hy / 2, H], [x, hy / 2, (H + R) / 2]],
+      [[x, 0, H], [x, -hy / 2, (H + R) / 2]], [[x, 0, H], [x, hy / 2, (H + R) / 2]],
+    ], 'truss', { layer: LAYER_OVERHEAD, w: 0.13, min: 0.8 })
   }
+  const purlins = []
+  for (const side of [-1, 1]) for (const f of [0.02, 0.35, 0.68, 1]) purlins.push([[-hx - o, side * hy * f, R - (R - H) * f - 0.1], [hx + o, side * hy * f, R - (R - H) * f - 0.1]])
+  segs(purlins, 'purlin', { layer: LAYER_OVERHEAD, w: 0.1, min: 0.6 })
 
-  // Long walls: open-sided = low brick wall + wire mesh + roll-up curtain; EC = insulated panel.
+  // ---------------------------------------------------------------- walls
+  const dwarf = Math.min(2.5, H * 0.45)
+  const netStep = clamp(L / 60, 0.55, 2)
+  const openShare = s.curtainPct / 100
   for (const side of [-1, 1]) {
     const y = side * hy
     const n = [0, side, 0]
-    if (s.type === 'open') {
-      poly([[-hx, y, 0], [hx, y, 0], [hx, y, dwarf], [-hx, y, dwarf]], 'brick', { structural: true, normal: n, stroke: 'edge', cutawayAlpha: 0.45 })
-      poly([[-hx, y, dwarf], [hx, y, dwarf], [hx, y, H], [-hx, y, H]], 'mesh', { structural: true, normal: n, stroke: 'edge', alpha: 0.28, cutawayAlpha: 0.08 })
-      const meshStep = Math.max(2, L / 30)
-      for (let x = -hx + meshStep; x < hx - 1e-6; x += meshStep) line([x, y, dwarf], [x, y, H], 'meshWire', { width: 0.6, alpha: 0.55 })
-      line([-hx, y, dwarf + (H - dwarf) / 2], [hx, y, dwarf + (H - dwarf) / 2], 'meshWire', { width: 0.6, alpha: 0.55 })
-      // Curtain half raised from the brick wall, with its roll on top.
-      const top = dwarf + Math.min(1.2, (H - dwarf) * 0.35)
-      poly([[-hx, y * 1.002, dwarf], [hx, y * 1.002, dwarf], [hx, y * 1.002, top], [-hx, y * 1.002, top]], 'curtain', { structural: true, normal: n, alpha: 0.75, cutawayAlpha: 0.2 })
-      line([-hx, y * 1.01, top], [hx, y * 1.01, top], 'curtainRoll', { width: 3.2 })
-    } else {
-      poly([[-hx, y, 0], [hx, y, 0], [hx, y, H], [-hx, y, H]], 'wall', { structural: true, normal: n, stroke: 'edge', cutawayAlpha: 0.16 })
+    if (ec) {
+      poly([[-hx, y, 0], [hx, y, 0], [hx, y, H], [-hx, y, H]], 'panel', { structural: true, normal: n, stroke: 'edge', cutawayAlpha: 0.12 })
+      const ribs = []
+      const step = Math.max(3, L / 44)
+      for (let x = -hx + step; x < hx - 0.5; x += step) ribs.push([[x, y, 0.1], [x, y, H]])
+      segs(ribs, 'panelRib', { structural: true, normal: n, at: [0, y, H / 2], cutawayAlpha: 0.25, w: 0.08 })
+      continue
     }
+    for (let i = 0; i < bays; i += 1) {
+      const x0 = bayAt(i)
+      const x1 = bayAt(i + 1)
+      const at = [(x0 + x1) / 2, y, dwarf / 2]
+      poly([[x0, y, 0], [x1, y, 0], [x1, y, dwarf], [x0, y, dwarf]], 'brick', { structural: true, normal: n, cutawayAlpha: 0.72 })
+      const mortar = []
+      for (let r = 1; r < 5; r += 1) mortar.push([[x0, y, (dwarf * r) / 5], [x1, y, (dwarf * r) / 5]])
+      for (let r = 0; r < 5; r += 1) for (let x = x0 + (r % 2 ? 0.75 : 1.5); x < x1; x += 1.5) mortar.push([[x, y, (dwarf * r) / 5], [x, y, (dwarf * (r + 1)) / 5]])
+      segs(mortar, 'mortar', { structural: true, normal: n, at, cutawayAlpha: 0.5, alpha: 0.75, w: 0.04, min: 0.4 })
+      poly([[x0, y - 0.3, dwarf], [x1, y - 0.3, dwarf], [x1, y + 0.3, dwarf], [x0, y + 0.3, dwarf]], 'cap', { mount: n, mountAt: at })
+      const net = netLattice(x0, x1, dwarf, H - 0.15, netStep).map(([a, z0, b, z1]) => [[a, y, z0], [b, y, z1]])
+      segs(net, 'net', { structural: true, normal: n, at: [at[0], y, (dwarf + H) / 2], alpha: 0.6, cutawayAlpha: 0.34, w: 0.02, min: 0.55 })
+    }
+    // Polythene curtain rolled on a pole under the eave; it comes down when it is cold.
+    const drop = Math.max(0.35, (H - dwarf) * (1 - openShare))
+    const cy = y + side * 0.36
+    if (openShare < 0.99) {
+      for (let i = 0; i < bays; i += 1) poly([[bayAt(i), cy, H - drop], [bayAt(i + 1), cy, H - drop], [bayAt(i + 1), cy, H], [bayAt(i), cy, H]], 'curtain', { structural: true, normal: n, alpha: 0.86, cutawayAlpha: 0.3 })
+    }
+    segs([[[-hx, cy, H - drop], [hx, cy, H - drop]]], 'curtainRoll', { mount: n, mountAt: [0, y, H], w: 0.42, min: 1.6 })
   }
-  // Gables (pentagons up to the ridge) and the west door.
   for (const side of [-1, 1]) {
     const x = side * hx
-    poly([[x, -hy, 0], [x, hy, 0], [x, hy, H], [x, 0, R], [x, -hy, H]], 'wall', { structural: true, normal: [side, 0, 0], stroke: 'edge', cutawayAlpha: 0.18 })
-  }
-  const doorH = Math.min(7, H - 0.5)
-  poly([[-hx - 0.08, -doorHalf, 0], [-hx - 0.08, doorHalf, 0], [-hx - 0.08, doorHalf, doorH], [-hx - 0.08, -doorHalf, doorH]], 'door', { structural: true, normal: [-1, 0, 0], stroke: 'edge', cutawayAlpha: 0.4 })
-
-  // Fans follow the ventilation mode: exhaust on the east gable (extraction), supply on the west
-  // gable beside the door (plenum), else circulation fans hanging from the ceiling. Blades spin.
-  const mode = s.ventMode
-  const place = fanPlacement(mode)
-  const fans = Math.min(MAX_FANS, s.fans)
-  if (fans > 0 && place !== 'ceiling') {
-    const east = place === 'east'
-    const gx = east ? hx + 0.12 : -hx - 0.12
-    const ys = []
-    if (east) {
-      const cols = Math.min(fans, Math.max(1, Math.floor((W - 2) / 4.5)))
-      const rows = Math.ceil(fans / cols)
-      const fr = Math.max(0.6, Math.min(1.8, (W - 2) / (cols * 2.4), (H - 1) / (rows * 2.4)))
-      for (let i = 0; i < fans; i += 1) {
-        const col = i % cols
-        const row = Math.floor(i / cols)
-        ys.push([-hy + 1 + ((W - 2) * (col + 0.5)) / cols, 0.8 + ((H - 1.6) * (row + 0.5)) / rows, fr])
-      }
+    const n = [side, 0, 0]
+    if (ec) {
+      poly([[x, -hy, 0], [x, hy, 0], [x, hy, H], [x, 0, R], [x, -hy, H]], 'panel', { structural: true, normal: n, stroke: 'edge', cutawayAlpha: 0.14 })
     } else {
-      // Two bands either side of the door; fans stack upward in each band.
-      const band = Math.max(1, hy - doorHalf - 1)
-      const fr = Math.max(0.6, Math.min(1.6, band / 2.4))
-      for (let i = 0; i < fans; i += 1) {
-        const side = i % 2 === 0 ? -1 : 1
-        const k = Math.floor(i / 2)
-        const z = Math.min(H - fr - 0.3, 1 + fr + k * fr * 2.3)
-        ys.push([side * (doorHalf + 0.5 + band / 2), Math.max(fr + 0.2, z), fr])
-      }
+      // Closed end walls, wire net in the triangle under the roof so hot air can leave.
+      poly([[x, -hy, 0], [x, hy, 0], [x, hy, H], [x, -hy, H]], 'plaster', { structural: true, normal: n, stroke: 'edge', cutawayAlpha: 0.16 })
+      poly([[x, -hy, 0], [x, hy, 0], [x, hy, dwarf], [x, -hy, dwarf]], 'brick', { structural: true, normal: n, cutawayAlpha: 0.4, bias: -0.01 })
+      const net = []
+      const st = Math.max(0.7, W / 26)
+      for (let y = -hy + st; y < hy; y += st) net.push([[x, y, H], [x, y, H + (R - H) * (1 - Math.abs(y) / hy)]])
+      net.push([[x, -hy * 0.5, (H + R) / 2], [x, hy * 0.5, (H + R) / 2]])
+      segs(net, 'net', { structural: true, normal: n, at: [x, 0, (H + R) / 2], alpha: 0.7, cutawayAlpha: 0.4, w: 0.03, min: 0.6 })
     }
-    for (const [fy, fz, fr] of ys) {
-      poly(ngon(gx, fy, fz, fr, 12, 'yz'), 'fan', { stroke: 'edge', lineWidth: 1, alpha: 0.85 })
-      spinner([gx + (east ? 0.04 : -0.04), fy, fz], fr * 0.92, 'yz', east ? 1 : -1)
-      disc([gx + (east ? 0.06 : -0.06), fy, fz], fr * 0.22, 'fanHub')
+  }
+  const doorH = Math.min(6.8, H - 0.6)
+  for (const off of [-0.06, 0.06]) {
+    const n = [off < 0 ? -1 : 1, 0, 0]
+    poly([[-hx + off, -doorHalf, 0], [-hx + off, doorHalf, 0], [-hx + off, doorHalf, doorH], [-hx + off, -doorHalf, doorH]], 'door', { normal: n, cull: true, mount: [-1, 0, 0], mountAt: [-hx, 0, 3], stroke: 'edge' })
+    segs([[[-hx + off * 1.4, 0, 0], [-hx + off * 1.4, 0, doorH]]], 'edge', { normal: n, cull: true, at: [-hx + off, 0, 3], mount: [-1, 0, 0], mountAt: [-hx, 0, 3], alpha: 0.6, w: 0.06 })
+  }
+
+  // ---------------------------------------------------------------- cooling pads (intake end)
+  const place = fanPlacement(mode)
+  const pads = ec && mode === 'extraction' ? padLayout({ lengthFt: L, widthFt: W, wallHeightFt: H, padSqFt: s.padSqFt, doorHalfFt: doorHalf }) : padLayout({})
+  /** One pad bank: from corner (px, py) along (ux, uy) for len feet, standing outside a wall with normal (nx, ny). */
+  const padBank = (px, py, ux, uy, len, nx, ny, id) => {
+    const z0 = pads.z0
+    const z1 = z0 + pads.heightFt
+    const at = [px + (ux * len) / 2, py + (uy * len) / 2, (z0 + z1) / 2]
+    const pt = (d, out, z) => [px + ux * d + nx * out, py + uy * d + ny * out, z]
+    const mount = [nx, ny, 0]
+    const flute = netLattice(0, len, z0, z1, clamp(len / 26, 0.42, 1.2)).filter((_, i) => i % 2 === 0)
+    for (const face of [1, -1]) {
+      const n = [nx * face, ny * face, 0]
+      const out = face > 0 ? 0.5 : -0.04
+      const opt = { normal: n, cull: true, mount, mountAt: at }
+      poly([pt(0, out, z0), pt(len, out, z0), pt(len, out, z1), pt(0, out, z1)], s.padsOn ? 'padWet' : 'pad', opt)
+      segs(flute.map(([a, za, b, zb]) => [pt(a, out, za), pt(b, out, zb)]), 'padFlute', { ...opt, at: pt(len / 2, out, at[2]), alpha: 0.8, w: 0.06, min: 0.5 })
+      if (s.padsOn) items.push({ kind: 'drips', o: pt(0, out * 1.04, z0), u: [ux, uy], len, h: pads.heightFt, count: Math.round(clamp(len * 1.6, 6, 30)), seed: id, normal: n, cull: true, mount, mountAt: at, layer: LAYER_ITEMS })
+      poly([pt(-0.25, out * 1.1, z0 - 0.42), pt(len + 0.25, out * 1.1, z0 - 0.42), pt(len + 0.25, out * 1.1, z0), pt(-0.25, out * 1.1, z0)], 'gutter', opt)
+      poly([pt(-0.25, out * 1.1, z1), pt(len + 0.25, out * 1.1, z1), pt(len + 0.25, out * 1.1, z1 + 0.3), pt(-0.25, out * 1.1, z1 + 0.3)], 'padFrame', opt)
+      segs([[pt(0, out * 1.1, z0), pt(0, out * 1.1, z1)], [pt(len, out * 1.1, z0), pt(len, out * 1.1, z1)]], 'padFrame', { ...opt, at: pt(len / 2, out, at[2]), w: 0.16, min: 1 })
     }
-  } else if (fans > 0) {
+    poly([pt(-0.25, 0, z1 + 0.3), pt(len + 0.25, 0, z1 + 0.3), pt(len + 0.25, 0.55, z1 + 0.3), pt(-0.25, 0.55, z1 + 0.3)], 'padFrame', { normal: [0, 0, 1], cull: true, mount, mountAt: at })
+  }
+  if (pads.areaSqFt > 0) {
+    for (const side of [1, -1]) padBank(-hx, side * (doorHalf + 0.5), 0, side, pads.endWidthFt, -1, 0, side + 2)
+    if (pads.sideLengthFt > 0.8) for (const side of [1, -1]) padBank(-hx + 0.6, side * hy, 1, 0, pads.sideLengthFt, 0, side, side + 5)
+    // Sump tank and the pipe that carries the water to the top of the pads.
+    const ty = -(doorHalf + 1.4)
+    cyl(-hx - 2.3, ty, GROUND_Z, 0.95, 1.1, 0.95, 'tank', { top: s.padsOn ? 'water' : 'tank' })
+    segs([[[-hx - 2.3, ty, 1], [-hx - 0.75, ty, 1.4]], [[-hx - 0.75, ty, 1.4], [-hx - 0.75, ty, pads.z0 + pads.heightFt + 0.2]]], 'pipe', { w: 0.14, min: 1 })
+    label('names', [-hx - 0.4, -(doorHalf + 0.5 + pads.endWidthFt * 0.55), pads.z0 + pads.heightFt], 'pad', Math.round(s.padSqFt), 18)
+  }
+
+  // ---------------------------------------------------------------- fans
+  const speed = fanSpeed(s.heat)
+  const gableFans = place !== 'ceiling'
+  const fanR = 2
+  const cell = fanR * 2 + 0.7
+  let fans = Math.min(MAX_FANS, s.fans)
+  if (gableFans && fans > 0) {
+    const east = place === 'east'
+    const gx = east ? hx : -hx
+    const dir = east ? 1 : -1
+    const free = east ? W - 1 : W - 2 * doorHalf - 2
+    const perRow = Math.max(1, Math.floor(free / cell))
+    const r = perRow === 1 ? Math.min(fanR, free / 2 - 0.3, (H - 1.2) / 2) : fanR
+    fans = Math.min(fans, east ? perRow : Math.max(2, Math.floor((hy - doorHalf - 1) / cell) * 2))
+    const zc = r + 0.8
+    const turning = s.fans > 0 ? Math.max(s.fansOn > 0 ? 1 : 0, Math.round((fans * s.fansOn) / s.fans)) : 0
     for (let i = 0; i < fans; i += 1) {
-      const fx = -hx + (L * (i + 0.5)) / fans
-      line([fx, 0, H - 0.6], [fx, 0, H], 'truss', { width: 1 })
-      spinner([fx, 0, H - 0.6], 1.5, 'xy', 1)
-      disc([fx, 0, H - 0.62], 0.35, 'fanHub', { stroke: 'edge' })
-    }
-  }
-  if (s.type === 'ec') {
-    const padLen = Math.max(4, Math.min(L / 3, 14))
-    for (const side of [-1, 1]) {
-      const y = side * (hy - 0.12)
-      poly([[-hx + 1, y, 1], [-hx + 1 + padLen, y, 1], [-hx + 1 + padLen, y, H - 1], [-hx + 1, y, H - 1]], 'pad', { alpha: 0.8 })
-    }
-  }
-
-  // Pan feeders on two lines: pan on the litter, feed tube up to a hopper. Capped for big flocks.
-  const feeders = Math.min(MAX_FEEDER_MARKERS, s.feeders)
-  const perRow = Math.max(1, Math.ceil(feeders / 2))
-  const feederSpacing = Math.max(0.5, (L - 6) / perRow)
-  const panR = Math.min(1, feederSpacing * 0.35)
-  for (let i = 0; i < feeders; i += 1) {
-    const row = i % 2 === 0 ? -1 : 1
-    const k = Math.floor(i / 2)
-    const fx = -hx + 3 + feederSpacing * (k + 0.5)
-    const fy = row * (W / 4)
-    disc([fx, fy, 0.35], panR, 'feeder', { stroke: 'edge' })
-    line([fx, fy, 0.4], [fx, fy, 2.2], 'feederTube', { width: 2 })
-    disc([fx, fy, 2.3], panR * 0.45, 'feederTube', { stroke: 'edge' })
-  }
-
-  // Only the chosen drinker type: hanging bell drinkers, or nipple lines (pipe + nipples).
-  const drinkerTotal = s.drinkers
-  let drinkers = 0
-  if (s.drinkerType === 'nipple') {
-    const lines = drinkerTotal > 0 ? Math.max(1, Math.min(4, Math.ceil(drinkerTotal / Math.max(1, Math.floor(L - 6))))) : 0
-    const shown = Math.min(MAX_NIPPLE_MARKERS, drinkerTotal)
-    const perLine = lines > 0 ? Math.max(1, Math.ceil(shown / lines)) : 0
-    for (let l = 0; l < lines; l += 1) {
-      const ly = -hy + (W * (l + 1)) / (lines + 1) + (lines === 1 ? W / 8 : 0)
-      line([-hx + 2, ly, 1.3], [hx - 2, ly, 1.3], 'pipe', { width: 2.2 })
-      line([-hx + 2, ly, 1.3], [-hx + 2, ly, H], 'pipe', { width: 1.2 })
-      const sp = (L - 4) / perLine
-      for (let i = 0; i < perLine && drinkers < shown; i += 1) {
-        disc([-hx + 2 + sp * (i + 0.5), ly, 1.15], 0.18, 'drinker')
-        drinkers += 1
+      const y = east ? (i - (fans - 1) / 2) * Math.min(cell * 1.3, free / fans) : (i % 2 ? 1 : -1) * (doorHalf + 0.8 + cell * (Math.floor(i / 2) + 0.5))
+      const on = i < turning
+      const h = r + 0.28
+      const mount = [dir, 0, 0]
+      const mountAt = [gx, y, zc]
+      box(Math.min(gx, gx + dir * 1.1), y - h, zc - h, Math.max(gx, gx + dir * 1.1), y + h, zc + h, 'fanBox', { mount, mountAt })
+      for (const face of [1, -1]) {
+        const n = [dir * face, 0, 0]
+        const x = face > 0 ? gx + dir * 1.14 : gx - dir * 0.05
+        const opt = { normal: n, cull: true, mount, mountAt }
+        const ring = (rr) => Array.from({ length: 22 }, (_, j) => [x, y + Math.cos((j / 22) * Math.PI * 2) * rr, zc + Math.sin((j / 22) * Math.PI * 2) * rr])
+        if (face < 0) poly([[x, y - h, zc - h], [x, y + h, zc - h], [x, y + h, zc + h], [x, y - h, zc + h]], 'fanBox', opt)
+        poly(ring(r), 'fanDark', { ...opt, stroke: 'edge', bias: -0.02 })
+        items.push({ kind: 'rotor', c: [x, y, zc], r: r * 0.94, plane: 'yz', blades: 6, dir, speed: on ? 0.35 + speed * 1.9 : 0, seed: i, normal: n, cull: true, mount, mountAt, layer: LAYER_ITEMS, bias: -0.04 })
+        const guard = []
+        for (const rr of [0.5, 0.78]) for (let j = 0; j < 16; j += 1) guard.push([[x, y + Math.cos((j / 16) * Math.PI * 2) * r * rr, zc + Math.sin((j / 16) * Math.PI * 2) * r * rr], [x, y + Math.cos(((j + 1) / 16) * Math.PI * 2) * r * rr, zc + Math.sin(((j + 1) / 16) * Math.PI * 2) * r * rr]])
+        if (face > 0) {
+          // Shutter: closed slats when the fan is off, lifted when it runs.
+          for (let j = 0; j < 7; j += 1) {
+            const z = zc - h + 0.2 + ((2 * h - 0.4) * j) / 6
+            guard.push([[x, y - h, z], [x, y + h, z]])
+            if (!on && j < 6) poly([[x, y - h, z], [x, y + h, z], [x, y + h, z + (2 * h - 0.4) / 6], [x, y - h, z + (2 * h - 0.4) / 6]], 'fanBox', { ...opt, bias: -0.06, alpha: 0.92 })
+          }
+        }
+        segs(guard, 'fanGuard', { ...opt, at: [x, y, zc], alpha: 0.75, w: 0.05, bias: -0.08 })
       }
     }
-  } else {
-    drinkers = Math.min(MAX_DRINKER_MARKERS, drinkerTotal)
-    const drinkerSpacing = drinkers > 0 ? Math.max(0.5, (L - 6) / drinkers) : 1
-    for (let i = 0; i < drinkers; i += 1) {
-      const dx = -hx + 3 + drinkerSpacing * (i + 0.5)
-      disc([dx, W / 8, 0.6], Math.min(0.75, drinkerSpacing * 0.3), 'drinker', { stroke: 'edge' })
-      line([dx, W / 8, 0.7], [dx, W / 8, H], 'pipe', { width: 0.8, alpha: 0.7 })
+    label('names', [gx + dir * 1.1, east ? 0 : doorHalf + 2, zc + r + 0.3], east ? 'exhaust' : 'supplyFan', s.fans, 16)
+  } else if (fans > 0) {
+    const br = Math.min(2.2, W / 5)
+    for (let i = 0; i < fans; i += 1) {
+      const x = -hx + (L * (i + 0.5)) / fans
+      const z = H - 0.7
+      segs([[[x, 0, z], [x, 0, H]]], 'truss', { layer: LAYER_OVERHEAD, w: 0.1, min: 0.8 })
+      items.push({ kind: 'rotor', c: [x, 0, z], r: br, plane: 'xy', blades: 3, dir: 1, speed: 0.15 + speed * 1.7, seed: i, normal: null, cull: false, mount: null, layer: LAYER_OVERHEAD + 0.02 })
+      cyl(x, 0, z - 0.18, 0.32, z + 0.16, 0.36, 'fanHub', { layer: LAYER_OVERHEAD + 0.03 })
+    }
+    label('names', [-hx + (L * (Math.floor(fans / 2) + 0.5)) / fans, 0, H - 0.5], 'fan', s.fans, 14)
+  }
+
+  // ---------------------------------------------------------------- feeders, drinkers, brooders
+  const back = birdBackHeight(s.species, s.ageDays)
+  const size = birdScale(s.species, s.ageDays)
+  const brooders = Math.min(MAX_BROODERS, s.brooders)
+  const brooding = isBrooding(s.ageDays) && brooders > 0
+  const feederSpots = []
+  const drinkerSpots = []
+  const rings = []
+  const rowsF = W < 18 ? 1 : clamp(Math.round(W / 11), 2, 4)
+  const rowsD = rowsF === 1 ? 1 : rowsF - 1
+  const yF = (j) => (rowsF === 1 ? -W * 0.18 : -hy + (W * (j + 0.5)) / rowsF)
+  const yD = (j) => (rowsF === 1 ? W * 0.2 : -hy + (W * (j + 1)) / rowsF)
+  const x0 = -hx + 3
+  const span = Math.max(1, L - 6)
+  let feedersShown = 0
+  let drinkersShown = 0
+
+  if (brooders > 0) {
+    const ringR = clamp(Math.min(6.5, hy - 1, L / (2 * brooders) - 0.4), 1.2, 6.5)
+    for (let i = 0; i < brooders; i += 1) {
+      const bx = -hx + (L * (i + 0.5)) / brooders
+      const hoverR = Math.min(2, ringR * 0.42)
+      const hz = brooding ? Math.max(1.7, back * 4.5) : H - 1.4
+      if (brooding) {
+        rings.push({ x: bx, y: 0, r: ringR })
+        glow(bx, 0, 0.03, ringR * 0.98, 'heat', { flat: true, alpha: s.heat === 'high' ? 0.4 : 0.62, layer: LAYER_GROUND + 0.4, pulse: true })
+        const seg = 24
+        for (let j = 0; j < seg; j += 1) {
+          const a = (j / seg) * Math.PI * 2
+          const b = ((j + 1) / seg) * Math.PI * 2
+          const p = [bx + Math.cos(a) * ringR, Math.sin(a) * ringR]
+          const q = [bx + Math.cos(b) * ringR, Math.sin(b) * ringR]
+          poly([[p[0], p[1], 0], [q[0], q[1], 0], [q[0], q[1], 1.5], [p[0], p[1], 1.5]], 'guard', { normal: [Math.cos((a + b) / 2), Math.sin((a + b) / 2), 0], see: 0.5 })
+        }
+        // Chick trays and small fountains between the hover and the guard.
+        const trays = clamp(Math.round(ringR * 1.5), 3, 9)
+        for (let j = 0; j < trays; j += 1) {
+          const a = ((j + 0.25) / trays) * Math.PI * 2
+          const tx = bx + Math.cos(a) * ringR * 0.66
+          const ty = Math.sin(a) * ringR * 0.66
+          if (j % 3 === 2) {
+            flat(tx, ty, 0.05, 0.42, 'drinker')
+            flat(tx, ty, 0.07, 0.36, 'water')
+            cyl(tx, ty, 0.06, 0.26, 0.72, 0.2, 'bottle', { alpha: 0.9 })
+            drinkerSpots.push({ x: tx, y: ty, r: 0.38, len: 0 })
+            drinkersShown += 1
+          } else {
+            cyl(tx, ty, 0.01, 0.6, 0.12, 0.66, 'feeder', { top: 'feed' })
+            feederSpots.push({ x: tx, y: ty, r: 0.6, len: 0 })
+            feedersShown += 1
+          }
+        }
+        glow(bx, 0, hz - 0.1, hoverR * 0.8, 'heat', { alpha: 0.75, layer: LAYER_ITEMS, pulse: true })
+      }
+      // Hover on chains; after brooding it is pulled up under the roof.
+      cyl(bx, 0, hz, hoverR, hz + hoverR * 0.42, hoverR * 0.22, 'hover', { layer: brooding ? LAYER_ITEMS : LAYER_OVERHEAD, bias: -0.3 })
+      segs([[[bx, 0, hz + hoverR * 0.42], [bx, 0, H]]], 'chain', { layer: LAYER_OVERHEAD, w: 0.05, min: 0.7 })
+    }
+    if (brooding) {
+      const mid = -hx + (L * (Math.floor(brooders / 2) + 0.5)) / brooders
+      label('names', [mid, 0, Math.max(1.7, back * 4.5) + 0.6], 'brooder', s.brooders, 16)
+      label('names', [mid + rings[0].r * 0.66, 0, 0.3], 'chickTray', null, 10)
     }
   }
 
-  // Low-poly birds: one instanced marker each (body + head drawn by the renderer), clamped.
-  const birds = birdMarkerCount(s.flockSize)
-  if (birds > 0) {
-    const ix0 = -hx + 1.5
-    const iy0 = -hy + 1.2
-    const iw = Math.max(1, L - 3)
-    const ih = Math.max(1, W - 2.4)
-    const cols = Math.max(1, Math.round(Math.sqrt((birds * iw) / ih)))
-    const rows = Math.max(1, Math.ceil(birds / cols))
-    const cw = iw / cols
-    const ch = ih / rows
-    const br = clamp(Math.min(cw, ch) * 0.28, 0.25, 0.6)
-    for (let i = 0; i < birds; i += 1) {
-      const col = i % cols
-      const row = Math.floor(i / cols)
-      const bx = ix0 + cw * (col + 0.5 + (hash01(i, 1) - 0.5) * 0.7)
-      const by = iy0 + ch * (row + 0.5 + (hash01(i, 2) - 0.5) * 0.7)
-      items.push({ kind: 'bird', c: P(bx, by, 0.4), r: br, facing: hash01(i, 3) < 0.5 ? -1 : 1, layer: LAYER_ITEMS })
+  if (!brooding) {
+    // Pan level with the birds' backs, feed at most one-third of the pan.
+    const lipZ = Math.max(0.2, back)
+    const shown = Math.min(MAX_FEEDER_MARKERS, s.feeders)
+    const cols = Math.max(1, Math.ceil(shown / rowsF))
+    const sp = span / cols
+    const linear = s.feederType === 'linear'
+    const small = clamp(size * (s.species === 'Quail' ? 0.75 : 1.15), 0.5, 1)
+    const panR = Math.min(0.7 * small, sp * 0.36)
+    for (let i = 0; i < shown; i += 1) {
+      const x = x0 + sp * (Math.floor(i / rowsF) + 0.5)
+      const y = yF(i % rowsF)
+      if (linear) {
+        const len = Math.min(TROUGH_FT, sp * 0.86)
+        const d = 0.24 * Math.max(0.7, small)
+        box(x - len / 2, y - d, lipZ - d * 1.3, x + len / 2, y + d, lipZ, 'feeder', { bias: 0.05 })
+        poly([[x - len / 2 + 0.08, y - d + 0.06, lipZ + 0.01], [x + len / 2 - 0.08, y - d + 0.06, lipZ + 0.01], [x + len / 2 - 0.08, y + d - 0.06, lipZ + 0.01], [x - len / 2 + 0.08, y + d - 0.06, lipZ + 0.01]], 'feed')
+        segs([[[x - len * 0.4, y, lipZ], [x - len * 0.4, y, H]], [[x + len * 0.4, y, lipZ], [x + len * 0.4, y, H]]], 'chain', { layer: LAYER_OVERHEAD, w: 0.03, min: 0.5, alpha: 0.7 })
+        feederSpots.push({ x, y, r: d, len })
+      } else {
+        const depth = 0.34 * small
+        cyl(x, y, lipZ - depth, panR * 0.78, lipZ, panR, 'feeder', { top: 'feederIn' })
+        flat(x, y, lipZ - depth * 0.62, panR * 0.84, 'feed', { bias: -0.02 })
+        // See-through hopper with the feed level inside.
+        const hz = lipZ - depth * 0.4
+        const top = hz + 1.25 * small
+        const level = 0.25 + 0.65 * hash01(i, 51)
+        cyl(x, y, hz, panR * 0.44, hz + (top - hz) * level, panR * 0.5, 'feed', { bias: -0.04 })
+        cyl(x, y, hz, panR * 0.5, top, panR * 0.58, 'hopper', { alpha: 0.42, bias: -0.06 })
+        segs([[[x, y, top], [x, y, H]]], 'chain', { layer: LAYER_OVERHEAD, w: 0.03, min: 0.5, alpha: 0.7 })
+        feederSpots.push({ x, y, r: panR, len: 0 })
+      }
     }
+    feedersShown = shown
+    if (shown > 0) {
+      const i = Math.floor(shown / rowsF / 2) * rowsF
+      label('names', [x0 + sp * (Math.floor(i / rowsF) + 0.5), yF(0), lipZ + 1], linear ? 'trough' : 'feeder', s.feeders, 18)
+    }
+
+    if (s.drinkerType === 'nipple') {
+      drinkersShown = Math.min(MAX_NIPPLE_MARKERS, s.drinkers)
+      const lines = drinkersShown > 0 ? rowsD : 0
+      const per = lines > 0 ? Math.ceil(drinkersShown / lines) : 0
+      const pz = Math.max(0.35, back * 1.42)
+      let left = drinkersShown
+      for (let l = 0; l < lines; l += 1) {
+        const y = yD(l)
+        segs([[[-hx + 2, y, pz], [hx - 2, y, pz]]], 'pipe', { w: 0.13, min: 1.4, key: 'nippleLine' })
+        const ropes = []
+        for (let i = 0; i <= bays; i += 1) ropes.push([[clamp(bayAt(i), -hx + 2, hx - 2), y, pz], [clamp(bayAt(i), -hx + 2, hx - 2), y, H]])
+        segs(ropes, 'chain', { layer: LAYER_OVERHEAD, w: 0.03, min: 0.5, alpha: 0.7 })
+        const step = (L - 5) / Math.max(1, per)
+        for (let i = 0; i < per && left > 0; i += 1) {
+          const x = -hx + 2.5 + step * (i + 0.5)
+          cyl(x, y, pz - 0.2, 0.05, pz - 0.05, 0.08, 'nipple')
+          flat(x, y, pz - 0.27, 0.15, 'drinker')
+          drinkerSpots.push({ x, y, r: 0.05, len: 0 })
+          left -= 1
+        }
+      }
+      if (lines > 0) label('names', [hx * 0.35, yD(0), pz], 'nipple', s.drinkers, 14)
+    } else {
+      drinkersShown = Math.min(MAX_DRINKER_MARKERS, s.drinkers)
+      const cd = Math.max(1, Math.ceil(drinkersShown / rowsD))
+      const step = span / cd
+      const br = Math.min(0.62 * clamp(size * 1.15, 0.5, 1), step * 0.32)
+      for (let i = 0; i < drinkersShown; i += 1) {
+        const x = x0 + step * (Math.floor(i / rowsD) + 0.5)
+        const y = yD(i % rowsD)
+        const z = Math.max(0.2, back * 0.96)
+        cyl(x, y, z - 0.2, br * 0.86, z, br, 'drinker', { top: 'drinker' })
+        flat(x, y, z + 0.01, br * 0.92, 'water', { bias: -0.02 })
+        cyl(x, y, z - 0.02, br * 0.72, z + 0.72 * (br / 0.62), br * 0.16, 'drinker', { bias: -0.05 })
+        segs([[[x, y, z + 0.7 * (br / 0.62)], [x, y, H]]], 'chain', { layer: LAYER_OVERHEAD, w: 0.04, min: 0.6, alpha: 0.8 })
+        drinkerSpots.push({ x, y, r: br, len: 0 })
+      }
+      if (drinkersShown > 0) label('names', [x0 + step * (Math.floor(cd * 0.75) + 0.5), yD(0), back + 0.7], 'bell', s.drinkers, 16)
+    }
+  }
+
+  // ---------------------------------------------------------------- lights: one bulb per 15 m²
+  const bulbsNeeded = Math.ceil((L * W) / 161)
+  const bulbRows = W > 20 ? 2 : 1
+  const bulbCols = Math.max(1, Math.ceil(Math.min(MAX_LIGHTS, bulbsNeeded) / bulbRows))
+  const bulbZ = Math.min(7.2, H - 0.8)
+  for (let i = 0; i < bulbCols; i += 1) {
+    for (let j = 0; j < bulbRows; j += 1) {
+      const x = -hx + (L * (i + 0.5)) / bulbCols
+      const y = bulbRows === 1 ? 0 : (j ? 1 : -1) * W * 0.25
+      segs([[[x, y, bulbZ + 0.3], [x, y, H]]], 'chain', { layer: LAYER_OVERHEAD, w: 0.05, min: 0.6 })
+      cyl(x, y, bulbZ + 0.12, 0.13, bulbZ + 0.36, 0.1, 'socket', { layer: LAYER_OVERHEAD + 0.05 })
+      ball(x, y, bulbZ, 0.2, 'bulb', { layer: LAYER_OVERHEAD + 0.06 })
+      glow(x, y, bulbZ, 1.5, 'lamp', { alpha: 0.85, layer: LAYER_OVERHEAD + 0.07, night: true, day: 0.3 })
+      glow(x, y, 0.03, Math.min(W * 0.36, 9), 'lamp', { flat: true, alpha: 0.34, layer: LAYER_GROUND + 0.45, night: true, day: 0 })
+    }
+  }
+  label('names', [-hx + (L * (Math.max(0, bulbCols - 1 - Math.floor(bulbCols / 4)) + 0.5)) / bulbCols, bulbRows === 1 ? 0 : -W * 0.25, bulbZ], 'light', bulbsNeeded, 12)
+
+  // ---------------------------------------------------------------- water tank on a stand
+  const tkx = -hx + Math.min(8, L * 0.2)
+  const tky = hy + o + 3
+  for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(tkx + a * 1.4 - 0.18, tky + b * 1.4 - 0.18, GROUND_Z, tkx + a * 1.4 + 0.18, tky + b * 1.4 + 0.18, 5.6, 'post', { layer: LAYER_BACK, tank: true })
+  box(tkx - 1.8, tky - 1.8, 5.6, tkx + 1.8, tky + 1.8, 5.9, 'cap', { layer: LAYER_BACK, tank: true, bias: -2 })
+  cyl(tkx, tky, 5.9, 1.6, 9, 1.6, 'tank', { layer: LAYER_BACK, tank: true, bias: -3 })
+  cyl(tkx, tky, 9, 1.6, 9.5, 0.5, 'tank', { layer: LAYER_BACK, tank: true, bias: -4 })
+  label('names', [tkx, tky, 9.4], 'tank', null, 12)
+
+  // ---------------------------------------------------------------- roof
+  const open = !ec
+  const eaveZ = H - ((R - H) / hy) * o * 0.9
+  const slot = open ? Math.min(0.9, hy * 0.12) : 0
+  if (s.roof !== 'off') {
+    const zAt = (y) => R - ((R - eaveZ) * y) / (hy + o)
+    const n = [0, 0, hy + o]
+    const stripes = clamp(Math.round(L / 1.6), 12, 56)
+    for (const side of [-1, 1]) {
+      const normal = normalize([0, side * (R - eaveZ), n[2]])
+      const quad = (xa, xb) => [[xa, side * (hy + o), eaveZ], [xb, side * (hy + o), eaveZ], [xb, side * slot, zAt(slot)], [xa, side * slot, zAt(slot)]]
+      const base = { normal, roofSide: side, roofAt: [0, side * hy * 0.6, zAt(hy * 0.6)], cutawayAlpha: 0.1 }
+      poly(quad(-hx - o, hx + o), ec ? 'panelRoof' : 'tin', { ...base, bias: 500, stroke: 'edge' })
+      const sw = (L + 2 * o) / stripes
+      for (let i = 0; i < stripes; i += 2) poly(quad(-hx - o + sw * i, -hx - o + sw * (i + 1)), ec ? 'panelRoofAlt' : 'tinAlt', base)
+    }
+    if (open) {
+      // Raised ridge cap: warm air slips out under it on both sides.
+      const capY = slot + 1.1
+      const capZ = R + 1.05
+      const props = []
+      for (let i = 0; i <= bays; i += 1) for (const side of [-1, 1]) props.push([[bayAt(i), side * slot, zAt(slot)], [bayAt(i), side * capY * 0.7, capZ - 0.45]])
+      segs(props, 'truss', { layer: LAYER_FAR_ROOF - 0.05, w: 0.1, min: 0.8 })
+      for (const side of [-1, 1]) {
+        poly([[-hx - o, side * capY, capZ - 0.62], [hx + o, side * capY, capZ - 0.62], [hx + o, 0, capZ], [-hx - o, 0, capZ]], 'ridgeCap', { normal: normalize([0, side * 0.62, capY]), roofSide: side, roofAt: [0, side * 0.5, capZ], cutawayAlpha: 0.34, stroke: 'edge', bias: -400 })
+      }
+      label('names', [-hx * 0.35, 0, capZ], 'ridgeVent', null, 20)
+    }
+  }
+  if (open) {
+    const mx = bayAt(Math.max(0, Math.floor(bays * 0.7))) + L / bays / 2
+    label('names', [Math.min(mx, hx - 2), -hy, dwarf + (H - dwarf) * 0.45], 'net', null, 0)
+    label('names', [-hx + L * 0.12, -hy, dwarf * 0.6], 'halfWall', null, 0)
+    label('names', [hx * 0.62, hy, H - 0.4], 'curtain', null, 14)
+  } else {
+    label('names', [hx * 0.4, hy, H * 0.75], 'panel', null, 10)
   }
 
   // King's method outlet shafts from near the floor up through the roof.
-  const flow = ventilationFlowPaths(mode, { lengthFt: L, widthFt: W, wallHeightFt: H, ridgeHeightFt: R, dwarfFt: s.type === 'open' ? dwarf : 0 })
-  for (const [dx, dy] of flow.ducts) line([dx, dy, 0.8], [dx, dy, R + 2], 'duct', { width: 6 })
-
-  // Roof (optional): two slopes, cut away when they face the camera, and the ridge line.
-  if (s.showRoof) {
-    const eaveZ = Math.max(dwarf, H - 0.3)
-    for (const side of [-1, 1]) {
-      const ey = side * (hy + o)
-      poly(
-        [[-hx - o, ey, eaveZ], [hx + o, ey, eaveZ], [hx + o, 0, R], [-hx - o, 0, R]],
-        'roof',
-        { structural: true, normal: [0, side * (R - eaveZ), hy + o], stroke: 'edge', alpha: 0.95, cutawayAlpha: 0.14 },
-      )
-    }
-    line([-hx - o, 0, R], [hx + o, 0, R], 'ridge', { width: 2 })
+  const flow = ventilationFlowPaths(mode, { lengthFt: L, widthFt: W, wallHeightFt: H, ridgeHeightFt: R, dwarfFt: open ? dwarf : 0, padSqFt: pads.areaSqFt > 0 ? s.padSqFt : 0, doorHalfFt: doorHalf })
+  for (const [kx, ky] of flow.ducts) {
+    cyl(kx, ky, 0.9, 0.75, R + 2, 0.75, 'duct', { alpha: 0.9, layer: LAYER_OVERHEAD + 0.1 })
+    cyl(kx, ky, R + 2.4, 1.2, R + 3, 0.1, 'duct', { layer: LAYER_OVERHEAD + 0.12 })
   }
 
-  // Airflow for the active mode: dashes move along each path at render time.
-  for (const path of flow.paths) items.push({ kind: 'flow', pts: path.map((p) => P(p[0], p[1], p[2])), layer: LAYER_CUTAWAY + 0.5 })
+  // ---------------------------------------------------------------- moving air
+  const airSpeed = gableFans ? 4 + 9 * speed : 4 + 3.5 * speed
+  flow.paths.forEach((p, i) => {
+    const path = smoothPath(p)
+    let intake = 0
+    if (flow.intake > 0 && path.total > 0) {
+      const at = Math.min(path.lens.length - 1, flow.intake * 7)
+      intake = path.lens[at] / path.total
+    }
+    items.push({ kind: 'flow', path, speed: flow.warm[i] ? 3 : airSpeed, warm: flow.warm[i], intake, cooled: s.padsOn && intake > 0, offset: hash01(i, 81) * 9, layer: LAYER_AIR })
+  })
 
-  const flock = s.flockSize
+  // ---------------------------------------------------------------- birds
+  const birds = birdMarkerCount(s.flockSize)
+  const flock = buildFlock({
+    count: birds,
+    species: s.species,
+    ageDays: s.ageDays,
+    layerColor: s.layerColor,
+    heat: s.heat,
+    floor: { x0: -hx + 0.6, x1: hx - 0.6, y0: -hy + 0.5, y1: hy - 0.5 },
+    feeders: feederSpots,
+    drinkers: drinkerSpots,
+    rings,
+    coolEnd: pads.areaSqFt > 0,
+  })
+
   return {
     items,
-    radius: 0.5 * Math.hypot(L + 15, W + 10, R),
+    flock,
+    roof: s.roof,
+    radius: 0.5 * Math.hypot(L + 16, W + 14, R),
     targetZ: R / 3,
+    halfLength: hx,
     meta: {
       lengthFt: L,
       widthFt: W,
       wallHeightFt: H,
       ridgeHeightFt: R,
+      halfWallFt: ec ? 0 : dwarf,
       type: s.type,
+      species: s.species,
+      ageDays: s.ageDays,
+      brooding,
+      heat: s.heat,
       ventMode: mode,
       drinkerType: s.drinkerType,
-      showRoof: s.showRoof,
+      feederType: s.feederType,
+      roof: s.roof,
+      ridgeVent: open && s.roof !== 'off',
       birdMarkers: birds,
-      birdsPerMarker: birds > 0 ? flock / birds : 0,
-      feederMarkers: feeders,
-      drinkerMarkers: drinkers,
+      birdsPerMarker: birds > 0 ? s.flockSize / birds : 0,
+      feederMarkers: feedersShown,
+      drinkerMarkers: drinkersShown,
       brooders,
       fans,
+      fansTurning: gableFans ? items.filter((it) => it.kind === 'rotor' && it.speed > 0).length / 2 : fans,
+      lights: bulbsNeeded,
+      padBanks: pads.areaSqFt > 0 ? (pads.sideLengthFt > 0.8 ? 4 : 2) : 0,
+      padSqFt: Math.round(pads.areaSqFt),
+      padsWet: pads.areaSqFt > 0 && s.padsOn,
       flowPaths: flow.paths.length,
     },
   }
 }
 
-/** Dash segments [a, b] (world points) moving along a polyline; phase 0..1 = one spacing. */
-export function flowDashes(pts, phase = 0) {
-  const segs = []
-  let total = 0
-  const lens = []
-  for (let i = 1; i < pts.length; i += 1) {
-    const l = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1], pts[i][2] - pts[i - 1][2])
-    lens.push(l)
-    total += l
-  }
-  if (!(total > 0)) return segs
-  const spacing = Math.max(4, total / MAX_FLOW_DASHES)
-  const dash = Math.min(2.4, spacing * 0.5)
-  const at = (d) => {
-    let rest = clamp(d, 0, total)
-    for (let i = 0; i < lens.length; i += 1) {
-      if (rest <= lens[i] || i === lens.length - 1) {
-        const k = lens[i] > 0 ? rest / lens[i] : 0
-        const a = pts[i]
-        const b = pts[i + 1]
-        return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]
-      }
-      rest -= lens[i]
-    }
-    return pts[pts.length - 1]
-  }
-  const p = ((finite(phase, 0) % 1) + 1) % 1
-  for (let d = (p - 1) * spacing; d < total; d += spacing) {
-    const s0 = Math.max(0, d)
-    const s1 = Math.min(total, d + dash)
-    if (s1 - s0 > 0.2) segs.push([at(s0), at(s1)])
-  }
-  return segs
-}
+// ------------------------------------------------------------------------------------ frame
 
-/** Three fan blades (world triangles) at a rotation angle. */
-export function fanBlades(it, angle) {
-  const out = []
-  for (let b = 0; b < 3; b += 1) {
-    const a = angle * (it.dir || 1) + (b * Math.PI * 2) / 3
-    const tri = [0, -0.32, 0.32].map((da, j) => {
-      const rr = j === 0 ? 0 : it.r
-      const u = Math.cos(a + da) * rr
-      const v = Math.sin(a + da) * rr
-      if (it.plane === 'yz') {
-        // local y → world (rotated by the shed orientation), local z = up
-        return [it.c[0] - u * (it.sr ?? 0), it.c[1] + u * (it.cr ?? 1), it.c[2] + v]
-      }
-      return [it.c[0] + u * (it.cr ?? 1) - v * (it.sr ?? 0), it.c[1] + u * (it.sr ?? 0) + v * (it.cr ?? 1), it.c[2]]
-    })
-    out.push(tri)
-  }
-  return out
+/** Roof slope opacity: whole on the far side, a ghost where it would hide the birds. */
+function roofLook(view, it, roof) {
+  const under = dot(it.normal, sub(view.eye, it.roofAt)) <= 0
+  if (under) return { layer: LAYER_BACK + 0.5, alpha: it.alpha }
+  if (roof === 'full') return { layer: LAYER_NEAR_ROOF, alpha: it.alpha }
+  const ex = -view.f[0]
+  const ey = -view.f[1]
+  const flat = Math.hypot(ex, ey) || 1
+  const toward = (ey / flat) * it.roofSide
+  const steep = -view.f[2]
+  const solid = clamp((-toward - 0.1) / 0.35, 0, 1) * clamp((0.8 - steep) / 0.14, 0, 1)
+  return { layer: solid > 0.02 ? LAYER_FAR_ROOF : LAYER_NEAR_ROOF, alpha: it.alpha * (it.cutawayAlpha + (1 - it.cutawayAlpha) * solid) }
 }
 
 /**
  * Project, cut away and depth-sort a scene for one frame. Returns { list, view } where every list
- * entry is already in screen pixels: { type: 'poly'|'line'|'disc'|'label', ... , layer, depth }.
+ * entry is already in screen pixels:
+ * poly | segs | cyl | ell | glow | streak | bird | label, each with layer and depth.
  */
-export function buildRenderList(scene, cam, width, height, phase = 0) {
-  const view = makeView(cam, scene?.radius, width, height, scene?.targetZ)
+export function buildRenderList(scene, cam, width, height, time = 0) {
+  const view = makeView(cam, scene?.radius, width, height, scene?.targetZ, scene?.halfLength)
   const out = []
-  const ph = finite(phase, 0)
+  const now = Math.max(0, finite(time, 0))
+  const sinP = -view.f[2]
+  const roof = scene?.roof ?? 'cut'
+  const full = roof === 'full'
+  const project = (p) => projectPoint(view, p)
+  // Standing inside, the measurements on the ground outside would only be in the way.
+  const close = normalizeCamera(cam).dist < 0.5
+  // The tank stands north of the shed: in front of it when the camera looks from the north.
+  const tankLayer = view.eye[1] > 0 ? LAYER_CUTAWAY + 0.25 : LAYER_BACK - 0.1
+
   for (const it of scene?.items || []) {
-    if (it.kind === 'spinner') {
-      for (const tri of fanBlades(it, ph * Math.PI * 2)) {
-        const proj = tri.map((p) => projectPoint(view, p))
-        if (proj.some((q) => q === null)) continue
-        out.push({ type: 'poly', pts: proj.map((q) => ({ x: q.x, y: q.y })), fill: 'fanBlade', stroke: 'edge', alpha: 0.95, shade: 1, lineWidth: 0.6, depth: proj.reduce((sum, q) => sum + q.depth, 0) / 3, layer: it.layer })
+    if (close && (it.dims || it.group === 'dims')) continue
+    let layer = it.tank ? tankLayer : it.layer
+    let alpha = it.alpha ?? 1
+    let shade = 1
+    const at = it.at || it.mountAt || (it.pts ? centroid(it.pts) : it.c)
+    if (it.normal) {
+      const facing = dot(it.normal, sub(view.eye, it.pts ? centroid(it.pts) : at)) > 0
+      if (it.cull && !facing) continue
+      if (it.structural) {
+        layer = facing ? LAYER_CUTAWAY : LAYER_BACK
+        if (facing && !full) alpha = Math.min(alpha, it.cutawayAlpha)
       }
-    } else if (it.kind === 'flow') {
-      for (const [a3, b3] of flowDashes(it.pts, ph)) {
-        const a = projectPoint(view, a3)
-        const b = projectPoint(view, b3)
-        if (!a || !b) continue
-        out.push({ type: 'arrow', a: { x: a.x, y: a.y }, b: { x: b.x, y: b.y }, color: 'air', width: 2.2, alpha: 0.9, depth: (a.depth + b.depth) / 2, layer: it.layer })
-      }
-    } else if (it.kind === 'bird') {
-      const q = projectPoint(view, it.c)
-      if (!q) continue
-      const r = it.r * q.k
-      if (!(r > 0) || !Number.isFinite(r)) continue
-      out.push({ type: 'bird', x: q.x, y: q.y, r: Math.max(0.8, r), facing: it.facing, depth: q.depth, layer: it.layer })
-    } else if (it.kind === 'poly') {
-      const proj = it.pts.map((p) => projectPoint(view, p))
+      if (it.see && facing) alpha = it.see
+      const lit = facing ? it.normal : [-it.normal[0], -it.normal[1], -it.normal[2]]
+      shade = 0.72 + 0.3 * Math.max(0, dot(lit, LIGHT))
+      if (!facing) shade *= 0.93
+    }
+    if (it.mount) layer = dot(it.mount, sub(view.eye, it.mountAt)) > 0 ? LAYER_CUTAWAY + 0.2 : LAYER_BACK + 0.2
+    if (it.roofSide) {
+      const look = roofLook(view, it, roof)
+      layer = look.layer
+      alpha = look.alpha
+    }
+    const bias = it.bias ?? 0
+
+    if (it.kind === 'poly') {
+      const clipped = clipNear(view, it.pts)
+      if (clipped.length < 3) continue
+      const proj = clipped.map(project)
       if (proj.some((q) => q === null)) continue
-      let layer = it.layer
-      let alpha = it.alpha
-      let shade = 1
-      if (it.normal) {
-        const facing = dot(it.normal, sub(view.eye, centroid(it.pts))) > 0
-        if (it.structural) {
-          layer = facing ? LAYER_CUTAWAY : LAYER_BACK
-          if (facing) alpha = it.cutawayAlpha
-        }
-        shade = 0.74 + 0.26 * Math.max(0, dot(it.normal, LIGHT))
-        if (!facing) shade *= 0.88
-      }
       out.push({
         type: 'poly',
         pts: proj.map((q) => ({ x: q.x, y: q.y })),
@@ -650,24 +1090,106 @@ export function buildRenderList(scene, cam, width, height, phase = 0) {
         alpha,
         shade,
         lineWidth: it.lineWidth,
-        depth: proj.reduce((sum, q) => sum + q.depth, 0) / proj.length,
+        day: it.day === true,
+        depth: proj.reduce((sum, q) => sum + q.depth, 0) / proj.length + bias,
         layer,
       })
-    } else if (it.kind === 'line') {
-      const a = projectPoint(view, it.a)
-      const b = projectPoint(view, it.b)
-      if (!a || !b) continue
-      out.push({ type: 'line', a: { x: a.x, y: a.y }, b: { x: b.x, y: b.y }, color: it.color, width: it.width, alpha: it.alpha, dash: it.dash, depth: (a.depth + b.depth) / 2, layer: it.layer })
-    } else if (it.kind === 'disc') {
-      const q = projectPoint(view, it.c)
-      if (!q) continue
-      const r = it.r * q.k
-      if (!(r > 0) || !Number.isFinite(r)) continue
-      out.push({ type: 'disc', x: q.x, y: q.y, r: Math.max(0.8, r), fill: it.fill, stroke: it.stroke, alpha: it.alpha, depth: q.depth, layer: it.layer })
+    } else if (it.kind === 'segs') {
+      const xy = []
+      let depth = 0
+      let k = 0
+      for (const [a, b] of it.list) {
+        const cut = clipLine(view, a, b)
+        if (!cut) continue
+        const p = project(cut[0])
+        const q = project(cut[1])
+        if (!p || !q) continue
+        xy.push(p.x, p.y, q.x, q.y)
+        depth += (p.depth + q.depth) / 2
+        k += (p.k + q.k) / 2
+      }
+      const n = xy.length / 4
+      if (n === 0) continue
+      out.push({ type: 'segs', xy, color: it.color, width: clamp((it.w * k) / n, it.min, 14), alpha, dims: it.dims === true, depth: depth / n + bias, layer })
+    } else if (it.kind === 'cyl') {
+      const a = project([it.x, it.y, it.z0])
+      const b = project([it.x, it.y, it.z1])
+      if (!a || !b || a.depth < NEAR + it.r0 || b.depth < NEAR + it.r1) continue
+      out.push({ type: 'cyl', x0: a.x, y0: a.y, rx0: it.r0 * a.k, ry0: it.r0 * a.k * Math.abs(sinP), x1: b.x, y1: b.y, rx1: it.r1 * b.k, ry1: it.r1 * b.k * Math.abs(sinP), above: sinP > 0, fill: it.fill, top: it.top, topShade: it.topShade, alpha, depth: (a.depth + b.depth) / 2 + bias, layer })
+    } else if (it.kind === 'flat' || it.kind === 'ball') {
+      const q = project(it.c)
+      if (!q || q.depth < NEAR + it.r) continue
+      const rx = it.r * q.k
+      out.push({ type: 'ell', x: q.x, y: q.y, rx, ry: it.kind === 'ball' ? rx : rx * Math.abs(sinP), rot: 0, fill: it.fill, alpha, shade: 1, depth: q.depth + bias, layer })
+    } else if (it.kind === 'glow') {
+      const q = project(it.c)
+      if (!q || q.depth < NEAR + 0.5) continue
+      const beat = it.pulse ? 0.93 + 0.07 * Math.sin(now * 2.1 + it.c[0]) : 1
+      const rx = it.r * q.k
+      out.push({ type: 'glow', x: q.x, y: q.y, rx, ry: it.flat ? rx * Math.abs(sinP) : rx, color: it.color, alpha: alpha * beat, night: it.night, day: it.day ?? 1, depth: q.depth + bias, layer })
+    } else if (it.kind === 'rotor') {
+      const centre = project(it.c)
+      if (!centre || centre.depth < NEAR + it.r) continue
+      const angle = now * it.speed * Math.PI * 2 + it.seed * 0.7
+      for (const quad of fanBlades(it, angle)) {
+        const proj = quad.map(project)
+        if (proj.some((q) => q === null)) continue
+        out.push({ type: 'poly', pts: proj.map((q) => ({ x: q.x, y: q.y })), fill: 'fanBlade', stroke: null, alpha: it.speed > 1.4 ? 0.72 : 0.96, shade: 1, lineWidth: 0.6, depth: centre.depth + bias, layer })
+      }
+      if (it.speed > 1.1) {
+        // Fast blades smear into a disc.
+        const pts = []
+        for (let j = 0; j < 20; j += 1) {
+          const a = (j / 20) * Math.PI * 2
+          const u = Math.cos(a) * it.r
+          const v = Math.sin(a) * it.r
+          pts.push(project(it.plane === 'yz' ? [it.c[0], it.c[1] + u, it.c[2] + v] : [it.c[0] + u, it.c[1] + v, it.c[2]]))
+        }
+        if (pts.every(Boolean)) out.push({ type: 'poly', pts: pts.map((q) => ({ x: q.x, y: q.y })), fill: 'fanBlade', stroke: null, alpha: clamp((it.speed - 1) * 0.28, 0, 0.36), shade: 1, lineWidth: 0.6, depth: centre.depth + bias, layer })
+      }
+    } else if (it.kind === 'drips') {
+      const xy = []
+      let depth = 0
+      let k = 0
+      for (let j = 0; j < it.count; j += 1) {
+        const d = (it.len * (j + 0.5)) / it.count
+        for (const lag of [0, 0.5]) {
+          const fall = (now * 0.62 * (0.8 + 0.4 * hash01(j, it.seed)) + hash01(j, it.seed + 3) + lag) % 1
+          const z1 = it.o[2] + it.h * (1 - fall)
+          const z0 = Math.max(it.o[2], z1 - 1.1)
+          const p = project([it.o[0] + it.u[0] * d, it.o[1] + it.u[1] * d, z1])
+          const q = project([it.o[0] + it.u[0] * d, it.o[1] + it.u[1] * d, z0])
+          if (!p || !q) continue
+          xy.push(p.x, p.y, q.x, q.y)
+          depth += p.depth
+          k += p.k
+        }
+      }
+      const n = xy.length / 4
+      if (n > 0) out.push({ type: 'segs', xy, color: 'waterDrop', width: clamp((0.07 * k) / n, 0.8, 4), alpha: 0.6, dims: false, depth: depth / n - 0.05, layer })
+    } else if (it.kind === 'flow') {
+      for (const st of flowStreaks(it.path, now + it.offset, it.speed)) {
+        const proj = st.pts.map(project)
+        if (proj.some((q) => q === null || q.depth < 2)) continue
+        // Hot outside air, cool right after a wet pad, a little warmer again at the fans.
+        const heat = it.warm ? 1 : it.cooled ? (st.u <= it.intake ? 1 : 0.32 * ((st.u - it.intake) / Math.max(0.01, 1 - it.intake)) ** 2) : 0.3
+        const mid = proj[2]
+        out.push({ type: 'streak', pts: proj.map((q) => ({ x: q.x, y: q.y })), heat, alpha: 0.85 * st.fade, width: clamp(0.22 * mid.k, 1.4, 5), depth: mid.depth, layer })
+      }
     } else if (it.kind === 'label') {
-      const q = projectPoint(view, it.p)
-      if (!q) continue
-      out.push({ type: 'label', x: q.x, y: q.y, key: it.key, value: it.value, depth: q.depth, layer: LAYER_LABELS })
+      const q = project(it.p)
+      if (!q || q.depth < 3) continue
+      out.push({ type: 'label', group: it.group, x: q.x, y: q.y, key: it.key, value: it.value, lift: it.lift, depth: q.depth, layer: LAYER_LABELS })
+    }
+  }
+
+  const flock = scene?.flock
+  if (flock) {
+    for (const bird of flock.birds) {
+      const b = projectBird(view, flock, bird, now)
+      if (!b) continue
+      if (b.shadow) out.push({ type: 'ell', ...b.shadow, fill: 'shadow', alpha: 0.24, shade: 1, depth: b.depth, layer: LAYER_GROUND + 0.6 })
+      out.push({ type: 'bird', x: b.x, y: b.y, px: b.px, key: b.key, parts: b.parts, legs: b.legs, depth: b.depth, layer: LAYER_ITEMS })
     }
   }
   return { list: depthSort(out), view }
@@ -707,38 +1229,88 @@ export function resolveLabelOverlaps(boxes, width, height, obstacles = []) {
   return out
 }
 
+/** Which names come first when there is room for only a few. */
+const NAME_ORDER = Object.freeze(['pad', 'exhaust', 'supplyFan', 'brooder', 'feeder', 'trough', 'bell', 'nipple', 'fan', 'net', 'halfWall', 'ridgeVent', 'light', 'chickTray', 'curtain', 'footbath', 'tank', 'panel'])
+
+/** Names worth showing on a canvas of this size, most useful first (about one per 21,000 px²). */
+export function pickNames(labels, width, height) {
+  const room = Math.max(4, Math.round((width * height) / 21000))
+  const rank = (l) => {
+    const i = NAME_ORDER.indexOf(l.key)
+    return i < 0 ? NAME_ORDER.length : i
+  }
+  return labels.filter((l) => l.x >= 4 && l.x <= width - 4 && l.y >= 4 && l.y <= height - 4).sort((a, b) => rank(a) - rank(b)).slice(0, room)
+}
+
+/**
+ * Equipment names with a pointer line: each box sits above its anchor, a little higher when the spot
+ * is taken, and is left out (null) when there is no free place or its anchor is off screen.
+ */
+export function placeCallouts(boxes, width, height, taken = []) {
+  const placed = taken.map((o) => ({ ...o }))
+  const hit = (a, b) => Math.abs(a.x - b.x) * 2 < a.w + b.w + 6 && Math.abs(a.y - b.y) * 2 < a.h + b.h + 4
+  return boxes.map((b) => {
+    if (b.x < 4 || b.x > width - 4 || b.y < 4 || b.y > height - 4) return null
+    for (const up of [0, 16, 32, 48]) {
+      for (const side of [0, -0.45, 0.45]) {
+        const c = { x: clamp(b.x + side * b.w, b.w / 2 + 3, Math.max(b.w / 2 + 3, width - b.w / 2 - 3)), y: b.y - b.h / 2 - 10 - (b.lift || 0) - up, w: b.w, h: b.h }
+        if (c.y < b.h / 2 + 2 || placed.some((p) => hit(c, p))) continue
+        placed.push(c)
+        return { x: c.x, y: c.y }
+      }
+    }
+    return null
+  })
+}
+
 // ------------------------------------------------------------------------------------ palette
 
+/** Day and night (the lamps glow at night). Colours follow the real materials. */
 export const SHED_PALETTE = Object.freeze({
-  light: Object.freeze({
-    bg: '#f3f8f4', ground: '#dde9e0', floor: '#e4e1da', grid: '#bdb7aa', edge: '#35503f', dim: '#1e7e53',
-    pillar: '#7c7468', truss: '#8b7355', mesh: '#cfe3d6', meshWire: '#6b7f73', curtainRoll: '#2f7a55', canopy: '#f59e0b',
-    feederTube: '#b45309', pipe: '#1d4ed8', duct: '#64748b', fanBlade: '#94a3b8', air: '#0284c7', comb: '#dc2626',
-    wall: '#e4ece6', brick: '#c58a5f', curtain: '#8fc7a8', roof: '#4f8a69', ridge: '#24563c', door: '#8a6a4a',
-    footbath: '#9ed8f5', footbathEdge: '#0284c7', fan: '#5b6b75', fanHub: '#e2e8f0', pad: '#4fd1c5',
-    feeder: '#e0892b', drinker: '#2b7fd6', brooder: '#d9573a', brooderFill: '#f7b39a', heater: '#ef4444',
-    bird: '#ffffff', birdEdge: '#a77b3d', label: '#14532d', labelBg: '#ffffff', compass: '#1e7e53', compassN: '#c2410c',
+  day: Object.freeze({
+    skyTop: '#bfdcec', skyBottom: '#f3f6ea', grass: '#a7c07f', grassDark: '#86a463', soil: '#9b7d5a', path: '#d8c9a8', plinth: '#cdc8bd',
+    litter: '#dcc08c', litterDark: '#bd9d64', litterLight: '#f0dcb2', shadow: '#2b2416', edge: '#55625a', dim: '#1e7e53',
+    post: '#c4beb2', truss: '#6d767a', purlin: '#8b9498', brick: '#b7603f', mortar: '#e0bfa6', cap: '#dcd5c6', plaster: '#ddd3c0',
+    net: '#4b5a52', curtain: '#3d86b8', curtainRoll: '#2c6a96', panel: '#e6ebec', panelRib: '#c2cccf', panelRoof: '#dbe3e5', panelRoofAlt: '#c6d1d4',
+    door: '#7a5534', tin: '#b7c4ca', tinAlt: '#98a9b1', ridgeCap: '#8a9ca5', pad: '#b48a56', padWet: '#8a6238', padFlute: '#5f4226', padFrame: '#aeb9be',
+    gutter: '#5b87a8', water: '#8fd2f2', waterDrop: '#d6f3ff', tank: '#2f3438', pipe: '#3b78c4', nipple: '#c7d0d6', fanBox: '#dfe5e8', fanDark: '#3a444b',
+    fanBlade: '#aeb9c0', fanHub: '#59656d', fanGuard: '#f4f7f8', feeder: '#d63a2f', feederIn: '#a92a22', feed: '#c89a4e', hopper: '#fbf6ea',
+    drinker: '#d8402f', bottle: '#dcecf2', hover: '#c3cace', guard: '#c79c5f', chain: '#5f666b', heat: '#ff8a2e', lamp: '#ffd978', bulb: '#fff6d6', socket: '#eef1f2',
+    duct: '#8b979f', footbath: '#6fbfe3', airCool: '#1c9ad6', airWarm: '#ef7d33', label: '#14532d', labelBg: '#ffffff', compass: '#1e7e53', compassN: '#c2410c',
+    ambient: 1,
   }),
-  dark: Object.freeze({
-    bg: '#0f1a14', ground: '#18271e', floor: '#34332f', grid: '#4d4a42', edge: '#9fbfac', dim: '#6ee7b7',
-    pillar: '#a8a092', truss: '#b89a74', mesh: '#24382c', meshWire: '#8fb3a0', curtainRoll: '#4fbf86', canopy: '#fbbf24',
-    feederTube: '#f59e0b', pipe: '#93c5fd', duct: '#94a3b8', fanBlade: '#e2e8f0', air: '#38bdf8', comb: '#f87171',
-    wall: '#3a4a40', brick: '#8a5236', curtain: '#2f7a55', roof: '#2f6a4c', ridge: '#a7e3c2', door: '#a57d55',
-    footbath: '#0e6a8a', footbathEdge: '#38bdf8', fan: '#cbd5e1', fanHub: '#1f2937', pad: '#14b8a6',
-    feeder: '#f59e0b', drinker: '#60a5fa', brooder: '#f87171', brooderFill: '#7f2d1d', heater: '#f87171',
-    bird: '#fdf3d7', birdEdge: '#b7862f', label: '#d1fae5', labelBg: '#132219', compass: '#6ee7b7', compassN: '#fb923c',
+  night: Object.freeze({
+    skyTop: '#0b1420', skyBottom: '#1a2a30', grass: '#2b3f2c', grassDark: '#223423', soil: '#3b3126', path: '#5b5342', plinth: '#6f6b62',
+    litter: '#a98c5c', litterDark: '#876c42', litterLight: '#c8ab78', shadow: '#0a0805', edge: '#8fa39a', dim: '#6ee7b7',
+    post: '#8f8a80', truss: '#8c979c', purlin: '#707b80', brick: '#84452e', mortar: '#a8836c', cap: '#948e82', plaster: '#8f8776',
+    net: '#9db0a6', curtain: '#2d6386', curtainRoll: '#3a7ba5', panel: '#8f999d', panelRib: '#758085', panelRoof: '#5f6c72', panelRoofAlt: '#525e64',
+    door: '#5a3f28', tin: '#5b6a72', tinAlt: '#4a5860', ridgeCap: '#6b7c85', pad: '#8a6840', padWet: '#6b4b2b', padFlute: '#3f2c1a', padFrame: '#7f8b91',
+    gutter: '#47708e', water: '#6bb7da', waterDrop: '#c4ecff', tank: '#15191c', pipe: '#6aa2e8', nipple: '#a9b4ba', fanBox: '#9aa5aa', fanDark: '#1b2227',
+    fanBlade: '#8b979e', fanHub: '#434d54', fanGuard: '#c7d0d4', feeder: '#c5362c', feederIn: '#87211b', feed: '#b58841', hopper: '#efe6d2',
+    drinker: '#c83a2b', bottle: '#a9c3cd', hover: '#9aa4a9', guard: '#9c7947', chain: '#98a1a6', heat: '#ff8a2e', lamp: '#ffd27a', bulb: '#fffbe8', socket: '#c9d0d3',
+    duct: '#6c7880', footbath: '#3f8fb4', airCool: '#5cc8ff', airWarm: '#ff9a55', label: '#d1fae5', labelBg: '#10201a', compass: '#6ee7b7', compassN: '#fb923c',
+    ambient: 0.84,
   }),
 })
 
-/** "#rrggbb" × shade (0..1) at alpha → "rgba(...)" for the canvas. */
+/** "#rrggbb" × shade (0..1.3) at alpha → "rgba(...)" for the canvas. */
 export function shadeColor(hex, shade = 1, alpha = 1) {
   const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || ''))
   const v = m ? Number.parseInt(m[1], 16) : 0
-  const k = clamp(finite(shade, 1), 0, 1.2)
+  const k = clamp(finite(shade, 1), 0, 1.3)
   const r = clamp(Math.round(((v >> 16) & 255) * k), 0, 255)
   const g = clamp(Math.round(((v >> 8) & 255) * k), 0, 255)
   const b = clamp(Math.round((v & 255) * k), 0, 255)
   return `rgba(${r}, ${g}, ${b}, ${clamp(finite(alpha, 1), 0, 1)})`
+}
+
+/** Mix two "#rrggbb" colours. */
+export function mixColor(a, b, k) {
+  const x = Number.parseInt(String(a).slice(1), 16) || 0
+  const y = Number.parseInt(String(b).slice(1), 16) || 0
+  const t = clamp(finite(k, 0), 0, 1)
+  const ch = (s) => Math.round(((x >> s) & 255) + (((y >> s) & 255) - ((x >> s) & 255)) * t)
+  return `#${((ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).padStart(6, '0')}`
 }
 
 /** Dimension text: whole feet stay whole, others get one decimal. */
