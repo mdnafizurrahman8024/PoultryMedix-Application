@@ -75,7 +75,8 @@ test('zero duplicates between header, footer and Home cards (per role)', () => {
     }
     for (const view of getHeaderViews(role)) assert.ok(!footer.includes(view), `${role}: ${view} is both header and footer`)
   }
-  assert.equal(HOME_TOOL_TARGETS.cosign.section, 'pmx-cosign-queue')
+  // Drafts waiting for co-sign first; with none waiting, the prescription form itself.
+  assert.deepEqual(HOME_TOOL_TARGETS.cosign.section, ['pmx-cosign-queue', 'prescription-builder-heading'])
 })
 
 test('role switching keeps only views the new role can reach', () => {

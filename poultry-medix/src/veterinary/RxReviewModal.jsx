@@ -8,6 +8,7 @@ import {
   isWithdrawalRequiredMedication,
 } from '../lib/rxSecurityHelper.js'
 import { useLanguage } from '../context/useLanguage.js'
+import { bdPlaceLabel } from '../data/bangladeshLocations.js'
 import { formatDoctorName } from '../lib/vetDirectory.js'
 import DocWatermark from '../components/DocWatermark.jsx'
 
@@ -91,17 +92,17 @@ export default function RxReviewModal({
             <div>
               <small>{t('checkoutFarmerLabel')}</small>
               <strong>{prescription.farmerName || t('farmer')}</strong>
-              <span>{[prescription.farmName, prescription.upazila, prescription.district].filter(Boolean).join(' · ')}</span>
+              <span>{[prescription.farmName, bdPlaceLabel(prescription.district, prescription.upazila, language)].filter(Boolean).join(' · ')}</span>
             </div>
             <div>
               <small>{t('rxDiagnosisHeading')}</small>
               <strong>{prescription.diagnosis || t('rxNotEntered')}</strong>
-              <span>{prescription.birdType} · {prescription.flockSize || '—'} · {prescription.age || '—'}</span>
+              <span>{prescription.birdType ? t(`birdTypes.${prescription.birdType}`, prescription.birdType) : '—'} · {prescription.flockSize || '—'} · {prescription.age || '—'}</span>
             </div>
             <div>
               <small>{t('rxDigitalSignatureLabel')}</small>
               <strong style={{ fontFamily: 'Georgia, serif', fontStyle: 'italic' }}>
-                {prescription.digitalSignature || `${prescription.vetName} (${prescription.registrationNumber})`}
+                {isInternVet && deliveredRecord?.status !== 'approved' ? t('rxAwaitingCoSign') : prescription.digitalSignature || `${prescription.vetName} (${prescription.registrationNumber})`}
               </strong>
               {deliveredRecord?.signatureDigest && <span>{deliveredRecord.signatureDigest}</span>}
             </div>
@@ -116,7 +117,7 @@ export default function RxReviewModal({
                   {m.genericName ? ` (${m.genericName})` : ''}
                   {m.company ? ` — ${m.company}` : ''}
                   {m.packSize ? ` · ${m.packSize}` : ''}
-                  <small>{[m.route || m.formulation, m.dosage, m.frequency, m.duration ? `${m.duration} ${m.durationType || 'Days'}` : ''].filter(Boolean).join(' · ')}</small>
+                  <small>{[t(`rxRoutes.${m.route || m.formulation}`, m.route || m.formulation), m.dosage, m.frequency && t(`frequencies.${m.frequency}`, m.frequency), m.duration ? `${m.duration} ${t(m.durationType === 'Weeks' ? 'weeks' : 'days')}` : ''].filter(Boolean).join(' · ')}</small>
                 </li>
               ))}
             </ul>

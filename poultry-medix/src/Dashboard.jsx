@@ -342,7 +342,14 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
     requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'smooth' }))
     // A card can point at a section inside the view (e.g. the co-sign queue in Telemedicine).
     if (opts.section) {
-      window.setTimeout(() => document.getElementById(opts.section)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 350)
+      // The co-sign queue is there only while drafts wait; otherwise go straight to the prescription form.
+      const ids = [].concat(opts.section)
+      const reach = (tries) => {
+        const target = ids.map((id) => document.getElementById(id)).find(Boolean)
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' })
+        else if (tries > 0) window.setTimeout(() => reach(tries - 1), 250)
+      }
+      window.setTimeout(() => reach(12), 350)
     }
   }
 

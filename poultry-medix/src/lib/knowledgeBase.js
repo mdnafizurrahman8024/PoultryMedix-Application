@@ -15,7 +15,8 @@ export function loadKnowledgeBaseSnapshot() {
   return snapshotPromise
 }
 
-function loadIndex() {
+/** The verified medicine index, for screens that search while typing. */
+export function loadIndex() {
   indexPromise ??= loadKnowledgeBaseSnapshot().then(buildIndex)
   return indexPromise
 }

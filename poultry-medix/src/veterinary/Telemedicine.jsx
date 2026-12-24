@@ -1,6 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { GripHorizontal, GripVertical, Lock, Maximize2, Minimize2 } from 'lucide-react'
 import Icon from '../components/Icon.jsx'
+import BdPlaceInput from '../components/BdPlaceInput.jsx'
+import SuggestInput from '../components/SuggestInput.jsx'
+import RxChips from './RxChips.jsx'
+import { bdPlaceLabel, resolveDistrictRecord } from '../data/bangladeshLocations.js'
+import { RX_FOLLOW_UP_DAYS, RX_SIGN_CODES, followUpDate, recentFarmers, recentMedicines, searchDiseases } from '../lib/rxQuickFill.js'
+import { loadIndex } from '../lib/knowledgeBase.js'
+import { loadReferenceBundle } from '../lib/diseaseReference.js'
+import { fetchMyPrescriptions } from '../lib/prescriptionSync.js'
 import { saveHistoryEntry, saveUnifiedLog } from './historyStore.js'
 import { notifyPrescriptionDataChanged, prescriptionStorageKeys } from './prescriptionAnalytics.js'
 import {
@@ -112,6 +120,7 @@ import {
   consumeHandbookRxSync,
   getPendingSupervisorRxList,
   saveInternPendingPrescription,
+  getSupervisedRxQueue,
 } from '../lib/supervisedRxStore.js'
 import { supabase } from '../lib/supabase.js'
 import { useUser } from '../context/user-context.js'
@@ -224,22 +233,12 @@ function devGuestDirectoryRow() {
   return buildDevGuestVetRow({ available: readDevGuestVetAvailable() })
 }
 
-const BANGLADESH_DISTRICTS = [
-  'Rajshahi',
-  'Bogura',
-  'Gazipur',
-  'Mymensingh',
-  'Cumilla',
-  'Dhaka',
-  'Chattogram',
-  'Sylhet',
-  'Khulna',
-  'Rangpur',
-  'Barishal',
-]
+/** District id from any spelling, or '' when it is not one of the 64. */
+const knownDistrict = (value) => resolveDistrictRecord(value)?.id || ''
 
 const birdTypes = ['Broiler', 'Layer', 'Sonali', 'Duck', 'Native', 'Breeder', 'Pigeon', 'Other']
 
+// Nothing is chosen for the vet: what is left empty reads "Not stated" on the prescription.
 const emptyPrescription = {
   vetId: VETERINARY_DOCTORS[0].id,
   vetName: VETERINARY_DOCTORS[0].name,
@@ -250,12 +249,12 @@ const emptyPrescription = {
   digitalSignature: `${VETERINARY_DOCTORS[0].name} (${VETERINARY_DOCTORS[0].regNo})`,
   farmerName: '',
   farmName: '',
-  district: 'Rajshahi',
+  district: '',
   upazila: '',
   age: '',
   flockSize: '',
   averageWeight: '',
-  birdType: 'Broiler',
+  birdType: '',
   complaints: [],
   historyNotes: '',
   clinicalSigns: '',
@@ -280,17 +279,19 @@ const emptyMedication = () => ({
   requiresRegisteredVetRx: false,
   generation: '2nd Gen',
   whoAwareCategory: 'Watch',
-  route: 'Drinking Water',
-  formulation: 'Drinking Water',
+  route: '',
+  formulation: '',
   dosage: '',
   suggestedDose: '',
-  frequency: 'Once daily',
+  frequency: '',
   duration: '',
   durationType: 'Days',
   withdrawal: '',
   meatWithdrawalDays: '',
   eggWithdrawalDays: '',
 })
+
+const toBnDigits = (value) => String(value).replace(/\d/g, (digit) => '০১২৩৪৫৬৭৮৯'[digit])
 
 function Field({ label, children, className = '' }) {
   return <label className={`telemedicine-field dark:text-gray-100 ${className}`}><span>{label}</span>{children}</label>
@@ -440,9 +441,7 @@ export default function Telemedicine() {
     const today = getLocalTodayDateStr()
     return {
       vetId: REAL_VETS[0].id,
-      district: initialPrefill?.district && BANGLADESH_DISTRICTS.includes(initialPrefill.district)
-        ? initialPrefill.district
-        : 'Rajshahi',
+      district: knownDistrict(initialPrefill?.district),
       upazila: initialPrefill?.upazila || '',
       farmer: '',
       farm: initialPrefill?.shedName || '',
@@ -504,14 +503,13 @@ export default function Telemedicine() {
       registrationNumber: isInternManualInit ? (profile?.manual_supervisor_bvc_no || 'PHYSICAL-SIGNATURE-REQUIRED') : activeDoc.regNo,
       bvcRegNo: isInternManualInit ? (profile?.manual_supervisor_bvc_no || 'PHYSICAL-SIGNATURE-REQUIRED') : activeDoc.regNo,
       clinicDetails: isInternManualInit ? (profile?.manual_supervisor_designation_org || '') : activeDoc.clinic,
-      digitalSignature: isInternManualInit ? '' : `${activeDoc.name} (${activeDoc.regNo})`,
+      digitalSignature: role === 'INTERN_VET' || !activeDoc.name ? '' : `${activeDoc.name} (${activeDoc.regNo})`,
       manualSupervisor: isInternManualInit,
       manualSupervisorName: isInternManualInit ? (profile?.manual_supervisor_name || '') : '',
       manualSupervisorDesignationOrg: isInternManualInit ? (profile?.manual_supervisor_designation_org || '') : '',
       manualSupervisorBvcNo: isInternManualInit ? (profile?.manual_supervisor_bvc_no || '') : '',
-      district: initialPrefill?.district && BANGLADESH_DISTRICTS.includes(initialPrefill.district)
-        ? initialPrefill.district
-        : emptyPrescription.district,
+      district: knownDistrict(initialPrefill?.district),
+      upazila: initialPrefill?.upazila || '',
       complaints: initialPrefill?.concern ? [initialPrefill.concern] : [],
       historyNotes: initialPrefill?.concern || '',
       diagnosis: initialHandbookSync?.diagnosis || '',
@@ -525,9 +523,39 @@ export default function Telemedicine() {
       ? initialHandbookSync.medications
       : [emptyMedication()]
   ))
+  const [supervisedRxRev, setSupervisedRxRev] = useState(0)
+  // Quick fill for busy vets: own earlier prescriptions (server + this device), sign words, disease names.
+  const [serverPrescriptions, setServerPrescriptions] = useState([])
+  const [rxSigns, setRxSigns] = useState([])
+  const [rxDiseases, setRxDiseases] = useState(null)
+  const [medicineIndex, setMedicineIndex] = useState(null)
+  useEffect(() => {
+    if (!canAccessRxBuilder) return undefined
+    let active = true
+    import('../data/dxSignLexicon.json').then((module) => {
+      const signs = (module.default || module).signs
+      if (active) setRxSigns(RX_SIGN_CODES.map((code) => signs.find((sign) => sign.code === code)).filter(Boolean))
+    }).catch(() => {})
+    loadIndex().then((index) => { if (active) setMedicineIndex(index) }).catch(() => {})
+    loadReferenceBundle().then((bundle) => { if (active) setRxDiseases(bundle.diseases) }).catch(() => {})
+    if (profile?.id && !isDevGuest) {
+      fetchMyPrescriptions(supabase, profile.id).then((rows) => { if (active) setServerPrescriptions(rows) }).catch(() => {})
+    }
+    return () => { active = false }
+  }, [canAccessRxBuilder, profile?.id, isDevGuest])
+  // Only this vet's own ones: the device log can also hold prescriptions of other people.
+  const earlierPrescriptions = useMemo(() => {
+    void supervisedRxRev
+    const own = isInternVet
+      ? getSupervisedRxQueue({ creatorId: profile?.id || 'intern-local' })
+      : allPrescriptionLogs.filter((log) => log.bvcRegNo && log.bvcRegNo === selfDoctor?.regNo)
+    return [...serverPrescriptions, ...own]
+  }, [serverPrescriptions, allPrescriptionLogs, isInternVet, profile?.id, selfDoctor?.regNo, supervisedRxRev])
+  const farmerChips = useMemo(() => recentFarmers(earlierPrescriptions), [earlierPrescriptions])
+  const medicineChips = useMemo(() => recentMedicines(earlierPrescriptions, { birdType: prescription.birdType }), [earlierPrescriptions, prescription.birdType])
   const filledMedicineCount = medications.filter((medication) => (medication.name || medication.tradeName || medication.genericName || '').trim()).length
   const [selectedSupervisorDocId, setSelectedSupervisorDocId] = useState(() => (
-    profile?.supervisor_id || VETERINARY_DOCTORS[0].id
+    profile?.supervisor_id || ''
   ))
   const [useManualSupervisor, setUseManualSupervisor] = useState(() => Boolean(profile?.manual_supervisor))
   const [manualSupName, setManualSupName] = useState(() => profile?.manual_supervisor_name || '')
@@ -535,7 +563,6 @@ export default function Telemedicine() {
   const [manualSupBvcNo, setManualSupBvcNo] = useState(() => profile?.manual_supervisor_bvc_no || '')
   const [manualSupContact, setManualSupContact] = useState(() => profile?.manual_supervisor_contact || '')
   const [editingPendingInternRx, setEditingPendingInternRx] = useState(null)
-  const [supervisedRxRev, setSupervisedRxRev] = useState(0)
   const [complaintDraft, setComplaintDraft] = useState('')
   const [saveMessage, setSaveMessage] = useState('')
   const [saveError, setSaveError] = useState('')
@@ -638,7 +665,8 @@ export default function Telemedicine() {
       }
     }
     const matched = doctorsList.find((d) => d.id === selectedSupervisorDocId)
-    return matched || doctorsList[0] || VETERINARY_DOCTORS[0]
+    // An intern's draft goes only to a vet the intern chose, never to the first one in the list.
+    return matched || (isInternVet ? null : doctorsList[0] || VETERINARY_DOCTORS[0])
   }, [isInternVet, useManualSupervisor, manualSupName, manualSupDesigOrg, manualSupBvcNo, doctorsList, selectedSupervisorDocId])
 
   const internDraftBannerStamp = useMemo(() => {
@@ -648,8 +676,22 @@ export default function Telemedicine() {
         manualSupervisorName: manualSupName || activeSupervisorDoctor?.name,
       })
     }
-    return 'DRAFT — PENDING REGISTERED VET VERIFICATION'
-  }, [isInternVet, useManualSupervisor, profile?.full_name, prescription.preparedByName, manualSupName, activeSupervisorDoctor?.name])
+    return t('rxDraftPendingDiagBanner')
+  }, [isInternVet, useManualSupervisor, profile?.full_name, prescription.preparedByName, manualSupName, activeSupervisorDoctor?.name, t])
+  // The saved supervisor arrives with the vet directory; the draft then names them (once per vet).
+  const [namedSupervisorId, setNamedSupervisorId] = useState('')
+  if (isInternVet && !useManualSupervisor && activeSupervisorDoctor && activeSupervisorDoctor.id !== namedSupervisorId) {
+    setNamedSupervisorId(activeSupervisorDoctor.id)
+    setPrescription((current) => ({
+      ...current,
+      vetId: activeSupervisorDoctor.id,
+      vetName: activeSupervisorDoctor.name,
+      vetDegrees: activeSupervisorDoctor.degrees,
+      registrationNumber: activeSupervisorDoctor.regNo,
+      bvcRegNo: activeSupervisorDoctor.regNo,
+      clinicDetails: activeSupervisorDoctor.clinic,
+    }))
+  }
   const myPendingInternRxList = useMemo(() => {
     void supervisedRxRev
     if (!isRegisteredVet) return []
@@ -910,7 +952,7 @@ export default function Telemedicine() {
       const detail = event?.detail || consumeTelemedicinePrefill()
       if (!detail) return
       const nextConcern = String(detail.concern || '').trim()
-      const nextDistrict = detail.district && BANGLADESH_DISTRICTS.includes(detail.district) ? detail.district : ''
+      const nextDistrict = knownDistrict(detail.district)
       const nextUpazila = String(detail.upazila || '').trim()
       const nextPhotos = Array.isArray(detail.photos) ? detail.photos : []
       const prefillShed = detail.shedId ? getSheds().find((s) => s.id === detail.shedId) : null
@@ -940,7 +982,7 @@ export default function Telemedicine() {
         }))
         setPrescription((prev) => ({
           ...prev,
-          ...(nextDistrict ? { district: nextDistrict } : {}),
+          ...(nextDistrict ? { district: nextDistrict, upazila: nextUpazila } : {}),
           ...(detail.diagnosis ? { diagnosis: detail.diagnosis } : {}),
           ...(detail.symptoms ? { clinicalSigns: detail.symptoms } : {}),
           ...(detail.flockCount ? { flockSize: String(detail.flockCount) } : {}),
@@ -1162,8 +1204,8 @@ export default function Telemedicine() {
             formulation: entry.formulation || mappedRoute,
             dosage: entry.standardDose,
             suggestedDose: entry.standardDose,
-            withdrawal: entry.withdrawalPeriod || '0 days',
-            meatWithdrawalDays: entry.withdrawalPeriod || '0 days',
+            withdrawal: entry.withdrawalPeriod || '',
+            meatWithdrawalDays: entry.withdrawalPeriod || '',
             company: entry.company,
             packSize: Array.isArray(entry.packSizes) ? (entry.packSizes[0] || '') : '',
             packSizesAvailable: Array.isArray(entry.packSizes) ? entry.packSizes : [],
@@ -1178,6 +1220,38 @@ export default function Telemedicine() {
     if (!complaint || prescription.complaints.some((item) => item.toLocaleLowerCase() === complaint.toLocaleLowerCase())) return
     updatePrescription('complaints', [...prescription.complaints, complaint])
     setComplaintDraft('')
+  }
+
+  /** A sign chip adds its words, or takes them out again. */
+  function toggleSign(sign) {
+    if (rxDeliveredRecord?.isImmutable) return
+    setPrescription((current) => {
+      const rest = current.complaints.filter((item) => item !== sign.en && item !== sign.bn)
+      return { ...current, complaints: rest.length < current.complaints.length ? rest : [...rest, language === 'bn' ? sign.bn : sign.en] }
+    })
+  }
+
+  function fillRecentFarmer(farmer) {
+    if (rxDeliveredRecord?.isImmutable) return
+    setPrescription((current) => ({ ...current, ...farmer, birdType: birdTypes.includes(farmer.birdType) ? farmer.birdType : current.birdType }))
+  }
+
+  /** Puts an earlier medicine in the first empty row, or in a new one. */
+  function addRecentMedicine({ sameBird, ...medicine }) {
+    if (rxDeliveredRecord?.isImmutable) return
+    const known = getAllMasterMedicineEntries().find((entry) => entry.tradeName.toLowerCase() === medicine.name.toLowerCase())
+    const filled = {
+      ...emptyMedication(),
+      ...medicine,
+      tradeName: medicine.name,
+      formulation: medicine.route,
+      meatWithdrawalDays: medicine.withdrawal,
+      suggestedDose: sameBird ? '' : known?.standardDose || '',
+    }
+    setMedications((current) => {
+      const empty = current.findIndex((row) => !(row.name || row.tradeName || row.genericName || '').trim())
+      return empty < 0 ? [...current, filled] : current.map((row, index) => (index === empty ? { ...filled, id: row.id } : row))
+    })
   }
 
   function scrollToUnifiedWorkspace(targetId = 'pmx-unified-vet-workspace') {
@@ -1347,8 +1421,8 @@ export default function Telemedicine() {
 
     const parsedShed = parseShedSnapshot(appt.shedSummary)
     const resolvedRoom = appt.roomCode || appt.roomId || createCallRoomCode(appt.trxId || appt.id)
-    const candidateBird = normalizeBirdSpecies(appt.birdType || parsedShed.birdType || 'Broiler')
-    const resolvedBirdType = birdTypes.includes(candidateBird) ? candidateBird : 'Broiler'
+    const candidateBird = normalizeBirdSpecies(appt.birdType || parsedShed.birdType || '')
+    const resolvedBirdType = birdTypes.includes(candidateBird) ? candidateBird : ''
 
     setVetRoomCode(resolvedRoom)
     setActiveVetPatient({ ...appt, roomCode: resolvedRoom })
@@ -1367,7 +1441,7 @@ export default function Telemedicine() {
       farmerUserId: isUuid(appt.farmerUserId) ? appt.farmerUserId : '',
       farmerName: appt.farmerName || '',
       farmName: appt.farmName || appt.shedName || '',
-      district: appt.district || 'Rajshahi',
+      district: appt.district || '',
       upazila: appt.upazila || '',
       birdType: resolvedBirdType,
       age: appt.age || parsedShed.age || '',
@@ -2086,7 +2160,7 @@ export default function Telemedicine() {
       timestamp: sessionInfo.timestamp,
       farmerName: verifiedReceipt?.farmerName || activePaidBooking?.farmerName || activeVetPatient?.farmerName || sanitizePaymentInput(booking.farmer, 120) || prescription.farmerName || 'Registered Farmer',
       farmName: verifiedReceipt?.farmName || activePaidBooking?.farmName || activeVetPatient?.farmName || sanitizePaymentInput(booking.farm, 120) || prescription.farmName,
-      district: booking.district || prescription.district || 'Rajshahi',
+      district: booking.district || prescription.district || '',
       concern: verifiedReceipt?.concern || activePaidBooking?.concern || activeVetPatient?.concern || sanitizePaymentInput(booking.concern, 300) || prescription.diagnosis || 'Flock Consultation',
     })
 
@@ -2131,6 +2205,11 @@ export default function Telemedicine() {
     window.setTimeout(cleanPrintState, 2000)
   }
 
+  const rxSendLabel = !isInternVet
+    ? t(editingPendingInternRx ? 'rxApproveCoSignBtn' : 'rxReviewAndSendBtn')
+    : t(useManualSupervisor ? 'rxSavePrintManualDraftBtn' : 'rxSubmitToSupervisorBtn')
+  const rxDraftSubmitted = rxDeliveredRecord?.status === 'pending_approval'
+
   function handleOpenRxReview() {
     setSaveMessage('')
     setSaveError('')
@@ -2150,8 +2229,13 @@ export default function Telemedicine() {
           bvcRegNo: prescription.bvcRegNo || prescription.registrationNumber,
         })
       }
-    } catch (authErr) {
-      setSaveError(authErr.message)
+    } catch {
+      setSaveError(t(isInternVet ? 'rxSupervisorNeeded' : 'rxVetSignInNeeded'))
+      return
+    }
+    if (!prescription.diagnosis.trim()) {
+      setSaveError(t('rxDiagnosisRequired'))
+      goToRxStep(1)
       return
     }
     const hasMedicineEntry = medications.some((m) => (
@@ -2159,6 +2243,7 @@ export default function Telemedicine() {
     ))
     if (!hasMedicineEntry) {
       setSaveError(t('rxNeedOneMedicationError'))
+      goToRxStep(2)
       return
     }
     setRxReviewOpen(true)
@@ -2210,7 +2295,7 @@ export default function Telemedicine() {
       registrationNumber: isInternVet ? (activeSupervisorDoctor?.regNo || activeDoc.regNo) : activeDoc.regNo,
       bvcRegNo: isInternVet ? (activeSupervisorDoctor?.regNo || activeDoc.regNo) : activeDoc.regNo,
       clinicDetails: isInternVet ? (activeSupervisorDoctor?.clinic || activeDoc.clinic) : activeDoc.clinic,
-      digitalSignature: `${activeDoc.name} (${activeDoc.regNo})`,
+      digitalSignature: isInternVet || !activeDoc.name ? '' : `${activeDoc.name} (${activeDoc.regNo})`,
       bookingId: '',
       farmerUserId: '',
       preparedByName: isInternVet ? (profile?.full_name || 'Intern Veterinarian') : '',
@@ -2359,15 +2444,15 @@ export default function Telemedicine() {
           name: medication.name || medication.tradeName || medication.genericName || 'Prescribed Drug',
           tradeName: medication.tradeName || medication.name || medication.genericName || 'Prescribed Drug',
           genericName: medication.genericName || medication.generic || medication.name || 'Veterinary Medicine',
-          company: medication.company || 'Registered Veterinary Pharmaceuticals',
+          company: medication.company || '',
           packSize: medication.packSize || '',
           approxMrpBdt: medication.approxMrpBdt || '',
           antibioticClass: medication.antibioticClass || medication.class || 'Veterinary Care',
           requiresRegisteredVetRx: requiresWithdrawal,
           generation: medication.generation || '2nd Gen',
           whoAwareCategory: medication.whoAwareCategory || 'Watch',
-          route: medication.route || medication.formulation || 'Drinking Water',
-          formulation: medication.route || medication.formulation || 'Drinking Water',
+          route: medication.route || medication.formulation || '',
+          formulation: medication.route || medication.formulation || '',
           // What the vet left empty stays empty (shown as "Not stated"): never a made-up dose or period.
           dosage: medication.dosage || '',
           frequency: medication.frequency || '',
@@ -2404,9 +2489,9 @@ export default function Telemedicine() {
         digitalSignature: prescription.digitalSignature || `${prescription.vetName || matchedDoc.name} (${prescription.bvcRegNo || matchedDoc.regNo})`,
         farmerName: prescription.farmerName || 'Registered Farmer',
         farmName: prescription.farmName || '',
-        district: prescription.district || 'Rajshahi',
+        district: prescription.district || '',
         upazila: prescription.upazila || activeVetPatient?.upazila || '',
-        flockType: prescription.flockType || prescription.birdType || 'Broiler',
+        flockType: prescription.flockType || prescription.birdType || '',
         age: prescription.age || '',
         flockSize: prescription.flockSize || '',
         averageWeight: prescription.averageWeight || '',
@@ -3181,7 +3266,7 @@ export default function Telemedicine() {
                   className={`pmx-hybrid-sup-tab${!useManualSupervisor ? ' is-selected' : ''}`}
                   onClick={() => {
                     setUseManualSupervisor(false)
-                    const sup = doctorsList.find((d) => d.id === selectedSupervisorDocId) || doctorsList[0]
+                    const sup = doctorsList.find((d) => d.id === selectedSupervisorDocId)
                     if (sup) {
                       setPrescription((prev) => ({
                         ...prev,
@@ -3247,7 +3332,7 @@ export default function Telemedicine() {
                     }
                   }}
                 >
-                  {doctorsList.length === 0 && <option value="">{t('emptyVetDirectory')}</option>}
+                  <option value="" disabled>{doctorsList.length === 0 ? t('emptyVetDirectory') : t('rxChooseSupervisor')}</option>
                   {doctorsList.map((doc) => (
                     <option key={doc.id} value={doc.id}>
                       {doc.name} ({doc.regNo})
@@ -3422,51 +3507,16 @@ export default function Telemedicine() {
                   </div>
                 )}
               </div>
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-                {callMode && (
-                  <button
-                    type="button"
-                    className={`pmx-fullscreen-rx-btn${isFullscreenRx ? ' is-active' : ''}`}
-                    onClick={() => setIsFullscreenRx((prev) => !prev)}
-                  >
-                    {isFullscreenRx ? <Minimize2 size={15} aria-hidden="true" /> : <Maximize2 size={15} aria-hidden="true" />}
-                    <span>{isFullscreenRx ? t('rxRestoreSplitBtn') : t('rxExpandFullscreenBtn')}</span>
-                  </button>
-                )}
-                {isInternVet && rxDeliveredRecord?.status !== 'approved' ? (
-                  <>
-                    <button className="telemedicine-save-button" type="button" onClick={handleOpenRxReview} style={{ padding: '9px 15px', borderRadius: '10px' }}>
-                      <Icon name="send" size={17} />
-                      {useManualSupervisor
-                        ? t('rxSavePrintManualDraftBtn')
-                        : rxDeliveredRecord?.status === 'pending_approval'
-                          ? t('rxPendingStatusBadge')
-                          : t('rxSubmitToSupervisorBtn')}
-                    </button>
-                    {useManualSupervisor && (
-                      <button className="telemedicine-print-button" type="button" onClick={printPrescription} style={{ padding: '9px 15px', borderRadius: '10px' }}>
-                        <Icon name="pdf" size={17} />
-                        {t('rxPrintWatermarkedDraftBtn')}
-                      </button>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <button className="telemedicine-save-button" type="button" onClick={handleOpenRxReview} style={{ padding: '9px 15px', borderRadius: '10px' }}>
-                      <Icon name="send" size={17} />
-                      {rxDeliveredRecord?.isImmutable
-                        ? t('rxImmutableLockedBadge')
-                        : editingPendingInternRx
-                          ? t('rxApproveCoSignBtn')
-                          : t('rxReviewAndSendBtn')}
-                    </button>
-                    <button className="telemedicine-print-button" type="button" onClick={printPrescription} style={{ padding: '9px 15px', borderRadius: '10px' }}>
-                      <Icon name="pdf" size={17} />
-                      {t('printSavePdf')}
-                    </button>
-                  </>
-                )}
-              </div>
+              {callMode && (
+                <button
+                  type="button"
+                  className={`pmx-fullscreen-rx-btn${isFullscreenRx ? ' is-active' : ''}`}
+                  onClick={() => setIsFullscreenRx((prev) => !prev)}
+                >
+                  {isFullscreenRx ? <Minimize2 size={16} aria-hidden="true" /> : <Maximize2 size={16} aria-hidden="true" />}
+                  <span>{isFullscreenRx ? t('rxRestoreSplitBtn') : t('rxExpandFullscreenBtn')}</span>
+                </button>
+              )}
             </div>
 
         {rxDeliveredRecord?.isImmutable && (
@@ -3490,18 +3540,33 @@ export default function Telemedicine() {
             {rxStep === 0 && (
               <>
               <FormSection title={t('flockFarmerInformation')} icon="bird">
+                <RxChips
+                  label={t('rxRecentFarmers')}
+                  items={farmerChips.map((farmer) => ({ key: `${farmer.farmerName}|${farmer.farmName}`, label: [farmer.farmerName, farmer.farmName].filter(Boolean).join(' · '), farmer }))}
+                  onPick={(item) => fillRecentFarmer(item.farmer)}
+                />
                 <div className="telemedicine-fields-grid">
                   <Field label={t('farmerName')}><input value={prescription.farmerName} onChange={(event) => updatePrescription('farmerName', event.target.value)} /></Field>
                   <Field label={t('farmName')}><input value={prescription.farmName} onChange={(event) => updatePrescription('farmName', event.target.value)} /></Field>
-                  <Field label={t('rxDistrict')}>
-                    <select value={prescription.district} onChange={(event) => updatePrescription('district', event.target.value)}>
-                      {BANGLADESH_DISTRICTS.map((dist) => <option key={dist} value={dist}>{t(`districts.${dist}`, dist)}</option>)}
-                    </select>
+                  <Field label={t('rxPlaceLabel')} className="telemedicine-field--wide">
+                    <BdPlaceInput
+                      district={prescription.district}
+                      upazila={prescription.upazila}
+                      language={language}
+                      placeholder={t('rxPlaceHint')}
+                      onChange={(place) => { updatePrescription('district', place.district); updatePrescription('upazila', place.upazila) }}
+                    />
                   </Field>
+                  <div className="telemedicine-field--wide">
+                    <RxChips
+                      label={t('birdType')}
+                      items={birdTypes.map((type) => ({ key: type, label: t(`birdTypes.${type}`, type), selected: prescription.birdType === type }))}
+                      onPick={(item) => updatePrescription('birdType', item.key)}
+                    />
+                  </div>
                   <Field label={t('age')}><input type="text" value={prescription.age} onChange={(event) => updatePrescription('age', event.target.value)} placeholder={t('agePlaceholder')} /></Field>
                   <Field label={t('flockSize')}><input type="number" min="0" value={prescription.flockSize} onChange={(event) => updatePrescription('flockSize', event.target.value)} /></Field>
                   <Field label={t('averageWeight')}><input type="number" min="0" step="any" value={prescription.averageWeight} onChange={(event) => updatePrescription('averageWeight', event.target.value)} placeholder={t('kg')} /></Field>
-                  <Field label={t('birdType')}><select value={prescription.birdType} onChange={(event) => updatePrescription('birdType', event.target.value)}>{birdTypes.map((type) => <option key={type} value={type}>{t(`birdTypes.${type}`, type)}</option>)}</select></Field>
                 </div>
               </FormSection>
               <OptionalFold title={t('veterinarianInformation')} hint={t('rxVetInfoHint')}>
@@ -3517,22 +3582,47 @@ export default function Telemedicine() {
             )}
             {rxStep === 1 && (
               <FormSection title={t('clinicalHistoryDiagnosis')} icon="clipboard">
-                <Field label={t('rxHistoryLabel')}>
-                  <textarea rows="2" value={prescription.historyNotes} onChange={(event) => updatePrescription('historyNotes', event.target.value)} placeholder={t('rxHistoryPlaceholder')} />
-                </Field>
-                <Field label={t('rxClinicalSignsLabel')}>
-                  <textarea rows="2" value={prescription.clinicalSigns} onChange={(event) => updatePrescription('clinicalSigns', event.target.value)} placeholder={t('rxClinicalSignsPlaceholder')} />
-                </Field>
+                <RxChips
+                  label={t('rxQuickSigns')}
+                  items={rxSigns.map((sign) => ({ key: sign.code, label: language === 'bn' ? sign.bn : sign.en, selected: prescription.complaints.some((item) => item === sign.en || item === sign.bn), sign }))}
+                  onPick={(item) => toggleSign(item.sign)}
+                />
                 <div className="telemedicine-tag-entry">
-                  <Field label={t('chiefComplaints')}><input value={complaintDraft} onChange={(event) => setComplaintDraft(event.target.value)} placeholder={t('symptomPlaceholder')} /></Field>
+                  <Field label={t('chiefComplaints')}><input value={complaintDraft} onChange={(event) => setComplaintDraft(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addComplaint() } }} placeholder={t('symptomPlaceholder')} /></Field>
                   <button type="button" className="telemedicine-add-button" onClick={addComplaint}><Icon name="plus" size={15} />{t('add')}</button>
                 </div>
                 {prescription.complaints.length > 0 && <div className="telemedicine-tags">{prescription.complaints.map((complaint) => <span key={complaint}>{complaint}<button type="button" aria-label={t('removeFile', { name: complaint })} onClick={() => updatePrescription('complaints', prescription.complaints.filter((item) => item !== complaint))}><Icon name="close" size={13} /></button></span>)}</div>}
-                <Field label={t('tentativeDiagnosis')}><input value={prescription.diagnosis} onChange={(event) => updatePrescription('diagnosis', event.target.value)} placeholder={t('diagnosisPlaceholder')} /></Field>
+                <Field label={t('tentativeDiagnosis')}>
+                  <SuggestInput
+                    value={prescription.diagnosis}
+                    onText={(text) => updatePrescription('diagnosis', text)}
+                    onPick={(item) => updatePrescription('diagnosis', item.label)}
+                    suggest={(text) => searchDiseases(rxDiseases, text, language).map((d) => ({ key: d.slug, label: d.name, sub: d.other }))}
+                    placeholder={t('diagnosisPlaceholder')}
+                  />
+                </Field>
+                <OptionalFold title={t('rxNotesFold')} hint={t('rxTestsFoldHint')} open={Boolean(prescription.historyNotes || prescription.clinicalSigns)}>
+                  <Field label={t('rxHistoryLabel')}>
+                  <textarea rows="2" value={prescription.historyNotes} onChange={(event) => updatePrescription('historyNotes', event.target.value)} placeholder={t('rxHistoryPlaceholder')} />
+                  </Field>
+                  <Field label={t('rxClinicalSignsLabel')}>
+                  <textarea rows="2" value={prescription.clinicalSigns} onChange={(event) => updatePrescription('clinicalSigns', event.target.value)} placeholder={t('rxClinicalSignsPlaceholder')} />
+                  </Field>
+                </OptionalFold>
               </FormSection>
             )}
             {rxStep === 2 && (
               <FormSection title={t('medicationDetails')} icon="pill">
+                {!rxDeliveredRecord?.isImmutable && medicineChips.length > 0 && (
+                  <div>
+                    <RxChips
+                      label={t('rxRecentMedicines')}
+                      items={medicineChips.map((medicine) => ({ key: medicine.name, label: [medicine.name, medicine.dosage].filter(Boolean).join(' · '), medicine }))}
+                      onPick={(item) => addRecentMedicine(item.medicine)}
+                    />
+                    <small className="pmx-rx-hint">{t('rxRecentMedicinesHint')}</small>
+                  </div>
+                )}
                 <div className="telemedicine-medication-list">
                   {medications.map((medication, index) => (
                     <HybridMedicationRow
@@ -3544,6 +3634,7 @@ export default function Telemedicine() {
                       onPatch={patchMedication}
                       onRemove={(id) => setMedications((current) => current.filter((m) => m.id !== id))}
                       onApplyPreset={applyMasterMedicineToRow}
+                      medicineIndex={medicineIndex}
                       isLocked={Boolean(rxDeliveredRecord?.isImmutable)}
                       flockSize={prescription.flockSize}
                       averageWeight={prescription.averageWeight}
@@ -3559,6 +3650,10 @@ export default function Telemedicine() {
               <FormSection title={t('rxInvestigationsAdvice')} icon="file">
                 <Field label={t('rxManagementAdvice')}><textarea rows="4" value={prescription.advice} onChange={(event) => updatePrescription('advice', event.target.value)} placeholder={t('rxManagementAdvicePlaceholder')} /></Field>
                 <Field label={t('rxFollowUpDate')}><input type="date" value={prescription.followUpDate} onChange={(event) => updatePrescription('followUpDate', event.target.value)} /></Field>
+                <RxChips
+                  items={RX_FOLLOW_UP_DAYS.map((days) => ({ key: days, label: t('rxDaysLater', { count: language === 'bn' ? toBnDigits(days) : days }), selected: prescription.followUpDate === followUpDate(days) }))}
+                  onPick={(item) => updatePrescription('followUpDate', followUpDate(item.key))}
+                />
                 <OptionalFold title={t('rxTestsFold')} hint={t('rxTestsFoldHint')} open={Boolean(prescription.tests)}>
                   <Field label={t('rxRecommendedTests')}><input value={prescription.tests} onChange={(event) => updatePrescription('tests', event.target.value)} placeholder={t('rxRecommendedTestsPlaceholder')} /></Field>
                 </OptionalFold>
@@ -3571,11 +3666,13 @@ export default function Telemedicine() {
                 <ul className="pmx-rx-review-list">
                   <li><span>{t('farmerName')}</span><strong>{prescription.farmerName || t('rxNotEntered')}</strong></li>
                   <li><span>{t('tentativeDiagnosis')}</span><strong>{prescription.diagnosis || t('rxNotEntered')}</strong></li>
-                  <li><span>{t('medicationDetails')}</span><strong>{t('rxReviewMedicineCount', { count: language === 'bn' ? String(filledMedicineCount).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]) : filledMedicineCount })}</strong></li>
+                  <li><span>{t('medicationDetails')}</span><strong>{t('rxReviewMedicineCount', { count: language === 'bn' ? toBnDigits(filledMedicineCount) : filledMedicineCount })}</strong></li>
                   <li><span>{t('rxFollowUpDate')}</span><strong>{prescription.followUpDate || t('rxNotEntered')}</strong></li>
                 </ul>
               </section>
             )}
+            {saveMessage && <p className="telemedicine-status telemedicine-save-status" role="status">{saveMessage}</p>}
+            {saveError && <p className="telemedicine-error" role="alert">{saveError}</p>}
             <StepNav
               current={rxStep}
               total={rxSteps.length}
@@ -3583,7 +3680,28 @@ export default function Telemedicine() {
               onNext={() => goToRxStep(rxStep + 1)}
               backLabel={t('stepBack')}
               nextLabel={t('stepNext')}
-              submit={null}
+              submit={(
+                <div className="pmx-rx-actions">
+                  {(!isInternVet || useManualSupervisor || rxDeliveredRecord?.status === 'approved') && (
+                    <button className="telemedicine-print-button" type="button" onClick={printPrescription}>
+                      <Icon name="pdf" size={18} />
+                      {isInternVet && rxDeliveredRecord?.status !== 'approved' ? t('rxPrintWatermarkedDraftBtn') : t('rxPrintBtn')}
+                    </button>
+                  )}
+                  {rxDeliveredRecord && (
+                    <button className={rxDraftSubmitted ? 'telemedicine-save-button' : 'telemedicine-print-button'} type="button" onClick={handleResetForNewRx}>
+                      <Icon name="plus" size={18} />
+                      {t('rxStartNewBtn')}
+                    </button>
+                  )}
+                  {!rxDeliveredRecord?.isImmutable && !rxDraftSubmitted && (
+                    <button className="telemedicine-save-button" type="button" onClick={handleOpenRxReview}>
+                      <Icon name="send" size={18} />
+                      {rxSendLabel}
+                    </button>
+                  )}
+                </div>
+              )}
             />
           </form>
 
@@ -3606,8 +3724,8 @@ export default function Telemedicine() {
               <div className="prescription-preview-title"><span>{t('rxTitleUpper')}</span><time>{new Date().toLocaleDateString(language === 'bn' ? 'bn-BD' : undefined)}</time></div>
               <div className="prescription-info-grid">
                 <div><span>{t('rxFarmerUpper')}</span><strong>{prescription.farmerName || '—'}</strong></div>
-                <div><span>{t('rxFarmDistrictUpper')}</span><strong>{[prescription.farmName, prescription.upazila, prescription.district ? t(`districts.${prescription.district}`, prescription.district) : ''].filter(Boolean).join(' · ') || '—'}</strong></div>
-                <div><span>{t('rxBirdTypeUpper')}</span><strong>{t(`birdTypes.${prescription.birdType}`, prescription.birdType)}</strong></div>
+                <div><span>{t('rxFarmDistrictUpper')}</span><strong>{[prescription.farmName, bdPlaceLabel(prescription.district, prescription.upazila, language)].filter(Boolean).join(' · ') || '—'}</strong></div>
+                <div><span>{t('rxBirdTypeUpper')}</span><strong>{prescription.birdType ? t(`birdTypes.${prescription.birdType}`, prescription.birdType) : '—'}</strong></div>
                 <div><span>{t('rxAgeUpper')}</span><strong>{prescription.age || '—'}</strong></div>
                 <div><span>{t('rxFlockSizeUpper')}</span><strong>{prescription.flockSize || '—'}</strong></div>
                 <div><span>{t('rxAvgWeightUpper')}</span><strong>{prescription.averageWeight ? `${prescription.averageWeight} ${t('kg')}` : '—'}</strong></div>
@@ -3626,7 +3744,7 @@ export default function Telemedicine() {
               <section className="prescription-rx-block">
                 <div className="prescription-rx-mark">℞</div>
                 {medications.map((medication, index) => {
-                  const showWithdrawalWarn = isWithdrawalRequiredMedication(medication)
+                  const showWithdrawalWarn = Boolean(medication.name || medication.genericName) && isWithdrawalRequiredMedication(medication)
                   const calcSummary = calculateFlockMedicationTotals({
                     flockSize: prescription.flockSize,
                     averageWeightKg: prescription.averageWeight,
@@ -3644,9 +3762,9 @@ export default function Telemedicine() {
                         {[
                           medication.packSize,
                           medication.approxMrpBdt,
-                          medication.route || t(`formulations.${medication.formulation}`, medication.formulation),
+                          medication.route ? t(`rxRoutes.${medication.route}`, medication.route) : t(`formulations.${medication.formulation}`, medication.formulation),
                           medication.dosage,
-                          medication.frequency,
+                          medication.frequency && t(`frequencies.${medication.frequency}`, medication.frequency),
                           medication.duration && `${medication.duration} ${t(medication.durationType === 'Weeks' ? 'weeks' : 'days')}`,
                         ].filter(Boolean).join(' · ')}
                       </span>
@@ -3657,7 +3775,7 @@ export default function Telemedicine() {
                       )}
                       {(medication.withdrawal || showWithdrawalWarn) && (
                         <small className={showWithdrawalWarn ? 'pmx-preview-withdrawal-warn' : ''}>
-                          {t('rxWithdrawalPrefix')}: {medication.withdrawal || (language === 'bn' ? 'কমপক্ষে ৫-৭ দিন যাচাই করুন' : 'Mandatory withdrawal period')}
+                          {t('rxWithdrawalPrefix')}: {medication.withdrawal || t('rxWithdrawalMissing')}
                         </small>
                       )}
                     </div>
@@ -3677,7 +3795,7 @@ export default function Telemedicine() {
                     : t('rxDisclaimerFooter')}
                 </span>
                 <div>
-                  <span className="prescription-signature">{prescription.digitalSignature || prescription.vetName || t('rxSignatureDefault')}</span>
+                  <span className="prescription-signature">{isInternVet && rxDeliveredRecord?.status !== 'approved' ? t('rxAwaitingCoSign') : prescription.digitalSignature || prescription.vetName || t('rxSignatureDefault')}</span>
                   <small>{prescription.registrationNumber || t('rxSignatureSeal')}</small>
                 </div>
               </footer>
@@ -3708,28 +3826,6 @@ export default function Telemedicine() {
                 <span>Generated via PoultryMedix Clinical Stewardship Platform</span>
               </div>
             </article>
-            {saveMessage && <p className="telemedicine-status telemedicine-save-status" role="status">{saveMessage}</p>}
-            {saveError && <p className="telemedicine-error" role="alert">{saveError}</p>}
-            <button className="telemedicine-save-button" type="button" onClick={handleOpenRxReview}>
-              <Icon name="send" size={17} />
-              {isInternVet && rxDeliveredRecord?.status !== 'approved'
-                ? (useManualSupervisor
-                    ? t('rxSavePrintManualDraftBtn')
-                    : rxDeliveredRecord?.status === 'pending_approval'
-                      ? t('rxPendingStatusBadge')
-                      : t('rxSubmitToSupervisorBtn'))
-                : rxDeliveredRecord?.isImmutable
-                  ? t('rxImmutableLockedBadge')
-                  : editingPendingInternRx
-                    ? t('rxApproveCoSignBtn')
-                    : t('rxReviewAndSendBtn')}
-            </button>
-            {isInternVet && useManualSupervisor && rxDeliveredRecord?.status !== 'approved' && (
-              <button className="telemedicine-print-button" type="button" onClick={printPrescription} style={{ width: '100%', justifyContent: 'center', marginTop: '8px' }}>
-                <Icon name="pdf" size={17} />
-                {t('rxPrintWatermarkedDraftBtn')}
-              </button>
-            )}
             <p className="telemedicine-preview-note">{t('rxSyncNote')}</p>
           </aside>
         </div>

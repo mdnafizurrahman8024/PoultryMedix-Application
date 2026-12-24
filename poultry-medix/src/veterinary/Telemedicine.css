@@ -69,6 +69,7 @@
 }
 
 .telemedicine-field > input,
+.telemedicine-field > .pm-suggest > input,
 .telemedicine-field > select,
 .telemedicine-field > textarea,
 .telemedicine-duration-inputs input,
@@ -93,6 +94,7 @@
 }
 
 .telemedicine-field > input:focus,
+.telemedicine-field > .pm-suggest > input:focus,
 .telemedicine-field > select:focus,
 .telemedicine-field > textarea:focus,
 .telemedicine-duration-inputs input:focus,
@@ -929,6 +931,7 @@ html[data-theme="dark"] .telemedicine-field {
 
 html[data-theme="dark"] .telemedicine-payment-option,
 html[data-theme="dark"] .telemedicine-field > input,
+html[data-theme="dark"] .telemedicine-field > .pm-suggest > input,
 html[data-theme="dark"] .telemedicine-field > select,
 html[data-theme="dark"] .telemedicine-field > textarea,
 html[data-theme="dark"] .telemedicine-duration-inputs input,
@@ -6469,3 +6472,53 @@ html[data-theme="dark"] .pmx-vet-test-chip {
   background: #3a2a10;
   color: #fcd9a0;
 }
+
+/* Rx Builder: readable text, room between buttons, one action row (December 2026). */
+.pmx-unified-vet-workspace .telemedicine-builder-heading p { font-size: 14px; }
+.telemedicine-entry-form .telemedicine-form-section { gap: 16px; padding: 16px; }
+.telemedicine-entry-form .telemedicine-form-section > h3 { font-size: 16px; }
+.telemedicine-entry-form .telemedicine-field > span,
+.telemedicine-entry-form .pmx-regimen-label { font-size: 14px; font-weight: 700; }
+.telemedicine-entry-form .telemedicine-field > input,
+.telemedicine-entry-form .telemedicine-field > .pm-suggest > input,
+.telemedicine-entry-form .telemedicine-field > select,
+.telemedicine-entry-form .telemedicine-field > textarea,
+.telemedicine-entry-form .pmx-regimen-group > input,
+.telemedicine-entry-form .pmx-combo-adder-row > :is(input, select),
+.telemedicine-entry-form .telemedicine-duration-inputs :is(input, select) { min-height: 44px; font-size: 15px; }
+.telemedicine-entry-form .pmx-regimen-group > input { width: 100%; padding: 8px 12px; border: 1px solid #dce6df; border-radius: 12px; background: #ffffff; color: #344b38; }
+/* The :not() chain outranks the light .dashboard-shell input rule. */
+html[data-theme="dark"] .telemedicine-entry-form :is(input, select, textarea):not([type="file"]):not([type="checkbox"]):not([type="radio"]) { border-color: #405448; background: #17241c; color: #d7e3d9; }
+.telemedicine-entry-form .telemedicine-fields-grid { align-items: start; gap: 16px 12px; }
+.telemedicine-entry-form .pmx-regimen-group { gap: 8px; margin-bottom: 0; }
+.telemedicine-entry-form .pmx-chip-strip { gap: 8px; }
+.telemedicine-entry-form .pmx-regimen-chip { min-height: 40px; padding: 8px 14px; font-size: 14px; font-weight: 600; }
+.telemedicine-entry-form .pmx-hybrid-med-row { gap: 16px; }
+.telemedicine-entry-form .pmx-hybrid-step-box { display: grid; gap: 16px; padding: 12px; }
+.telemedicine-entry-form .pmx-hybrid-step-title { margin-bottom: 0; font-size: 14px; }
+.telemedicine-entry-form .pmx-combo-toggle-btn { min-height: 40px; padding: 8px 14px; font-size: 13px; }
+.telemedicine-entry-form .pmx-brand-card-btn { padding: 12px; }
+.telemedicine-entry-form .pmx-brand-card-btn strong { font-size: 14px; }
+.telemedicine-entry-form .pmx-brand-card-btn :is(span, small) { font-size: 13px; }
+.telemedicine-entry-form .telemedicine-tags > span { padding: 6px 8px 6px 12px; font-size: 14px; }
+.telemedicine-entry-form .telemedicine-tags button { width: 28px; height: 28px; }
+.telemedicine-entry-form .pm-optional { margin: 0; }
+.telemedicine-entry-form .pmx-rx-withdrawal-alert { padding: 8px 12px; font-size: 13px; }
+.pmx-rx-hint { display: block; margin-top: 8px; color: #56665b; font-size: 13px; line-height: 1.45; }
+html[data-theme="dark"] .pmx-rx-hint { color: #a7c2b0; }
+
+.telemedicine-entry-form :is(.telemedicine-add-button, .telemedicine-add-medication, .telemedicine-remove-button) { min-height: 44px; font-size: 14px; font-weight: 700; }
+.pmx-rx-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; margin-left: auto; }
+.pmx-rx-actions > button { width: auto; min-height: 48px; padding: 0 20px; border-radius: 12px; font-size: 15px; font-weight: 700; }
+.pmx-rx-actions > .telemedicine-save-button { background: #15803d; box-shadow: none; }
+.pmx-rx-actions > .telemedicine-print-button { border-color: #b9cdbf; background: #ffffff; color: #1f4a32; }
+.pmx-rx-actions > button:hover { transform: none; }
+html[data-theme="dark"] .pmx-rx-actions > .telemedicine-save-button { background: #4ade80; color: #052e16; }
+html[data-theme="dark"] .pmx-rx-actions > .telemedicine-print-button { border-color: #405448; background: #17241c; color: #d7e3d9; }
+@media (max-width: 620px) {
+  .pm-step-nav:has(.pmx-rx-actions) { flex-direction: column-reverse; align-items: stretch; }
+  .pmx-rx-actions { flex-direction: column-reverse; margin-left: 0; }
+  .pmx-rx-actions > button { width: 100%; }
+}
+/* Opened from Home or by a step change: the title stops below the sticky header. */
+#prescription-builder-heading, #pmx-cosign-queue { scroll-margin-top: 88px; }

@@ -1,0 +1,10 @@
+.pm-suggest { position: relative; display: block; }
+.pm-suggest > input { width: 100%; }
+.pm-suggest__list { position: absolute; z-index: 30; top: calc(100% + 4px); right: 0; left: 0; max-height: 304px; margin: 0; padding: 4px; overflow-y: auto; border: 1px solid #cbd9cd; border-radius: 12px; background: #ffffff; box-shadow: 0 8px 24px rgba(20, 40, 28, 0.14); list-style: none; }
+.pm-suggest__list > li { display: flex; flex-direction: column; justify-content: center; min-height: 44px; padding: 6px 12px; border-radius: 8px; color: #1f2d25; font-size: 15px; font-weight: 600; line-height: 1.35; cursor: pointer; }
+.pm-suggest__list > li small { color: #5b6b61; font-size: 13px; font-weight: 500; }
+.pm-suggest__list > li:hover, .pm-suggest__list > li.is-active { background: #e9f5ec; }
+.dark .pm-suggest__list { border-color: #374151; background: #1f2937; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
+.dark .pm-suggest__list > li { color: #f3f4f6; }
+.dark .pm-suggest__list > li small { color: #a3b0c2; }
+.dark .pm-suggest__list > li:hover, .dark .pm-suggest__list > li.is-active { background: #14532d; }

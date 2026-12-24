@@ -99,7 +99,7 @@ export const HOME_TOOL_TARGETS = Object.freeze({
   formulary: { view: 'handbook' },
   errata: { profileAction: 'contributions' },
   seminars: { view: 'seminars' },
-  cosign: { view: 'telemedicine', section: 'pmx-cosign-queue' },
+  cosign: { view: 'telemedicine', section: ['pmx-cosign-queue', 'prescription-builder-heading'] },
   dosecalc: { tool: 'dosecalc' },
   sponsor: { view: 'vet-circle', vetCircleTab: 'workshops' },
 })

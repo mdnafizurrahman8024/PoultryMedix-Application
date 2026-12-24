@@ -7,9 +7,15 @@ import {
   RX_ROUTE_OPTIONS,
   isWithdrawalRequiredMedication,
 } from '../lib/rxSecurityHelper.js'
-import { mapFormulationToRxSelect } from '../lib/poultryMedicinesStore.js'
+import { getAllMasterMedicineEntries, mapFormulationToRxSelect } from '../lib/poultryMedicinesStore.js'
+import { searchMedicines } from '../lib/rxQuickFill.js'
+import { autocompleteMedicines, matchMedicine } from '../lib/rxAudit.js'
+import SuggestInput from '../components/SuggestInput.jsx'
+import { OptionalFold } from '../components/StepFlow.jsx'
 import { calculateFlockMedicationTotals } from '../lib/supervisedRxStore.js'
 import { useLanguage } from '../context/useLanguage.js'
+
+const MEDICINE_LIST = getAllMasterMedicineEntries()
 
 function collectGenerics(medicineCategories, categoryId = '') {
   const categories = categoryId
@@ -54,6 +60,7 @@ export default function HybridMedicationRow({
   onPatch,
   onRemove,
   onApplyPreset,
+  medicineIndex = null,
   isLocked = false,
   flockSize = '',
   averageWeight = '',
@@ -70,6 +77,27 @@ export default function HybridMedicationRow({
     duration: medication.duration,
   })
 
+  /** The list with doses first, then every other name in the verified medicine index. */
+  function suggestMedicines(text) {
+    const listed = searchMedicines(MEDICINE_LIST, text, 5).map((entry) => ({
+      key: entry.key,
+      known: true,
+      label: entry.tradeName,
+      sub: [entry.genericName, entry.company].filter(Boolean).join(' · '),
+    }))
+    const names = new Set(listed.map((item) => item.label.toLowerCase()))
+    const others = medicineIndex ? autocompleteMedicines(medicineIndex, text, { limit: 8 }).filter((item) => !names.has(item.name.toLowerCase())) : []
+    return [...listed, ...others.map((item) => ({
+      key: `index:${item.kind}:${item.name}`,
+      label: item.name,
+      generic: item.genericNames.join(' + '),
+      sub: [item.kind === 'brand' ? item.genericNames.join(' + ') : '', item.banned ? t('rxSuggestBanned') : ''].filter(Boolean).join(' · '),
+    }))].slice(0, 8)
+  }
+  const match = medicineIndex && medication.name.trim() ? matchMedicine(medicineIndex, medication.name) : null
+  const banned = Boolean(match) && match.method !== 'fuzzy' && match.antimicrobials.some((a) => a.bd_status === 'banned')
+
+  const route = medication.route || medication.formulation || ''
   const selectedCategoryId = medication.categoryId || ''
   const selectedGenericName = medication.genericName || ''
   const allGenericsInScope = collectGenerics(medicineCategories, selectedCategoryId)
@@ -77,7 +105,7 @@ export default function HybridMedicationRow({
   const matchedGenericObj = findMatchingGeneric(medicineCategories, selectedGenericName)
 
   const brandsForGeneric = matchedGenericObj?.brands || []
-  const withdrawalAlertActive = isWithdrawalRequiredMedication(medication)
+  const withdrawalAlertActive = Boolean(medication.name || medication.genericName) && isWithdrawalRequiredMedication(medication)
 
   function handleSelectGenericFromList(genName) {
     const found = allGenericsInScope.find((g) => g.genericName === genName)
@@ -123,8 +151,8 @@ export default function HybridMedicationRow({
       approxMrpBdt: brand.approxMrpBdt || '',
       dosage: brand.standardDose || medication.dosage,
       suggestedDose: brand.standardDose || '',
-      withdrawal: brand.withdrawalPeriod || medication.withdrawal || '0 days',
-      meatWithdrawalDays: brand.withdrawalPeriod || '0 days',
+      withdrawal: brand.withdrawalPeriod || medication.withdrawal || '',
+      meatWithdrawalDays: brand.withdrawalPeriod || '',
     })
   }
 
@@ -134,7 +162,7 @@ export default function HybridMedicationRow({
       disabled={isLocked}
     >
       <legend>
-        {t('medicineNumber', { number: index + 1 })}
+        {t('medicineNumber', { number: isBn ? '০১২৩৪৫৬৭৮৯'[index + 1] || index + 1 : index + 1 })}
         {medication.company ? ` · ${medication.company}` : ''}
         {medication.packSize ? ` · ${medication.packSize}` : ''}
         {medication.approxMrpBdt ? ` · ${medication.approxMrpBdt}` : ''}
@@ -152,185 +180,24 @@ export default function HybridMedicationRow({
         </button>
       )}
 
-      {withdrawalAlertActive && (
-        <div className="pmx-rx-withdrawal-alert" role="status">
-          <AlertTriangle size={14} aria-hidden="true" />
-          <span>
-            {t('rxWithdrawalAlertBadge', {
-              period: medication.withdrawal || (isBn ? 'কমপক্ষে ৫-৭ দিন যাচাই করুন' : 'Verify mandatory withdrawal'),
-            })}
-          </span>
-        </div>
+      <label className="telemedicine-field dark:text-gray-100">
+        <span>{t('drugMedicineName')}</span>
+        <SuggestInput
+          value={medication.name}
+          onText={(text) => onPatch(medication.id, { name: text, tradeName: text })}
+          onPick={(item) => (item.known
+            ? onApplyPreset(medication.id, item.key)
+            : onPatch(medication.id, { name: item.label, tradeName: item.label, genericName: item.generic, company: '', packSize: '', approxMrpBdt: '', suggestedDose: '' }))}
+          suggest={suggestMedicines}
+          placeholder={t('rxMedicineSearchPlaceholder')}
+        />
+      </label>
+
+      {banned && (
+        <p className="telemedicine-error" role="alert">{t('rxBannedNote')}</p>
       )}
 
-      {/* Step 1: Category Filter & Generic Selector (Preset + Manual + Combination) */}
       <div className="pmx-hybrid-step-box dark:bg-gray-900 dark:border-gray-700">
-        <div className="pmx-hybrid-step-title">
-          <span>1. {t('rxStepGenericTitle')}</span>
-          <button
-            type="button"
-            className="pmx-combo-toggle-btn"
-            onClick={() => setComboOpen((v) => !v)}
-          >
-            <Plus size={12} aria-hidden="true" />
-            <span>{t('rxAddComboGenericBtn')}</span>
-          </button>
-        </div>
-
-        <div className="telemedicine-fields-grid">
-          <label className="telemedicine-field dark:text-gray-100">
-            <span>{t('rxCategoryFilterLabel')}</span>
-            <select
-              value={medication.categoryId || ''}
-              onChange={(e) => onPatch(medication.id, { categoryId: e.target.value })}
-            >
-              <option value="">{t('rxAllCategoriesOption')}</option>
-              {medicineCategories.map((cat) => (
-                <option key={cat.id} value={cat.id}>
-                  {isBn ? cat.categoryBn : cat.category}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="telemedicine-field dark:text-gray-100">
-            <span>{t('rxSelectGenericPreset')}</span>
-            <select
-              value={matchedGenericObj?.genericName || ''}
-              onChange={(e) => handleSelectGenericFromList(e.target.value)}
-            >
-              <option value="">{t('rxChooseGenericPlaceholder')}</option>
-              {allGenericsInScope.map((g) => (
-                <option key={`${g.categoryId}-${g.genericName}`} value={g.genericName}>
-                  {g.genericName} ({g.brands.length} {t('rxBrandsCountUnit')})
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="telemedicine-field telemedicine-field--wide dark:text-gray-100">
-            <span>{t('rxGenericManualLabel')}</span>
-            <input
-              type="text"
-              value={medication.genericName}
-              onChange={(e) => onPatch(medication.id, { genericName: e.target.value })}
-              placeholder={t('rxGenericPlaceholder')}
-            />
-          </label>
-        </div>
-
-        {comboOpen && (
-          <div className="pmx-combo-adder-row">
-            <select
-              value={comboGeneric}
-              onChange={(e) => setComboGeneric(e.target.value)}
-              aria-label={t('rxPickComboGeneric')}
-            >
-              <option value="">{t('rxPickComboGeneric')}</option>
-              {allGenericsFlat.map((gName) => (
-                <option key={gName} value={gName}>{gName}</option>
-              ))}
-            </select>
-            <input
-              type="text"
-              value={comboGeneric}
-              onChange={(e) => setComboGeneric(e.target.value)}
-              placeholder={t('rxOrTypeComboPlaceholder')}
-            />
-            <button type="button" className="telemedicine-add-button" onClick={handleAddCombinationGeneric}>
-              {t('add')}
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Step 2: Company Brand, Pack Size & MRP (Preset Cards/Dropdown + 100% Manual Override) */}
-      <div className="pmx-hybrid-step-box dark:bg-gray-900 dark:border-gray-700">
-        <div className="pmx-hybrid-step-title">
-          <span>2. {t('rxStepBrandTitle')}</span>
-        </div>
-
-        {brandsForGeneric.length > 0 && (
-          <div className="pmx-brand-preset-grid" role="group" aria-label={t('rxStepBrandTitle')}>
-            {brandsForGeneric.map((brand) => {
-              const isSelected = medication.tradeName === brand.tradeName || medication.name === brand.tradeName
-              return (
-                <button
-                  key={`${brand.tradeName}-${brand.company}`}
-                  type="button"
-                  className={`pmx-brand-card-btn${isSelected ? ' is-selected' : ''}`}
-                  onClick={() => handlePickBrand(brand)}
-                >
-                  <strong>{brand.tradeName}</strong>
-                  <span>{brand.company}</span>
-                  <small>{(brand.packSizes || []).join(' / ')} · {brand.approxMrpBdt}</small>
-                </button>
-              )
-            })}
-          </div>
-        )}
-
-        <div className="telemedicine-fields-grid" style={{ marginTop: brandsForGeneric.length > 0 ? '8px' : 0 }}>
-          <label className="telemedicine-field dark:text-gray-100">
-            <span>{t('drugMedicineName')}</span>
-            <input
-              type="text"
-              value={medication.name}
-              onChange={(e) => onPatch(medication.id, { name: e.target.value, tradeName: e.target.value })}
-              placeholder={t('medicineName')}
-            />
-          </label>
-          <label className="telemedicine-field dark:text-gray-100">
-            <span>{t('rxCompanyLabel')}</span>
-            <input
-              type="text"
-              value={medication.company || ''}
-              onChange={(e) => onPatch(medication.id, { company: e.target.value })}
-              placeholder="e.g. SK+F / Renata / Square"
-            />
-          </label>
-          <label className="telemedicine-field dark:text-gray-100">
-            <span>{t('rxPackSizeLabel')}</span>
-            <input
-              type="text"
-              value={medication.packSize || ''}
-              onChange={(e) => onPatch(medication.id, { packSize: e.target.value })}
-              placeholder="100 ml Vial / 100 gm Sachet"
-            />
-          </label>
-          <label className="telemedicine-field dark:text-gray-100">
-            <span>{t('rxEstPriceLabel')}</span>
-            <input
-              type="text"
-              value={medication.approxMrpBdt || ''}
-              onChange={(e) => onPatch(medication.id, { approxMrpBdt: e.target.value })}
-              placeholder="~৳ 750"
-            />
-          </label>
-        </div>
-
-        {Array.isArray(medication.packSizesAvailable) && medication.packSizesAvailable.length > 1 && (
-          <div className="pmx-chip-strip">
-            {medication.packSizesAvailable.map((pk) => (
-              <button
-                key={pk}
-                type="button"
-                className={`pmx-regimen-chip${medication.packSize === pk ? ' is-selected' : ''}`}
-                onClick={() => onPatch(medication.id, { packSize: pk })}
-              >
-                {pk}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Step 3: Route, Dose, Frequency, Duration Quick Chips + Manual Override */}
-      <div className="pmx-hybrid-step-box dark:bg-gray-900 dark:border-gray-700">
-        <div className="pmx-hybrid-step-title">
-          <span>3. {t('rxStepRegimenTitle')}</span>
-        </div>
-
         <div className="pmx-regimen-group">
           <span className="pmx-regimen-label">{t('rxRouteLabel')}</span>
           <div className="pmx-chip-strip">
@@ -338,7 +205,7 @@ export default function HybridMedicationRow({
               <button
                 key={rt}
                 type="button"
-                className={`pmx-regimen-chip${(medication.route || medication.formulation) === rt ? ' is-selected' : ''}`}
+                className={`pmx-regimen-chip${route === rt ? ' is-selected' : ''}`}
                 onClick={() => onPatch(medication.id, { route: rt, formulation: rt })}
               >
                 {t(`rxRoutes.${rt}`, rt)}
@@ -347,9 +214,10 @@ export default function HybridMedicationRow({
           </div>
           <input
             type="text"
-            value={medication.route || medication.formulation || ''}
+            value={RX_ROUTE_OPTIONS.includes(route) ? '' : route}
             onChange={(e) => onPatch(medication.id, { route: e.target.value, formulation: e.target.value })}
-            placeholder={t('rxRouteManualPlaceholder')}
+            aria-label={t('rxRouteLabel')}
+            placeholder={t('rxOtherTyped')}
           />
         </div>
 
@@ -362,7 +230,7 @@ export default function HybridMedicationRow({
                 className={`pmx-regimen-chip is-db-suggested${medication.dosage === medication.suggestedDose ? ' is-selected' : ''}`}
                 onClick={() => onPatch(medication.id, { dosage: medication.suggestedDose })}
               >
-                DB: {medication.suggestedDose}
+                {t('rxListDose')}: {medication.suggestedDose}
               </button>
             )}
             {RX_DOSE_CHIPS.map((ds) => (
@@ -400,9 +268,10 @@ export default function HybridMedicationRow({
           </div>
           <input
             type="text"
-            value={medication.frequency}
+            value={RX_FREQUENCY_CHIPS.includes(medication.frequency) ? '' : medication.frequency}
             onChange={(e) => onPatch(medication.id, { frequency: e.target.value })}
-            placeholder={t('rxFrequencyManualPlaceholder')}
+            aria-label={t('frequencyTiming')}
+            placeholder={t('rxOtherTyped')}
           />
         </div>
 
@@ -467,6 +336,169 @@ export default function HybridMedicationRow({
           </div>
         )}
       </div>
+
+      {withdrawalAlertActive && (
+        <div className="pmx-rx-withdrawal-alert" role="status">
+          <AlertTriangle size={14} aria-hidden="true" />
+          <span>
+            {t('rxWithdrawalAlertBadge', {
+              period: medication.withdrawal || t('rxWithdrawalMissing'),
+            })}
+          </span>
+        </div>
+      )}
+
+      <OptionalFold title={t('rxBrandFold')} hint={medication.genericName || t('rxTestsFoldHint')}>
+        <div className="pmx-hybrid-step-box dark:bg-gray-900 dark:border-gray-700">
+          <div className="pmx-hybrid-step-title">
+            <span>{t('rxStepGenericTitle')}</span>
+            <button
+              type="button"
+              className="pmx-combo-toggle-btn"
+              onClick={() => setComboOpen((v) => !v)}
+            >
+              <Plus size={12} aria-hidden="true" />
+              <span>{t('rxAddComboGenericBtn')}</span>
+            </button>
+          </div>
+
+          <div className="telemedicine-fields-grid">
+            <label className="telemedicine-field dark:text-gray-100">
+              <span>{t('rxCategoryFilterLabel')}</span>
+              <select
+                value={medication.categoryId || ''}
+                onChange={(e) => onPatch(medication.id, { categoryId: e.target.value })}
+              >
+                <option value="">{t('rxAllCategoriesOption')}</option>
+                {medicineCategories.map((cat) => (
+                  <option key={cat.id} value={cat.id}>
+                    {isBn ? cat.categoryBn : cat.category}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="telemedicine-field dark:text-gray-100">
+              <span>{t('rxSelectGenericPreset')}</span>
+              <select
+                value={matchedGenericObj?.genericName || ''}
+                onChange={(e) => handleSelectGenericFromList(e.target.value)}
+              >
+                <option value="">{t('rxChooseGenericPlaceholder')}</option>
+                {allGenericsInScope.map((g) => (
+                  <option key={`${g.categoryId}-${g.genericName}`} value={g.genericName}>
+                    {g.genericName} ({g.brands.length} {t('rxBrandsCountUnit')})
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label className="telemedicine-field telemedicine-field--wide dark:text-gray-100">
+              <span>{t('rxGenericManualLabel')}</span>
+              <input
+                type="text"
+                value={medication.genericName}
+                onChange={(e) => onPatch(medication.id, { genericName: e.target.value })}
+                placeholder={t('rxGenericPlaceholder')}
+              />
+            </label>
+          </div>
+
+          {comboOpen && (
+            <div className="pmx-combo-adder-row">
+              <select
+                value={comboGeneric}
+                onChange={(e) => setComboGeneric(e.target.value)}
+                aria-label={t('rxPickComboGeneric')}
+              >
+                <option value="">{t('rxPickComboGeneric')}</option>
+                {allGenericsFlat.map((gName) => (
+                  <option key={gName} value={gName}>{gName}</option>
+                ))}
+              </select>
+              <input
+                type="text"
+                value={comboGeneric}
+                onChange={(e) => setComboGeneric(e.target.value)}
+                placeholder={t('rxOrTypeComboPlaceholder')}
+              />
+              <button type="button" className="telemedicine-add-button" onClick={handleAddCombinationGeneric}>
+                {t('add')}
+              </button>
+            </div>
+          )}
+        </div>
+        <div className="pmx-hybrid-step-box dark:bg-gray-900 dark:border-gray-700">
+          <div className="pmx-hybrid-step-title">
+            <span>{t('rxStepBrandTitle')}</span>
+          </div>
+
+          {brandsForGeneric.length > 0 && (
+            <div className="pmx-brand-preset-grid" role="group" aria-label={t('rxStepBrandTitle')}>
+              {brandsForGeneric.map((brand) => {
+                const isSelected = medication.tradeName === brand.tradeName || medication.name === brand.tradeName
+                return (
+                  <button
+                    key={`${brand.tradeName}-${brand.company}`}
+                    type="button"
+                    className={`pmx-brand-card-btn${isSelected ? ' is-selected' : ''}`}
+                    onClick={() => handlePickBrand(brand)}
+                  >
+                    <strong>{brand.tradeName}</strong>
+                    <span>{brand.company}</span>
+                    <small>{(brand.packSizes || []).join(' / ')} · {brand.approxMrpBdt}</small>
+                  </button>
+                )
+              })}
+            </div>
+          )}
+
+          <div className="telemedicine-fields-grid" style={{ marginTop: brandsForGeneric.length > 0 ? '8px' : 0 }}>
+            <label className="telemedicine-field dark:text-gray-100">
+              <span>{t('rxCompanyLabel')}</span>
+              <input
+                type="text"
+                value={medication.company || ''}
+                onChange={(e) => onPatch(medication.id, { company: e.target.value })}
+                placeholder="SK+F / Renata / Square"
+              />
+            </label>
+            <label className="telemedicine-field dark:text-gray-100">
+              <span>{t('rxPackSizeLabel')}</span>
+              <input
+                type="text"
+                value={medication.packSize || ''}
+                onChange={(e) => onPatch(medication.id, { packSize: e.target.value })}
+                placeholder="100 ml Vial / 100 gm Sachet"
+              />
+            </label>
+            <label className="telemedicine-field dark:text-gray-100">
+              <span>{t('rxEstPriceLabel')}</span>
+              <input
+                type="text"
+                value={medication.approxMrpBdt || ''}
+                onChange={(e) => onPatch(medication.id, { approxMrpBdt: e.target.value })}
+                placeholder="~৳ 750"
+              />
+            </label>
+          </div>
+
+          {Array.isArray(medication.packSizesAvailable) && medication.packSizesAvailable.length > 1 && (
+            <div className="pmx-chip-strip">
+              {medication.packSizesAvailable.map((pk) => (
+                <button
+                  key={pk}
+                  type="button"
+                  className={`pmx-regimen-chip${medication.packSize === pk ? ' is-selected' : ''}`}
+                  onClick={() => onPatch(medication.id, { packSize: pk })}
+                >
+                  {pk}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </OptionalFold>
     </fieldset>
   )
 }

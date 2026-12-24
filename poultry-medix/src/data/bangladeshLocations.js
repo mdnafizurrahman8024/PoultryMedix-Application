@@ -229,6 +229,54 @@ export function resolveUpazilaRecord(district = '', upazila = '') {
   )
 }
 
+const placeWords = (...names) => normalizeBilingualSearchText(names.join(' ')).split(/[^a-z0-9\u0980-\u09ff]+/).filter(Boolean)
+const starts = (words, token) => words.some((word) => word.startsWith(token))
+const holds = (words, token) => words.some((word) => word.includes(token))
+
+/**
+ * One search for district and upazila together, in English or Bangla: "sherpur", "শেরপুর বগুড়া",
+ * "bogra". Best match first: a district, then its upazilas. An empty upazila means the whole district.
+ * Android twin: BdLocations.searchPlaces.
+ */
+export function searchBdPlaces(query = '', limit = 8) {
+  const clean = normalizeAdminToken(query) || normalizeBilingualSearchText(query)
+  const tokens = clean.split(' ').filter(Boolean)
+  if (!tokens.length) return []
+  const exactDistrict = resolveDistrictRecord(clean)
+  const found = []
+  for (const dist of BD_64_DISTRICTS) {
+    const dWords = placeWords(dist.nameEn, dist.id, dist.officialNameEn, dist.nameBn)
+    const wholeDistrict = exactDistrict?.id === dist.id || tokens.every((token) => starts(dWords, token))
+    const place = (upz, score) => found.push({
+      district: dist.id,
+      upazila: upz?.nameEn || '',
+      nameEn: upz ? `${upz.nameEn}, ${dist.nameEn}` : dist.nameEn,
+      nameBn: upz ? `${upz.nameBn}, ${dist.nameBn}` : dist.nameBn,
+      score,
+    })
+    if (wholeDistrict) place(null, exactDistrict?.id === dist.id ? 0 : 1)
+    for (const upz of upazilaItemsByDistrictId[dist.id]) {
+      const uWords = placeWords(upz.nameEn, upz.nameBn)
+      const own = tokens.filter((token) => starts(uWords, token))
+      const rest = tokens.filter((token) => !own.includes(token))
+      if (own.length && rest.every((token) => starts(dWords, token))) {
+        const whole = [upz.nameEn, upz.nameBn].some((name) => normalizeBilingualSearchText(name) === clean)
+        place(upz, whole ? 1 : rest.length ? 1 : 2)
+      } else if (wholeDistrict) place(upz, 3)
+      else if (tokens.every((token) => token.length > 2 && (holds(uWords, token) || holds(dWords, token)))) place(upz, 4)
+    }
+  }
+  return found.sort((a, b) => a.score - b.score || a.nameEn.localeCompare(b.nameEn)).slice(0, limit)
+}
+
+/** "Sherpur, Bogura" in the reader's language; a place typed by hand stays as it was typed. */
+export function bdPlaceLabel(district = '', upazila = '', language = 'en') {
+  const dist = resolveDistrictRecord(district)
+  const upz = dist ? resolveUpazilaRecord(district, upazila) : null
+  const name = (row, raw) => (row ? (language === 'bn' ? row.nameBn : row.nameEn) : String(raw || '').trim())
+  return [name(upz, upazila), name(dist, district)].filter(Boolean).join(', ')
+}
+
 export function getUnionOptions(district = '', upazila = '') {
   const dist = resolveDistrictRecord(district)
   const upz = dist ? resolveUpazilaRecord(dist.id, upazila) : null

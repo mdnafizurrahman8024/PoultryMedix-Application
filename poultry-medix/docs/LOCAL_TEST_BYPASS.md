@@ -33,9 +33,9 @@ Signed-in users always use their own session; the bypass only applies to people 
 
 In the Android app a Dev Guest is never asked to sign in while the bypass is on. Features that save to
 the database (add a clinic, Contribute / Data Hub, handbook contributions, profile, Clinical Log, Vet
-Circle posts, prescriptions, notices, points, seminars) save to an **in-memory sandbox on the phone**
+Circle posts, prescriptions, notices, points, seminars) save to a **sandbox kept on the phone**
 (`lib/core/dev_sandbox.dart`) instead: nothing is sent to the server or the database, a toast says
-"Dev Mode test: saved on this phone only", and it is gone when the app restarts. Sandbox payments go
+"Dev Mode test: saved on this phone only", and it stays after the app is closed (until the app data is cleared). Sandbox payments go
 through the local gateway's sandbox checkout as before. The code paths are marked
 `TEMPORARY LOCAL-TEST BYPASS`.
 
