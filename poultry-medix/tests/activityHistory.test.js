@@ -238,7 +238,7 @@ test('who sees what: signed in (server), Dev Guest (sandbox), guest (this device
   assert.equal(resolveHistoryMode({ userId: '' }), 'device')
 })
 
-test('server queries: own rows only, the four tables, no smart_diagnosis_logs / prescription_analysis_logs', async () => {
+test('server queries: own rows only, the five tables, no smart_diagnosis_logs / prescription_analysis_logs', async () => {
   const calls = []
   const client = {
     from(table) {
@@ -247,6 +247,7 @@ test('server queries: own rows only, the four tables, no smart_diagnosis_logs / 
       const q = {
         select(cols) { call.cols = cols; return q },
         eq(col, val) { call.eq = [col, val]; return q },
+        or(filter) { call.or = filter; return q },
         order() { return q },
         limit() {
           if (table === 'clinical_submissions') return Promise.resolve({ data: null, error: { message: 'boom' } })
@@ -258,8 +259,10 @@ test('server queries: own rows only, the four tables, no smart_diagnosis_logs / 
     },
   }
   const result = await fetchServerActivity(client, USER)
-  assert.deepEqual(calls.map((c) => c.table).sort(), ['book_contributions', 'clinical_flock_logs', 'clinical_submissions', 'point_transactions'])
-  for (const call of calls) assert.deepEqual(call.eq, ['user_id', USER], `${call.table} is filtered to the user`)
+  assert.deepEqual(calls.map((c) => c.table).sort(), ['book_contributions', 'clinical_flock_logs', 'clinical_submissions', 'point_transactions', 'prescriptions'])
+  const rx = calls.find((c) => c.table === 'prescriptions')
+  assert.equal(rx.or, `created_by_id.eq.${USER},supervisor_id.eq.${USER},patient_flock_data->>farmer_user_id.eq.${USER}`)
+  for (const call of calls.filter((c) => c !== rx)) assert.deepEqual(call.eq, ['user_id', USER], `${call.table} is filtered to the user`)
   assert.deepEqual(result.failed, ['clinical_submissions'])
   assert.equal(result.rows.length, 1)
   assert.deepEqual(await fetchServerActivity(client, 'dev-guest'), { rows: [], failed: [] }, 'no server reads without a real account')

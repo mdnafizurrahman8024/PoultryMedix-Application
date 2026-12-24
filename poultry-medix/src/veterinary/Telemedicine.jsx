@@ -2313,6 +2313,10 @@ export default function Telemedicine() {
         })
         setRxDeliveredRecord(pendingRecord)
         setSupervisedRxRev((rev) => rev + 1)
+        if (pendingRecord.sync === 'device') {
+          setSaveError(t('rxDraftDeviceOnlyMsg'))
+          return
+        }
         setSaveMessage(
           useManualSupervisor
             ? t('rxManualDraftSavedMsg', { supervisor: activeSupervisorDoctor?.name || manualSupName })
@@ -2349,7 +2353,7 @@ export default function Telemedicine() {
       const nowIso = new Date().toISOString()
       const formattedMeds = medications.map((medication) => {
         const requiresWithdrawal = isWithdrawalRequiredMedication(medication)
-        const resolvedWithdrawal = medication.withdrawal || medication.meatWithdrawalDays || (requiresWithdrawal ? '7 days' : '0 days')
+        const resolvedWithdrawal = medication.withdrawal || medication.meatWithdrawalDays || ''
         return {
           id: medication.id || crypto.randomUUID(),
           name: medication.name || medication.tradeName || medication.genericName || 'Prescribed Drug',
@@ -2364,12 +2368,13 @@ export default function Telemedicine() {
           whoAwareCategory: medication.whoAwareCategory || 'Watch',
           route: medication.route || medication.formulation || 'Drinking Water',
           formulation: medication.route || medication.formulation || 'Drinking Water',
-          dosage: medication.dosage || 'As directed',
-          frequency: medication.frequency || 'Once daily',
-          duration: medication.duration ? `${medication.duration} ${medication.durationType || 'Days'}` : '5 Days',
+          // What the vet left empty stays empty (shown as "Not stated"): never a made-up dose or period.
+          dosage: medication.dosage || '',
+          frequency: medication.frequency || '',
+          duration: medication.duration ? `${medication.duration} ${medication.durationType || 'Days'}` : '',
           withdrawal: resolvedWithdrawal,
           meatWithdrawalDays: resolvedWithdrawal,
-          eggWithdrawalDays: requiresWithdrawal ? 'Check poultry label' : '0 days',
+          eggWithdrawalDays: medication.eggWithdrawalDays || '',
         }
       })
 
@@ -2443,7 +2448,7 @@ export default function Telemedicine() {
         ? 'ডিজিটাল প্রেসক্রিপশনটি অপরিবর্তনীয় (Immutable) হিসেবে লক হয়ে ফার্মারের ক্লিনিক্যাল লগে পাঠানো হয়েছে!'
         : 'Digital Prescription verified, locked as immutable, and delivered directly to the Farmer’s Clinical Log!')
     } catch (error) {
-      setSaveError(t('prescriptionSaveError', { message: error.message }))
+      setSaveError(error.message === 'rx_server_not_approved' ? t('rxServerNotApprovedMsg') : t('prescriptionSaveError', { message: error.message }))
     } finally {
       setRxSubmitting(false)
     }
@@ -3052,7 +3057,7 @@ export default function Telemedicine() {
                   </div>
                   <strong>{draftItem.prescription?.diagnosis || t('rxNotEntered')}</strong>
                   <small>
-                    {t('rxPreparedByLabel')}: {draftItem.preparedByName} · {draftItem.prescription?.birdType || 'Broiler'} ({draftItem.prescription?.flockSize || '—'})
+                    {t('rxPreparedByLabel')}: {draftItem.preparedByName || '—'} · {draftItem.prescription?.birdType ? t(`birdTypes.${draftItem.prescription.birdType}`, draftItem.prescription.birdType) : '—'} ({draftItem.prescription?.flockSize || '—'})
                   </small>
                   <div className="pmx-supervisor-card-actions">
                     <button

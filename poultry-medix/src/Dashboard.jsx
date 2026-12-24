@@ -53,6 +53,7 @@ import ThemeToggle from './components/ThemeToggle.jsx'
 import { USER_ROLES, useUser } from './context/user-context.js'
 import {
   POULTRYMEDIX_SUPERVISED_RX_UPDATED_EVENT,
+  syncSupervisedRxFromServer,
   SUPERVISED_RX_CHANNEL,
 } from './lib/supervisedRxStore.js'
 import {
@@ -372,6 +373,21 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
       navigateToView(target.view, target)
     }
   }
+
+  // Interns' drafts and co-signed prescriptions live on the server: read them on opening, when the
+  // window gets focus again and every 2 minutes, so work done on a phone shows here too.
+  useEffect(() => {
+    const isRxRole = role === 'REGISTERED_VET' || role === 'INTERN_VET'
+    if (!isRxRole || isDevGuest || !profile?.id) return undefined
+    const sync = () => { if (document.visibilityState !== 'hidden') syncSupervisedRxFromServer(supabase, profile.id) }
+    sync()
+    const timer = window.setInterval(sync, 120000)
+    window.addEventListener('focus', sync)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', sync)
+    }
+  }, [role, isDevGuest, profile?.id])
 
   useEffect(() => {
     function syncSheds() {

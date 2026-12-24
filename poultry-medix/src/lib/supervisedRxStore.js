@@ -12,7 +12,8 @@ import {
 } from './rxSecurityHelper.js'
 import { awardVerifiedRolePoints } from './pointsStore.js'
 import { incrementDoctorContributionCount } from './doctorsStore.js'
-import { formatDoctorName, isValidBookingId, writeWithBookingIdFallback } from './vetDirectory.js'
+import { formatDoctorName, isUuid, isValidBookingId, writeWithBookingIdFallback } from './vetDirectory.js'
+import { buildPatientFlockData, fetchMyPrescriptions, mergeServerQueue } from './prescriptionSync.js'
 
 export const HANDBOOK_RX_PREFILL_KEY = 'poultrymedix_handbook_rx_prefill_v1'
 export const SUPERVISED_RX_QUEUE_KEY = 'poultrymedix_supervised_rx_queue_v1'
@@ -154,10 +155,10 @@ function makeHandbookMedicationRows(protocolRows = []) {
       dosage: row.doseMgKg || masterMatch?.standardDose || '',
       suggestedDose: row.doseMgKg || masterMatch?.standardDose || '',
       frequency: 'Once daily',
-      duration: String(days || 5),
+      duration: /\d/.test(String(row.duration || '')) ? String(days) : '',
       durationType: 'Days',
-      withdrawal: row.withdrawal || masterMatch?.withdrawalPeriod || '5 days',
-      meatWithdrawalDays: row.withdrawal || masterMatch?.withdrawalPeriod || '5 days',
+      withdrawal: row.withdrawal || masterMatch?.withdrawalPeriod || '',
+      meatWithdrawalDays: row.withdrawal || masterMatch?.withdrawalPeriod || '',
       eggWithdrawalDays: 'Check poultry label',
       importedFromHandbook: true,
     }
@@ -271,6 +272,23 @@ export function getPendingSupervisorRxList({ supervisorId = '', supervisorRegNo 
   })
 }
 
+/**
+ * Reads the signed-in vet's or intern's prescriptions from the server into the queue, so drafts sent
+ * from a phone or another computer show here. Offline or failed: the queue stays as it is.
+ */
+export async function syncSupervisedRxFromServer(supabaseClient, userId) {
+  if (!supabaseClient || !isUuid(userId)) return false
+  try {
+    const rows = await fetchMyPrescriptions(supabaseClient, userId)
+    const before = readQueueRaw()
+    const next = mergeServerQueue(before, rows)
+    if (JSON.stringify(next) !== JSON.stringify(before)) writeQueueRaw(next, { action: 'synced' })
+    return true
+  } catch {
+    return false
+  }
+}
+
 export async function saveInternPendingPrescription({
   supabaseClient = null,
   role = 'INTERN_VET',
@@ -350,6 +368,9 @@ export async function saveInternPendingPrescription({
   const cleanUserUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(internId || ''))
   const cleanSupUuid = !isManual && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(supervisorDoctor?.id || ''))
 
+  // Signed in with an in-app supervisor: the draft must reach the server, or the supervisor never
+  // sees it. `sync: 'device'` tells the screen that it did not.
+  if (supabaseClient && cleanUserUuid && !isManual) record.sync = 'device'
   if (supabaseClient && cleanUserUuid && cleanSupUuid) {
     try {
       const { error } = await writeWithBookingIdFallback((row) => supabaseClient.from('prescriptions').insert(row), {
@@ -359,26 +380,15 @@ export async function saveInternPendingPrescription({
         supervisor_id: supervisorDoctor.id,
         status: 'pending_approval',
         ...(isValidBookingId(prescription?.bookingId) ? { booking_id: String(prescription.bookingId).trim() } : {}),
-        patient_flock_data: {
-          farmerName: prescription?.farmerName || '',
-          farmName: prescription?.farmName || '',
-          district: prescription?.district || '',
-          upazila: prescription?.upazila || '',
-          birdType: prescription?.birdType || 'Broiler',
-          flockSize: prescription?.flockSize || '',
-          averageWeight: prescription?.averageWeight || '',
-          age: prescription?.age || '',
-          clinicalSigns: prescription?.clinicalSigns || '',
-          advice: prescription?.advice || '',
-          tests: prescription?.tests || '',
-          followUpDate: prescription?.followUpDate || '',
-          preparedByName: resolvedInternName,
-        },
+        patient_flock_data: buildPatientFlockData({ ...record.prescription, preparedByName: resolvedInternName }),
         diagnosis: prescription?.diagnosis || 'Clinical Diagnosis',
         medications: record.medications,
       })
       if (error) {
         console.warn('Supabase intern prescription sync fallback to local queue:', error.message)
+      } else {
+        record.sync = 'server'
+        record.serverSynced = true
       }
     } catch {
       // Offline / fallback to local queue
@@ -486,11 +496,16 @@ export async function approveAndCoSignInternRx({
   })
 
   if (supabaseClient && /^[0-9a-f]{8}-[0-9a-f]{4}-/i.test(String(supervisorProfile?.id || ''))) {
+    let result = null
     try {
-      await writeWithBookingIdFallback(
-        (row) => supabaseClient.from('prescriptions').update(row).eq('rx_code', target.rxCode),
+      result = await writeWithBookingIdFallback(
+        (row) => supabaseClient.from('prescriptions').update(row).eq('rx_code', target.rxCode).select('rx_code'),
         {
           status: 'approved',
+          patient_flock_data: {
+            ...buildPatientFlockData(finalRxData),
+            ...(isUuid(finalRxData.farmerUserId) ? { farmer_user_id: String(finalRxData.farmerUserId) } : {}),
+          },
           diagnosis: finalRxData.diagnosis || 'Clinical Diagnosis',
           medications: finalMeds,
           approved_at: nowIso,
@@ -498,7 +513,12 @@ export async function approveAndCoSignInternRx({
         },
       )
     } catch {
-      // Fallback safely
+      // Offline: handled below
+    }
+    // A draft that lives on the server is approved there or not at all: never show "approved" to the
+    // vet while the farmer and the intern still see a draft.
+    if (target.serverSynced && (!result || result.error || !(result.data || []).length)) {
+      throw new Error('rx_server_not_approved')
     }
   }
 

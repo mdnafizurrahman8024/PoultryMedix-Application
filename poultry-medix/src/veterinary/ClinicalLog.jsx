@@ -185,10 +185,10 @@ function prescriptionMarkup(prescription) {
               <strong>${escapeHtml(m.tradeName || m.name || 'Prescribed Compound')}</strong>
               ${m.genericName ? `<br><small style="color:#64748b">${escapeHtml(m.genericName)} (${escapeHtml(m.antibioticClass || 'Antimicrobial')})</small>` : ''}
             </td>
-            <td>${escapeHtml(m.dosage || 'As directed')}<br><small style="color:#64748b">${escapeHtml(m.frequency || 'Once daily')}</small></td>
-            <td>${escapeHtml(m.duration || '3-5 Days')}</td>
-            <td><span class="badge badge-meat">${escapeHtml(m.meatWithdrawalDays || m.withdrawal || '7 days')}</span></td>
-            <td><span class="badge badge-egg">${escapeHtml(m.eggWithdrawalDays || 'Not for layers')}</span></td>
+            <td>${escapeHtml(m.dosage || 'Not stated')}<br><small style="color:#64748b">${escapeHtml(m.frequency || '')}</small></td>
+            <td>${escapeHtml(m.duration || 'Not stated')}</td>
+            <td><span class="badge badge-meat">${escapeHtml(m.meatWithdrawalDays || m.withdrawal || 'Not stated')}</span></td>
+            <td><span class="badge badge-egg">${escapeHtml(m.eggWithdrawalDays || 'Not stated')}</span></td>
           </tr>
         `).join('') : `<tr><td colspan="6" style="text-align:center;color:#64748b;padding:16px;">No specific pharmaceuticals listed. Maintain supportive biosecurity.</td></tr>`}
       </tbody>
@@ -402,7 +402,7 @@ function buildPrescriptionShareText(record) {
   const medSummary = meds
     .map(
       (m, i) =>
-        `${i + 1}. ${m.tradeName || m.name} (${m.genericName || ''}) - Dose: ${m.dosage || 'As directed'} | Meat: ${m.meatWithdrawalDays || m.withdrawal || '7 days'} | Eggs: ${m.eggWithdrawalDays || 'Not for layers'}`
+        `${i + 1}. ${m.tradeName || m.name} (${m.genericName || ''}) - Dose: ${m.dosage || 'Not stated'} | Meat: ${m.meatWithdrawalDays || m.withdrawal || 'Not stated'} | Eggs: ${m.eggWithdrawalDays || 'Not stated'}`
     )
     .join('\n')
 
@@ -657,8 +657,8 @@ export function RecordDetailModal({ record, locale, language, labels, t, onClose
                     {[item.formulation, item.dosage, item.frequency, item.duration].filter(Boolean).join(' · ')}
                   </p>
                   <div style={{ display: 'flex', gap: '8px', marginTop: '6px', flexWrap: 'wrap' }}>
-                    <span className="badge-pill meat">{t('meatShort', 'Meat')}: {item.meatWithdrawalDays || item.withdrawal || '7 days'}</span>
-                    <span className="badge-pill egg">{t('eggShort', 'Eggs')}: {item.eggWithdrawalDays || (language === 'bn' ? 'লেয়ারের জন্য নয়' : 'Not for layers')}</span>
+                    <span className="badge-pill meat">{t('meatShort', 'Meat')}: {item.meatWithdrawalDays || item.withdrawal || t('rxNotStated')}</span>
+                    <span className="badge-pill egg">{t('eggShort', 'Eggs')}: {item.eggWithdrawalDays || t('rxNotStated')}</span>
                   </div>
                 </article>
               ))}

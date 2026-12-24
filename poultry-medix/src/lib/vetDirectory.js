@@ -9,6 +9,8 @@
  * Keep in step with the Flutter app (lib/features/care/vet_directory.dart).
  */
 
+import { buildPatientFlockData } from './prescriptionSync.js'
+
 export const VET_DIRECTORY_CACHE_KEY = 'poultrymedix_vet_directory_v1'
 export const COUNTED_CASE_BOOKINGS_KEY = 'poultrymedix_counted_case_bookings_v1'
 export const VET_DIRECTORY_REFRESH_MS = 60_000
@@ -447,21 +449,7 @@ export function buildVetPrescriptionInsert({
   const code = String(rxCode || '').trim()
   if (!isUuid(vetUserId) || code.length < 4 || code.length > 64) return null
   const cleanBooking = String(bookingId || '').trim()
-  const flock = {
-    farmerName: record.farmerName || '',
-    farmName: record.farmName || '',
-    district: record.district || '',
-    upazila: record.upazila || '',
-    birdType: record.flockType || record.birdType || '',
-    flockSize: record.flockSize || '',
-    averageWeight: record.averageWeight || '',
-    age: record.age || '',
-    clinicalSigns: record.clinicalSigns || '',
-    advice: record.advice || '',
-    tests: record.tests || '',
-    followUpDate: record.followUpDate || '',
-    roomCode: record.roomCode || '',
-  }
+  const flock = { ...buildPatientFlockData(record), roomCode: record.roomCode || '' }
   if (isUuid(farmerUserId)) flock.farmer_user_id = String(farmerUserId)
   return {
     rx_code: code,

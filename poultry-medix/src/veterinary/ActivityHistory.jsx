@@ -6,6 +6,7 @@ import {
   CalendarCheck,
   ClipboardList,
   CreditCard,
+  FileText,
   History,
   LogIn,
   Microscope,
@@ -47,6 +48,7 @@ import {
   rowsFromVouchers,
   statusTone,
 } from '../lib/activityHistory.js'
+import { printablePrescription } from '../lib/prescriptionSync.js'
 import { RecordDetailModal } from './ClinicalLog.jsx'
 import AnalyticsView from '../components/analytics/AnalyticsView.jsx'
 import './ActivityHistory.css'
@@ -55,6 +57,7 @@ const KIND_ICONS = {
   diagnosis: Microscope,
   rxscan: ScanLine,
   consult: Stethoscope,
+  prescription: FileText,
   payment: CreditCard,
   voucher: Ticket,
   flockLog: ClipboardList,
@@ -269,6 +272,11 @@ export default function ActivityHistory() {
   }
 
   function openRow(row) {
+    // A final prescription opens as the full document (PDF, share); a draft only shows its details.
+    if (row.kind === 'prescription' && row.data?.record) {
+      setSelected({ record: printablePrescription(row.data.record, t('rxNotStated')) })
+      return
+    }
     const logId = row.data?.logId
     const record = logId ? clinicalLogs.find((log) => String(log.id) === String(logId)) : null
     if (record) setSelected({ record })
@@ -447,6 +455,14 @@ function ActivityDetailSheet({ row, title, detail, status, tone, when, fmtDay, n
     if (d.givenOn) fields.push([t('historyFieldGivenOn'), fmtDay(d.givenOn)])
   } else if (row.kind === 'voucher' && d.voucherCode) {
     fields.push([t('historyFieldVoucher'), d.voucherCode])
+  } else if (row.kind === 'prescription') {
+    if (d.rxCode) fields.push([t('rxVerificationIdLabel'), d.rxCode])
+    if (d.preparedByName) fields.push([t('rxPreparedByLabel'), d.preparedByName])
+    if (d.bookingId) fields.push([t('mfsBookingRefLabel'), d.bookingId])
+    ;(d.medications || []).forEach((m, i) => fields.push([
+      `${num(i + 1)}. ${m.name}`,
+      [m.dosage, m.route, m.frequency, [m.duration, m.durationType].filter(Boolean).join(' ')].filter(Boolean).join(' · ') || t('rxNotStated'),
+    ]))
   } else if (row.kind === 'bookFix' && d.feedback) {
     fields.push([t('historyFieldFeedback'), d.feedback])
   }

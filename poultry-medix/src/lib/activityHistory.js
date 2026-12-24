@@ -6,9 +6,12 @@
 //    consultations, payments, vaccine completions, withdrawal batches, flock logs, book fixes;
 //  - the points wallet (Dev Guest sandbox: points earned, redeemed vouchers);
 //  - signed in: the user's own server rows from clinical_flock_logs, clinical_submissions,
-//    book_contributions and point_transactions (negative amounts = redeemed fee-waiver vouchers).
+//    book_contributions and point_transactions (negative amounts = redeemed fee-waiver vouchers),
+//    and the prescriptions they wrote, co-signed or received (lib/prescriptionSync.js).
 // Server smart_diagnosis_logs / prescription_analysis_logs are NOT listed: they would duplicate the
 // device records (the diagnosis row is a de-identified research row).
+
+import { fetchMyPrescriptions, rowsFromPrescriptions } from './prescriptionSync.js'
 
 export const HISTORY_CHIPS = Object.freeze(['all', 'dxrx', 'payments', 'flock', 'contrib'])
 
@@ -33,6 +36,7 @@ export const KIND_CHIP = Object.freeze({
   diagnosis: 'dxrx',
   rxscan: 'dxrx',
   consult: 'dxrx',
+  prescription: 'dxrx',
   payment: 'payments',
   voucher: 'payments',
   flockLog: 'flock',
@@ -284,7 +288,10 @@ export async function fetchServerActivity(client, userId, { limit = 60 } = {}) {
     ['point_transactions', 'id, amount, reason, reference_id, created_at', rowsFromPointTransactions],
   ]
   const run = (table, columns) => client.from(table).select(columns).eq('user_id', userId).order('created_at', { ascending: false }).limit(limit)
-  const results = await Promise.all(queries.map(async ([table, columns, toRows, fallbackColumns]) => {
+  const prescriptions = fetchMyPrescriptions(client, userId, { limit })
+    .then((data) => ({ table: 'prescriptions', rows: rowsFromPrescriptions(data) }))
+    .catch(() => ({ table: 'prescriptions', rows: [], failed: true }))
+  const results = await Promise.all([prescriptions, ...queries.map(async ([table, columns, toRows, fallbackColumns]) => {
     try {
       let { data, error } = await run(table, columns)
       if (error && fallbackColumns && ['PGRST204', '42703'].includes(String(error.code || ''))) {
@@ -295,7 +302,7 @@ export async function fetchServerActivity(client, userId, { limit = 60 } = {}) {
     } catch {
       return { table, rows: [], failed: true }
     }
-  }))
+  })])
   return {
     rows: results.flatMap((r) => r.rows),
     failed: results.filter((r) => r.failed).map((r) => r.table),

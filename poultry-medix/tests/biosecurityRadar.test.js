@@ -173,3 +173,12 @@ test('neighbour migration: server-side blur, consent, signed-in only, no identif
   }
   assert.doesNotMatch(body, /alter table|drop |create policy/i)
 })
+
+test('farm density migration: ~5 km cells only, never an exact pin', () => {
+  const sql = readFileSync(new URL('../supabase/migrations/202612280001_farm_points_area_only.sql', import.meta.url), 'utf8')
+  const body = sql.replace(/--[^\n]*/g, '')
+  assert.match(body, /round\(\(p\.latitude \/ 0\.05\)::numeric\) \* 0\.05/)
+  assert.match(body, /false as is_precise/)
+  assert.doesNotMatch(body, /then p\.latitude|precise_location_consent/)
+  assert.match(body, /revoke all on function public\.get_public_farm_location_points\(\) from public, anon/)
+})
