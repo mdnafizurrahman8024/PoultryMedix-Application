@@ -3,6 +3,7 @@
 // prescription made on a phone is also there on the web. UI-free, unit-tested
 // (tests/prescriptionSync.test.js). Android twin: lib/features/more/prescription_data.dart.
 
+import { localDigits } from './plural.js'
 import { isServerNotReadyError, isUuid } from './vetDirectory.js'
 
 const text = (value) => (value === null || value === undefined ? '' : String(value).trim())
@@ -11,6 +12,25 @@ export const PRESCRIPTION_COLUMNS =
   'id, rx_code, created_by_id, creator_role, supervisor_id, status, booking_id, patient_flock_data, diagnosis, medications, approved_at, created_at'
 /** Why the supervising doctor sent a draft back (202612290001); older servers do not have them. */
 export const PRESCRIPTION_REVIEW_COLUMNS = 'review_note, returned_at'
+
+/** "24 days", "Day 24" or "২৪ দিন" → 24; null for any other text ("5 weeks" stays as written). */
+export function ageInDays(age) {
+  const match = text(age).match(/^(?:day\s+([\d০-৯]{1,4})|([\d০-৯]{1,4})\s*(?:days?|দিন))$/i)
+  if (!match) return null
+  return Number((match[1] || match[2]).replace(/[০-৯]/g, (d) => d.charCodeAt(0) - 0x09e6))
+}
+
+/** The one way an age in days is stored, whatever the language of the screen. */
+export function storedAge(age) {
+  const days = ageInDays(age)
+  return days === null ? text(age) : `${days} days`
+}
+
+/** The age in the reader's language. `daysLabel` is t('days'). */
+export function shownAge(age, language, daysLabel) {
+  const days = ageInDays(age)
+  return days === null ? text(age) : `${localDigits(days, language)} ${daysLabel.toLowerCase()}`
+}
 
 /** patient_flock_data: everything about the farm and the vet's notes. Same keys in both apps. */
 export function buildPatientFlockData(rx = {}) {
@@ -23,7 +43,7 @@ export function buildPatientFlockData(rx = {}) {
     birdType: text(rx.birdType || rx.flockType),
     flockSize: text(rx.flockSize),
     averageWeight: text(rx.averageWeight),
-    age: text(rx.age),
+    age: storedAge(rx.age),
     complaints,
     historyNotes: text(rx.historyNotes),
     clinicalSigns: text(rx.clinicalSigns),

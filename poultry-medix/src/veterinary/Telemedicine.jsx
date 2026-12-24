@@ -8,7 +8,7 @@ import { bdPlaceLabel, resolveDistrictRecord } from '../data/bangladeshLocations
 import { RX_FOLLOW_UP_DAYS, RX_SIGN_CODES, followUpDate, recentFarmers, recentMedicines, searchDiseases } from '../lib/rxQuickFill.js'
 import { loadIndex } from '../lib/knowledgeBase.js'
 import { loadReferenceBundle } from '../lib/diseaseReference.js'
-import { fetchMyPrescriptions } from '../lib/prescriptionSync.js'
+import { fetchMyPrescriptions, shownAge } from '../lib/prescriptionSync.js'
 import { saveHistoryEntry, saveUnifiedLog } from './historyStore.js'
 import { notifyPrescriptionDataChanged, prescriptionStorageKeys } from './prescriptionAnalytics.js'
 import {
@@ -1006,7 +1006,7 @@ export default function Telemedicine() {
           ...(detail.diagnosis ? { diagnosis: detail.diagnosis } : {}),
           ...(detail.symptoms ? { clinicalSigns: detail.symptoms } : {}),
           ...(detail.flockCount ? { flockSize: String(detail.flockCount) } : {}),
-          ...(detail.birdAgeDays ? { age: `Day ${detail.birdAgeDays}` } : {}),
+          ...(detail.birdAgeDays ? { age: `${detail.birdAgeDays} days` } : {}),
           complaints: nextConcern && !prev.complaints.includes(nextConcern)
             ? [nextConcern, ...prev.complaints]
             : prev.complaints,
@@ -1464,7 +1464,7 @@ export default function Telemedicine() {
       district: appt.district || '',
       upazila: appt.upazila || '',
       birdType: resolvedBirdType,
-      age: appt.age || parsedShed.age || '',
+      age: shownAge(appt.age || parsedShed.age, language, t('days')),
       flockSize: appt.flockSize || parsedShed.flockSize || '',
       averageWeight: appt.averageWeight || '',
       complaints: appt.concern ? [appt.concern] : [],
@@ -2281,6 +2281,7 @@ export default function Telemedicine() {
     setPrescription({
       ...emptyPrescription,
       ...(item.prescription || {}),
+      age: shownAge(item.prescription?.age, language, t('days')),
       rxCode: item.rxCode,
       preparedByName: item.preparedByName,
       vetId: activeDoc.id,
@@ -2348,7 +2349,7 @@ export default function Telemedicine() {
       district: appt.district || '',
       upazila: appt.upazila || '',
       birdType: birdTypes.includes(candidateBird) ? candidateBird : '',
-      age: appt.age || '',
+      age: shownAge(appt.age, language, t('days')),
       flockSize: appt.flockSize || '',
       averageWeight: appt.averageWeight || '',
       historyNotes: appt.historyNotes || '',
@@ -2368,7 +2369,7 @@ export default function Telemedicine() {
     handleResetForNewRx()
     const supervisor = isBookingRef(item.prescription?.bookingId) || !item.supervisorId ? applyCaseSupervisor() : {}
     if (!supervisor.vetId && item.supervisorId) setSelectedSupervisorDocId(item.supervisorId)
-    setPrescription((current) => ({ ...current, ...(item.prescription || {}), ...supervisor, rxCode: item.rxCode, preparedByName: item.preparedByName || current.preparedByName }))
+    setPrescription((current) => ({ ...current, ...(item.prescription || {}), age: shownAge(item.prescription?.age, language, t('days')), ...supervisor, rxCode: item.rxCode, preparedByName: item.preparedByName || current.preparedByName }))
     if (Array.isArray(item.medications) && item.medications.length > 0) setMedications(item.medications.map((m) => ({ ...m })))
     setCorrectingReturnedRx(item)
     scrollToUnifiedWorkspace('prescription-builder-heading')
@@ -3158,7 +3159,7 @@ export default function Telemedicine() {
                         )}
                         {item.flockSize && (
                           <small className="text-gray-500 dark:text-gray-400">
-                            {t(`birdTypes.${normalizeBirdSpecies(item.birdType || 'Broiler')}`, item.birdType || 'Broiler')} · {item.flockSize}{item.age ? ` · ${item.age}` : ''}
+                            {t(`birdTypes.${normalizeBirdSpecies(item.birdType || 'Broiler')}`, item.birdType || 'Broiler')} · {item.flockSize}{item.age ? ` · ${shownAge(item.age, language, t('days'))}` : ''}
                           </small>
                         )}
                       </div>
@@ -3294,7 +3295,7 @@ export default function Telemedicine() {
           <div className="grid gap-3 sm:grid-cols-2 mb-4">
             {legacyQueueBookings.slice(0, 8).map((appt) => {
               const roomBadge = appt.roomCode || appt.roomId || createCallRoomCode(appt.trxId || appt.id)
-              const shedLabel = appt.shedSummary || [appt.birdType, appt.flockSize ? `${appt.flockSize}` : '', appt.age].filter(Boolean).join(' · ') || t('callFlockSnapshotEmpty')
+              const shedLabel = appt.shedSummary || [appt.birdType, appt.flockSize ? `${appt.flockSize}` : '', shownAge(appt.age, language, t('days'))].filter(Boolean).join(' · ') || t('callFlockSnapshotEmpty')
               const aiLabel = appt.aiDiagnosisSummary || t('queueNoAiScanYet')
               const isManualAppt = appt.bookingMode === BOOKING_TARGET_MODES.MANUAL_FARM
               const attachedCount = (Array.isArray(appt.attachedPrescriptions) ? appt.attachedPrescriptions.length : 0) + (Array.isArray(appt.uploadedAttachments) ? appt.uploadedAttachments.length : 0)
@@ -3855,7 +3856,7 @@ export default function Telemedicine() {
                 <div><span>{t('rxFarmerUpper')}</span><strong>{prescription.farmerName || '—'}</strong></div>
                 <div><span>{t('rxFarmDistrictUpper')}</span><strong>{[prescription.farmName, bdPlaceLabel(prescription.district, prescription.upazila, language)].filter(Boolean).join(' · ') || '—'}</strong></div>
                 <div><span>{t('rxBirdTypeUpper')}</span><strong>{prescription.birdType ? t(`birdTypes.${prescription.birdType}`, prescription.birdType) : '—'}</strong></div>
-                <div><span>{t('rxAgeUpper')}</span><strong>{prescription.age || '—'}</strong></div>
+                <div><span>{t('rxAgeUpper')}</span><strong>{shownAge(prescription.age, language, t('days')) || '—'}</strong></div>
                 <div><span>{t('rxFlockSizeUpper')}</span><strong>{prescription.flockSize || '—'}</strong></div>
                 <div><span>{t('rxAvgWeightUpper')}</span><strong>{prescription.averageWeight ? `${prescription.averageWeight} ${t('kg')}` : '—'}</strong></div>
               </div>

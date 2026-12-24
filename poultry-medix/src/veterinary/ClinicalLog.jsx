@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import { updatePaymentRecordsByPaymentId } from '../lib/clinicalLogsStore.js'
+import { storedAge } from '../lib/prescriptionSync.js'
 import DocWatermark from '../components/DocWatermark.jsx'
 import {
   PAYMENT_STATUS_FAILED,
@@ -156,7 +157,7 @@ function prescriptionMarkup(prescription) {
     <div class="doc-grid doc-grid-4">
       <div class="doc-cell"><span>Farmer Name</span><strong>${escapeHtml(prescription.farmerName || 'Registered Farmer')}</strong></div>
       <div class="doc-cell"><span>District</span><strong>${escapeHtml(prescription.district || 'Rajshahi')}</strong></div>
-      <div class="doc-cell"><span>Flock Type</span><strong>${escapeHtml(prescription.flockType || prescription.birdType || 'Broiler')} (${escapeHtml(prescription.flockSize || '—')} birds${prescription.age ? ` · ${escapeHtml(prescription.age)}` : ''})</strong></div>
+      <div class="doc-cell"><span>Flock Type</span><strong>${escapeHtml(prescription.flockType || prescription.birdType || 'Broiler')} (${escapeHtml(prescription.flockSize || '—')} birds${prescription.age ? ` · ${escapeHtml(storedAge(prescription.age))}` : ''})</strong></div>
       <div class="doc-cell"><span>Date &amp; Time</span><strong>${escapeHtml(dateStr)}</strong></div>
     </div>
 

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  ageInDays,
   buildPatientFlockData,
   fetchMyPrescriptions,
   mergeServerQueue,
@@ -8,7 +9,9 @@ import {
   printablePrescription,
   queueItemFromPrescription,
   rowsFromPrescriptions,
+  shownAge,
   splitDuration,
+  storedAge,
 } from '../src/lib/prescriptionSync.js'
 import { approveAndCoSignInternRx, clearMemorySupervisedRxForTests, getPendingSupervisorRxList, saveInternPendingPrescription, syncSupervisedRxFromServer } from '../src/lib/supervisedRxStore.js'
 import { buildActivityTimeline, filterActivity } from '../src/lib/activityHistory.js'
@@ -126,4 +129,19 @@ test('History: a received prescription opens as a document, a draft does not', (
 
 test('flock data has the same keys in both apps', () => {
   assert.deepEqual(Object.keys(buildPatientFlockData({})), ['farmerName', 'farmName', 'district', 'upazila', 'birdType', 'flockSize', 'averageWeight', 'age', 'complaints', 'historyNotes', 'clinicalSigns', 'advice', 'tests', 'followUpDate', 'preparedByName', 'vetName', 'vetDegrees', 'vetRegNo', 'clinicDetails'])
+})
+
+test('an age in days reads in either language and is stored one way', () => {
+  for (const age of ['24 days', 'Day 24', '২৪ দিন', ' 24 Days ']) {
+    assert.equal(ageInDays(age), 24, age)
+    assert.equal(storedAge(age), '24 days', age)
+    assert.equal(shownAge(age, 'bn', 'দিন'), '২৪ দিন', age)
+    assert.equal(shownAge(age, 'en', 'Days'), '24 days', age)
+  }
+  // Weeks, a bare number and free text are never read as days.
+  for (const age of ['5 weeks', '24', 'about 24 days', '']) {
+    assert.equal(ageInDays(age), null, age)
+    assert.equal(shownAge(age, 'bn', 'দিন'), age)
+  }
+  assert.equal(buildPatientFlockData({ age: '২৪ দিন' }).age, '24 days')
 })

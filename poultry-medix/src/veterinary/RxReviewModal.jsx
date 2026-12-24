@@ -10,6 +10,7 @@ import {
 import { useLanguage } from '../context/useLanguage.js'
 import { bdPlaceLabel } from '../data/bangladeshLocations.js'
 import { formatDoctorName } from '../lib/vetDirectory.js'
+import { shownAge } from '../lib/prescriptionSync.js'
 import DocWatermark from '../components/DocWatermark.jsx'
 
 export default function RxReviewModal({
@@ -97,7 +98,7 @@ export default function RxReviewModal({
             <div>
               <small>{t('rxDiagnosisHeading')}</small>
               <strong>{prescription.diagnosis || t('rxNotEntered')}</strong>
-              <span>{prescription.birdType ? t(`birdTypes.${prescription.birdType}`, prescription.birdType) : '—'} · {prescription.flockSize || '—'} · {prescription.age || '—'}</span>
+              <span>{prescription.birdType ? t(`birdTypes.${prescription.birdType}`, prescription.birdType) : '—'} · {prescription.flockSize || '—'} · {shownAge(prescription.age, language, t('days')) || '—'}</span>
             </div>
             <div>
               <small>{t('rxDigitalSignatureLabel')}</small>
