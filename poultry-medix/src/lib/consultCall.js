@@ -30,6 +30,7 @@ export const CALL_ERROR_CODES = Object.freeze([
   'invalid_call_type',
   'not_calling',
   'not_signed_in',
+  'not_allowed',
 ])
 
 /** Banner ids, in priority order (data-call-banner). */
@@ -155,7 +156,7 @@ export function normalizeCallView(raw) {
   const state = CALL_STATES.includes(raw.call_state) ? raw.call_state : 'none'
   return {
     bookingRef: ref,
-    role: raw.role === 'vet' ? 'vet' : 'user',
+    role: ['vet', 'intern'].includes(raw.role) ? raw.role : 'user',
     status,
     startsAt: isoOrNull(raw.starts_at),
     durationMins: Math.max(0, Math.floor(Number(raw.duration_mins) || 0)),
@@ -172,6 +173,8 @@ export function normalizeCallView(raw) {
     doctorName: String(raw.doctor_name || ''),
     doctorNameBn: String(raw.doctor_name_bn || ''),
     callerName: String(raw.caller_name || ''),
+    // Only for the Intern Doctor of the case: the booked doctor allowed them to join the call.
+    canJoinCall: raw.can_join_call === true,
   }
 }
 
@@ -207,10 +210,12 @@ export function callBanner({ status, callState, rxSentAt = null, startsAt = null
 export function callBannerKey(banner, role = 'user') {
   const id = CALL_BANNERS.includes(banner) ? banner : 'closed'
   if (role === 'vet' && VET_BANNER_VARIANTS.includes(id)) return `callBanner_${id}_vet`
+  if (role === 'intern' && INTERN_BANNER_VARIANTS.includes(id)) return `callBanner_${id}_intern`
   return `callBanner_${id}`
 }
 
 const VET_BANNER_VARIANTS = Object.freeze(['ringing', 'room_open', 'missed', 'declined', 'waiting', 'scheduled'])
+const INTERN_BANNER_VARIANTS = VET_BANNER_VARIANTS
 
 /** Why the doctor cannot open the room / call now: '' when allowed. Same order as the server. */
 export function vetCallBlockReason(view, now = Date.now()) {
@@ -232,6 +237,16 @@ export function userCallActions(view, now = Date.now()) {
   if (v.callState === 'room_open') return ['join']
   if (v.callState === 'in_call') return ['rejoin', 'end']
   return []
+}
+
+/**
+ * The Intern Doctor of the case may only join a call the doctor has opened, and only when the doctor
+ * allowed it. They never answer, start or end the call.
+ */
+export function internCallActions(view, now = Date.now()) {
+  const v = viewAt(view, now)
+  if (!v || v.role !== 'intern' || !v.canJoinCall || v.status !== 'confirmed' || v.rxSentAt) return []
+  return ['room_open', 'ringing', 'in_call'].includes(v.callState) ? ['join'] : []
 }
 
 /** What the booked doctor may do in the call room / on the queue card. */
@@ -324,7 +339,8 @@ export function consultToRxBooking(consult) {
     birdType: consult.species,
     flockSize: consult.flockSize ? String(consult.flockSize) : '',
     age: consult.flockAgeDays !== null && consult.flockAgeDays !== undefined ? `${consult.flockAgeDays} days` : '',
-    averageWeight: consult.avgWeightG ? `${consult.avgWeightG} g` : '',
+    // The booking form asks for grams; the prescription's weight box and dose totals use kilograms.
+    averageWeight: consult.avgWeightG ? String(consult.avgWeightG / 1000) : '',
     concern: consult.concern,
   }
 }

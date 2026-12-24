@@ -23,6 +23,21 @@ the web repo (`poultry-medix/docs/CALLS_AND_REMINDERS.md`) and the Android repo
   if both are already past when the app first sees them, only the 5-minute one is shown and both
   are marked.
 
+## The intern of the case (migration 202612290001)
+
+- The booked doctor can give a paid consultation to one of **their own** interns (profiles whose
+  `supervisor_id` is that doctor): `vet_assign_intern(ref, intern, can_join)`; a null intern takes the
+  case back. The intern sees it with `intern_list_my_cases` (no exact map point) and writes history
+  notes with `intern_save_case_notes`.
+- The intern **never** opens, starts, answers, declines or ends a call. When the doctor allowed it,
+  `intern_join_call` gives the room only while the call is ringing, open or running.
+- The intern's draft is a prescription with `booking_id = booking_ref` and status `pending_approval`;
+  it goes only to the booked doctor and does not end the call or finish the booking. The doctor
+  co-signs it, or returns it with a note (`vet_return_intern_rx`); the intern sends it again under the
+  same code.
+- Access ends when the doctor takes the case back, the intern changes supervisor, or 30 days after
+  the slot. Until the migration is on the server both apps hide the option (`server_not_ready`).
+
 ## What works now
 
 | Situation | Web | Android |
@@ -76,4 +91,6 @@ scheduled local notifications.
 `data-action="open-call-room"`, `vet-open-room`, `vet-call-audio`, `vet-call-video`, `end-call`,
 `send-prescription`, `data-incoming-call="<ref>"`, `answer-call`, `decline-call`,
 `data-call-reminders`, `data-reminder="<ref>:<minutes>"`, `enable-reminders`, `dev-mark-paid`,
-`data-vet-avatar="female-default"`.
+`data-vet-avatar="female-default"`, `data-intern-cases`, `data-intern-case="<ref>"`,
+`data-case-state`, `data-case-intern`, `give-to-intern`, `review-intern-draft`, `return-draft`,
+`write-draft`, `correct-draft`, `intern-join-call`.

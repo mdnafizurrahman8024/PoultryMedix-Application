@@ -121,6 +121,8 @@ import {
   getPendingSupervisorRxList,
   saveInternPendingPrescription,
   getSupervisedRxQueue,
+  returnInternRxDraft,
+  syncSupervisedRxFromServer,
 } from '../lib/supervisedRxStore.js'
 import { supabase } from '../lib/supabase.js'
 import { useUser } from '../context/user-context.js'
@@ -200,6 +202,8 @@ import { createConsultCallApi } from '../lib/consultCallApi.js'
 import { callBanner, callBannerKey, isBookingRef, slotCountdown } from '../lib/consultCall.js'
 import { RX_FOR_BOOKING_EVENT, consumeRxForBooking, notifyConsultRxSent, openCallRoom } from '../lib/consultCallEvents.js'
 import VetConsultQueue from './VetConsultQueue.jsx'
+import InternCases from './InternCases.jsx'
+import { ReturnDraftForm } from './CaseInternPanel.jsx'
 import { EnableRemindersButton } from './CallRoomPanel.jsx'
 import { DEV_GUEST_VET_ID, buildDevGuestVetRow, createLocalVetSlotsStore, shouldShowDevGuestVet } from '../lib/localVetSlots.js'
 import HybridMedicationRow from './HybridMedicationRow.jsx'
@@ -563,6 +567,8 @@ export default function Telemedicine() {
   const [manualSupBvcNo, setManualSupBvcNo] = useState(() => profile?.manual_supervisor_bvc_no || '')
   const [manualSupContact, setManualSupContact] = useState(() => profile?.manual_supervisor_contact || '')
   const [editingPendingInternRx, setEditingPendingInternRx] = useState(null)
+  // Intern Doctor: the draft the supervising doctor sent back, while it is being corrected.
+  const [correctingReturnedRx, setCorrectingReturnedRx] = useState(null)
   const [complaintDraft, setComplaintDraft] = useState('')
   const [saveMessage, setSaveMessage] = useState('')
   const [saveError, setSaveError] = useState('')
@@ -607,10 +613,11 @@ export default function Telemedicine() {
           isDevGuest,
           local: localSlotsStore,
           isVetRole: () => isRegisteredVet,
+          isInternRole: () => isInternVet,
           userId: isUuid(profile?.id) ? profile.id : '',
         })
       : null),
-    [isDevGuest, localSlotsStore, isRegisteredVet, profile?.id]
+    [isDevGuest, localSlotsStore, isRegisteredVet, isInternVet, profile?.id]
   )
   const showBookingForm = !isRegisteredVet
   const slotDays = useMemo(() => dhakaDayList(BOOKING_DAYS_AHEAD, clockMs), [clockMs])
@@ -700,6 +707,18 @@ export default function Telemedicine() {
       supervisorRegNo: profile?.bvc_reg_no || myDoctorProfile?.regNo || '',
     })
   }, [supervisedRxRev, isRegisteredVet, profile?.id, profile?.bvc_reg_no, myDoctorProfile?.id, myDoctorProfile?.regNo])
+
+  // Drafts written by or sent to this account, for the case cards of the intern and the doctor.
+  const internDrafts = useMemo(() => {
+    void supervisedRxRev
+    if (isInternVet) return getSupervisedRxQueue({ creatorId: profile?.id || 'intern-local' })
+    return isRegisteredVet ? getSupervisedRxQueue({
+      supervisorId: profile?.id || myDoctorProfile?.id || '',
+      supervisorRegNo: profile?.bvc_reg_no || myDoctorProfile?.regNo || '',
+    }) : []
+  }, [supervisedRxRev, isInternVet, isRegisteredVet, profile?.id, profile?.bvc_reg_no, myDoctorProfile?.id, myDoctorProfile?.regNo])
+  // A draft for a given case goes only to that booking's doctor, so the supervisor is fixed.
+  const internCaseRef = isInternVet && isBookingRef(prescription.bookingId) ? prescription.bookingId : ''
 
   const selectedShedId = intake.shedId && intake.shedId !== SHED_OTHER ? intake.shedId : ''
   const selectedShed = useMemo(
@@ -861,14 +880,15 @@ export default function Telemedicine() {
     return refreshMyBookings()
   }, { key: isDevGuest ? 'dev' : (profile?.id || 'anon') })
 
-  // "Send prescription" from a call room / the paid consultations: load that booking into the
-  // prescription builder (bookingId = booking_ref), also when this screen opens because of it.
+  // "Send prescription" (doctor) or "Write the draft" (intern of the case) from a call room / the case
+  // list: load that booking into the prescription builder (bookingId = booking_ref), also when this
+  // screen opens because of it.
   const rxForBookingRef = useRef(null)
   useEffect(() => {
-    rxForBookingRef.current = (appt) => loadBookingIntoPrescription(appt)
+    rxForBookingRef.current = (appt) => (isInternVet ? loadCaseIntoDraft(appt) : loadBookingIntoPrescription(appt))
   })
   useEffect(() => {
-    if (!isRegisteredVet) return undefined
+    if (!canAccessRxBuilder) return undefined
     const apply = () => {
       const pending = consumeRxForBooking()
       if (pending) window.setTimeout(() => rxForBookingRef.current?.(pending), 80)
@@ -876,7 +896,7 @@ export default function Telemedicine() {
     apply()
     window.addEventListener(RX_FOR_BOOKING_EVENT, apply)
     return () => window.removeEventListener(RX_FOR_BOOKING_EVENT, apply)
-  }, [isRegisteredVet])
+  }, [canAccessRxBuilder])
 
   useEffect(() => {
     function onDirectoryRefresh() {
@@ -2276,11 +2296,90 @@ export default function Telemedicine() {
     scrollToUnifiedWorkspace('pmx-rx-right-pane')
   }
 
+  /** The draft from this browser, or from the server when it has not arrived here yet. */
+  async function findInternDraft(rxCode, status) {
+    const find = () => getSupervisedRxQueue().find((item) => item.rxCode === rxCode && item.status === status) || null
+    const here = find()
+    if (here || isDevGuest) return here
+    await syncSupervisedRxFromServer(supabase, profile?.id)
+    return find()
+  }
+
+  async function openInternDraftForReview(rxCode) {
+    const item = await findInternDraft(rxCode, 'pending_approval')
+    if (item) loadPendingInternRxIntoBuilder(item)
+    else {
+      setSaveError(t('caseDraftNotFound'))
+      scrollToUnifiedWorkspace('pmx-rx-right-pane')
+    }
+  }
+
+  async function handleReturnInternDraft(note) {
+    const { rxCode, preparedByName } = editingPendingInternRx
+    await returnInternRxDraft({ callApi, rxCode, note })
+    handleResetForNewRx()
+    setSupervisedRxRev((rev) => rev + 1)
+    setSaveMessage(t('caseReturnedMsg', { intern: preparedByName || t('roleInternVet'), rxCode }))
+  }
+
+  /** The booked doctor of a case is the intern's supervisor (the server checks it again). */
+  function applyCaseSupervisor() {
+    const supervisorId = isDevGuest ? DEV_GUEST_DOCTOR.id : (profile?.supervisor_id || '')
+    setUseManualSupervisor(false)
+    setSelectedSupervisorDocId(supervisorId)
+    const sup = doctorsList.find((doc) => doc.id === supervisorId)
+    return sup
+      ? { manualSupervisor: false, vetId: sup.id, vetName: sup.name, vetDegrees: sup.degrees, registrationNumber: sup.regNo, bvcRegNo: sup.regNo, clinicDetails: sup.clinic }
+      : { manualSupervisor: false }
+  }
+
+  /** Intern Doctor: a case from "My Cases" → a new draft for that booking. */
+  function loadCaseIntoDraft(appt) {
+    if (!isInternVet || !isBookingRef(appt?.trxId)) return
+    const candidateBird = normalizeBirdSpecies(appt.birdType || '')
+    handleResetForNewRx()
+    const supervisor = applyCaseSupervisor()
+    setPrescription((current) => ({
+      ...current,
+      ...supervisor,
+      bookingId: appt.trxId,
+      farmerName: appt.farmerName || '',
+      farmName: appt.farmName || '',
+      district: appt.district || '',
+      upazila: appt.upazila || '',
+      birdType: birdTypes.includes(candidateBird) ? candidateBird : '',
+      age: appt.age || '',
+      flockSize: appt.flockSize || '',
+      averageWeight: appt.averageWeight || '',
+      historyNotes: appt.historyNotes || '',
+    }))
+    setSaveMessage(t('caseDraftLoaded', { ref: appt.trxId }))
+    scrollToUnifiedWorkspace('prescription-builder-heading')
+  }
+
+  /** Intern Doctor: a draft the doctor sent back, to correct and send again under the same code. */
+  async function openReturnedDraft(rxCode) {
+    const item = await findInternDraft(rxCode, 'draft')
+    if (!item) {
+      setSaveError(t('caseDraftNotFound'))
+      scrollToUnifiedWorkspace('pmx-rx-right-pane')
+      return
+    }
+    handleResetForNewRx()
+    const supervisor = isBookingRef(item.prescription?.bookingId) || !item.supervisorId ? applyCaseSupervisor() : {}
+    if (!supervisor.vetId && item.supervisorId) setSelectedSupervisorDocId(item.supervisorId)
+    setPrescription((current) => ({ ...current, ...(item.prescription || {}), ...supervisor, rxCode: item.rxCode, preparedByName: item.preparedByName || current.preparedByName }))
+    if (Array.isArray(item.medications) && item.medications.length > 0) setMedications(item.medications.map((m) => ({ ...m })))
+    setCorrectingReturnedRx(item)
+    scrollToUnifiedWorkspace('prescription-builder-heading')
+  }
+
   function handleResetForNewRx() {
     const activeDoc = myDoctorProfile || VETERINARY_DOCTORS[0]
     setRxDeliveredRecord(null)
     setRxStep(0)
     setEditingPendingInternRx(null)
+    setCorrectingReturnedRx(null)
     setImportedGuideTitle('')
     setRxReviewOpen(false)
     setSaveMessage('')
@@ -2397,6 +2496,7 @@ export default function Telemedicine() {
           medications,
         })
         setRxDeliveredRecord(pendingRecord)
+        setCorrectingReturnedRx(null)
         setSupervisedRxRev((rev) => rev + 1)
         if (pendingRecord.sync === 'device') {
           setSaveError(t('rxDraftDeviceOnlyMsg'))
@@ -2533,7 +2633,8 @@ export default function Telemedicine() {
         ? 'ডিজিটাল প্রেসক্রিপশনটি অপরিবর্তনীয় (Immutable) হিসেবে লক হয়ে ফার্মারের ক্লিনিক্যাল লগে পাঠানো হয়েছে!'
         : 'Digital Prescription verified, locked as immutable, and delivered directly to the Farmer’s Clinical Log!')
     } catch (error) {
-      setSaveError(error.message === 'rx_server_not_approved' ? t('rxServerNotApprovedMsg') : t('prescriptionSaveError', { message: error.message }))
+      const known = { rx_server_not_approved: 'rxServerNotApprovedMsg', case_not_assigned: 'caseErr_case_not_assigned', rx_resend_failed: 'caseResendFailed' }[error.message]
+      setSaveError(known ? t(known) : t('prescriptionSaveError', { message: error.message }))
     } finally {
       setRxSubmitting(false)
     }
@@ -2566,6 +2667,18 @@ export default function Telemedicine() {
             ✕
           </button>
         </div>
+      )}
+
+      {isInternVet && (
+        <InternCases
+          callApi={callApi}
+          queue={internDrafts}
+          hasSupervisor={isDevGuest || Boolean(profile?.supervisor_id)}
+          t={t}
+          language={language}
+          onWriteDraft={loadCaseIntoDraft}
+          onOpenReturned={openReturnedDraft}
+        />
       )}
 
       {showBookingForm && <section className="telemedicine-booking-card bg-white dark:bg-gray-800 text-gray-900 dark:text-white dark:border-gray-700" aria-labelledby="consult-booking-heading">
@@ -3144,6 +3257,9 @@ export default function Telemedicine() {
                   <small>
                     {t('rxPreparedByLabel')}: {draftItem.preparedByName || '—'} · {draftItem.prescription?.birdType ? t(`birdTypes.${draftItem.prescription.birdType}`, draftItem.prescription.birdType) : '—'} ({draftItem.prescription?.flockSize || '—'})
                   </small>
+                  {isBookingRef(draftItem.prescription?.bookingId) && (
+                    <small>{t('caseForBooking', { ref: draftItem.prescription.bookingId })}</small>
+                  )}
                   <div className="pmx-supervisor-card-actions">
                     <button
                       type="button"
@@ -3162,9 +3278,11 @@ export default function Telemedicine() {
         {/* Paid consultations: the only place (with the call room) where a call starts. */}
         <VetConsultQueue
           callApi={callApi}
+          internDrafts={internDrafts}
           t={t}
           language={language}
           onSendPrescription={(appt) => appt && loadBookingIntoPrescription(appt)}
+          onReviewDraft={openInternDraftForReview}
         />
 
         <div style={{ marginBottom: '10px' }}>
@@ -3258,7 +3376,9 @@ export default function Telemedicine() {
                 {profile?.university_name ? ` (${profile.university_name})` : ''}
               </strong>
               <small>{useManualSupervisor ? t('rxManualSupModeHint') : t('rxInternSupervisionHint')}</small>
-              <div className="pmx-hybrid-sup-toggle" style={{ marginTop: '8px', maxWidth: '380px' }} role="tablist" aria-label={t('authSupervisorModeTitle')}>
+              {internCaseRef ? (
+                <small data-intern-case-ref={internCaseRef}><strong>{t('caseDraftFor', { ref: internCaseRef })}</strong></small>
+              ) : <div className="pmx-hybrid-sup-toggle" style={{ marginTop: '8px', maxWidth: '380px' }} role="tablist" aria-label={t('authSupervisorModeTitle')}>
                 <button
                   type="button"
                   role="tab"
@@ -3306,7 +3426,7 @@ export default function Telemedicine() {
                 >
                   {t('authSupOptionManualToggle')}
                 </button>
-              </div>
+              </div>}
             </div>
 
             {!useManualSupervisor ? (
@@ -3314,6 +3434,7 @@ export default function Telemedicine() {
                 <span>{t('rxAssignedSupervisorLabel')}</span>
                 <select
                   value={selectedSupervisorDocId}
+                  disabled={Boolean(internCaseRef)}
                   onChange={(e) => {
                     const nextId = e.target.value
                     setSelectedSupervisorDocId(nextId)
@@ -3505,6 +3626,14 @@ export default function Telemedicine() {
                       })}
                     </span>
                   </div>
+                )}
+                {editingPendingInternRx && !rxDeliveredRecord?.isImmutable && (
+                  <ReturnDraftForm key={editingPendingInternRx.rxCode} t={t} onReturn={handleReturnInternDraft} />
+                )}
+                {correctingReturnedRx && !rxDeliveredRecord && (
+                  <p className="pmx-case-returned" role="status" data-correcting-draft={correctingReturnedRx.rxCode}>
+                    <span><strong>{t('caseReturnedLabel')}</strong> {correctingReturnedRx.reviewNote}</span>
+                  </p>
                 )}
               </div>
               {callMode && (

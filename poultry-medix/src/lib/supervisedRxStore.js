@@ -14,6 +14,7 @@ import { awardVerifiedRolePoints } from './pointsStore.js'
 import { incrementDoctorContributionCount } from './doctorsStore.js'
 import { formatDoctorName, isUuid, isValidBookingId, writeWithBookingIdFallback } from './vetDirectory.js'
 import { buildPatientFlockData, fetchMyPrescriptions, mergeServerQueue } from './prescriptionSync.js'
+import { RETURN_NOTE_MAX, returnNoteError } from './internCases.js'
 
 export const HANDBOOK_RX_PREFILL_KEY = 'poultrymedix_handbook_rx_prefill_v1'
 export const SUPERVISED_RX_QUEUE_KEY = 'poultrymedix_supervised_rx_queue_v1'
@@ -321,7 +322,9 @@ export async function saveInternPendingPrescription({
   }
 
   const nowIso = new Date().toISOString()
-  const rxCode = buildRxVerificationId(prescription?.rxCode)
+  // A draft the supervisor sent back is corrected and sent again under the same code.
+  const returned = readQueueRaw().find((item) => item.status === 'draft' && item.rxCode === String(prescription?.rxCode || '').trim())
+  const rxCode = returned?.rxCode || buildRxVerificationId(prescription?.rxCode)
   const resolvedInternName = String(internName || prescription?.vetName || 'Intern Veterinarian').trim()
   const resolvedSupName = isManual ? manualName : (supervisorDoctor?.name || 'Registered Veterinarian')
   const resolvedSupReg = isManual ? (manualBvc || 'PHYSICAL-SIGNATURE-REQUIRED') : String(supervisorDoctor?.regNo || '').trim().toUpperCase()
@@ -372,11 +375,12 @@ export async function saveInternPendingPrescription({
   // sees it. `sync: 'device'` tells the screen that it did not.
   if (supabaseClient && cleanUserUuid && !isManual) record.sync = 'device'
   if (supabaseClient && cleanUserUuid && cleanSupUuid) {
+    let refused = ''
     try {
-      const { error } = await writeWithBookingIdFallback((row) => supabaseClient.from('prescriptions').insert(row), {
-        rx_code: rxCode,
-        created_by_id: internId,
-        creator_role: 'intern_vet',
+      const write = returned?.serverSynced
+        ? (row) => supabaseClient.from('prescriptions').update(row).eq('rx_code', rxCode).select('rx_code')
+        : (row) => supabaseClient.from('prescriptions').insert({ rx_code: rxCode, created_by_id: internId, creator_role: 'intern_vet', ...row })
+      const { data, error } = await writeWithBookingIdFallback(write, {
         supervisor_id: supervisorDoctor.id,
         status: 'pending_approval',
         ...(isValidBookingId(prescription?.bookingId) ? { booking_id: String(prescription.bookingId).trim() } : {}),
@@ -384,6 +388,8 @@ export async function saveInternPendingPrescription({
         diagnosis: prescription?.diagnosis || 'Clinical Diagnosis',
         medications: record.medications,
       })
+      if (/case_not_assigned/.test(String(error?.message || ''))) refused = 'case_not_assigned'
+      if (returned?.serverSynced && !error && !(data || []).length) refused = 'rx_resend_failed'
       if (error) {
         console.warn('Supabase intern prescription sync fallback to local queue:', error.message)
       } else {
@@ -393,11 +399,33 @@ export async function saveInternPendingPrescription({
     } catch {
       // Offline / fallback to local queue
     }
+    // Keep the form open: the case is no longer this intern's, or the corrected draft did not arrive.
+    if (refused || (returned?.serverSynced && record.sync !== 'server')) throw new Error(refused || 'rx_resend_failed')
   }
 
   const next = [record, ...readQueueRaw().filter((item) => item.id !== record.id)]
   writeQueueRaw(next, { action: 'submitted', rxCode })
   return record
+}
+
+/**
+ * The supervising doctor sends an intern's draft back with a note. The intern then sees the note,
+ * corrects the same prescription and sends it again. Throws an error code (lib/internCases.js).
+ */
+export async function returnInternRxDraft({ callApi = null, rxCode, note = '' } = {}) {
+  const invalid = returnNoteError(note)
+  if (invalid) throw new Error(invalid)
+  const queue = readQueueRaw()
+  const target = queue.find((item) => item.rxCode === rxCode)
+  if (!target || target.status !== 'pending_approval') throw new Error('not_found')
+  const clean = String(note).trim().slice(0, RETURN_NOTE_MAX)
+  if (target.serverSynced) {
+    const res = callApi ? await callApi.vetReturnInternRx(target.rxCode, clean) : { ok: false, code: 'server_not_ready' }
+    if (!res.ok) throw new Error(res.code || 'network')
+  }
+  const updated = { ...target, status: 'draft', reviewNote: clean, returnedAt: new Date().toISOString() }
+  writeQueueRaw(readQueueRaw().map((item) => (item.rxCode === target.rxCode ? updated : item)), { action: 'returned', rxCode })
+  return updated
 }
 
 export async function approveAndCoSignInternRx({

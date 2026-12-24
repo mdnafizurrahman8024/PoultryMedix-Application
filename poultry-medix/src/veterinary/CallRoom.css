@@ -448,6 +448,7 @@
   display: grid;
   gap: 10px;
   margin-bottom: 16px;
+  scroll-margin-top: 88px; /* stays clear of the sticky header */
 }
 
 .pmx-vet-consults-head h3 {
@@ -494,6 +495,146 @@
 
 .pmx-vet-consult-concern {
   color: #0f172a;
+}
+
+/* Intern cases: chips, notes, the doctor's return note and the hand-over form */
+.pmx-call-chip.is-case-new,
+.pmx-call-chip.is-case-notes,
+.pmx-call-chip.is-case-returned {
+  border-color: #fde68a;
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.pmx-call-chip.is-case-approved {
+  border-color: #e2e8f0;
+  background: #f8fafc;
+  color: #475569;
+}
+
+.pmx-case-returned {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  border: 1px solid #fde68a;
+  border-radius: 12px;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.pmx-case-returned > svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.pmx-case-notes,
+.pmx-case-intern,
+.pmx-case-intern-form {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.pmx-return-draft-btn,
+.pmx-case-intern-form[data-return-form] {
+  margin: 12px 0;
+}
+
+.pmx-case-intern {
+  padding-top: 8px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.pmx-case-intern-form {
+  width: 100%;
+}
+
+.pmx-case-notes > label,
+.pmx-case-intern-form > label:not(.pmx-case-check) {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.pmx-case-notes textarea,
+.pmx-case-intern-form textarea,
+.pmx-case-intern-form select {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #0f172a;
+  font: inherit;
+  font-weight: 400;
+}
+
+.pmx-case-notes textarea,
+.pmx-case-intern-form textarea {
+  resize: vertical;
+}
+
+.pmx-case-notes textarea:focus-visible,
+.pmx-case-intern-form textarea:focus-visible,
+.pmx-case-intern-form select:focus-visible {
+  outline: 2px solid #16a34a;
+  outline-offset: 1px;
+}
+
+.pmx-case-notes-text {
+  width: 100%;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: #f8fafc;
+  color: #0f172a;
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.pmx-case-notes-details {
+  width: 100%;
+  font-size: 12.5px;
+}
+
+.pmx-case-notes-details > summary {
+  margin-bottom: 4px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.pmx-case-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.pmx-case-check input {
+  width: 18px;
+  height: 18px;
+  accent-color: #15803d;
+}
+
+.pmx-case-notes > .pmx-call-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0;
+  font-size: 12.5px;
 }
 
 /* User booking card: call state line */
@@ -594,6 +735,10 @@ html[data-theme="dark"] .pmx-call-note.is-ok {
 html[data-theme="dark"] .pmx-call-banner.is-missed,
 html[data-theme="dark"] .pmx-call-banner.is-declined,
 html[data-theme="dark"] .pmx-call-banner.is-unpaid,
+html[data-theme="dark"] .pmx-case-returned,
+html[data-theme="dark"] .pmx-call-chip.is-case-new,
+html[data-theme="dark"] .pmx-call-chip.is-case-notes,
+html[data-theme="dark"] .pmx-call-chip.is-case-returned,
 html[data-theme="dark"] .pmx-call-chip.is-missed,
 html[data-theme="dark"] .pmx-call-chip.is-declined,
 html[data-theme="dark"] .pmx-call-chip.is-unpaid,
@@ -635,6 +780,25 @@ html[data-theme="dark"] .pmx-vet-consult-concern {
 
 html[data-theme="dark"] .pmx-call-note.is-error {
   color: #fca5a5;
+}
+
+html[data-theme="dark"] .pmx-case-notes-text,
+html[data-theme="dark"] .pmx-case-notes textarea,
+html[data-theme="dark"] .pmx-case-intern-form textarea,
+html[data-theme="dark"] .pmx-case-intern-form select {
+  border-color: #334155;
+  background: #1f2937;
+  color: #e5e7eb;
+}
+
+html[data-theme="dark"] .pmx-call-chip.is-case-approved {
+  border-color: #334155;
+  background: #1f2937;
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .pmx-case-intern {
+  border-color: #334155;
 }
 
 html[data-theme="dark"] .pmx-call-link {

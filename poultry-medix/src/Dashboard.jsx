@@ -1,5 +1,5 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { Brain, CalendarCheck, Calculator, Camera, ChevronDown, ChevronLeft, DraftingCompass, ExternalLink, FilePen, FlaskConical, Flame, Globe, GraduationCap, HeartHandshake, Megaphone, Menu, Trophy, UserRoundPen, Microscope, Pill, ScanLine, Share2, ShieldAlert, Syringe, Users, Warehouse, X } from 'lucide-react'
+import { Brain, CalendarCheck, Calculator, Camera, ChevronDown, ChevronLeft, ClipboardList, DraftingCompass, ExternalLink, FilePen, FlaskConical, Flame, Globe, GraduationCap, HeartHandshake, Megaphone, Menu, Trophy, UserRoundPen, Microscope, Pill, ScanLine, Share2, ShieldAlert, Syringe, Users, Warehouse, X } from 'lucide-react'
 import ToolGrid from './components/ToolGrid.jsx'
 import { HOME_TOOL_TARGETS, TOOL_PILLS, TOOL_TITLES, getActiveFooterIndex, getFooterTabs, getHomeToolOrder, getRoleViews, showsHeaderVetCircle, showsMenuHistory } from './lib/homeTools.js'
 import BottomDock from './components/BottomDock.jsx'
@@ -18,7 +18,8 @@ import PrivacyPolicy from './veterinary/PrivacyPolicy.jsx'
 import ActivityHistory from './veterinary/ActivityHistory.jsx'
 import Telemedicine from './veterinary/Telemedicine.jsx'
 import CallCenter from './veterinary/CallCenter.jsx'
-import { CONSULT_REMINDERS_EVENT, RX_FOR_BOOKING_EVENT, getStoredConsultReminders, openCallRoom } from './lib/consultCallEvents.js'
+import { CONSULT_REMINDERS_EVENT, INTERN_CASES_EVENT, RX_FOR_BOOKING_EVENT, getStoredConsultReminders, getStoredInternCases, openCallRoom } from './lib/consultCallEvents.js'
+import { openCaseCount } from './lib/internCases.js'
 import ShedFlockManager from './veterinary/ShedFlockManager.jsx'
 import VaccineScheduleTracker from './veterinary/VaccineScheduleTracker.jsx'
 import UloDirectoryModal from './veterinary/UloDirectoryModal.jsx'
@@ -119,7 +120,7 @@ const openWeatherApiKey = import.meta.env.VITE_OPENWEATHER_API_KEY
 const TOOL_ICONS = {
   diagnosis: Microscope, rxscan: ScanLine, vaccines: Syringe, sheds: Warehouse, withdrawal: CalendarCheck,
   planner: DraftingCompass, contribute: Camera, quiz: Brain, formulary: Pill, errata: FlaskConical,
-  seminars: GraduationCap, cosign: FilePen, dosecalc: Calculator, sponsor: HeartHandshake,
+  seminars: GraduationCap, cases: ClipboardList, cosign: FilePen, dosecalc: Calculator, sponsor: HeartHandshake,
 }
 
 function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) {
@@ -416,6 +417,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
     window.addEventListener(POULTRYMEDIX_SUPERVISED_RX_UPDATED_EVENT, syncNotificationsAndSeminars)
     window.addEventListener(VET_CIRCLE_MODULES_UPDATED_EVENT, syncNotificationsAndSeminars)
     window.addEventListener(CONSULT_REMINDERS_EVENT, syncNotificationsAndSeminars)
+    window.addEventListener(INTERN_CASES_EVENT, syncNotificationsAndSeminars)
     window.addEventListener(POULTRYMEDIX_NOTICES_UPDATED_EVENT, refreshNoticesAndTips)
     window.addEventListener(BOOK_CONTRIBUTIONS_UPDATED_EVENT, refreshContributionUpdates)
     window.addEventListener('storage', syncSheds)
@@ -477,6 +479,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
       window.removeEventListener(POULTRYMEDIX_SUPERVISED_RX_UPDATED_EVENT, syncNotificationsAndSeminars)
       window.removeEventListener(VET_CIRCLE_MODULES_UPDATED_EVENT, syncNotificationsAndSeminars)
       window.removeEventListener(CONSULT_REMINDERS_EVENT, syncNotificationsAndSeminars)
+      window.removeEventListener(INTERN_CASES_EVENT, syncNotificationsAndSeminars)
       window.removeEventListener(POULTRYMEDIX_NOTICES_UPDATED_EVENT, refreshNoticesAndTips)
       window.removeEventListener(BOOK_CONTRIBUTIONS_UPDATED_EVENT, refreshContributionUpdates)
       window.removeEventListener('storage', syncSheds)
@@ -763,12 +766,19 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
     const alarms = getConsolidatedVaccineAlarms(sheds).filter((a) => a.status === 'due_today' || a.status === 'overdue')
     return { count: alarms.length, overdue: alarms.some((a) => a.status === 'overdue') }
   }, [notifRevision, sheds])
+  const internCases = useMemo(() => {
+    void notifRevision
+    return role === 'INTERN_VET' ? getStoredInternCases(isDevGuest ? 'dev-guest' : (profile?.id || '')) : []
+  }, [notifRevision, role, isDevGuest, profile?.id])
   const localDigits = (value) => (language === 'bn' ? String(value).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d]) : String(value))
   const toolPillText = { ai: 'AI', amr: t('toolPillAmrSafe'), live: t('toolPillLive') }
   const homeToolExtras = {
     sheds: { subtitle: sheds.length ? t('toolShedsSub', { count: localDigits(sheds.length) }) : t('toolShedsEmpty'), ...shedHeatBadge },
     vaccines: vaccineDue.count > 0
       ? { badge: t('toolVaccinesDue', { count: localDigits(vaccineDue.count) }), tone: 'alert' }
+      : {},
+    cases: openCaseCount(internCases) > 0
+      ? { badge: t('toolCasesOpen', { count: localDigits(openCaseCount(internCases)) }), tone: 'alert' }
       : {},
     // "Live" only while a seminar is actually live (amber: an alert, like due vaccines).
     seminars: freeSeminars.some((sem) => sem?.status === 'live') ? { badge: toolPillText.live, tone: 'alert' } : {},
@@ -803,8 +813,9 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
       dailyTips,
       contributionUpdates,
       consultReminders: getStoredConsultReminders(isDevGuest ? 'dev-guest' : (profile?.id || '')),
+      internCases,
     })
-  }, [isDevGuest, notifRevision, weather, heatStress, shedThermalSummary, sheds, dailyTipsEnabled, noticesEnabled, freeSeminars, language, notifNowMs, role, profile?.id, profile?.bvc_reg_no, govtNotices, dailyTips, contributionUpdates])
+  }, [isDevGuest, internCases, notifRevision, weather, heatStress, shedThermalSummary, sheds, dailyTipsEnabled, noticesEnabled, freeSeminars, language, notifNowMs, role, profile?.id, profile?.bvc_reg_no, govtNotices, dailyTips, contributionUpdates])
 
   const tipOfTheDayResult = useMemo(
     () => selectTipOfTheDay({
@@ -868,7 +879,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
       return
     }
     if (item.targetView === 'telemedicine') {
-      setActiveView('telemedicine')
+      navigateToView('telemedicine', { section: item.targetViewSection })
       return
     }
     if (item.targetSection === 'contributions') {

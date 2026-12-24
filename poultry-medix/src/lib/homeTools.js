@@ -7,7 +7,7 @@
 export const HOME_TOOL_ORDER = Object.freeze({
   FARMER: ['diagnosis', 'rxscan', 'vaccines', 'sheds', 'withdrawal', 'planner', 'contribute', 'seminars'],
   VET_STUDENT: ['diagnosis', 'rxscan', 'quiz', 'formulary', 'errata', 'seminars'],
-  INTERN_VET: ['diagnosis', 'rxscan', 'quiz', 'formulary', 'errata', 'cosign', 'seminars'],
+  INTERN_VET: ['diagnosis', 'rxscan', 'cases', 'cosign', 'quiz', 'formulary', 'errata', 'seminars'],
   REGISTERED_VET: ['diagnosis', 'rxscan', 'cosign', 'dosecalc', 'sponsor', 'seminars'],
 })
 
@@ -24,6 +24,7 @@ export const TOOL_TITLES = Object.freeze({
   formulary: 'toolFormulary',
   errata: 'toolErrata',
   seminars: 'toolSeminars',
+  cases: 'toolCases',
   cosign: 'toolCosign',
   dosecalc: 'toolDosecalc',
   sponsor: 'toolSponsor',
@@ -56,6 +57,7 @@ export const TOOL_BADGE_COLORS = Object.freeze({
   quiz: '#A0527A', // muted mulberry
   formulary: '#2D6F8F', // steel teal-blue
   errata: '#9A7428', // muted ochre
+  cases: '#C2642D', // muted terracotta
   cosign: '#8A4F3A', // cedar
   dosecalc: '#2F7D3E', // forest sage (same calculator as withdrawal)
   sponsor: '#B44C62', // muted clinical rose
@@ -99,6 +101,7 @@ export const HOME_TOOL_TARGETS = Object.freeze({
   formulary: { view: 'handbook' },
   errata: { profileAction: 'contributions' },
   seminars: { view: 'seminars' },
+  cases: { view: 'telemedicine', section: 'pmx-intern-cases' },
   cosign: { view: 'telemedicine', section: ['pmx-cosign-queue', 'prescription-builder-heading'] },
   dosecalc: { tool: 'dosecalc' },
   sponsor: { view: 'vet-circle', vetCircleTab: 'workshops' },

@@ -24,8 +24,11 @@ import {
   getFiredReminderKeys,
   openCallRoom,
   requestRxForBooking,
+  saveInternCaseSummaries,
   saveNotifiableReminders,
 } from '../lib/consultCallEvents.js'
+import { caseSummaries, withQueueDrafts } from '../lib/internCases.js'
+import { POULTRYMEDIX_SUPERVISED_RX_UPDATED_EVENT, getSupervisedRxQueue } from '../lib/supervisedRxStore.js'
 import { startRingtone } from '../lib/ringtone.js'
 import { toLocaleDigits, formatSlotTimeDisplay } from '../lib/doctorsStore.js'
 import { dhakaTimeHHMM } from '../lib/consultBooking.js'
@@ -211,6 +214,31 @@ export default function CallCenter() {
       window.removeEventListener('focus', run)
     }
   }, [enabled, callApi, checkReminders])
+
+  // Intern Doctor: the cases the supervising doctor gave them, for Notifications and the Home card.
+  const isIntern = role === 'INTERN_VET'
+  useEffect(() => {
+    if (!enabled || !callApi || !isIntern) return undefined
+    let active = true
+    const run = () => {
+      if (document.visibilityState === 'hidden') return
+      callApi.internListMyCases().then((res) => {
+        if (active && res.ok) saveInternCaseSummaries(caseSummaries(withQueueDrafts(res.rows, getSupervisedRxQueue())), scope)
+      }).catch(() => {})
+    }
+    run()
+    const unsubscribe = callApi.subscribe(run)
+    const timer = window.setInterval(run, REMINDER_POLL_MS)
+    window.addEventListener('focus', run)
+    window.addEventListener(POULTRYMEDIX_SUPERVISED_RX_UPDATED_EVENT, run)
+    return () => {
+      active = false
+      unsubscribe()
+      window.clearInterval(timer)
+      window.removeEventListener('focus', run)
+      window.removeEventListener(POULTRYMEDIX_SUPERVISED_RX_UPDATED_EVENT, run)
+    }
+  }, [enabled, callApi, isIntern, scope])
 
   useEffect(() => {
     if (!toast) return undefined

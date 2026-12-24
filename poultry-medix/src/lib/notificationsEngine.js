@@ -2,7 +2,7 @@ import { getClinicalLogs } from './clinicalLogsStore.js'
 import { evaluateConsultationScheduleWindow, getActiveRoomCalls } from './telehealthNotifier.js'
 import { getConsolidatedVaccineAlarms } from './vaccineManager.js'
 import { getFreeSeminars } from './seminarStore.js'
-import { getPendingSupervisorRxList } from './supervisedRxStore.js'
+import { getPendingSupervisorRxList, getSupervisedRxQueue } from './supervisedRxStore.js'
 import { getLocalUserContributions } from './bookContributionsStore.js'
 import { getMergedGovtNotices, selectTipOfTheDay } from './noticesAndTipsStore.js'
 import { findDoctorProfile, getDoctorsDirectory } from './doctorsStore.js'
@@ -107,6 +107,8 @@ export function buildAppNotifications({
   dailyTips = null,
   contributionUpdates = null,
   consultReminders = null,
+  internCases = null,
+  internDrafts = null,
 } = {}) {
   const isBn = language === 'bn'
   const readSet = getReadNotificationIds()
@@ -142,6 +144,54 @@ export function buildAppNotifications({
         targetView: 'telemedicine',
       })
     })
+  }
+
+  // 0a. Intern Doctor: a case given by the supervising doctor, a draft sent back, a draft co-signed.
+  if (String(userRole || '').toUpperCase() === 'INTERN_VET') {
+    const openCases = { targetView: 'telemedicine', targetViewSection: 'pmx-intern-cases' }
+    for (const c of (Array.isArray(internCases) ? internCases : []).filter((item) => item.state === 'new').slice(0, 5)) {
+      const doctor = (isBn ? c.doctorNameBn || c.doctorName : c.doctorName) || (isBn ? 'আপনার ডাক্তার' : 'Your doctor')
+      const slot = formatDhakaSlot(c.startsAt)
+      pushItem({
+        id: `intern-case-${c.bookingRef}-${c.assignedAt}`,
+        category: 'telemedicine',
+        severity: 'action',
+        priority: 0,
+        title: isBn ? `নতুন কেস (${c.bookingRef})` : `New case (${c.bookingRef})`,
+        body: isBn
+          ? `${doctor} আপনাকে একটি কেস দিয়েছেন। পরামর্শের সময় ${toBnDigits(slot)} (ঢাকা)। আগে ইতিহাস ও লক্ষণ লিখে রাখুন।`
+          : `${doctor} gave you a case. The consultation is at ${slot} (Dhaka). Write the history and signs before it.`,
+        meta: isBn ? 'আমার কেস' : 'MY CASES',
+        ...openCases,
+      })
+    }
+    const drafts = Array.isArray(internDrafts) ? internDrafts : getSupervisedRxQueue({ creatorId: userId || 'intern-local' })
+    for (const item of drafts.filter((d) => d.status === 'draft' && d.reviewNote).slice(0, 5)) {
+      pushItem({
+        id: `intern-rx-returned-${item.rxCode}-${item.returnedAt}`,
+        category: 'telemedicine',
+        severity: 'urgent',
+        priority: 0,
+        title: isBn ? `খসড়া ফেরত এসেছে (${item.rxCode})` : `Draft sent back (${item.rxCode})`,
+        body: isBn ? `ডাক্তারের মন্তব্য: ${item.reviewNote}` : `The doctor wrote: ${item.reviewNote}`,
+        meta: isBn ? 'ঠিক করে আবার পাঠান' : 'CORRECT AND RESEND',
+        ...openCases,
+      })
+    }
+    const recently = nowMs - 14 * 86_400_000
+    for (const item of drafts.filter((d) => d.status === 'approved' && Date.parse(d.approvedAt) > recently).slice(0, 3)) {
+      const diag = item.prescription?.diagnosis || (isBn ? 'প্রেসক্রিপশন' : 'Prescription')
+      pushItem({
+        id: `intern-rx-approved-${item.rxCode}`,
+        category: 'telemedicine',
+        severity: 'info',
+        priority: 2,
+        title: isBn ? `কো-সাইন হয়েছে (${item.rxCode})` : `Co-signed (${item.rxCode})`,
+        body: isBn ? `"${diag}": ডাক্তার অনুমোদন করেছেন, খামারি প্রেসক্রিপশনটি পেয়েছেন।` : `"${diag}": approved by the doctor and sent to the farmer.`,
+        meta: isBn ? 'অনুমোদিত' : 'APPROVED',
+        ...openCases,
+      })
+    }
   }
 
   // 0b. Vet Circle Workshop Sponsorship Alerts (Doctor review & Student outcome)

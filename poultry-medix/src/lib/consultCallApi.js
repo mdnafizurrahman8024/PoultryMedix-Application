@@ -3,6 +3,8 @@
  * with normalized results, plus the realtime subscription on consult_call_signals. The Dev Guest gets
  * the local simulation (localVetSlots.js) and makes no Supabase call at all.
  *
+ * The intern case functions of 202612290001_intern_case_assignments.sql are here too.
+ *
  * Until the migration is live, every call answers { ok: false, code: 'server_not_ready' } (missing
  * function / table) and the screens fall back without crashing.
  */
@@ -15,6 +17,7 @@ import {
   normalizeVetConsults,
 } from './consultCall.js'
 import { extractRpcErrorCode } from './consultBooking.js'
+import { CASE_ERROR_CODES, normalizeCaseAssignments, normalizeInternCases, normalizeInterns } from './internCases.js'
 import { LOCAL_VET_SLOTS_CHANNEL, LOCAL_VET_SLOTS_EVENT, LOCAL_VET_SLOTS_KEY } from './localVetSlots.js'
 import { isServerNotReadyError } from './vetDirectory.js'
 
@@ -23,8 +26,10 @@ export const CONSULT_CALL_SIGNALS_TABLE = 'consult_call_signals'
 function errorCode(error) {
   if (!error) return ''
   if (isServerNotReadyError(error) || String(error.status || '') === '404') return 'server_not_ready'
-  return extractRpcErrorCode(error, CALL_ERROR_CODES) || 'network'
+  return extractRpcErrorCode(error, CALL_ERROR_CODES) || extractRpcErrorCode(error, CASE_ERROR_CODES) || 'network'
 }
+
+const text = (value) => (value === null || value === undefined ? '' : String(value))
 
 /** A call answer ({ ok, code, ...view }) in one shape: { ok, code, view }. */
 function callResult(data, fallbackCode = 'network') {
@@ -40,9 +45,10 @@ function callResult(data, fallbackCode = 'network') {
  * @param {boolean} [options.isDevGuest] local simulation, never the client
  * @param {object} [options.local] store from createLocalVetSlotsStore (Dev Guest)
  * @param {() => boolean} [options.isVetRole] the app is in the Registered Vet role (Dev Guest views)
+ * @param {() => boolean} [options.isInternRole] the app is in the Intern Doctor role (Dev Guest views)
  * @param {string} [options.userId] signed-in user id (realtime filter)
  */
-export function createConsultCallApi({ client = null, isDevGuest = false, local = null, isVetRole = () => false, userId = '' } = {}) {
+export function createConsultCallApi({ client = null, isDevGuest = false, local = null, isVetRole = () => false, isInternRole = () => false, userId = '' } = {}) {
   const useLocal = Boolean(isDevGuest)
   const canRpc = !useLocal && typeof client?.rpc === 'function'
 
@@ -67,6 +73,14 @@ export function createConsultCallApi({ client = null, isDevGuest = false, local 
   }
 
   const asVet = () => Boolean(isVetRole())
+  const asIntern = () => Boolean(isInternRole())
+
+  /** A function that answers jsonb { ok, code } → { ok, code }. */
+  async function caseRpc(name, params, localFn) {
+    const res = useLocal ? runLocal(localFn) : await rpc(name, params)
+    if (!res.ok) return { ok: false, code: res.code }
+    return { ok: res.data?.ok === true, code: text(res.data?.code) || 'network' }
+  }
 
   async function callRpc(name, ref, extra = {}, localFn) {
     const clean = normalizeBookingRef(ref)
@@ -81,7 +95,7 @@ export function createConsultCallApi({ client = null, isDevGuest = false, local 
 
     /** get_consult_call → { ok, code, view } */
     getCall(ref) {
-      return callRpc('get_consult_call', ref, {}, (r) => local.getConsultCall(r, { asVet: asVet() }))
+      return callRpc('get_consult_call', ref, {}, (r) => local.getConsultCall(r, { asVet: asVet(), asIntern: asIntern() }))
     },
 
     /** vet_open_call_room */
@@ -121,7 +135,7 @@ export function createConsultCallApi({ client = null, isDevGuest = false, local 
     /** list_my_consult_reminders → { ok, code, rows } */
     async listReminders() {
       const res = useLocal
-        ? runLocal(() => local.listMyConsultReminders({ asVet: asVet() }))
+        ? runLocal(() => local.listMyConsultReminders({ asVet: asVet(), asIntern: asIntern() }))
         : await rpc('list_my_consult_reminders', {})
       return { ok: res.ok && Array.isArray(res.data), code: res.code, rows: normalizeReminderRows(res.data) }
     },
@@ -134,6 +148,52 @@ export function createConsultCallApi({ client = null, isDevGuest = false, local 
         ? runLocal(() => local.markConsultReminderFired(clean, Number(minutes), { asVet: asVet() }))
         : await rpc('mark_consult_reminder_fired', { p_ref: clean, p_minutes: Number(minutes) })
       return { ok: res.ok, first: res.ok && res.data === true }
+    },
+
+    /** vet_list_my_interns → { ok, code, rows } */
+    async vetListMyInterns() {
+      const res = useLocal ? runLocal(() => local.vetListMyInterns()) : await rpc('vet_list_my_interns', {})
+      return { ok: res.ok && Array.isArray(res.data), code: res.code, rows: normalizeInterns(res.data) }
+    },
+
+    /** vet_assign_intern: gives the booking to an intern; internId '' takes it back. → { ok, code } */
+    vetAssignIntern(ref, internId = '', canJoin = false) {
+      const clean = normalizeBookingRef(ref)
+      if (!clean) return Promise.resolve({ ok: false, code: 'not_found' })
+      return caseRpc(
+        'vet_assign_intern',
+        { p_ref: clean, p_intern: internId || null, p_can_join: Boolean(internId && canJoin) },
+        () => local.vetAssignIntern(clean, internId, canJoin),
+      )
+    },
+
+    /** vet_list_case_assignments → { ok, code, byRef: Map } */
+    async vetListCaseAssignments() {
+      const res = useLocal ? runLocal(() => local.vetListCaseAssignments()) : await rpc('vet_list_case_assignments', {})
+      return { ok: res.ok && Array.isArray(res.data), code: res.code, byRef: normalizeCaseAssignments(res.data) }
+    },
+
+    /** vet_return_intern_rx (the Dev Guest's drafts live in this browser: lib/supervisedRxStore.js) */
+    vetReturnInternRx(rxCode, note) {
+      return caseRpc('vet_return_intern_rx', { p_rx_code: rxCode, p_note: note }, () => ({ ok: true, code: 'returned' }))
+    },
+
+    /** intern_list_my_cases → { ok, code, rows } */
+    async internListMyCases() {
+      const res = useLocal ? runLocal(() => local.internListMyCases()) : await rpc('intern_list_my_cases', {})
+      return { ok: res.ok && Array.isArray(res.data), code: res.code, rows: normalizeInternCases(res.data) }
+    },
+
+    /** intern_save_case_notes → { ok, code } */
+    internSaveCaseNotes(ref, notes) {
+      const clean = normalizeBookingRef(ref)
+      if (!clean) return Promise.resolve({ ok: false, code: 'not_found' })
+      return caseRpc('intern_save_case_notes', { p_ref: clean, p_notes: notes }, () => local.internSaveCaseNotes(clean, notes))
+    },
+
+    /** intern_join_call → { ok, code, view } */
+    internJoinCall(ref) {
+      return callRpc('intern_join_call', ref, {}, (r) => local.internJoinCall(r))
     },
 
     /**

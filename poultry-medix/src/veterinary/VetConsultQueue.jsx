@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { CalendarClock, DoorOpen, FileSignature, Phone, Video } from 'lucide-react'
 import {
   CALL_POLL_MS,
@@ -12,25 +12,31 @@ import {
   vetCallBlockReason,
 } from '../lib/consultCall.js'
 import { CONSULT_RX_SENT_EVENT, openCallRoom } from '../lib/consultCallEvents.js'
+import { withQueueDrafts } from '../lib/internCases.js'
 import { toLocaleDigits } from '../lib/doctorsStore.js'
+import { CaseInternPanel } from './CaseInternPanel.jsx'
 import { slotLabel } from './callRoomHelpers.js'
 import './CallRoom.css'
 
 /**
  * The doctor's paid consultations (vet_list_my_consults; Dev Guest: its test card's local bookings).
  * Only here and in the call room can a call start: Open room, Call user (audio / video), and
- * Send prescription (opens the prescription builder with the booking id).
+ * Send prescription (opens the prescription builder with the booking id). The doctor can also give a
+ * consultation to one of their interns (202612290001); without that migration the option is hidden.
  */
-export default function VetConsultQueue({ callApi, t, language, onSendPrescription }) {
+export default function VetConsultQueue({ callApi, internDrafts, t, language, onSendPrescription, onReviewDraft }) {
   const [state, setState] = useState({ loaded: false, ok: true, code: '', rows: [] })
+  const [interns, setInterns] = useState({ ok: false, rows: [] })
+  const [assignments, setAssignments] = useState(() => new Map())
   const [busy, setBusy] = useState('')
   const [errors, setErrors] = useState({})
   const [nowMs, setNowMs] = useState(() => Date.now())
 
   const load = useCallback(async () => {
     if (!callApi) return
-    const res = await callApi.vetListMyConsults({ days: 14 })
+    const [res, assigned] = await Promise.all([callApi.vetListMyConsults({ days: 14 }), callApi.vetListCaseAssignments()])
     setState({ loaded: true, ok: res.ok, code: res.code, rows: res.rows })
+    if (assigned.ok) setAssignments(assigned.byRef)
   }, [callApi])
 
   useEffect(() => {
@@ -51,6 +57,14 @@ export default function VetConsultQueue({ callApi, t, language, onSendPrescripti
       window.removeEventListener(CONSULT_RX_SENT_EVENT, run)
     }
   }, [callApi, load])
+
+  useEffect(() => {
+    if (!callApi) return undefined
+    let active = true
+    callApi.vetListMyInterns().then((res) => { if (active) setInterns({ ok: res.ok, rows: res.rows }) }).catch(() => {})
+    return () => { active = false }
+  }, [callApi])
+  const internByRef = useMemo(() => withQueueDrafts(assignments, internDrafts), [assignments, internDrafts])
 
   // The countdown chips tick every second while a slot is within the next hour.
   const soon = state.rows.some((r) => {
@@ -146,6 +160,18 @@ export default function VetConsultQueue({ callApi, t, language, onSendPrescripti
                     </button>
                   )}
                 </div>
+                {interns.ok && (
+                  <CaseInternPanel
+                    callApi={callApi}
+                    bookingRef={row.bookingRef}
+                    assignment={internByRef.get(row.bookingRef)}
+                    interns={interns.rows}
+                    canAssign={row.status === 'confirmed' && !row.rxSentAt}
+                    t={t}
+                    onChanged={load}
+                    onReviewDraft={onReviewDraft}
+                  />
+                )}
                 {block && block !== 'completed' && <small className="pmx-call-note" data-call-block={block}>{t(callErrorKey(block))}</small>}
                 {errors[row.bookingRef] && <small className="pmx-call-note is-error" role="alert">{t(callErrorKey(errors[row.bookingRef]))}</small>}
               </li>

@@ -184,7 +184,7 @@ test('vet consult rows → call view and a prefilled prescription booking (booki
   assert.equal(rx.trxId, REF)
   assert.equal(rx.farmerName, 'Rahim')
   assert.equal(rx.age, '21 days')
-  assert.equal(rx.averageWeight, '850 g')
+  assert.equal(rx.averageWeight, '0.85', 'kilograms, as the prescription form shows it')
   assert.equal(rx.concern, 'Coughing for two days')
   assert.deepEqual(normalizeMyBookings([{ booking_ref: REF, vet_directory_id: 'x', starts_at: SLOT, duration_mins: 30, status: 'confirmed', call_state: 'ringing', call_type: 'audio', rx_sent_at: null }])
     .map((b) => [b.callState, b.callType, b.rxSentAt]), [['ringing', 'audio', '']])
@@ -459,11 +459,16 @@ test('screens: no user-side call start anywhere; only the doctor opens / calls',
     'data-action="send-prescription"', 'data-action="enable-reminders"', 'data-action="answer-call"', 'data-action="decline-call"']) {
     assert.ok(panel.includes(sel), sel)
   }
-  // The user branch ({!isVet && …}) has no vet-call / open-room control.
-  const userBranch = panel.slice(panel.indexOf('{!isVet && ('), panel.indexOf('{isVet && ('))
+  // The user branch ({!isVet && !isIntern && …}) has no vet-call / open-room control.
+  const userBranch = panel.slice(panel.indexOf('{!isVet && !isIntern && ('), panel.indexOf('{isVet && ('))
   assert.ok(userBranch.length > 100)
   assert.doesNotMatch(userBranch, /vet-open-room|vet-call-audio|vet-call-video|vetOpenRoom|vetCallUser/)
-  assert.match(panel, /const userActions = isVet \? \[\] : userCallActions/)
+  assert.match(panel, /const userActions = isVet \|\| isIntern \? \[\] : userCallActions/)
+  // The intern of the case only joins or writes the draft: no open / call / answer / end control.
+  const internBranch = panel.slice(panel.indexOf('{isIntern && ('), panel.indexOf('{!isVet && !isIntern && ('))
+  assert.ok(internBranch.length > 100)
+  assert.match(internBranch, /internJoinCall/)
+  assert.doesNotMatch(internBranch, /vet-|vetOpenRoom|vetCallUser|answer-call|decline-call|end-call|endCall|userAnswer|userDecline/)
   // Notification permission is only asked on the button click.
   assert.equal((panel.match(/requestPermission\(/g) || []).length, 1)
 

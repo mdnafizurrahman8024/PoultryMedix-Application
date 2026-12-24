@@ -12,6 +12,8 @@ export const CONSULT_RX_SENT_EVENT = 'poultrymedix:consult-rx-sent'
 export const CONSULT_REMINDERS_EVENT = 'poultrymedix:consult-reminders'
 export const RX_FOR_BOOKING_KEY = 'poultrymedix_rx_for_booking_v1'
 export const CONSULT_REMINDERS_KEY = 'poultrymedix_consult_reminders_v1'
+export const INTERN_CASES_EVENT = 'poultrymedix:intern-cases'
+export const INTERN_CASES_KEY = 'poultrymedix_intern_cases_v1'
 export const CONSULT_REMINDER_FIRED_KEY = 'poultrymedix_consult_reminder_fired_v1'
 
 function storage(kind = 'local') {
@@ -95,6 +97,32 @@ export function getStoredConsultReminders(scope = '') {
     const parsed = JSON.parse(s.getItem(CONSULT_REMINDERS_KEY) || 'null')
     if (!parsed || parsed.scope !== String(scope || '') || !Array.isArray(parsed.rows)) return []
     return parsed.rows
+  } catch {
+    return []
+  }
+}
+
+/**
+ * The Intern Doctor's cases for the Notifications list and the Home card of this account: only the
+ * booking id, the doctor and the state, never the farmer's details.
+ */
+export function saveInternCaseSummaries(rows, scope = '') {
+  const s = storage()
+  const value = JSON.stringify({ scope: String(scope || ''), rows: (Array.isArray(rows) ? rows : []).slice(0, 40) })
+  try {
+    if (s?.getItem(INTERN_CASES_KEY) === value) return
+    s?.setItem(INTERN_CASES_KEY, value)
+  } catch {
+    // optional
+  }
+  dispatch(INTERN_CASES_EVENT, {})
+}
+
+/** Saved case summaries of this account (another account's are never shown). */
+export function getStoredInternCases(scope = '') {
+  try {
+    const parsed = JSON.parse(storage()?.getItem(INTERN_CASES_KEY) || 'null')
+    return parsed && parsed.scope === String(scope || '') && Array.isArray(parsed.rows) ? parsed.rows : []
   } catch {
     return []
   }

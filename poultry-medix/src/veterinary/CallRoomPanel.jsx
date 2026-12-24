@@ -20,6 +20,7 @@ import {
   callBannerKey,
   callErrorKey,
   consultToRxBooking,
+  internCallActions,
   reminderTimesFor,
   slotCountdown,
   userCallActions,
@@ -28,6 +29,7 @@ import {
   viewAt,
 } from '../lib/consultCall.js'
 import { CONSULT_RX_SENT_EVENT } from '../lib/consultCallEvents.js'
+import { internCaseState, internCaseToRxBooking } from '../lib/internCases.js'
 import { dhakaTimeHHMM } from '../lib/consultBooking.js'
 import { formatSlotTimeDisplay, toLocaleDigits } from '../lib/doctorsStore.js'
 import { doctorForCall, notificationPermission as notificationSupport, slotLabel } from './callRoomHelpers.js'
@@ -66,7 +68,8 @@ export function EnableRemindersButton({ t, compact = false }) {
  * The consultation call room / waiting room of one booking, for the user and for the booked doctor.
  * Live countdown to the slot, one status banner, and only the actions the role may take: the user
  * answers, declines or joins a room the doctor opened (never starts a call); the doctor opens the
- * room, calls (audio / video), ends, and sends the prescription.
+ * room, calls (audio / video), ends, and sends the prescription. The Intern Doctor of the case only
+ * joins a room the doctor opened (when the doctor allowed it) and writes the draft.
  */
 export default function CallRoomPanel({
   callApi,
@@ -102,12 +105,13 @@ export default function CallRoomPanel({
     }
   }, [callApi, bookingRef])
 
+  const role = view?.role || 'user'
   const loadBrief = useCallback(async () => {
     if (!callApi) return
-    const res = await callApi.vetListMyConsults({ days: 62 })
+    const res = role === 'intern' ? await callApi.internListMyCases() : await callApi.vetListMyConsults({ days: 62 })
     if (!mountedRef.current || !res.ok) return
     setBrief(res.rows.find((r) => r.bookingRef === bookingRef) || null)
-  }, [callApi, bookingRef])
+  }, [callApi, bookingRef, role])
 
   useEffect(() => {
     mountedRef.current = true
@@ -151,10 +155,11 @@ export default function CallRoomPanel({
     return () => window.clearInterval(timer)
   }, [])
 
-  const isVet = view?.role === 'vet'
+  const isVet = role === 'vet'
+  const isIntern = role === 'intern'
   useEffect(() => {
-    if (isVet) loadBrief().catch(() => {})
-  }, [isVet, loadBrief])
+    if (isVet || isIntern) loadBrief().catch(() => {})
+  }, [isVet, isIntern, loadBrief])
 
   const live = useMemo(() => viewAt(view, nowMs), [view, nowMs])
   const room = live?.room || ''
@@ -185,7 +190,7 @@ export default function CallRoomPanel({
 
   const doctor = useMemo(() => doctorForCall(live), [live])
   const doctorName = language === 'bn' ? (doctor.nameBn || doctor.name) : doctor.name
-  const otherName = isVet ? (live?.callerName || t('farmer')) : doctorName
+  const otherName = isVet || isIntern ? (live?.callerName || t('farmer')) : doctorName
 
   if (!live) {
     return (
@@ -218,7 +223,8 @@ export default function CallRoomPanel({
   const countdown = slotCountdown(live.startsAt, nowMs)
   // A finished consultation (Rx sent, call completed, closed) shows the slot time, not a countdown.
   const finished = banner === 'prescription_sent' || banner === 'closed' || banner === 'call_completed'
-  const userActions = isVet ? [] : userCallActions(live, nowMs)
+  const userActions = isVet || isIntern ? [] : userCallActions(live, nowMs)
+  const internCanJoin = isIntern && internCallActions(live, nowMs).includes('join')
   const vetActions = isVet ? vetCallActions(live, nowMs) : []
   const blockReason = isVet ? vetCallBlockReason(live, nowMs) : ''
   const reminders = reminderTimesFor(live.startsAt)
@@ -228,14 +234,14 @@ export default function CallRoomPanel({
     <section
       className={`pmx-call-room${minimized ? ' is-minimized' : ''}`}
       data-call-room={live.bookingRef}
-      data-call-role={isVet ? 'vet' : 'user'}
+      data-call-role={role}
       aria-labelledby={`pmx-call-room-title-${live.bookingRef}`}
     >
       <header className="pmx-call-room-head">
         <div>
           <span className="telemedicine-eyebrow">{t('callRoomTitle')} · {live.bookingRef}</span>
           <h2 id={`pmx-call-room-title-${live.bookingRef}`}>
-            {isVet ? t('callWithUser', { name: otherName }) : t('callWithDoctor', { doctor: otherName })}
+            {isVet || isIntern ? t('callWithUser', { name: otherName }) : t('callWithDoctor', { doctor: otherName })}
           </h2>
           <p className="pmx-call-slot">
             <CalendarClock size={14} aria-hidden="true" />
@@ -274,10 +280,28 @@ export default function CallRoomPanel({
 
           <div className={`pmx-call-banner is-${banner}`} data-call-banner={banner} role="status">
             {banner === 'ringing' ? <PhoneIncoming size={17} aria-hidden="true" /> : <ShieldCheck size={17} aria-hidden="true" />}
-            <strong>{t(callBannerKey(banner, isVet ? 'vet' : 'user'))}</strong>
+            <strong>{t(callBannerKey(banner, role))}</strong>
           </div>
 
-          {!isVet && (
+          {isIntern && (
+            <div className="pmx-call-actions" data-call-actions="intern">
+              {internCanJoin && !media.on && (
+                <button type="button" className="pmx-call-btn is-answer" data-action="intern-join-call" disabled={Boolean(busy)} onClick={() => act('join', () => callApi.internJoinCall(live.bookingRef), { join: true })}>
+                  <Video size={16} aria-hidden="true" />{t('callJoinBtn')}
+                </button>
+              )}
+              {brief && ['new', 'notes'].includes(internCaseState(brief)) && !live.rxSentAt && onSendPrescription && (
+                <button type="button" className="pmx-call-btn is-primary" data-action="write-draft" onClick={() => onSendPrescription(internCaseToRxBooking(brief))}>
+                  <FileSignature size={16} aria-hidden="true" />{t('caseWriteDraftBtn')}
+                </button>
+              )}
+              {!finished && !internCanJoin && (
+                <p className="pmx-call-note">{t(live.canJoinCall ? 'caseCallWaitDoctor' : 'caseCallNotAllowed')}</p>
+              )}
+            </div>
+          )}
+
+          {!isVet && !isIntern && (
             <div className="pmx-call-actions" data-call-actions="user">
               {userActions.includes('answer') && (
                 <button type="button" className="pmx-call-btn is-answer" data-action="answer-call" disabled={Boolean(busy)} onClick={() => act('answer', () => callApi.answer(live.bookingRef), { join: true })}>
@@ -375,7 +399,7 @@ export default function CallRoomPanel({
         </div>
 
         <aside className="pmx-call-room-side">
-          {isVet ? (
+          {isVet || isIntern ? (
             <dl className="pmx-call-brief" data-call-brief>
               <dt className="pmx-call-brief-title">{t('callBriefTitle')}</dt>
               <BriefRow label={t('callBriefCaller')} value={brief?.callerName || live.callerName} />
@@ -386,6 +410,7 @@ export default function CallRoomPanel({
               <BriefRow label={t('callBriefWeight')} value={brief?.avgWeightG ? t('callWeightG', { count: toLocaleDigits(brief.avgWeightG, language) }) : ''} />
               <BriefRow label={t('callBriefLocation')} value={[brief?.unionName, brief?.upazila, brief?.district, brief?.division].filter(Boolean).join(', ')} />
               <BriefRow label={t('callBriefProblem')} value={brief?.concern} />
+              {isIntern && <BriefRow label={t('caseNotesLabel')} value={brief?.notes} />}
               {brief?.attachmentCount > 0 && <BriefRow label={t('callBriefAttachments')} value={toLocaleDigits(brief.attachmentCount, language)} />}
             </dl>
           ) : (
@@ -407,8 +432,10 @@ export default function CallRoomPanel({
             roomId={room}
             exactJitsiRoom
             peerCall
-            userRole={isVet ? 'REGISTERED_VET' : 'FARMER'}
-            displayName={displayName || (isVet ? doctorName : live.callerName) || 'PoultryMedix'}
+            userRole={isVet ? 'REGISTERED_VET' : isIntern ? 'INTERN_VET' : 'FARMER'}
+            displayName={isIntern
+              ? [displayName, t('roleInternVet')].filter(Boolean).join(' · ')
+              : (displayName || (isVet ? doctorName : live.callerName) || 'PoultryMedix')}
             remoteTitle={otherName}
             remoteSubtitle={live.bookingRef}
             initialAudioOnly={media.type === 'audio'}

@@ -3,12 +3,14 @@
 // prescription made on a phone is also there on the web. UI-free, unit-tested
 // (tests/prescriptionSync.test.js). Android twin: lib/features/more/prescription_data.dart.
 
-import { isUuid } from './vetDirectory.js'
+import { isServerNotReadyError, isUuid } from './vetDirectory.js'
 
 const text = (value) => (value === null || value === undefined ? '' : String(value).trim())
 
 export const PRESCRIPTION_COLUMNS =
   'id, rx_code, created_by_id, creator_role, supervisor_id, status, booking_id, patient_flock_data, diagnosis, medications, approved_at, created_at'
+/** Why the supervising doctor sent a draft back (202612290001); older servers do not have them. */
+export const PRESCRIPTION_REVIEW_COLUMNS = 'review_note, returned_at'
 
 /** patient_flock_data: everything about the farm and the vet's notes. Same keys in both apps. */
 export function buildPatientFlockData(rx = {}) {
@@ -97,6 +99,8 @@ export function queueItemFromPrescription(row) {
     status: text(row.status),
     isImmutable: row.status === 'approved',
     approvedAt: row.approved_at || '',
+    reviewNote: text(row.review_note),
+    returnedAt: row.returned_at || '',
     createdAt: at,
     timestamp: at,
     prescription: {
@@ -148,12 +152,14 @@ export function mergeServerQueue(localQueue, serverRows) {
 /** The signed-in user's prescriptions: written, co-signed or received. RLS enforces the same rule. */
 export async function fetchMyPrescriptions(client, userId, { limit = 60 } = {}) {
   if (!client || !isUuid(userId)) return []
-  const { data, error } = await client
+  const read = (columns) => client
     .from('prescriptions')
-    .select(PRESCRIPTION_COLUMNS)
+    .select(columns)
     .or(`created_by_id.eq.${userId},supervisor_id.eq.${userId},patient_flock_data->>farmer_user_id.eq.${userId}`)
     .order('created_at', { ascending: false })
     .limit(limit)
+  let { data, error } = await read(`${PRESCRIPTION_COLUMNS}, ${PRESCRIPTION_REVIEW_COLUMNS}`)
+  if (error && isServerNotReadyError(error)) ({ data, error } = await read(PRESCRIPTION_COLUMNS))
   if (error) throw error
   return data || []
 }

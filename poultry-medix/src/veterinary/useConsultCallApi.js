@@ -12,6 +12,7 @@ import { isUuid } from '../lib/vetDirectory.js'
 export function useConsultCallApi({ role = '', profileId = '', isDevGuest = false, isGuestPreview = false } = {}) {
   const userId = isUuid(profileId) ? profileId : ''
   const isVetRole = role === 'REGISTERED_VET'
+  const isInternRole = role === 'INTERN_VET'
   const enabled = Boolean(isDevGuest || (userId && !isGuestPreview))
   const local = useMemo(() => (isDevGuest ? createLocalVetSlotsStore({ seedVetIds: [] }) : null), [isDevGuest])
   const callApi = useMemo(
@@ -21,10 +22,11 @@ export function useConsultCallApi({ role = '', profileId = '', isDevGuest = fals
           isDevGuest,
           local,
           isVetRole: () => isVetRole,
+          isInternRole: () => isInternRole,
           userId,
         })
       : null),
-    [enabled, isDevGuest, local, userId, isVetRole]
+    [enabled, isDevGuest, local, userId, isVetRole, isInternRole]
   )
   const slotsApi = useMemo(
     () => (enabled ? createConsultSlotsApi({ client: supabase, isDevGuest, local }) : null),

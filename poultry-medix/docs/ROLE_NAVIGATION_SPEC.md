@@ -55,7 +55,7 @@ Light/Dark · Notifications · Menu.
 |---|---|
 | Farmer / guest | `diagnosis`, `rxscan`, `vaccines`, `sheds`, `withdrawal`, `planner`, `contribute`, `seminars` |
 | Vet Student | `diagnosis`, `rxscan`, `quiz`, `formulary`, `errata`, `seminars` |
-| Intern Vet | `diagnosis`, `rxscan`, `quiz`, `formulary`, `errata`, `cosign`, `seminars` |
+| Intern Vet | `diagnosis`, `rxscan`, `cases`, `cosign`, `quiz`, `formulary`, `errata`, `seminars` |
 | Registered Vet | `diagnosis`, `rxscan`, `cosign`, `dosecalc`, `sponsor`, `seminars` |
 
 New card: `contribute` — "Contribute Data" / "তথ্য দিন", sub "Flock, photos, sound, location" /

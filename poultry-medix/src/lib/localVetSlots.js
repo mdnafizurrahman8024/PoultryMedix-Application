@@ -38,6 +38,8 @@ export const LOCAL_VET_SLOTS_EVENT = 'poultrymedix:dev-vet-slots-changed'
 /** BroadcastChannel name: another tab of the Dev Guest updates at once (storage events are a backup). */
 export const LOCAL_VET_SLOTS_CHANNEL = 'poultrymedix-dev-vet-slots'
 export const DEV_GUEST_VET_ID = 'dev_guest_vet'
+/** The Dev Guest in the Intern Doctor role: the only intern of the test card's doctor. */
+export const DEV_GUEST_INTERN = Object.freeze({ id: 'dev-guest-intern', name: 'Dev Guest Intern (test)', university: 'Local test account' })
 
 /**
  * The Dev Guest test card exists only while the TEMPORARY local-test bypass is active (a Dev Guest on
@@ -503,12 +505,13 @@ export function createLocalVetSlotsStore({
      * end, a ring lasts 60 s, a prescription for the booking ends it and counts one case once.
      * ----------------------------------------------------------------------------------------- */
 
-    /** get_consult_call. asVet: the app is in the Registered Vet role. */
-    getConsultCall(ref, { asVet = false } = {}) {
+    /** get_consult_call. asVet / asIntern: the app is in the Registered Vet / Intern Doctor role. */
+    getConsultCall(ref, { asVet = false, asIntern = false } = {}) {
       const state = load()
       const b = findBooking(state, ref)
       if (!b) return { code: 'not_found' }
       if (asVet && b.vetId === DEV_GUEST_VET_ID) return { ...callView(b, true), code: 'ok' }
+      if (asIntern && isMyCase(b)) return { ...internCallView(b), code: 'ok' }
       if (!asVet && b.userId === USER_ID) return { ...callView(b, false), code: 'ok' }
       return { code: 'not_found' }
     },
@@ -639,7 +642,7 @@ export function createLocalVetSlotsStore({
      * list_my_consult_reminders for the role the app is in: as the user (other = the doctor) for
      * the Dev Guest's bookings, as the doctor (other = the caller) for its test card's bookings.
      */
-    listMyConsultReminders({ asVet = false } = {}) {
+    listMyConsultReminders({ asVet = false, asIntern = false } = {}) {
       const state = load()
       const nowMs = now()
       const rows = []
@@ -649,17 +652,21 @@ export function createLocalVetSlotsStore({
         if (!(st > nowMs - 86_400_000 && st < nowMs + 14 * 86_400_000)) continue
         const mine = asVet ? b.vetId === DEV_GUEST_VET_ID : b.userId === USER_ID
         if (!mine) continue
+        // An intern who may not join the call is not reminded of it.
+        if (!asVet && asIntern && isMyCase(b) && !b.intern.canJoin) continue
+        // The intern of the case sees the farmer's name, as the doctor does.
+        const otherIsCaller = asVet || (asIntern && isMyCase(b) && b.intern.canJoin)
         const doctor = vetNames(b.vetId)
         for (const minutes of REMINDER_MINUTES) {
           rows.push({
             booking_ref: b.ref,
-            role: asVet ? 'vet' : 'user',
+            role: otherIsCaller ? 'vet' : 'user',
             minutes_before: minutes,
             fire_at: new Date(st - minutes * 60_000).toISOString(),
             starts_at: b.startsAt,
             duration_mins: b.durationMins,
-            other_name: asVet ? (b.intake?.caller_name || '') : doctor.name,
-            other_name_bn: asVet ? (b.intake?.caller_name || '') : doctor.nameBn,
+            other_name: otherIsCaller ? (b.intake?.caller_name || '') : doctor.name,
+            other_name_bn: otherIsCaller ? (b.intake?.caller_name || '') : doctor.nameBn,
             fired_at: state.reminderFired?.[`${asVet ? 'vet' : 'user'}:${b.ref}:${minutes}`] || null,
           })
         }
@@ -704,6 +711,119 @@ export function createLocalVetSlotsStore({
       return { ok: true, counted }
     },
 
+    /* -------------------------------------------------------------------------------------------
+     * Intern cases (202612290001). The test card's doctor has one intern: the Dev Guest in the
+     * Intern Doctor role. The draft's status is added on the screen from the drafts in this browser.
+     * ----------------------------------------------------------------------------------------- */
+
+    /** vet_list_my_interns */
+    vetListMyInterns() {
+      return [{ intern_id: DEV_GUEST_INTERN.id, full_name: DEV_GUEST_INTERN.name, university_name: DEV_GUEST_INTERN.university }]
+    },
+
+    /** vet_assign_intern ('' or null takes the case back; the notes stay for the doctor) */
+    vetAssignIntern(ref, internId, canJoin = false) {
+      const state = load()
+      const b = findBooking(state, ref)
+      if (!b || b.vetId !== DEV_GUEST_VET_ID) return { ok: false, code: 'not_found' }
+      if (b.status === 'completed' || b.rxSentAt) return { ok: false, code: 'completed' }
+      if (!internId) {
+        if (b.intern) b.intern = { ...b.intern, id: '', canJoin: false }
+        write(state)
+        return { ok: true, code: 'taken_back' }
+      }
+      if (b.status !== 'confirmed') return { ok: false, code: 'not_paid' }
+      if (internId !== DEV_GUEST_INTERN.id) return { ok: false, code: 'not_my_intern' }
+      const same = b.intern?.id === internId
+      b.intern = {
+        notes: '',
+        notesAt: null,
+        ...(b.intern || {}),
+        id: internId,
+        canJoin: Boolean(canJoin),
+        assignedAt: same ? b.intern.assignedAt : new Date(now()).toISOString(),
+      }
+      write(state)
+      return { ok: true, code: 'assigned' }
+    },
+
+    /** vet_list_case_assignments */
+    vetListCaseAssignments() {
+      return load().bookings
+        .filter((b) => b.vetId === DEV_GUEST_VET_ID && b.intern)
+        .map((b) => ({
+          booking_ref: b.ref,
+          intern_id: b.intern.id || null,
+          intern_name: b.intern.id ? DEV_GUEST_INTERN.name : null,
+          can_join_call: b.intern.canJoin,
+          intern_notes: b.intern.notes,
+          notes_at: b.intern.notesAt,
+          assigned_at: b.intern.assignedAt,
+          rx_code: null,
+          rx_status: null,
+        }))
+    },
+
+    /** intern_list_my_cases */
+    internListMyCases() {
+      const nowMs = now()
+      return load().bookings.filter(isMyCase).sort((a, b) => a.startsAt.localeCompare(b.startsAt)).map((b) => {
+        const i = b.intake || {}
+        const doctor = vetNames(b.vetId)
+        return {
+          booking_ref: b.ref,
+          starts_at: b.startsAt,
+          duration_mins: b.durationMins,
+          status: b.status,
+          call_state: effectiveCallState(b.callState || 'none', b.ringExpiresAt, nowMs),
+          call_type: b.callType || null,
+          rx_sent_at: b.rxSentAt || null,
+          can_join_call: b.intern.canJoin,
+          caller_name: i.caller_name ?? null,
+          owner_name: i.owner_name ?? null,
+          shed_name: i.shed_name ?? null,
+          species: i.species ?? null,
+          flock_size: i.flock_size ?? null,
+          flock_age_days: i.flock_age_days ?? null,
+          avg_weight_g: i.avg_weight_g ?? null,
+          division: i.division ?? null,
+          district: i.district ?? null,
+          upazila: i.upazila ?? null,
+          union_name: i.union_name ?? null,
+          concern: i.concern ?? null,
+          attachment_count: i.attachment_count ?? 0,
+          doctor_name: doctor.name,
+          doctor_name_bn: doctor.nameBn,
+          intern_notes: b.intern.notes,
+          notes_at: b.intern.notesAt,
+          assigned_at: b.intern.assignedAt,
+        }
+      })
+    },
+
+    /** intern_save_case_notes */
+    internSaveCaseNotes(ref, notes) {
+      const state = load()
+      const b = findBooking(state, ref)
+      if (!b || !isMyCase(b)) return { ok: false, code: 'not_found' }
+      if (b.status === 'completed' || b.rxSentAt) return { ok: false, code: 'completed' }
+      const clean = String(notes || '').trim()
+      if (clean.length > 4000) return { ok: false, code: 'too_long' }
+      b.intern = { ...b.intern, notes: clean, notesAt: new Date(now()).toISOString() }
+      write(state)
+      return { ok: true, code: 'saved' }
+    },
+
+    /** intern_join_call: changes nothing on the booking */
+    internJoinCall(ref) {
+      const b = findBooking(load(), ref)
+      if (!b || !isMyCase(b)) return { ok: false, code: 'not_found' }
+      const view = internCallView(b)
+      if (!view.can_join_call) return { ...view, ok: false, code: 'not_allowed' }
+      if (view.status !== 'confirmed' || !view.room) return { ...view, ok: false, code: 'not_calling' }
+      return { ...view, ok: true, code: 'joined' }
+    },
+
     /** Dev Guest completed-case count of one doctor (consultations finished here). */
     localCompletedCases(vetId) {
       const state = load()
@@ -714,6 +834,20 @@ export function createLocalVetSlotsStore({
   function findBooking(state, ref) {
     const clean = String(ref || '').trim().toUpperCase()
     return state.bookings.find((x) => x.ref === clean) || null
+  }
+
+  /** is_case_intern for the Dev Guest: given to the test intern, paid, at most 30 days old. */
+  function isMyCase(b) {
+    return b.vetId === DEV_GUEST_VET_ID && b.intern?.id === DEV_GUEST_INTERN.id
+      && ['confirmed', 'completed'].includes(b.status)
+      && Date.parse(b.startsAt) > now() - 30 * 86_400_000
+  }
+
+  /** intern_call_view: the room only when the doctor allowed the intern to join. */
+  function internCallView(b) {
+    const view = callView(b, false)
+    const canJoin = Boolean(b.intern?.canJoin)
+    return { ...view, role: 'intern', can_join_call: canJoin, room: canJoin ? view.room : null }
   }
 
   function vetNames(vetId) {

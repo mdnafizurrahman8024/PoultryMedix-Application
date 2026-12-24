@@ -25,7 +25,7 @@ test('each role sees exactly its cards, in this order', () => {
   assert.deepEqual(HOME_TOOL_ORDER, {
     FARMER: ['diagnosis', 'rxscan', 'vaccines', 'sheds', 'withdrawal', 'planner', 'contribute', 'seminars'],
     VET_STUDENT: ['diagnosis', 'rxscan', 'quiz', 'formulary', 'errata', 'seminars'],
-    INTERN_VET: ['diagnosis', 'rxscan', 'quiz', 'formulary', 'errata', 'cosign', 'seminars'],
+    INTERN_VET: ['diagnosis', 'rxscan', 'cases', 'cosign', 'quiz', 'formulary', 'errata', 'seminars'],
     REGISTERED_VET: ['diagnosis', 'rxscan', 'cosign', 'dosecalc', 'sponsor', 'seminars'],
   })
   for (const ids of Object.values(HOME_TOOL_ORDER)) {
