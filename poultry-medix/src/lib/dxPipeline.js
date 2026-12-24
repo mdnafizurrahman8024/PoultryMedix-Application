@@ -1,17 +1,15 @@
 /**
- * Phase 5 — Smart Disease Diagnosis pipeline (pure functions, shared by the gateway, the web app
- * and the golden tests; the Android app has a Dart port in lib/ml/dx_pipeline.dart).
+ * Smart Disease Diagnosis pipeline rules (pure functions, shared by the gateway, the web app and the
+ * golden tests; Dart port: lib/ml/dx_pipeline.dart + lib/ml/dx_signs.dart).
  *
- * Image relevance guardrail, strictest first:
- *   1. Pixel gate (device): blank / tiny / paper-document / grayscale frames are rejected before any
- *      model runs — no AI call, no scores.
- *   2. Model guardrail (device): the poultry classifier's output counts only when top-1 ≥ 80 %, it
- *      beats top-2 by ≥ 15 points and the distribution is not flat. Otherwise it is "inconclusive"
- *      and no disease percentages are shown.
- *   3. Relevance check (gateway, Gemini vision): the photo must show a live bird / flock, droppings
- *      or a necropsy lesion, and be clear enough. Anything else (objects, people, landscapes, blurry
- *      or dark photos) is rejected politely in EN / BN and no diagnosis is produced.
- * Differentials only ever name diseases in the Supabase `diseases` table.
+ *   1. Guardrail: device pixel gate, then the AI guardrail on the gateway (is it a bird, droppings or
+ *      a lesion, is it clear, which signs did the farmer describe in any language).
+ *   2. Machine learning: the on-device classifier counts only when the AI guardrail accepted the
+ *      photo, the classifier was trained on that kind of photo, and it is confident. It can support a
+ *      disease but never name one alone as "possible" or "likely".
+ *   3. PoultryMedix database: signs are matched to the disease reference (src/lib/dxSigns.js) and the
+ *      AI reasons over those entries only.
+ *   4. decideDifferentials() sets the final level by fixed rules, not by the AI.
  */
 
 export const IMAGE_GUARDRAIL = { minTopConfidence: 0.8, minMargin: 0.15, maxEntropy: 0.6 }
@@ -20,7 +18,7 @@ export const IMAGE_SUBJECTS = [...RELEVANT_SUBJECTS, 'egg', 'feed_or_litter', 'n
 export const IMAGE_QUALITIES = ['clear', 'blurry', 'too_dark', 'too_far']
 
 /** Rejection reasons (UI strings: dxReject_<code> in the locale files). */
-export const REJECT_CODES = ['blank', 'tooSmall', 'document', 'grayscale', 'undecodable', 'not_poultry', 'unclear_subject', 'blurry', 'too_dark', 'too_far', 'unverified']
+export const REJECT_CODES = ['blank', 'tooSmall', 'document', 'grayscale', 'undecodable', 'not_poultry', 'unclear_subject', 'blurry', 'too_dark', 'too_far', 'unverified', 'off_topic']
 
 // ------------------------------------------------------------------------------------------------
 // 1. Pixel gate (same thresholds as the Android inspectImage)
@@ -139,74 +137,81 @@ export function buildDiseaseIndex(diseases) {
   }
 }
 
-/** Built-in clinical-sign index (offline screening): up to 3 confident matches. */
-export function findClinicalMatches(signIndex, text) {
-  const normalized = normalizeClinicalText(text)
-  if (!normalized) return []
-  return (signIndex || []).map((entry) => {
-    const nameMatch = [entry.disease, ...(entry.aliases || [])].some((name) => normalized.includes(normalizeClinicalText(name)))
-    const matchedSigns = (entry.signs || []).filter((sign) => normalized.includes(normalizeClinicalText(sign)))
-    const score = nameMatch ? 0.98 : matchedSigns.length ? Math.min(0.92, 0.48 + matchedSigns.length * 0.14) : 0
-    return { disease: entry.disease, score, matchedSigns, confident: nameMatch || matchedSigns.length >= 2 }
-  }).filter((match) => match.confident).sort((a, b) => b.score - a.score).slice(0, 3)
+/**
+ * Diseases the classifier has real training photos for, by kind of photo. Its other classes were
+ * trained on a handful of images (or none we can trace), and none on necropsy lesions, so there they
+ * are ignored. Review after every retraining.
+ */
+export const MODEL_SCOPE = {
+  droppings: ['coccidiosis', 'salmonellosis', 'newcastle_disease', 'healthy'],
+  live_bird: ['fowlpox', 'bumblefoot', 'infectious_coryza', 'chronic_respiratory_disease', 'healthy'],
+  necropsy_lesion: [],
 }
 
-const AI_SUPPORT_SCORE = { strong: 0.85, moderate: 0.65, weak: 0.45 }
+/** The classifier's disease for an AI-accepted photo, or null: { slug, confidence }. */
+export function imageModelSignal({ diseaseIndex, imageResult, subject }) {
+  if (!imageResult?.top || (imageResult.status !== 'disease' && imageResult.status !== 'healthy')) return null
+  const slug = diseaseIndex.resolve(imageResult.top.disease)?.slug || (/^healthy/i.test(imageResult.top.disease) ? 'healthy' : null)
+  if (!slug || !(MODEL_SCOPE[subject] || []).includes(slug)) return null
+  return { slug, confidence: imageResult.top.confidence }
+}
+
+const SUPPORT_SCORE = { strong: 0.85, moderate: 0.65, weak: 0.4 }
+const LEVELS = ['likely', 'possible', 'less_likely']
+
+/** True when a better-ranked disease already explains all of these signs and more. */
+const explainedBetter = (item, ranked) => ranked.slice(0, ranked.indexOf(item)).some((better) => better.signs.length > item.signs.length && item.signs.every((code) => better.signs.includes(code)))
 
 /**
- * Combines the signals into differentials, each naming a `diseases` row:
- *   clinical: sign-index score (0–1), image: accepted on-device model confidence (0–1),
- *   ai: Gemini support ('strong' | 'moderate' | 'weak').
- * score = mean of the available signals (a match score, not a calibrated probability);
- * level: 'likely' ≥ 0.75, 'possible' ≥ 0.5, else 'less_likely'. Up to 4, best first.
+ * Final decision. clinical: scoreSigns() rows; imageSignal: imageModelSignal(); ai: validated AI
+ * rows [{ slug, support, signs, reasoning_en, reasoning_bn, evidence }] or null when the AI step did
+ * not run. Fixed rules, so no single source can make a disease "likely":
+ *   likely      strong AI support from the reference + at least 2 matching signs, one of them a key sign
+ *   possible    AI support (strong / moderate) + a matching sign; without AI, at least 2 sign points
+ *               that no better match already explains;
+ *               or at least 2 key signs, even when the AI was unsure (a missed outbreak is worse)
+ *   less_likely everything else that still has a matching sign
+ * A classifier result alone never adds a disease.
  */
-export function combineDifferentials({ diseaseIndex, clinicalMatches = [], imageResult = null, aiDifferentials = [] }) {
-  const entries = new Map()
-  const touch = (name) => {
-    const row = diseaseIndex.resolve(name)
-    if (!row || row.slug === 'healthy') return null
-    if (!entries.has(row.slug)) entries.set(row.slug, { row, clinical: null, image: null, ai: null, matchedSigns: [], reasoning: '' })
-    return entries.get(row.slug)
-  }
-  for (const match of clinicalMatches) {
-    const entry = touch(match.disease)
-    if (entry) {
-      entry.clinical = Math.max(entry.clinical || 0, match.score)
-      entry.matchedSigns = match.matchedSigns || []
+export function decideDifferentials({ diseaseIndex, clinical = [], imageSignal = null, ai = null }) {
+  const slugs = new Set([...(ai || []).map((item) => item.slug), ...clinical.filter((item) => (ai ? item.weight >= 2 && item.signs.length >= 2 : item.weight >= 2 || item.named)).map((item) => item.slug)])
+  const out = []
+  for (const slug of slugs) {
+    const row = diseaseIndex.resolve(slug.replace(/_/g, ' '))
+    if (!row || row.slug === 'healthy') continue
+    const signs = clinical.find((item) => item.slug === slug) || null
+    const opinion = (ai || []).find((item) => item.slug === slug) || null
+    const matched = [...new Set([...(signs?.signs || []), ...(opinion?.signs || [])])]
+    const image = imageSignal?.slug === slug ? imageSignal.confidence : null
+    let level = 'less_likely'
+    if (opinion) {
+      if (opinion.support === 'strong' && matched.length >= 2 && (signs?.keyCount || 0) >= 1) level = 'likely'
+      else if (opinion.support !== 'weak' && matched.length >= 1) level = 'possible'
+      else if (matched.length < 1) continue
+      else if ((signs?.keyCount || 0) >= 2) level = 'possible' // two typical signs are never waved away
+    } else if (ai) {
+      if (signs.keyCount >= 2) level = 'possible'
+    } else {
+      level = signs.weight >= 2 && (signs.keyCount >= 2 || !explainedBetter(signs, clinical)) ? 'possible' : 'less_likely'
     }
-  }
-  if (imageResult && (imageResult.status === 'disease' || imageResult.status === 'healthy')) {
-    for (const prediction of imageResult.ranked.slice(0, 3)) {
-      if (prediction.confidence < 0.2) continue
-      const entry = touch(prediction.disease)
-      if (entry) entry.image = prediction.confidence
-    }
-  }
-  for (const item of aiDifferentials) {
-    const support = AI_SUPPORT_SCORE[item?.support] ? item.support : null
-    if (!support) continue
-    const entry = touch(item.disease)
-    if (entry && (!entry.ai || AI_SUPPORT_SCORE[support] > AI_SUPPORT_SCORE[entry.ai])) {
-      entry.ai = support
-      entry.reasoning = String(item.reasoning || '').slice(0, 400)
-    }
-  }
-  return [...entries.values()].map(({ row, clinical, image, ai, matchedSigns, reasoning }) => {
-    const signals = [clinical, image, ai ? AI_SUPPORT_SCORE[ai] : null].filter((value) => Number.isFinite(value))
-    const score = signals.reduce((sum, value) => sum + value, 0) / signals.length
-    return {
+    const parts = [opinion ? SUPPORT_SCORE[opinion.support] : null, signs?.weight ? signs.score : null].filter((value) => value != null)
+    const score = Math.min(0.95, (parts.length ? parts.reduce((sum, value) => sum + value, 0) / parts.length : 0.3) + (image ? 0.05 : 0))
+    out.push({
       slug: row.slug,
       name_en: row.name_en,
       name_bn: row.name_bn || row.name_en,
       pathogen_type: row.pathogen_type || null,
       woah_listed: Boolean(row.woah_listed),
-      signals: { clinical, image, ai },
-      matchedSigns,
-      reasoning,
-      score: Math.round(score * 100) / 100,
-      level: score >= 0.75 ? 'likely' : score >= 0.5 ? 'possible' : 'less_likely',
-    }
-  }).sort((a, b) => b.score - a.score).slice(0, 4)
+      signals: { clinical: signs?.weight ? signs.score : null, image, ai: opinion?.support || null },
+      signs: matched,
+      reasoning_en: opinion?.reasoning_en || '',
+      reasoning_bn: opinion?.reasoning_bn || '',
+      evidence: opinion?.evidence || [],
+      score: Math.round(score * 100) / 100, // order only, never shown as a probability
+      level,
+    })
+  }
+  return out.sort((a, b) => LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level) || b.score - a.score).slice(0, 4)
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -251,13 +256,22 @@ export const BIOSECURITY_ALERTS = {
 const SUDDEN_MORTALITY = /(sudden(ly)?\s+(death|died|dying|mortality)|high\s+mortality|mass\s+death|many\s+(birds\s+)?(died|dead|dying)|হঠাৎ.{0,12}মৃত্যু|হঠাৎ.{0,12}মারা|অনেক.{0,12}মারা|বেশি.{0,12}মারা|গণহারে.{0,8}মারা)/iu
 const NEURO_SIGNS = /(twist(ed)?\s+neck|torticollis|paraly(sis|sed|zed)|circling|tremor|star\s*gazing|ঘাড়\s*বাঁকা|ঘাড়\s*মোচড়|প্যারালাইসিস|পক্ষাঘাত|ঘুরপাক|কাঁপুনি)/iu
 
-/** Alerts for the differentials and the written signs: [{ code, severity, message_en, message_bn }]. */
-export function biosecurityAlerts({ differentials = [], text = '' } = {}) {
+const MORTALITY_CODES = ['sudden_death', 'high_mortality']
+const NEURO_CODES = ['twisted_neck', 'paralysis', 'tremor_circling', 'head_arched_paddling']
+
+/**
+ * Alerts for the differentials and the described signs: [{ code, severity, message_en, message_bn }].
+ * signCodes: signs read by readSigns() / the AI guardrail (any language, negation understood); the
+ * plain text patterns are used only when no reader ran. clinical: a notifiable disease with two key
+ * signs raises the alert even if the AI ranked it low.
+ */
+export function biosecurityAlerts({ differentials = [], text = '', signCodes = null, clinical = [] } = {}) {
   const codes = []
   const relevant = differentials.filter((item) => item.level !== 'less_likely')
-  if (relevant.some((item) => NOTIFIABLE_SLUGS.includes(item.slug))) codes.push('notifiable_suspected')
-  if (SUDDEN_MORTALITY.test(text)) codes.push('sudden_mortality')
-  if (NEURO_SIGNS.test(text)) codes.push('neurological_signs')
+  const has = (list, pattern) => (signCodes ? list.some((code) => signCodes.includes(code)) : pattern.test(text))
+  if (relevant.some((item) => NOTIFIABLE_SLUGS.includes(item.slug)) || clinical.some((item) => NOTIFIABLE_SLUGS.includes(item.slug) && item.keyCount >= 2)) codes.push('notifiable_suspected')
+  if (has(MORTALITY_CODES, SUDDEN_MORTALITY)) codes.push('sudden_mortality')
+  if (has(NEURO_CODES, NEURO_SIGNS)) codes.push('neurological_signs')
   if (relevant.some((item) => ZOONOTIC_SLUGS.includes(item.slug))) codes.push('zoonotic_risk')
   if (relevant.some((item) => item.woah_listed && !NOTIFIABLE_SLUGS.includes(item.slug))) codes.push('woah_listed')
   codes.push('general_biosecurity')

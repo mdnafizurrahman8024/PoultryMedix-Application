@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertTriangle, Info, MapPin, Stethoscope } from 'lucide-react'
 import { supabase } from './lib/supabase.js'
-import { runSmartDiagnosisPipeline, findLocalClinicalMatches, scanPrescription, confirmPrescriptionMedicines, searchMedicineWithdrawal, canonicalDiseaseName } from './lib/ai.js'
+import { runSmartDiagnosisPipeline, runOfflineDiagnosis, scanPrescription, confirmPrescriptionMedicines, searchMedicineWithdrawal } from './lib/ai.js'
 import { auditMedicineOffline, autocompleteMedicinesOffline, classifyMedicineOffline } from './lib/knowledgeBase.js'
 import { saveDiagnosisLog, savePrescriptionLog } from './lib/clinicalLogsStore.js'
 import { recordActivity } from './lib/activityStore.js'
@@ -34,37 +34,12 @@ import RxConfirmStep from './components/RxConfirmStep.jsx'
 import RxSafeDates from './components/RxSafeDates.jsx'
 import FoldSection from './components/FoldSection.jsx'
 import './components/RxScanLayout.css'
-import DxResultPanel, { DxImageRejection } from './components/DxResultPanel.jsx'
+import DxResultPanel, { DxImageRejection, DxStages } from './components/DxResultPanel.jsx'
 import EthicalCareBar from './veterinary/EthicalCareBar.jsx'
 import { saveHistoryEntry, saveLocalPrescriptionAttachment, saveUnifiedLog } from './veterinary/historyStore.js'
 import useSpeechToText from './hooks/useSpeechToText.js'
 
 const maxFileSize = 8 * 1024 * 1024
-
-function deduplicatePredictions(preds) {
-  if (!Array.isArray(preds)) return []
-  const map = new Map()
-  for (const item of preds) {
-    const rawName = item?.disease || item?.className || item?.label || ''
-    if (!rawName) continue
-    const norm = (typeof canonicalDiseaseName === 'function' ? canonicalDiseaseName(rawName) : rawName) || rawName
-    const key = norm.toLowerCase().replace(/[^a-z0-9]/g, '')
-    const conf = typeof item.confidence === 'number'
-      ? item.confidence
-      : parseFloat(item.percentage) / 100 || 0
-    const existing = map.get(key)
-    if (!existing || conf > existing.confidence) {
-      map.set(key, {
-        ...item,
-        disease: norm,
-        confidence: conf,
-        percentage: item.percentage || `${(conf * 100).toFixed(1)}%`,
-        score: conf,
-      })
-    }
-  }
-  return Array.from(map.values()).sort((a, b) => b.confidence - a.confidence)
-}
 
 function mergeSources(...sourceArrays) {
   const seen = new Set()
@@ -557,13 +532,12 @@ export default function DiagnosisHub({
       const resolvedFlockCount = taggedShed?.birdCount || quickFlockCount || ''
       const resolvedAgeDays = taggedShed?.currentAgeDays ?? (quickAgeDays || '')
 
-      // 1. Phase 5 pipeline: pixel gate → on-device model guardrail → gateway relevance check →
-      //    differentials from the diseases table + biosecurity alerts. A rejected photo stops here
-      //    with a polite EN/BN message and NO disease scores.
+      // 1. Pixel gate → photo model → gateway (AI guardrail, database, AI reasoning, verified
+      //    references). Without a connection the written signs are matched on this device. A refused
+      //    photo or text stops here with a polite message and NO disease result.
       setDxResult(null)
       setDxRejection('')
       let dx = null
-      let visualResult = null
       const dxContext = {
         species: String(resolvedBirdType).toLowerCase(),
         ageDays: resolvedAgeDays === '' ? null : Number(resolvedAgeDays),
@@ -572,17 +546,10 @@ export default function DiagnosisHub({
       }
       if (image || symptomText) {
         try {
-          dx = await runSmartDiagnosisPipeline({
-            text: symptomText,
-            imageFile: image,
-            context: dxContext,
-            appLanguage: language,
-            accessToken,
-            onModelWarning: (modelError) => setModelWarning(`${t('visualModelUnavailable')} ${modelError.message}`),
-          })
+          dx = await runSmartDiagnosisPipeline({ text: symptomText, imageFile: image, context: dxContext, appLanguage: language, accessToken })
         } catch (pipelineError) {
-          if (image) throw pipelineError
-          console.warn('[smart-diagnosis] Gateway unavailable, using the built-in sign index.', pipelineError)
+          console.warn('[smart-diagnosis] Gateway unavailable, matching the written signs on this device.', pipelineError)
+          dx = await runOfflineDiagnosis({ text: symptomText, context: dxContext, appLanguage: language, hasPhoto: Boolean(image) })
           setModelWarning(pipelineError.message)
         }
       }
@@ -591,49 +558,34 @@ export default function DiagnosisHub({
         setLoading(false)
         return
       }
-      if (dx?.status === 'ok') {
-        setDxResult({ ...dx, context: dxContext })
-        if (dx.imageModel?.top) visualResult = { label: dx.imageModel.top.disease, confidence: dx.imageModel.top.confidence, predictions: [dx.imageModel.top] }
-      }
+      if (dx) setDxResult({ ...dx, context: dxContext })
 
-      const localMatches = !dx && symptomText ? findLocalClinicalMatches(symptomText) : []
-
-      // Derive the disease ranking (match levels, never raw classifier scores)
-      let rankedPredictions = []
-      let topDisease = 'Avian Health Screening'
-      let topConfidence = 'Screened'
-
-      if (dx?.differentials?.length) {
-        rankedPredictions = dx.differentials.map((item) => ({
-          disease: item.name_en,
-          confidence: item.score,
-          percentage: `${Math.round(item.score * 100)}%`,
-          matchedSigns: item.matchedSigns,
-          score: item.score,
-          level: item.level,
-        }))
-        topDisease = dx.differentials[0].name_en
-        topConfidence = t(`dxLevel_${dx.differentials[0].level}`)
-      } else if (dx?.status === 'ok') {
-        topDisease = dx.imageModel?.status === 'healthy' ? 'No disease signs detected' : 'Clinical Symptom Evaluation'
-        topConfidence = 'Observational'
-      } else if (localMatches.length) {
-        rankedPredictions = deduplicatePredictions(localMatches.map((m) => ({
-          disease: m.disease,
-          confidence: m.score,
-          percentage: `${Math.round(m.score * 100)}%`,
-          matchedSigns: m.matchedSigns,
-          score: m.score,
-        })))
-        topDisease = rankedPredictions[0].disease
-        topConfidence = rankedPredictions[0].percentage
-      } else if (audio) {
+      // The headline is a match level, never a percentage. topDisease stays English for the records
+      // and lookups; topName is what the user reads.
+      const best = dx?.determined ? dx.differentials[0] : null
+      const localName = (item) => (language === 'bn' ? item.name_bn : item.name_en)
+      const rankedPredictions = (dx?.differentials || []).map((item) => {
+        const level = t(`dxLevel_${item.level}`)
+        return { slug: item.slug, disease: item.name_en, name: localName(item), level: item.level, percentage: level, confidencePercent: level, matchedSigns: item.matchedSigns }
+      })
+      let topDisease = 'Clinical Symptom Evaluation'
+      let topName = t('dxUndeterminedTitle')
+      let topConfidence = '—'
+      if (best) {
+        topDisease = best.name_en
+        topName = localName(best)
+        topConfidence = t(`dxLevel_${best.level}`)
+      } else if (dx?.external) {
+        topDisease = dx.external.name_en
+        topName = localName(dx.external)
+        topConfidence = t('dxExternalTitle')
+      } else if (dx?.imageModel?.status === 'healthy' && !dx.understood.signs.length) {
+        topDisease = 'No disease signs detected'
+        topName = t('dxNoSignsPhoto')
+      } else if (!dx) {
         // No audio classifier is trained yet: record the observation without inventing a score.
         topDisease = 'Flock Respiratory Audio Observation'
-        topConfidence = 'Audio recorded (not classified)'
-      } else if (symptomText) {
-        topDisease = 'Clinical Symptom Evaluation'
-        topConfidence = 'Observational'
+        topName = t('dxAudioOnly')
       }
 
       const reportId = crypto.randomUUID()
@@ -650,11 +602,10 @@ export default function DiagnosisHub({
         id: reportId,
         createdAt: new Date().toISOString(),
         topDisease,
+        topName,
         topConfidence,
         predictions: rankedPredictions,
-        isDxMatch: Boolean(dx?.differentials?.length),
-        dx: dx?.status === 'ok' ? dx : null,
-        visualResult,
+        dx,
         symptoms: symptomText,
         hasImage: Boolean(image),
         hasAudio: Boolean(audio),
@@ -708,34 +659,31 @@ export default function DiagnosisHub({
 
       const initialAnswer = {
         topDisease,
-        answer: `${topDisease}: Initial screening complete (${topConfidence}). Review the full breakdown in the open report window.`,
+        answer: `${topName} (${topConfidence})`,
         predictions: rankedPredictions.map((p) => ({
           disease: p.disease,
           overall_probability: p.percentage,
           breakdown: {
-            clinical_sign_match: p.matchedSigns?.length ? p.percentage : 'N/A',
-            image_match: visualResult ? p.percentage : 'N/A',
+            clinical_sign_match: p.matchedSigns?.join(', ') || 'N/A',
             audio_match: audio ? 'Received' : 'N/A',
           },
         })),
         differential_diagnosis: `Screened condition: ${topDisease} (${topConfidence})`,
         sources: initialReport.sources,
-        visualResult,
       }
       setAnswer(initialAnswer)
 
       // 3. Guidance & biosecurity advice from the grounded disease reference (Phase 6): no AI call,
       //    so it costs no quota; the citation-checked AI narrative is opt-in on the result card.
       groundedExplanation({
-        slug: dx?.differentials?.[0]?.slug,
-        name: topDisease,
+        slug: best?.slug,
         language,
-        fallback: dx?.summary || getReportAiFallbackNote(language),
+        fallback: dx?.external?.[`summary_${language}`] || dx?.[`summary_${language}`] || (dx && !best ? t('dxUndeterminedText') : getReportAiFallbackNote(language)),
       }).then((aiResult) => {
         try {
           const explanationText = aiResult?.explanation || getReportAiFallbackNote(language)
           const aiSources = aiResult?.sources || getVerifiedVeterinarySources(topDisease)
-          const isFallback = Boolean(aiResult?.isFallback)
+          const isFallback = Boolean(aiResult?.isFallback) && Boolean(best)
 
           setCurrentReport((prev) => {
             if (!prev || prev.id !== reportId) return prev
@@ -755,14 +703,12 @@ export default function DiagnosisHub({
               disease: p.disease,
               overall_probability: p.percentage,
               breakdown: {
-                clinical_sign_match: p.matchedSigns?.length ? p.percentage : 'N/A',
-                image_match: visualResult ? p.percentage : 'N/A',
+                clinical_sign_match: p.matchedSigns?.join(', ') || 'N/A',
                 audio_match: audio ? 'Received' : 'N/A',
               },
             })),
             differential_diagnosis: explanationText,
             sources: mergeSources(initialReport.sources, aiSources, getVerifiedVeterinarySources(topDisease)),
-            visualResult,
           }
           setAnswer(fullAnswer)
 
@@ -802,7 +748,6 @@ export default function DiagnosisHub({
               predictions: fullAnswer.predictions,
               differential_diagnosis: explanationText,
               sources: fullAnswer.sources,
-              visualResult,
               files: files.map(({ name }) => name),
             })
             setHistoryWarning('')
@@ -866,6 +811,8 @@ export default function DiagnosisHub({
       predictions: currentReport.predictions,
       severity: currentReport.severity,
     })
+    // The pipeline read the signs (and "no …") properly; keywords in the reference text must not decide.
+    if (currentReport.dx) escalation.isUrgent = currentReport.dx.alerts.some((item) => item.severity === 'critical')
     let localProfileLoc
     try {
       localProfileLoc = localStorage.getItem('poultry-profile-location') || ''
@@ -993,7 +940,7 @@ export default function DiagnosisHub({
                 {loading
                   ? (language === 'bn' ? 'বিশ্লেষণ চলছে...' : 'Analyzing...')
                   : currentReport
-                  ? `${currentReport.topDisease} (${currentReport.topConfidence})`
+                  ? `${currentReport.topName} (${currentReport.topConfidence})`
                   : (symptoms.trim() || image || audio)
                   ? (language === 'bn' ? 'তথ্য প্রস্তুত' : 'Input Ready')
                   : (language === 'bn' ? 'এআই প্রস্তুত' : 'AI Ready')}
@@ -1156,7 +1103,7 @@ export default function DiagnosisHub({
                 <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <Icon name="spark" size={16} />
                   <span style={{ fontSize: '12px', fontWeight: 600, color: '#166534' }}>
-                    {language === 'bn' ? 'সর্বশেষ স্ক্রীনিং রিপোর্ট:' : 'Latest Screening Report:'} <strong>{currentReport.topDisease}</strong> ({currentReport.topConfidence})
+                    {language === 'bn' ? 'সর্বশেষ স্ক্রীনিং রিপোর্ট:' : 'Latest Screening Report:'} <strong>{currentReport.topName}</strong> ({currentReport.topConfidence})
                   </span>
                 </div>
                 <button
@@ -1175,7 +1122,7 @@ export default function DiagnosisHub({
               {renderUrgentClinicalCard()}
               <EthicalCareBar
                 compact
-                prefillConcern={`${currentReport.topDisease} (${currentReport.topConfidence})${symptoms.trim() ? `: ${symptoms.trim()}` : ''}`}
+                prefillConcern={`${currentReport.topName} (${currentReport.topConfidence})${symptoms.trim() ? `: ${symptoms.trim()}` : ''}`}
                 district={currentReport.shedDistrict || ''}
               />
             </>
@@ -1588,21 +1535,17 @@ export default function DiagnosisHub({
               <div className="diagnosis-report-top-card">
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '4px' }}>
                   <span style={{ fontSize: '10px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#166534' }}>
-                    {language === 'bn' ? 'শনাক্তকৃত প্রধান রোগ' : 'Primary Condition Detected'}
+                    {t('dxPrimaryLabel')}
                   </span>
                   <span style={{ fontSize: '13px', fontWeight: 800, color: '#15803d' }}>
                     {currentReport.topConfidence}
                   </span>
                 </div>
                 <h4 style={{ margin: 0, fontSize: '17px', fontWeight: 800, color: '#0f172a' }}>
-                  {currentReport.topDisease}
+                  {currentReport.topName}
                 </h4>
-                <p style={{ margin: '3px 0 0', fontSize: '10px', color: '#475569' }}>
-                  {currentReport.hasImage
-                    ? (language === 'bn' ? 'অন-ডিভাইস এজ ভিশন মডেল (i4VE4hlCa) দ্বারা বিশ্লেষিত।' : 'Calculated client-side via Google Teachable Machine edge vision model (i4VE4hlCa).')
-                    : (language === 'bn' ? 'লোকাল পোল্ট্রি প্যাথোজেন এবং লক্ষণ সূচকের সাথে যাচাইকৃত।' : 'Screened against local clinical poultry pathogen and symptom indices.')}
-                </p>
               </div>
+              <DxStages stages={currentReport.dx?.stages} t={t} />
 
               {renderUrgentClinicalCard()}
 
@@ -1610,32 +1553,18 @@ export default function DiagnosisHub({
                 <p key={item.code} className="rx-alert is-critical">{language === 'bn' ? item.message_bn : item.message_en}</p>
               ))}
 
-              {/* 2. Confidence Breakdown (micro-scrollable list) */}
+              {/* 2. Diseases compared: match level and the signs that fit, no percentages */}
               {currentReport.predictions?.length > 0 && (
                 <div className="diagnosis-report-breakdown">
-                  <h5 style={{ margin: '0 0 8px', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#64748b' }}>
-                    {currentReport.isDxMatch ? t('dxMatchHeading') : (language === 'bn' ? 'সম্ভাব্য রোগের শতকরা হার (% স্কোর)' : 'Confidence Breakdown (% Score)')}
-                  </h5>
-                  <div className="diagnosis-report-breakdown-list">
-                    {deduplicatePredictions(currentReport.predictions).map((pred) => {
-                      const pct = typeof pred.confidence === 'number'
-                        ? Math.min(100, Math.max(0, Math.round(pred.confidence * 100)))
-                        : parseInt(pred.percentage, 10) || 0
-                      return (
-                        <div key={pred.disease} className="diagnosis-report-breakdown-row">
-                          <span style={{ minWidth: '110px', fontWeight: 600, fontSize: '11px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={pred.disease}>
-                            {pred.disease}
-                          </span>
-                          <div className="diagnosis-report-progress-bar-bg">
-                            <div className="diagnosis-report-progress-bar-fill" style={{ width: `${pct}%` }} />
-                          </div>
-                          <span style={{ minWidth: '45px', textAlign: 'right', fontWeight: 700, fontSize: '11px' }}>
-                            {pred.percentage || `${pct}%`}
-                          </span>
-                        </div>
-                      )
-                    })}
-                  </div>
+                  <h5 style={{ margin: '0 0 8px', fontSize: '13px', fontWeight: 700, color: '#64748b' }}>{t('dxMatchHeading')}</h5>
+                  <ul className="dx-compared">
+                    {currentReport.predictions.map((item) => (
+                      <li key={item.slug}>
+                        <div><strong>{item.name}</strong>{item.matchedSigns?.length > 0 && <small>{item.matchedSigns.join(', ')}</small>}</div>
+                        <span className={`dx-level is-${item.level}`}>{t(`dxLevel_${item.level}`)}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               )}
 
@@ -1706,7 +1635,7 @@ export default function DiagnosisHub({
               </div>
 
               <EthicalCareBar
-                prefillConcern={`${currentReport.topDisease} (${currentReport.topConfidence})${symptoms.trim() ? `: ${symptoms.trim()}` : ''}`}
+                prefillConcern={`${currentReport.topName} (${currentReport.topConfidence})${symptoms.trim() ? `: ${symptoms.trim()}` : ''}`}
                 onBeforeAction={() => setReportModalOpen(false)}
               />
             </div>

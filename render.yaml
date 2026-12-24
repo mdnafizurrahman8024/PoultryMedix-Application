@@ -1,0 +1,29 @@
+# Pranimedix AI server (used by PoultryMedix) on Render (https://render.com/docs/blueprint-spec).
+# API only: the web app is not built here, so nothing but /api is served.
+# Secrets are never written in this file: Render asks for every `sync: false` value once.
+services:
+  - type: web
+    name: pranimedix-api
+    runtime: node
+    region: singapore # closest Render region to Bangladesh
+    plan: free # sleeps after 15 idle minutes, about 1 minute to wake; a paid plan never sleeps
+    rootDir: poultry-medix
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeployTrigger: 'off' # publish a new version only when you press "Manual Deploy"
+    envVars:
+      - key: NODE_ENV
+        value: production # login-free test access works only in development
+      - key: NODE_VERSION
+        value: 26.11.1
+      - key: PM_LOCAL_TEST_BYPASS
+        value: 'off'
+      - key: VITE_PAYMENT_MODE
+        value: live # without real gateway keys payments answer 503; never the pretend "sandbox" checkout
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false

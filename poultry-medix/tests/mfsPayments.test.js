@@ -471,8 +471,13 @@ async function startApp({ env = ENV, bypassOn = true, fetchImpl, supabaseUrl = '
   const wired = registerMfsRoutes(app, {
     requireSignedInUser, requireLocalGuest, localTestBypass, env, supabaseUrl, isDevelopment: true, fetchImpl: fetchImpl || fake.fetchImpl, log,
   })
-  const server = app.listen(0, '127.0.0.1')
-  await new Promise((resolve) => server.once('listening', resolve))
+  // fetch() refuses a few low port numbers ("bad port", all up to 10080), so take a higher one.
+  let server
+  do {
+    server?.close()
+    server = app.listen(0, '127.0.0.1')
+    await new Promise((resolve) => server.once('listening', resolve))
+  } while (server.address().port <= 10080)
   const base = `http://127.0.0.1:${server.address().port}`
   const call = (path, { method = 'GET', body, headers = {}, raw } = {}) => fetch(`${base}${path}`, {
     method,
@@ -655,7 +660,7 @@ test('migration: RLS, service-role-only inbox and claim, paid workshops', () => 
 test('server wiring: webhook limit before the app-wide parser; Dev Guest payments documented for release', () => {
   const index = read('../server/index.js')
   assert.ok(index.indexOf('registerMfsBodyLimits(app)') > 0)
-  assert.ok(index.indexOf('registerMfsBodyLimits(app)') < index.indexOf("app.use(express.json({ limit: '22mb'"))
+  assert.ok(index.indexOf('registerMfsBodyLimits(app)') < index.indexOf('? parseLargeJson : parseSmallJson)'))
   assert.match(index, /registerMfsRoutes\(app, \{\s+requireSignedInUser: requirePaymentUser,\s+requireLocalGuest: requireLocalDevGuest,\s+localTestBypass,/)
   const env = read('../.env.example')
   for (const key of ['MFS_BKASH_NUMBER=', 'MFS_NAGAD_NUMBER=', 'MFS_ROCKET_NUMBER=', 'MFS_BANK_DETAILS=', 'MFS_ACCOUNT_NAME=', 'MFS_WEBHOOK_SECRET=', 'MFS_CONSULTATION_FEE_BDT=']) {

@@ -1,32 +1,38 @@
 /**
- * Phase 5 — Smart Disease Diagnosis gateway route.
+ * Smart Disease Diagnosis gateway route.
  *
  * POST /api/dx/analyze  { text, image?: { mimeType, data }, context, onDevice, appLanguage, platform }
  *
- *   1. On-device rejections (pixel gate) are final: no AI call, no scores.
- *   2. With a photo, one Gemini vision call checks relevance first (live bird / flock, droppings,
- *      necropsy lesion; clear enough) and, only if relevant, lists differentials from the
- *      `diseases` table. A rejected photo returns { status: 'rejected', reason } and nothing else.
- *      Without Gemini, a photo counts only if the on-device guardrail accepted it.
- *   3. Without a photo, the built-in clinical-sign index answers first; Gemini is asked only when it
- *      finds nothing (saves the free-tier quota).
- *   4. Signals are combined deterministically (src/lib/dxPipeline.js), biosecurity alerts added,
- *      and a de-identified research row is written to smart_diagnosis_logs (signed-in users).
+ *   0. Photos the device already refused (blank, document …) are final: no AI call, no scores.
+ *   1. AI guardrail: is the photo a clear bird / droppings / lesion, is the text about bird health,
+ *      and which signs does it describe, in any language. The offline sign reader always runs too.
+ *   2. Machine learning: the device classifier is used only if the guardrail accepted the photo.
+ *   3. AI + PoultryMedix database: the reference (book + supporting sources + ingested passages)
+ *      is matched to the signs, and the AI reasons over those numbered entries only.
+ *   4. Nothing local fits: a disease outside the database is explained only from PubMed abstracts
+ *      confirmed by NCBI, clearly labelled. Nothing there either: "not determined", with questions.
+ * decideDifferentials() sets the levels by fixed rules. If an AI step is down, the answer falls back
+ * to the sign match (never above "possible") and an unchecked photo is never used.
+ * Every answer carries English and Bangla. A de-identified row goes to smart_diagnosis_logs.
  */
 import fs from 'node:fs'
 import {
   REJECT_CODES,
   biosecurityAlerts,
   buildDiseaseIndex,
-  combineDifferentials,
+  decideDifferentials,
   decideImageRelevance,
   evaluateImagePredictions,
-  findClinicalMatches,
+  imageModelSignal,
   shouldEscalate,
 } from '../src/lib/dxPipeline.js'
+import { followUpQuestions, readSigns, scoreSigns, signLabel } from '../src/lib/dxSigns.js'
+import { buildEvidence } from '../src/lib/dxEvidence.js'
+import { buildDatabaseEvidence, compactEvidence, externalPrompt, guardPrompt, readExternal, readGuard, readReasoning, reasonPrompt } from './dxReason.js'
 
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 const SPECIES = new Set(['broiler', 'layer', 'layer_laying', 'layer_non_laying', 'breeder', 'sonali', 'duck', 'quail', 'turkey', 'pigeon', 'other'])
+const SPECIES_ALIASES = { native: 'other', deshi: 'other', desi: 'other' }
 const ON_DEVICE_STATUS = new Set(['rejectedInput', 'inconclusive', 'healthy', 'disease'])
 const MODEL_VERSION = 'teachable-machine-i4VE4hlCa/18-class'
 const DISEASE_TTL_MS = 10 * 60 * 1000
@@ -78,7 +84,7 @@ export function parseDxRequest(body, { maxImageBytes }) {
   }
   if (!symptoms && !image) return { error: 'Add a photo or describe the signs you see.' }
   const raw = body?.context || {}
-  const species = text(raw.species, 40).toLowerCase()
+  const species = SPECIES_ALIASES[text(raw.species, 40).toLowerCase()] || text(raw.species, 40).toLowerCase()
   const context = {
     species: SPECIES.has(species) ? species : null,
     ageDays: intOrNull(raw.ageDays, 0, 3000),
@@ -106,33 +112,8 @@ export function parseDxRequest(body, { maxImageBytes }) {
   }
 }
 
-function buildPrompt({ symptoms, context, language, diseaseNames, withImage }) {
-  return [
-    'You are PoultryMedix, a cautious poultry-health triage assistant for Bangladesh. You never give a final diagnosis.',
-    withImage
-      ? [
-          'STEP 1 — IMAGE CHECK (mandatory, before anything else). Decide what the photo shows:',
-          '  subject: "live_bird" (one or more live poultry / ducks / quail, a flock or shed), "droppings" (poultry faeces / litter with droppings), "necropsy_lesion" (opened carcass, organs or lesions of a bird), "egg", "feed_or_litter", "not_poultry" (people, selfies, other animals, objects, landscapes, documents, screenshots), or "unclear".',
-          '  quality: "clear", "blurry", "too_dark" or "too_far".',
-          '  relevant: true only for live_bird, droppings or necropsy_lesion that are clear enough to judge.',
-          'If relevant is false, return an empty differentials list and do not describe any disease.',
-          'STEP 2 — only if relevant: describe the visible clinical signs and list up to 3 differentials.',
-        ].join('\n')
-      : 'Text-only symptom analysis: list up to 3 differentials supported by the written signs.',
-    `Allowed disease names (use exactly one of these for every differential, or leave it out): ${diseaseNames.join('; ')}.`,
-    'support: "strong" | "moderate" | "weak". Do not invent percentages.',
-    `Write observations and summary in ${language === 'bn' ? 'Bangla' : 'English'}; keep disease names exactly as listed.`,
-    `Flock: species ${context.species || 'unknown'}, age ${context.ageDays ?? 'unknown'} days, flock size ${context.flockSize ?? 'unknown'}.`,
-    `Farmer's written signs: ${symptoms || '(none)'}`,
-    'Return JSON only, exactly this shape:',
-    withImage
-      ? '{"image_check":{"relevant":true,"subject":"live_bird","quality":"clear","reason":"short"},"observations":["..."],"differentials":[{"disease":"...","support":"moderate","reasoning":"short"}],"summary":"2-3 cautious sentences"}'
-      : '{"observations":["..."],"differentials":[{"disease":"...","support":"moderate","reasoning":"short"}],"summary":"2-3 cautious sentences"}',
-  ].join('\n\n')
-}
-
 export function registerDxRoutes(app, deps) {
-  const { requireAiUser, geminiGenerate, parseJsonResponse, sendGeminiError, isGeminiError, getDiseases, signIndex, supabaseUrl, supabaseAnonKey, geminiConfigured, maxImageBytes, localTestBypass } = deps
+  const { requireAiUser, askGuard, askReason, parseJsonResponse, getDiseases, getReference, documentsFor, abstractsFor, lexicon, supabaseUrl, supabaseAnonKey, geminiConfigured, maxImageBytes, localTestBypass } = deps
 
   // Saves the de-identified row with the user's own token (RLS: owner insert / select) and returns
   // its id, so the owner can later mark it as escalated to the ULO / DLS 16358 (Phase 7).
@@ -177,99 +158,208 @@ export function registerDxRoutes(app, deps) {
     }
   }
 
+  const rejected = (reason, stage, extra = {}) => ({ status: 'rejected', reason, stage, ...extra })
+
+  /** Passages from the ingested books for the best candidates, one entry per book page. */
+  async function passagesFor(reference, slugs) {
+    const rows = await Promise.all(slugs.map(async (slug) => {
+      const disease = reference.diseases[slug]
+      if (!disease) return []
+      const documents = await documentsFor(disease, { limit: 2 }).catch(() => [])
+      return buildEvidence({ reference: { ...disease, sources: [] }, library: reference.library, documents, maxDocuments: 2 })
+    }))
+    const seen = new Set()
+    return rows.flat().filter((item) => {
+      const key = `${item.code}|${item.locator}|${item.snippet?.slice(0, 60)}`
+      return seen.has(key) ? false : seen.add(key)
+    })
+  }
+
+  /** Stage 4: a disease outside the database, only if PubMed abstracts really support it. */
+  async function lookOutside(disease, signs, role) {
+    const abstracts = await abstractsFor(disease)
+    if (!abstracts.length) return null
+    const { value } = await askReason([{ text: externalPrompt({ disease, abstracts, signs, role }) }], { responseMimeType: 'application/json' }, (raw) => ({ answer: parseJsonResponse(raw) }))
+    const found = readExternal(value.answer, abstracts)
+    if (!found) return null
+    return {
+      ...disease,
+      ...found,
+      evidence: abstracts.map((item, index) => ({
+        id: index + 1,
+        kind: 'pubmed',
+        code: `PMID:${item.pmid}`,
+        sourceType: 'verified_online',
+        kbTier: 2,
+        title: item.title,
+        publisher: [item.journal, item.year].filter(Boolean).join(', '),
+        locator: `PMID ${item.pmid}`,
+        url: `https://pubmed.ncbi.nlm.nih.gov/${item.pmid}/`,
+      })),
+    }
+  }
+
   app.post('/api/dx/analyze', requireAiUser, async (request, response) => {
     const input = parseDxRequest(request.body, { maxImageBytes })
     if (input.error) return response.status(400).json({ error: input.error })
-    const { symptoms, image, context, onDevice, language } = input
+    const { symptoms, image, onDevice, language } = input
+    const role = request.aiRole || 'farmer'
+    const json = { responseMimeType: 'application/json' }
 
-    // 1. The device already rejected the photo: final, no AI call.
-    if (image && onDevice.status === 'rejectedInput') {
-      const reason = onDevice.rejectReason || 'not_poultry'
-      logResearch(request, researchRow(input, { guardrail: 'rejected_device', rejectReason: reason }))
-      return response.json({ status: 'rejected', reason, stage: 'device' })
+    // The offline reader always runs: it is the safety net when the AI is slow, busy or wrong.
+    const offline = readSigns(lexicon, symptoms)
+
+    // 0. The device refused the photo: never sent on. The written signs can still be used.
+    let photoIgnored = image && onDevice.status === 'rejectedInput' ? onDevice.rejectReason || 'not_poultry' : null
+    if (photoIgnored && !symptoms) {
+      logResearch(request, researchRow(input, { guardrail: 'rejected_device', rejectReason: photoIgnored }))
+      return response.json(rejected(photoIgnored, 'device'))
     }
+    const photo = photoIgnored ? null : image
 
-    const { index: diseaseIndex, source: diseaseSource } = await getDiseases()
-    const imageResult = onDevice.predictions.length ? evaluateImagePredictions(onDevice.predictions) : null
-    const clinicalMatches = symptoms ? findClinicalMatches(signIndex, symptoms) : []
+    // 1. AI guardrail.
+    let guard = null
+    if (geminiConfigured()) {
+      try {
+        const parts = [{ text: guardPrompt({ symptoms, lexicon, withImage: Boolean(photo) }) }]
+        if (photo) parts.push({ inlineData: { mimeType: photo.mimeType, data: photo.data } })
+        guard = (await askGuard(parts, json, (raw) => readGuard(parseJsonResponse(raw), lexicon))).value
+      } catch (error) {
+        console.warn('[dx] AI guardrail unavailable; using the offline sign reader.', error.message)
+      }
+    }
 
     let imageCheck = null
-    let aiDifferentials = []
-    let observations = []
-    let summary = ''
-    let aiUsed = false
-    const needAi = Boolean(image) || (symptoms && !clinicalMatches.length)
-
-    if (needAi && geminiConfigured()) {
-      const diseaseNames = diseaseIndex.rows.filter((row) => row.slug !== 'healthy').map((row) => row.name_en)
-      const parts = [{ text: buildPrompt({ symptoms, context, language, diseaseNames, withImage: Boolean(image) }) }]
-      if (image) parts.push({ inlineData: { mimeType: image.mimeType, data: image.data } })
-      try {
-        const raw = await geminiGenerate(parts, { responseMimeType: 'application/json' })
-        aiUsed = true
-        const parsed = parseJsonResponse(raw)
-        if (image) imageCheck = parsed?.image_check || null
-        aiDifferentials = Array.isArray(parsed?.differentials) ? parsed.differentials.slice(0, 3) : []
-        observations = Array.isArray(parsed?.observations) ? parsed.observations.filter((item) => typeof item === 'string').map((item) => item.slice(0, 300)).slice(0, 6) : []
-        summary = typeof parsed?.summary === 'string' ? parsed.summary.slice(0, 1200) : ''
-      } catch (error) {
-        if (isGeminiError?.(error)) return sendGeminiError(response, error, 'The AI service could not check this photo. Please try again.')
-        console.error('[dx] AI analysis failed.', error.message)
-        return response.status(502).json({ error: 'The AI service returned an unreadable answer. Please try again.' })
-      }
-    }
-
-    // 2. Relevance guardrail for the photo.
-    let imageAccepted = false
-    if (image) {
-      if (imageCheck) {
-        const decision = decideImageRelevance(imageCheck)
-        if (!decision.accepted) {
-          logResearch(request, researchRow(input, { guardrail: 'rejected_ai', rejectReason: decision.reason, imageCheck: decision, aiUsed }))
-          return response.json({ status: 'rejected', reason: decision.reason, stage: 'ai', imageCheck: { subject: decision.subject, quality: decision.quality } })
-        }
+    if (photo) {
+      if (guard) {
+        const decision = decideImageRelevance(guard.imageCheck)
         imageCheck = { subject: decision.subject, quality: decision.quality, source: 'ai' }
-        imageAccepted = true
-      } else if (imageResult && (imageResult.status === 'disease' || imageResult.status === 'healthy')) {
-        imageCheck = { subject: 'live_bird', quality: 'clear', source: 'on_device' } // AI unavailable: strict on-device guardrail passed
-        imageAccepted = true
+        if (!decision.accepted) photoIgnored = decision.reason
       } else {
-        logResearch(request, researchRow(input, { guardrail: 'rejected_unverified', rejectReason: 'unverified' }))
-        return response.json({ status: 'rejected', reason: 'unverified', stage: 'device' })
+        photoIgnored = 'unverified' // no AI check: the classifier alone must not judge a photo
+      }
+    }
+    const photoOk = Boolean(photo) && !photoIgnored
+
+    // Signs: what the AI understood (any language) + what the offline reader is sure about. A sign
+    // the farmer denied in words is never counted from the text.
+    const denied = new Set(guard?.absentSigns || []) // the AI read the whole sentence, so its "no" wins
+    const absent = [...new Set([...offline.absent, ...denied])]
+    const textSigns = [...new Set([...offline.present.filter((code) => !denied.has(code)), ...(guard?.textSigns || []).filter((code) => !absent.includes(code))])]
+    const imageSigns = photoOk ? guard.imageSigns : []
+    const signs = [...new Set([...textSigns, ...imageSigns])]
+    const read = { present: signs, absent: absent.filter((code) => !signs.includes(code)), mentioned: offline.mentioned }
+    const duck = offline.duck || Boolean(guard?.duck)
+    const context = { ...input.context, ageDays: input.context.ageDays ?? guard?.ageDays ?? null }
+
+    const usableText = signs.length > 0 || read.mentioned.length > 0 || Boolean(guard?.otherSigns.length)
+    if (photoIgnored && !usableText) {
+      const reason = photoIgnored
+      logResearch(request, researchRow(input, { guardrail: guard ? 'rejected_ai' : 'rejected_unverified', rejectReason: reason, imageCheck, aiUsed: Boolean(guard) }))
+      return response.json(rejected(reason, guard ? 'ai' : 'device', imageCheck ? { imageCheck: { subject: imageCheck.subject, quality: imageCheck.quality } } : {}))
+    }
+    if (!photo && guard && !guard.aboutPoultry && !usableText) {
+      logResearch(request, researchRow(input, { guardrail: 'rejected_ai', rejectReason: 'not_poultry', aiUsed: true }))
+      return response.json(rejected('off_topic', 'ai'))
+    }
+
+    // 2. Machine learning, only on an accepted photo.
+    const [{ index: diseaseIndex, source: diseaseSource }, reference] = await Promise.all([getDiseases(), getReference()])
+    const imageResult = photoOk && onDevice.predictions.length ? evaluateImagePredictions(onDevice.predictions) : null
+    const imageSignal = imageResult ? imageModelSignal({ diseaseIndex, imageResult, subject: imageCheck.subject }) : null
+
+    // 3. AI + PoultryMedix database.
+    const clinical = scoreSigns(lexicon, read, { ...context, duck })
+    const candidates = [...new Set([...clinical.slice(0, 4).map((item) => item.slug), ...(imageSignal && imageSignal.slug !== 'healthy' ? [imageSignal.slug] : [])])]
+    let reasoning = null
+    let evidence = []
+    let external = null
+    if (guard && (signs.length || guard.otherSigns.length)) {
+      try {
+        evidence = buildDatabaseEvidence({ reference, passages: await passagesFor(reference, candidates.slice(0, 3)) })
+        const prompt = reasonPrompt({ reference, lexicon, evidence, signs, absent: read.absent, otherSigns: guard.otherSigns, observations: photoOk ? guard.observationsEn : [], context: { ...context, species: duck ? 'duck' : context.species }, imageSignal, candidates, role })
+        reasoning = (await askReason([{ text: prompt }], json, (raw) => readReasoning(parseJsonResponse(raw), { reference, lexicon, evidence, signs, context, duck }))).value
+      } catch (error) {
+        console.warn('[dx] AI reasoning unavailable; using the sign match only.', error.message)
+      }
+    }
+    const decided = decideDifferentials({ diseaseIndex, clinical, imageSignal, ai: reasoning?.differentials || null })
+
+    // 4. Outside the database, from verified references only.
+    const wantsOutside = Boolean(reasoning?.outside) && !decided.some((item) => item.level === 'likely')
+    if (wantsOutside) {
+      try {
+        external = await lookOutside(reasoning.outside, [...signs.map((code) => signLabel(lexicon, code)), ...guard.otherSigns], role)
+      } catch (error) {
+        console.warn('[dx] Verified-reference lookup unavailable.', error.message)
       }
     }
 
-    // 3. Combine.
-    const acceptedImage = imageAccepted && imageResult && (imageResult.status === 'disease' || imageResult.status === 'healthy') ? imageResult : null
-    const differentials = combineDifferentials({ diseaseIndex, clinicalMatches, imageResult: acceptedImage, aiDifferentials })
-    const alerts = biosecurityAlerts({ differentials, text: symptoms })
+    // Without a differential there is nothing to cite: the summary is only advice to describe more.
+    const compact = compactEvidence(evidence, decided.length ? reasoning?.cited || [] : [])
+    const bn = language === 'bn'
+    const labels = (codes) => codes.map((code) => ({ code, en: signLabel(lexicon, code, 'en'), bn: signLabel(lexicon, code, 'bn') }))
+    const differentials = decided.map((item) => {
+      const matched = labels(item.signs)
+      const reasoning_en = compact.renumber(item.reasoning_en)
+      const reasoning_bn = compact.renumber(item.reasoning_bn)
+      return { ...item, matched, matchedSigns: matched.map((sign) => (bn ? sign.bn : sign.en)), reasoning_en, reasoning_bn, reasoning: bn ? reasoning_bn : reasoning_en, evidence: item.evidence.map((id) => compact.map.get(id)).filter(Boolean) }
+    })
+    const alerts = biosecurityAlerts({ differentials, signCodes: signs, clinical })
+    const summary_en = compact.renumber(reasoning?.summaryEn)
+    const summary_bn = compact.renumber(reasoning?.summaryBn)
+    const observations_en = photoOk ? guard.observationsEn : []
+    const observations_bn = photoOk ? guard.observationsBn : []
+    const determined = differentials.some((item) => item.level !== 'less_likely')
+    const askMore = !determined || reasoning?.enough === false || !differentials.some((item) => item.level === 'likely')
+    const aiQuestions = (reasoning?.questionsEn || []).map((en, index) => ({ en, bn: reasoning.questionsBn[index] })).filter((q) => q.en && q.bn)
+    const questions = askMore ? (aiQuestions.length ? aiQuestions : followUpQuestions(lexicon, read)) : []
+
+    const aiUsed = Boolean(guard)
     const logged = await logResearch(request, researchRow(input, {
-      guardrail: image ? 'accepted' : 'no_image',
+      guardrail: !image ? 'no_image' : photoOk ? 'accepted' : guard ? 'rejected_ai' : 'rejected_unverified',
+      rejectReason: photoIgnored,
       imageCheck,
       differentials,
       alerts,
       aiUsed,
     }))
-    const sources = [
-      `PoultryMedix disease reference (${diseaseSource === 'supabase' ? 'Supabase diseases table' : 'offline copy'})`,
-      ...(clinicalMatches.length ? ['Built-in poultry clinical-sign index'] : []),
-      ...(acceptedImage ? [`On-device image model (${MODEL_VERSION}), guardrail passed`] : []),
-      ...(aiUsed ? ['Gemini vision / text triage (unverified AI)'] : []),
-    ]
+    const step = (code, ok, skipped = false) => ({ code, status: skipped ? 'skipped' : ok ? 'done' : 'unavailable' })
     return response.json({
       status: 'ok',
       saved: Boolean(logged),
       logId: logged?.id || null,
-      imageCheck,
-      imageModel: acceptedImage ? { status: acceptedImage.status, top: acceptedImage.top } : imageResult ? { status: imageResult.status } : null,
+      imageCheck: photoOk ? imageCheck : null,
+      photoIgnored,
+      imageModel: imageSignal ? { status: imageSignal.slug === 'healthy' ? 'healthy' : 'disease', slug: imageSignal.slug, top: { disease: imageResult.top.disease, confidence: imageSignal.confidence } } : imageResult ? { status: 'inconclusive' } : null,
+      understood: { language: guard?.language || '', signs: labels(signs), absent: labels(read.absent), other: guard?.otherSigns || [] },
       differentials,
+      determined,
+      external,
+      evidence: compact.evidence,
       alerts,
-      observations,
-      summary,
+      observations: bn ? observations_bn : observations_en,
+      observations_en,
+      observations_bn,
+      summary: bn ? summary_bn : summary_en,
+      summary_en,
+      summary_bn,
+      questions,
       escalate: shouldEscalate({ differentials, alerts }),
-      sources,
+      stages: [
+        step('guard', Boolean(guard)),
+        photoOk && imageResult && !imageSignal ? { code: 'ml', status: 'inconclusive' } : step('ml', Boolean(imageSignal), !photoOk),
+        step('database', true),
+        step('ai', Boolean(reasoning), Boolean(guard) && !signs.length && !guard.otherSigns.length),
+        ...(wantsOutside ? [step('external', Boolean(external))] : []),
+      ],
+      sources: [
+        `PoultryMedix disease reference (${diseaseSource === 'supabase' ? 'Supabase diseases table' : 'offline copy'})`,
+        ...(imageSignal ? [`On-device image model (${MODEL_VERSION}), used only after the AI photo check`] : []),
+        ...(reasoning ? ['AI reasoning over the PoultryMedix database (citations checked)'] : []),
+      ],
       aiUsed,
-      needsAiButUnavailable: needAi && !geminiConfigured(),
+      needsAiButUnavailable: !guard || (signs.length > 0 && !reasoning),
     })
   })
 }

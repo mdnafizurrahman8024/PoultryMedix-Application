@@ -1,5 +1,5 @@
-// Phase 5 golden tests: image relevance guardrail, differentials and biosecurity alerts, and the
-// /api/dx/analyze route with a MOCKED Gemini (no live AI calls — the free-tier quota is untouched).
+// Golden tests for Smart Disease Diagnosis: guardrails, fixed decision rules, biosecurity alerts, and
+// the /api/dx/analyze route with MOCKED AI steps (no live AI calls).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -9,19 +9,29 @@ import express from 'express'
 import {
   biosecurityAlerts,
   buildDiseaseIndex,
-  combineDifferentials,
+  decideDifferentials,
   decideImageRelevance,
   evaluateImagePredictions,
-  findClinicalMatches,
+  imageModelSignal,
   inspectImagePixels,
   shouldEscalate,
 } from '../src/lib/dxPipeline.js'
+import { offlineDiagnosis } from '../src/lib/dxOffline.js'
+import { createVisionEngine } from '../src/lib/visionEngine.js'
+import { readSigns, scoreSigns } from '../src/lib/dxSigns.js'
 import { registerDxRoutes } from '../server/dxRoutes.js'
+import { createModelChain } from '../server/geminiChain.js'
+import { createPubMedAbstracts } from '../server/dxEvidence.js'
+import { dropMedicineSentences, readGuard, tidyBangla } from '../server/dxReason.js'
 
 const root = path.resolve(import.meta.dirname, '..')
-const kb = JSON.parse(fs.readFileSync(path.join(root, 'src/data/knowledgeBaseSnapshot.json'), 'utf8'))
-const signIndex = JSON.parse(fs.readFileSync(path.join(root, 'src/data/poultry-disease-signs.json'), 'utf8'))
+const read = (file) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'))
+const kb = read('src/data/knowledgeBaseSnapshot.json')
+const lexicon = read('src/data/dxSignLexicon.json')
+const bundle = read('src/data/diseaseReferenceSnapshot.json')
+const reference = { library: bundle.sources, diseases: bundle.diseases, source: 'bundle' }
 const diseaseIndex = buildDiseaseIndex(kb.diseases)
+const clinicalFor = (text) => scoreSigns(lexicon, readSigns(lexicon, text))
 
 function rgba(width, height, pixel) {
   const data = new Uint8ClampedArray(width * height * 4)
@@ -68,62 +78,124 @@ test('relevance decision is strict: only clear birds, droppings or necropsy lesi
   }
 })
 
-test('differentials name only diseases in the reference table and carry biosecurity alerts', () => {
-  const clinical = findClinicalMatches(signIndex, 'twisted neck, greenish diarrhea and sudden deaths in the shed')
-  const differentials = combineDifferentials({
-    diseaseIndex,
-    clinicalMatches: clinical,
-    aiDifferentials: [
-      { disease: 'Newcastle Disease (Ranikhet)', support: 'strong', reasoning: 'nervous signs' },
-      { disease: 'Made-up Fever', support: 'strong' },
-      { disease: 'Avian Influenza', support: 'weak' },
-    ],
-  })
-  assert.ok(differentials.every((item) => kb.diseases.some((row) => row.slug === item.slug)))
-  assert.equal(differentials[0].slug, 'newcastle_disease')
-  assert.match(differentials[0].name_bn, /রানীক্ষেত/)
-  assert.ok(!differentials.some((item) => /made-up/i.test(item.name_en)))
-  const alerts = biosecurityAlerts({ differentials, text: 'twisted neck, greenish diarrhea and sudden deaths in the shed' })
-  const codes = alerts.map((item) => item.code)
-  assert.ok(codes.includes('notifiable_suspected'))
-  assert.ok(codes.includes('neurological_signs'))
-  assert.ok(codes.includes('sudden_mortality'))
-  assert.equal(codes.at(-1), 'general_biosecurity')
-  assert.ok(alerts.every((item) => item.message_en && item.message_bn))
-  assert.equal(shouldEscalate({ differentials, alerts }), true)
-  // Bangla signs trigger the same alerts.
+test('decision rules: no single source can make a disease likely', () => {
+  const clinical = clinicalFor('bloody droppings, dull birds, eating less')
+  const ai = (support, signs) => [{ slug: 'coccidiosis', support, signs, reasoning_en: '', reasoning_bn: '', evidence: [1] }]
+  const top = (input) => decideDifferentials({ diseaseIndex, ...input })[0]
+  assert.equal(top({ clinical }).level, 'possible') // no AI: never above possible
+  assert.equal(top({ clinical, ai: ai('strong', ['bloody_droppings', 'dullness']) }).level, 'likely')
+  assert.equal(top({ clinical: clinicalFor('bloody droppings'), ai: ai('strong', ['bloody_droppings']) }).level, 'possible') // one sign
+  assert.equal(top({ clinical, ai: ai('weak', ['bloody_droppings']) }).level, 'less_likely')
+  // Without AI, one shared sign is not enough when a better match explains it and more.
+  const levels = Object.fromEntries(decideDifferentials({ diseaseIndex, clinical: clinicalFor('twisted neck, green diarrhea, sudden deaths') }).map((item) => [item.slug, item.level]))
+  assert.deepEqual([levels.newcastle_disease, levels.avian_influenza, levels.necrotic_enteritis], ['possible', 'possible', 'less_likely'])
+  // Two key signs stay possible even when the AI returns nothing.
+  assert.equal(top({ clinical: clinicalFor('twisted neck and green diarrhea'), ai: [] }).level, 'possible')
+  // The classifier alone names nothing, however confident it is.
+  assert.deepEqual(decideDifferentials({ diseaseIndex, imageSignal: { slug: 'fowlpox', confidence: 0.999 } }), [])
+  assert.deepEqual(decideDifferentials({ diseaseIndex, imageSignal: { slug: 'fowlpox', confidence: 0.999 }, ai: [] }), [])
+})
+
+test('the classifier counts only for photo types it was trained on', () => {
+  const fowlpox = evaluateImagePredictions([{ disease: 'Fowlpox', confidence: 0.99 }, { disease: 'Healthy ', confidence: 0.01 }])
+  assert.equal(imageModelSignal({ diseaseIndex, imageResult: fowlpox, subject: 'live_bird' }).slug, 'fowlpox')
+  assert.equal(imageModelSignal({ diseaseIndex, imageResult: fowlpox, subject: 'droppings' }), null)
+  const gumboro = evaluateImagePredictions([{ disease: 'Gumboro disease Or Infectious Bursal Disease ', confidence: 0.99 }, { disease: 'Healthy ', confidence: 0.01 }])
+  assert.equal(imageModelSignal({ diseaseIndex, imageResult: gumboro, subject: 'live_bird' }), null)
+})
+
+test('every classifier label maps to a reference disease', () => {
+  for (const label of read('public/models/vision/metadata.json').labels) assert.ok(diseaseIndex.resolve(label), label)
+})
+
+test('alerts follow the signs in any language and respect "no"', () => {
+  const codes = (text) => {
+    const signs = readSigns(lexicon, text)
+    return biosecurityAlerts({ signCodes: signs.present, clinical: scoreSigns(lexicon, signs) }).map((item) => item.code)
+  }
+  for (const text of ['twisted neck, greenish diarrhea and sudden deaths in the shed', 'ঘাড় বাঁকা, সবুজ পায়খানা, হঠাৎ মুরগি মারা যাচ্ছে', 'gharh baka, sobuj paykhana, hotat mara jacche']) {
+    const found = codes(text)
+    for (const code of ['notifiable_suspected', 'neurological_signs', 'sudden_mortality']) assert.ok(found.includes(code), `${code}: ${text}`)
+    assert.equal(found.at(-1), 'general_biosecurity')
+  }
+  assert.deepEqual(codes('no sudden deaths, no twisted neck'), ['general_biosecurity'])
   assert.ok(biosecurityAlerts({ text: 'হঠাৎ অনেক মুরগি মারা যাচ্ছে, ঘাড় বাঁকা' }).some((item) => item.code === 'neurological_signs'))
+  assert.equal(shouldEscalate({ alerts: biosecurityAlerts({ signCodes: ['sudden_death'] }) }), true)
 })
 
-test('a rejected or inconclusive image never contributes a score', () => {
-  const inconclusive = evaluateImagePredictions([{ disease: 'Fowlpox', confidence: 0.5 }, { disease: 'Healthy', confidence: 0.5 }])
-  const differentials = combineDifferentials({ diseaseIndex, imageResult: inconclusive })
-  assert.deepEqual(differentials, [])
+test('medicine names and doses are removed from AI text', () => {
+  assert.equal(dropMedicineSentences('Keep litter dry. Give amoxicillin 20 mg per kg. Call a vet.'), 'Keep litter dry. Call a vet.')
+  assert.equal(dropMedicineSentences('লিটার শুকনো রাখুন। এনরোফ্লক্সাসিন দিন। ভেট ডাকুন।'), 'লিটার শুকনো রাখুন। ভেট ডাকুন।')
 })
 
-// ---- Route tests with a mocked Gemini ----
-async function withServer({ gemini, configured = true }, run) {
-  const calls = []
+test('the age in the text is converted by code, not by the AI', () => {
+  const days = (age) => readGuard({ ...GUARD, age }, lexicon).ageDays
+  assert.deepEqual([days({ value: 13, unit: 'weeks' }), days({ value: 20, unit: 'days' }), days({ value: 2, unit: 'months' }), days(null), days({ value: 5, unit: 'years' })], [91, 20, 60, null, null])
+})
+
+test('AI Bangla is tidied: Hindi letters and mixed full stops', () => {
+  assert.equal(tidyBangla('রক্ত-মিশ্রित মল আছে [1].'), 'রক্ত-মিশ্রিত মল আছে [1]।')
+  assert.equal(tidyBangla('ভেট ডাকুন।. ঠিক আছে。'), 'ভেট ডাকুন। ঠিক আছে।')
+})
+
+test('model chain: a slow or failing model is replaced by the next one', async () => {
+  const slow = createModelChain({ models: ['a', 'b'], hedgeMs: 20, generate: (_p, _c, { model }) => (model === 'a' ? new Promise((resolve) => setTimeout(resolve, 500, '"a"')) : Promise.resolve('"b"')) })
+  assert.deepEqual(await slow([], {}, JSON.parse), { value: 'b', model: 'b' })
+  const broken = createModelChain({ models: ['a', 'b'], hedgeMs: 5000, generate: async (_p, _c, { model }) => (model === 'a' ? 'not json' : '1') })
+  assert.equal((await broken([], {}, JSON.parse)).model, 'b')
+  const down = createModelChain({ models: ['a', 'b'], hedgeMs: 5000, generate: async () => { throw new Error('busy') } })
+  await assert.rejects(down([]), /busy/)
+  const stuck = createModelChain({ models: ['a'], totalMs: 30, generate: () => new Promise(() => {}) })
+  await assert.rejects(stuck([]), /in time/)
+})
+
+test('outside references keep only PubMed records that have an abstract', async () => {
+  const abstractsFor = createPubMedAbstracts({
+    pubmedFor: async () => [{ pmid: '11', title: 'A' }, { pmid: '22', title: 'B' }],
+    fetchImpl: async () => new Response('<PubmedArticle><PMID Version="1">11</PMID><AbstractText Label="X">Birds &amp; <i>virus</i></AbstractText></PubmedArticle><PubmedArticle><PMID>22</PMID></PubmedArticle>'),
+  })
+  assert.deepEqual(await abstractsFor({ name_en: 'Marek' }), [{ pmid: '11', title: 'A', abstract: 'Birds & virus' }])
+})
+
+// ---- Route tests with mocked AI steps ----
+const GUARD = { language: 'English', about_poultry_health: true, text_signs: [], image_signs: [], absent_signs: [], other_signs: [] }
+const reasonFor = (...rows) => ({ enough_information: true, differentials: rows, summary_en: 'Fits [1].', summary_bn: 'মিলেছে [1]।' })
+
+async function withServer({ guard = GUARD, reason = reasonFor(), configured = true, abstracts = [] }, run) {
+  const calls = { guard: [], reason: [] }
+  const ask = (name, answers) => {
+    const queue = Array.isArray(answers) ? [...answers] : null
+    return async (parts, _config, parse) => {
+      calls[name].push(parts)
+      const answer = queue ? queue.shift() : answers
+      if (answer instanceof Error) throw answer
+      return { value: parse(JSON.stringify(answer)), model: 'mock' }
+    }
+  }
   const app = express()
   app.use(express.json({ limit: '10mb' }))
   registerDxRoutes(app, {
     requireAiUser: (_request, _response, next) => next(),
-    geminiGenerate: async (parts, options) => {
-      calls.push({ parts, options })
-      return typeof gemini === 'function' ? gemini(parts) : JSON.stringify(gemini)
-    },
+    askGuard: ask('guard', guard),
+    askReason: ask('reason', reason),
     parseJsonResponse: (raw) => JSON.parse(raw),
-    sendGeminiError: (response) => response.status(503).json({ error: 'quota' }),
-    isGeminiError: () => false,
     getDiseases: async () => ({ index: diseaseIndex, source: 'snapshot' }),
-    signIndex,
+    getReference: async () => reference,
+    documentsFor: async () => [],
+    abstractsFor: async () => abstracts,
+    lexicon,
     supabaseUrl: '',
     supabaseAnonKey: '',
     geminiConfigured: () => configured,
     maxImageBytes: 8 * 1024 * 1024,
   })
-  const server = app.listen(0)
-  await new Promise((resolve) => server.once('listening', resolve))
+  // fetch() refuses a few low port numbers ("bad port", all up to 10080), so take a higher one.
+  let server
+  do {
+    server?.close()
+    server = app.listen(0)
+    await new Promise((resolve) => server.once('listening', resolve))
+  } while (server.address().port <= 10080)
   const post = (body) => fetch(`http://127.0.0.1:${server.address().port}/api/dx/analyze`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(async (response) => ({ status: response.status, body: await response.json() }))
   try {
     await run(post, calls)
@@ -134,87 +206,156 @@ async function withServer({ gemini, configured = true }, run) {
 
 const photo = { mimeType: 'image/jpeg', data: Buffer.from('fake-jpeg-bytes').toString('base64') }
 const context = { species: 'broiler', ageDays: 24, flockSize: 1500 }
+const model = (disease, confidence) => ({ status: 'disease', predictions: [{ disease, confidence }, { disease: 'Healthy ', confidence: 1 - confidence }] })
 
-test('route: a device-rejected photo is final and makes no AI call', async () => {
-  await withServer({ gemini: {} }, async (post, calls) => {
-    const result = await post({ image: photo, context, onDevice: { status: 'rejectedInput', rejectReason: 'document' } })
-    assert.equal(result.body.status, 'rejected')
-    assert.equal(result.body.reason, 'document')
-    assert.equal(calls.length, 0)
+test('route: a device-rejected photo without text is final and makes no AI call', async () => {
+  await withServer({}, async (post, calls) => {
+    const { body } = await post({ image: photo, context, onDevice: { status: 'rejectedInput', rejectReason: 'document' } })
+    assert.deepEqual([body.status, body.reason, calls.guard.length], ['rejected', 'document', 0])
   })
 })
 
-test('route: a selfie / random object is rejected with no differentials or scores', async () => {
-  await withServer({ gemini: { image_check: { relevant: false, subject: 'not_poultry', quality: 'clear' }, differentials: [{ disease: 'Fowlpox', support: 'strong' }] } }, async (post, calls) => {
-    const result = await post({ image: photo, text: 'birds coughing', context, onDevice: { status: 'disease', predictions: [{ disease: 'Fowlpox', confidence: 0.93 }, { disease: 'Healthy', confidence: 0.07 }] } })
-    assert.equal(calls.length, 1)
-    assert.equal(result.body.status, 'rejected')
-    assert.equal(result.body.reason, 'not_poultry')
-    assert.equal(result.body.differentials, undefined)
-    assert.ok(!JSON.stringify(result.body).includes('0.93'))
+test('route: the rice-goat photo gives no disease, whatever the classifier says', async () => {
+  await withServer({ guard: { ...GUARD, image_check: { relevant: false, subject: 'not_poultry', quality: 'clear' }, image_signs: ['skin_scabs'] } }, async (post, calls) => {
+    const { body } = await post({ image: photo, context, onDevice: model('Fowlpox', 0.999) })
+    assert.deepEqual([body.status, body.reason, calls.reason.length], ['rejected', 'not_poultry', 0])
+    assert.ok(!/fowlpox|0\.999/i.test(JSON.stringify(body)))
   })
 })
 
-test('route: a blurry bird photo asks for a retake', async () => {
-  await withServer({ gemini: { image_check: { relevant: false, subject: 'live_bird', quality: 'blurry' }, differentials: [] } }, async (post) => {
-    const result = await post({ image: photo, context, onDevice: { status: 'inconclusive', predictions: [] } })
-    assert.equal(result.body.status, 'rejected')
-    assert.equal(result.body.reason, 'unclear_subject')
-  })
-})
-
-test('route: a relevant photo + signs gives table-only differentials, alerts and escalation', async () => {
+test('route: wrong photo + real signs → the photo is ignored and the text is still answered', async () => {
   await withServer({
-    gemini: {
-      image_check: { relevant: true, subject: 'live_bird', quality: 'clear' },
-      observations: ['Twisted neck in two birds'],
-      differentials: [{ disease: 'Newcastle Disease (Ranikhet)', support: 'strong', reasoning: 'torticollis' }, { disease: 'Unknown Plague', support: 'strong' }],
-      summary: 'Nervous signs; confirm with a vet.',
-    },
+    guard: { ...GUARD, image_check: { relevant: false, subject: 'not_poultry', quality: 'clear' }, text_signs: ['bloody_droppings', 'fever', 'low_feed'] },
+    reason: reasonFor({ slug: 'coccidiosis', support: 'strong', signs: ['bloody_droppings', 'low_feed'], reason_en: 'Blood fits [14]. Also [999].', reason_bn: 'রক্ত মেলে [১৪]।' }),
   }, async (post, calls) => {
-    const result = await post({
-      image: photo,
-      text: 'twisted neck and green diarrhea',
-      context,
-      appLanguage: 'en',
-      onDevice: { status: 'disease', predictions: [{ disease: 'Newcastle disease', confidence: 0.88 }, { disease: 'Healthy', confidence: 0.06 }, { disease: 'Fowlpox', confidence: 0.06 }] },
+    const { body } = await post({ image: photo, text: 'my chicken has a red diarrhoea fever and loss of appetite', context, onDevice: model('Fowlpox', 0.999) })
+    assert.equal(body.status, 'ok')
+    assert.equal(body.photoIgnored, 'not_poultry')
+    assert.equal(body.imageCheck, null)
+    assert.equal(body.imageModel, null)
+    assert.ok(!JSON.stringify(body.differentials).includes('fowlpox'))
+    assert.ok(!calls.reason[0][0].text.includes('Photo classifier (weak hint, often wrong): fowlpox'))
+    const top = body.differentials[0]
+    assert.deepEqual([top.slug, top.level], ['coccidiosis', 'likely'])
+    // Citations: the coccidiosis entry is cited and renumbered; the invented [999] is gone.
+    assert.ok(body.evidence.some((item) => /Coccidiosis/.test(item.locator)))
+    assert.ok(!top.reasoning_en.includes('999'))
+    assert.ok(top.reasoning_en && top.reasoning_bn && body.summary_en && body.summary_bn)
+  })
+})
+
+test('route: the AI cannot invent signs, diseases, medicines or species', async () => {
+  await withServer({
+    guard: { ...GUARD, text_signs: ['cough', 'made_up_sign'] },
+    reason: { ...reasonFor(
+      { slug: 'made_up_plague', support: 'strong', signs: ['cough'] },
+      { slug: 'coccidiosis', support: 'strong', signs: ['bloody_droppings'] }, // sign never observed
+      { slug: 'duck_viral_hepatitis', support: 'strong', signs: ['cough'] }, // wrong species
+      { slug: 'infectious_bronchitis', support: 'strong', signs: ['cough'], reason_en: 'Cough fits. Give tylosin 1 g per litre.', reason_bn: 'কাশি মেলে।' },
+    ) },
+  }, async (post) => {
+    const { body } = await post({ text: 'birds coughing', context })
+    assert.deepEqual(body.differentials.filter((item) => item.signals.ai).map((item) => item.slug), ['infectious_bronchitis'])
+    assert.equal(body.differentials[0].level, 'possible')
+    assert.ok(!/tylosin/i.test(JSON.stringify(body)))
+    assert.ok(body.questions.length > 0)
+    assert.deepEqual(body.understood.signs.map((sign) => sign.code), ['cough'])
+  })
+})
+
+test('route: on an accepted photo the classifier supports, and never leads', async () => {
+  const guard = { ...GUARD, image_check: { relevant: true, subject: 'live_bird', quality: 'clear' }, image_signs: ['skin_scabs'], observations_en: ['Scabs on the comb'], observations_bn: ['ঝুঁটিতে গুটি'] }
+  await withServer({ guard, reason: reasonFor({ slug: 'fowlpox', support: 'strong', signs: ['skin_scabs'], reason_en: 'Fits.', reason_bn: 'মেলে।' }) }, async (post) => {
+    const { body } = await post({ image: photo, context, onDevice: model('Fowlpox', 0.97) })
+    assert.deepEqual([body.differentials[0].slug, body.differentials[0].signals.image, body.stages[1].status], ['fowlpox', 0.97, 'done'])
+    assert.equal(body.imageCheck.subject, 'live_bird')
+  })
+  // The photo shows no sign: the classifier's 99.9% names nothing.
+  await withServer({ guard: { ...guard, image_signs: [] } }, async (post) => {
+    const { body } = await post({ image: photo, context, onDevice: model('Fowlpox', 0.999) })
+    assert.deepEqual([body.differentials.length, body.determined], [0, false])
+  })
+})
+
+test('offline: same shape, written signs only, a photo alone is refused', () => {
+  const run = (options) => offlineDiagnosis({ lexicon, diseaseIndex, context, ...options })
+  const result = run({ text: 'রক্ত পায়খানা, ঝিমুনি', language: 'bn', hasPhoto: true })
+  assert.deepEqual([result.differentials[0].slug, result.differentials[0].level, result.photoIgnored], ['coccidiosis', 'possible', 'unverified'])
+  assert.ok(result.differentials.every((item) => item.level !== 'likely'))
+  assert.equal(run({ hasPhoto: true }).reason, 'unverified')
+  assert.deepEqual([run({ text: 'my bird is not healthy' }).determined, run({ text: 'my bird is not healthy' }).questions.length > 0], [false, true])
+})
+
+test('web photo model: same network as the Android app, plain JavaScript', () => {
+  const buffer = fs.readFileSync(path.join(root, 'public/models/vision/ops-weights.bin'))
+  const engine = createVisionEngine(read('public/models/vision/ops.json'), new Float32Array(buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.length)))
+  const result = engine.predict(new Uint8ClampedArray(224 * 224 * 4).fill(127))
+  assert.equal(result.length, 18)
+  assert.ok(Math.abs(result.reduce((sum, item) => sum + item.confidence, 0) - 1) < 1e-4)
+  for (const item of result) assert.ok(diseaseIndex.resolve(item.disease), item.disease)
+})
+
+test('route: a sign the farmer denied is never used', async () => {
+  await withServer({ guard: { ...GUARD, text_signs: ['cough'], absent_signs: ['bloody_droppings'] } }, async (post, calls) => {
+    const { body } = await post({ text: 'রক্ত পায়খানা নেই, কিন্তু কাশি আছে', context, appLanguage: 'bn' })
+    assert.deepEqual(body.understood.absent.map((sign) => sign.code), ['bloody_droppings'])
+    assert.ok(!body.differentials.some((item) => item.slug === 'coccidiosis'))
+    assert.match(calls.reason[0][0].text, /absent: bloody droppings/)
+  })
+})
+
+test('route: text that is not about birds is refused; vague text asks questions', async () => {
+  await withServer({ guard: { ...GUARD, about_poultry_health: false } }, async (post, calls) => {
+    const { body } = await post({ text: 'who won the cricket match' })
+    assert.deepEqual([body.status, body.reason, calls.reason.length], ['rejected', 'off_topic', 0])
+  })
+  await withServer({}, async (post, calls) => {
+    const { body } = await post({ text: 'my bird is not healthy' })
+    assert.deepEqual([body.status, body.differentials.length, body.determined, calls.reason.length], ['ok', 0, false, 0])
+    assert.ok(body.questions.length > 0 && body.questions.every((q) => q.en && q.bn))
+  })
+})
+
+test('route: AI down → sign match only, never above possible, photo never judged', async () => {
+  for (const options of [{ configured: false }, { guard: new Error('busy') }]) {
+    await withServer(options, async (post) => {
+      const text = await post({ text: 'রক্ত পায়খানা, ঝিমুনি, খাবার খায় না', image: photo, context, onDevice: model('Fowlpox', 0.99) })
+      assert.equal(text.body.differentials[0].slug, 'coccidiosis')
+      assert.ok(text.body.differentials.every((item) => item.level !== 'likely' && item.slug !== 'fowlpox'))
+      assert.equal(text.body.photoIgnored, 'unverified')
+      assert.equal(text.body.needsAiButUnavailable, true)
+      const only = await post({ image: photo, context, onDevice: model('Fowlpox', 0.99) })
+      assert.deepEqual([only.body.status, only.body.reason], ['rejected', 'unverified'])
     })
-    assert.equal(calls.length, 1)
-    assert.equal(calls[0].parts.length, 2) // prompt + photo
-    assert.equal(result.body.status, 'ok')
-    assert.equal(result.body.imageCheck.source, 'ai')
-    assert.equal(result.body.differentials[0].slug, 'newcastle_disease')
-    assert.ok(result.body.differentials[0].signals.image > 0.8)
-    assert.ok(!result.body.differentials.some((item) => /plague/i.test(item.name_en)))
-    assert.ok(result.body.alerts.some((item) => item.code === 'notifiable_suspected'))
-    assert.equal(result.body.escalate, true)
+  }
+  await withServer({ guard: { ...GUARD, text_signs: ['twisted_neck', 'green_droppings'] }, reason: new Error('busy') }, async (post) => {
+    const { body } = await post({ text: 'twisted neck and green diarrhea', context })
+    assert.ok(body.alerts.some((item) => item.code === 'notifiable_suspected'))
+    assert.equal(body.escalate, true)
+    assert.equal(body.stages.find((item) => item.code === 'ai').status, 'unavailable')
   })
 })
 
-test('route: symptoms that match the sign index need no AI call', async () => {
-  await withServer({ gemini: () => { throw new Error('should not be called') } }, async (post, calls) => {
-    const result = await post({ text: 'bloody droppings, ruffled feathers and weight loss', context })
-    assert.equal(calls.length, 0)
-    assert.equal(result.body.status, 'ok')
-    assert.equal(result.body.differentials[0].slug, 'coccidiosis')
+test('route: a disease outside the database needs verified references', async () => {
+  const options = {
+    guard: { ...GUARD, other_signs: ['one leg forward, one leg back', 'grey eyes'] },
+    abstracts: [{ pmid: '123', title: 'Marek disease review', journal: 'Avian Pathol', year: '2020', abstract: 'Text' }],
+  }
+  const outside = { ...reasonFor(), outside: { name_en: "Marek's disease", name_bn: 'মারেক্স রোগ' } }
+  await withServer({ ...options, reason: [outside, { supported: true, summary_en: 'It is a herpesvirus disease [1].', summary_bn: 'এটি হার্পিসভাইরাস রোগ [১]।' }] }, async (post) => {
+    const { body } = await post({ text: 'one leg forward one leg back, grey eyes', context })
+    assert.equal(body.differentials.length, 0)
+    assert.equal(body.external.name_bn, 'মারেক্স রোগ')
+    assert.equal(body.external.evidence[0].url, 'https://pubmed.ncbi.nlm.nih.gov/123/')
   })
-})
-
-test('route: without the AI service a photo counts only if the device guardrail accepted it', async () => {
-  await withServer({ gemini: {}, configured: false }, async (post, calls) => {
-    const unverified = await post({ image: photo, context, onDevice: { status: 'inconclusive', predictions: [{ disease: 'Fowlpox', confidence: 0.5 }, { disease: 'Healthy', confidence: 0.5 }] } })
-    assert.equal(unverified.body.status, 'rejected')
-    assert.equal(unverified.body.reason, 'unverified')
-    const accepted = await post({ image: photo, context, onDevice: { status: 'disease', predictions: [{ disease: 'Fowlpox', confidence: 0.9 }, { disease: 'Healthy', confidence: 0.1 }] } })
-    assert.equal(accepted.body.status, 'ok')
-    assert.equal(accepted.body.imageCheck.source, 'on_device')
-    assert.equal(accepted.body.differentials[0].slug, 'fowlpox')
-    assert.equal(calls.length, 0)
+  // Uncited or unsupported explanations are not shown.
+  await withServer({ ...options, reason: [outside, { supported: true, summary_en: 'Trust me.', summary_bn: 'বিশ্বাস করুন।' }] }, async (post) => {
+    assert.equal((await post({ text: 'one leg forward one leg back, grey eyes', context })).body.external, null)
   })
 })
 
 test('route: input validation', async () => {
-  await withServer({ gemini: {} }, async (post) => {
+  await withServer({}, async (post) => {
     assert.equal((await post({})).status, 400)
     assert.equal((await post({ image: { mimeType: 'application/pdf', data: 'AAAA' } })).status, 400)
   })

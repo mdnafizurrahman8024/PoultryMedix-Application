@@ -107,6 +107,31 @@ export function createPubMedLookup({ fetchImpl = fetch } = {}) {
   }
 }
 
+const decodeXml = (value) => value.replace(/<[^>]+>/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim()
+
+/** PubMed reviews with their abstracts, for a disease that is not in the PoultryMedix database. */
+export function createPubMedAbstracts({ pubmedFor, fetchImpl = fetch }) {
+  return async function abstractsFor(disease) {
+    const records = await pubmedFor(`outside:${disease.name_en.toLowerCase()}`, { name_en: disease.name_en, aliases: [] })
+    if (!records.length) return []
+    try {
+      const params = new URLSearchParams({ db: 'pubmed', retmode: 'xml', tool: 'poultrymedix', id: records.map((item) => item.pmid).join(',') })
+      const response = await fetchImpl(`${EUTILS}/efetch.fcgi?${params}`, { signal: AbortSignal.timeout(8000) })
+      if (!response.ok) throw new Error(`efetch ${response.status}`)
+      const abstracts = new Map()
+      for (const article of (await response.text()).split('<PubmedArticle>').slice(1)) {
+        const pmid = article.match(/<PMID[^>]*>(\d+)<\/PMID>/)?.[1]
+        const abstract = [...article.matchAll(/<AbstractText[^>]*>([\s\S]*?)<\/AbstractText>/g)].map((match) => decodeXml(match[1])).join(' ')
+        if (pmid && abstract) abstracts.set(pmid, abstract.slice(0, 2500))
+      }
+      return records.filter((item) => abstracts.has(item.pmid)).map((item) => ({ ...item, abstract: abstracts.get(item.pmid) }))
+    } catch (error) {
+      console.warn('[dx-evidence] PubMed abstracts unavailable.', error.message)
+      return []
+    }
+  }
+}
+
 /**
  * Passages from the ingested tier-2 sources that name the disease (lexical, no AI call). The
  * PoultryMedix Reference Book is already the structured reference, so its passages are skipped here;

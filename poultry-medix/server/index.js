@@ -7,7 +7,8 @@ import { registerPaymentRoutes } from './paymentGateway.js'
 import { createKnowledgeBaseLoader } from './rxKnowledgeBase.js'
 import { registerRxRoutes } from './rxRoutes.js'
 import { createDiseaseLoader, registerDxRoutes } from './dxRoutes.js'
-import { createDocumentSearch, createPubMedLookup, createReferenceLoader, registerDxEvidenceRoutes } from './dxEvidence.js'
+import { createDocumentSearch, createPubMedAbstracts, createPubMedLookup, createReferenceLoader, registerDxEvidenceRoutes } from './dxEvidence.js'
+import { createModelChain } from './geminiChain.js'
 import fs from 'node:fs'
 import { createLocalTestBypass, registerLocalTestRoutes } from './localTestBypass.js'
 import { registerMfsBodyLimits, registerMfsRoutes } from './mfsRoutes.js'
@@ -31,6 +32,11 @@ const port = Number(process.env.PORT || 8787)
 const isDevelopment = process.env.NODE_ENV === 'development'
 const geminiKey = process.env.GEMINI_API_KEY
 const geminiModel = process.env.GEMINI_MODEL || 'gemini-3.8-flash'
+// Smart Diagnosis must answer while the farmer waits: the guardrail uses fast models, the reasoning
+// starts on the main model and falls back to a fast one when it is slow or busy.
+const modelList = (value, fallback) => (value ? value.split(',').map((item) => item.trim()).filter(Boolean) : fallback)
+const dxGuardModels = modelList(process.env.GEMINI_DX_GUARD_MODELS, ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'])
+const dxReasonModels = modelList(process.env.GEMINI_DX_REASON_MODELS, [geminiModel, 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'])
 const geminiEmbeddingModel = process.env.GEMINI_EMBEDDING_MODEL || 'gemini-embedding-001'
 const geminiBaseUrl = 'https://generativelanguage.googleapis.com/v1beta'
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
@@ -66,7 +72,11 @@ const veterinarySystemPrompt = [
 app.disable('x-powered-by')
 // The MFS SMS webhook gets its own 16 KB body limit; it must be registered before the general parser.
 registerMfsBodyLimits(app)
-app.use(express.json({ limit: '22mb', strict: true }))
+// Photos come only from signed-in users, so a request without a token may not make a public server
+// read a large body into memory (the token itself is checked later, per route).
+const parseLargeJson = express.json({ limit: '22mb', strict: true })
+const parseSmallJson = express.json({ limit: '256kb', strict: true })
+app.use((request, response, next) => (isDevelopment || request.get('authorization') ? parseLargeJson : parseSmallJson)(request, response, next))
 registerPaymentRoutes(app)
 
 app.get('/api/health', (_request, response) => {
@@ -229,11 +239,11 @@ class GeminiError extends Error {
   }
 }
 
-async function geminiGenerate(parts, generationConfig = {}, { timeoutMs = 90_000 } = {}) {
+async function geminiGenerate(parts, generationConfig = {}, { timeoutMs = 90_000, model = geminiModel } = {}) {
   let lastError
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      const geminiResponse = await fetch(`${geminiBaseUrl}/models/${geminiModel}:generateContent`, {
+      const geminiResponse = await fetch(`${geminiBaseUrl}/models/${model}:generateContent`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-goog-api-key': geminiKey },
         body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { temperature: 0, ...generationConfig } }),
@@ -498,19 +508,28 @@ const mfsPayments = registerMfsRoutes(app, {
   isDevelopment,
 })
 
-// Phase 5 — Smart Disease Diagnosis (image relevance guardrail + differentials + research log).
+// Smart Disease Diagnosis: AI guardrail → on-device ML → AI + PoultryMedix database → verified references.
+const getReference = createReferenceLoader({
+  supabaseUrl,
+  supabaseAnonKey,
+  bundlePath: path.join(projectRoot, 'src', 'data', 'diseaseReferenceSnapshot.json'),
+})
+const pubmedFor = createPubMedLookup()
+const documentsFor = createDocumentSearch({ supabaseUrl, supabaseAnonKey })
 registerDxRoutes(app, {
   requireAiUser,
-  geminiGenerate,
+  askGuard: createModelChain({ generate: geminiGenerate, models: dxGuardModels, hedgeMs: 7_000, timeoutMs: 22_000, totalMs: 25_000 }),
+  askReason: createModelChain({ generate: geminiGenerate, models: dxReasonModels, hedgeMs: 12_000, timeoutMs: 32_000, totalMs: 34_000 }),
   parseJsonResponse,
-  sendGeminiError,
-  isGeminiError: (error) => error instanceof GeminiError,
   getDiseases: createDiseaseLoader({
     supabaseUrl,
     supabaseAnonKey,
     snapshotPath: path.join(projectRoot, 'src', 'data', 'knowledgeBaseSnapshot.json'),
   }),
-  signIndex: JSON.parse(fs.readFileSync(path.join(projectRoot, 'src', 'data', 'poultry-disease-signs.json'), 'utf8')),
+  getReference,
+  documentsFor,
+  abstractsFor: createPubMedAbstracts({ pubmedFor }),
+  lexicon: JSON.parse(fs.readFileSync(path.join(projectRoot, 'src', 'data', 'dxSignLexicon.json'), 'utf8')),
   supabaseUrl,
   supabaseAnonKey,
   maxImageBytes: maxFileBytes,
@@ -526,13 +545,9 @@ registerDxEvidenceRoutes(app, {
   parseJsonResponse,
   sendGeminiError,
   isGeminiError: (error) => error instanceof GeminiError,
-  getReference: createReferenceLoader({
-    supabaseUrl,
-    supabaseAnonKey,
-    bundlePath: path.join(projectRoot, 'src', 'data', 'diseaseReferenceSnapshot.json'),
-  }),
-  pubmedFor: createPubMedLookup(),
-  documentsFor: createDocumentSearch({ supabaseUrl, supabaseAnonKey }),
+  getReference,
+  pubmedFor,
+  documentsFor,
   geminiConfigured: () => Boolean(geminiKey),
 })
 
@@ -622,6 +637,7 @@ app.post('/api/diagnose', requireAiUser, async (request, response) => {
       structuredMode
         ? 'This is text-only symptom analysis. Return JSON only in this exact shape: {"predictions":[{"disease":"name","clinical_sign_match":0}],"differential_diagnosis":"brief cautious summary"}. Include up to three differential possibilities supported by the supplied reference context and symptoms. clinical_sign_match is an approximate symptom-to-reference match score from 0 to 100, not a calibrated probability. If evidence is insufficient, return an empty predictions array and say so.'
         : 'Use short sections: What I notice, Possible concerns, Recommended next steps, Urgency.',
+      'If a photo is attached, first check what it shows. If it is not a clear photo of poultry, droppings or an opened bird, say that the photo cannot be used and never name a disease from it. If it is clear, describe only what is visible.',
       'When a prescription is attached, transcribe and summarize only what is legible; do not validate, alter, or recommend the prescription.',
       `Farmer observations and question:\n${text || '(No additional typed symptoms.)'}`,
       visualResult

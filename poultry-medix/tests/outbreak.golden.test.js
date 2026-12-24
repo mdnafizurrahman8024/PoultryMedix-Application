@@ -39,7 +39,7 @@ test('escalation report: flock facts and suspicions only, never personal data', 
   assert.doesNotMatch(en, /Rahim|01700000000/)
   const bn = buildEscalationReport({ result, context, language: 'bn', date: day })
   assert.match(bn, /তারিখ: ২০২৬-১২-১৪/)
-  assert.match(bn, /রানীক্ষেত \(সম্ভাব্য\)/)
+  assert.match(bn, /রানীক্ষেত \(সম্ভাবনা বেশি\)/)
   assert.match(bn, /২৮ দিন বয়স/)
 })
 

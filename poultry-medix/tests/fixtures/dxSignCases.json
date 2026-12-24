@@ -1,0 +1,19 @@
+[
+ {"text": "my chicken has a red diarrhoea fever and loss of appetite", "present": ["bloody_droppings", "fever", "low_feed"], "top": "coccidiosis"},
+ {"text": "bloody diarrhea and weight loss", "present": ["bloody_droppings", "weight_loss"], "top": "coccidiosis"},
+ {"text": "রক্ত পায়খানা, ঝিমুনি, খাবার খায় না", "present": ["bloody_droppings", "dullness", "low_feed"], "top": "coccidiosis"},
+ {"text": "murgir rokto paykhana hocche, jhimay, khabar khay na", "present": ["bloody_droppings", "dullness", "low_feed"], "top": "coccidiosis"},
+ {"text": "my bird is not healthy", "present": [], "top": null},
+ {"text": "my chicken laid this kind of dropping tell me the disease", "present": [], "top": null},
+ {"text": "droppings are normal and red eyes", "present": [], "top": null},
+ {"text": "no bloody droppings, only coughing and sneezing", "present": ["cough", "sneeze"], "notPresent": ["bloody_droppings"], "top": "infectious_bronchitis"},
+ {"text": "রক্ত পায়খানা নেই, কিন্তু কাশি আর হাঁচি আছে", "present": ["cough", "sneeze"], "notPresent": ["bloody_droppings"], "top": "infectious_bronchitis"},
+ {"text": "gumboro vaccine given last week, now birds coughing", "present": ["cough"], "notMentioned": ["infectious_bursal_disease"], "top": "infectious_bronchitis"},
+ {"text": "ঘাড় বাঁকা, সবুজ পায়খানা, হঠাৎ অনেক মুরগি মারা যাচ্ছে", "present": ["twisted_neck", "green_droppings", "sudden_death", "high_mortality"], "anyTop": true, "among": ["newcastle_disease", "avian_influenza"]},
+ {"text": "gharh baka, sobuj paykhana", "present": ["twisted_neck", "green_droppings"], "top": "newcastle_disease"},
+ {"text": "সাদা চুনের মতো পায়খানা, পালক উসকোখুসকো, কাঁপুনি", "present": ["white_droppings", "ruffled_feathers", "tremor_circling"], "top": "infectious_bursal_disease"},
+ {"text": "scabs on the comb and yellow patches in the mouth", "present": ["skin_scabs", "mouth_plaques"], "top": "fowlpox"},
+ {"text": "swollen foot pad and limping", "present": ["footpad_swelling", "lameness"], "top": "bumblefoot"},
+ {"text": "মুখ ফোলা, নাক দিয়ে দুর্গন্ধ পানি পড়ছে", "present": ["swollen_face", "foul_nasal_discharge"], "top": "infectious_coryza"},
+ {"text": "birds are not eating and egg production dropped", "present": ["low_feed", "egg_drop"], "anyTop": true}
+]

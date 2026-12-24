@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from './lib/supabase.js'
 import { isLocalDevGuestAllowed, requestSignIn } from './lib/devAccess.js'
-import { runMultimodalDiagnosis, classifyPoultryImage } from './lib/ai.js'
+import { askAboutFiles } from './lib/ai.js'
 import { sendChatMessage, getPoliteExhaustionMessage } from './lib/aiServiceAdapter.js'
 import { useLanguage } from './context/useLanguage.js'
 import Icon from './components/Icon.jsx'
@@ -433,36 +433,19 @@ export default function AIChat() {
         .join('\n')
 
       let result = null
-      let visualResult = null
-
-      // If user queued an image, run edge Teachable Machine vision analysis on-device
-      const imageFile = queuedFiles.find((file) => file.type?.startsWith('image/'))
-      if (imageFile) {
-        try {
-          visualResult = await classifyPoultryImage(imageFile)
-          console.info('[chat] On-device image classification received:', visualResult)
-        } catch (visionError) {
-          console.warn('[chat] On-device image model classification note:', visionError?.message)
-        }
-      }
-
       if (queuedFiles.length > 0) {
         try {
           const contextualQuestion = transcript
             ? `${t('chatHistoryContext')}\n${transcript}\nFarmer: ${question || t('attachedFilesOnly')}`
             : question
 
-          result = await runMultimodalDiagnosis({
+          result = await askAboutFiles({
             text: contextualQuestion,
             files: queuedFiles,
             accessToken,
             userRole,
             appLanguage: language,
-            onModelWarning: () => {},
           })
-          if (result?.visualResult) {
-            visualResult = result.visualResult
-          }
         } catch (diagError) {
           console.warn('[chat] Multimodal diagnostics fallback to AI engine:', diagError?.message)
         }
@@ -476,14 +459,13 @@ export default function AIChat() {
 
         conversationMessages.push({
           role: 'user',
-          content: question || (visualResult ? `Attached flock image: ${imageFile?.name || 'Photo'}` : t('attachedFilesOnly')),
+          content: question || t('attachedFilesOnly'),
         })
 
         result = await sendChatMessage({
           messages: conversationMessages,
           language,
           contextPrompt: transcript,
-          visualResult,
           accessToken,
         })
       }
@@ -496,7 +478,6 @@ export default function AIChat() {
         text: result.answer,
         sourceQuery: question,
         sources: verifiedSources,
-        visualResult: result.visualResult || visualResult || null,
       }
       saveChatResponse(question, queuedFiles, assistantMessage)
       setMessages((previous) => [...previous, {
@@ -634,33 +615,6 @@ export default function AIChat() {
             <p>{item.text}</p>
             {item.files?.length > 0 && <div className="chat-message-files">{item.files.map((name) => <span key={name}><Icon name="file" size={12} />{name}</span>)}</div>}
             {item.role === 'assistant' && <>
-              {item.visualResult && (
-                <div style={{ marginBottom: '6px' }}>
-                  <span className="chat-visual-result" style={{ display: 'inline-block', marginBottom: '4px' }}>
-                    {t('visualClassification')}: <strong>{item.visualResult.label}</strong> ({Math.round(item.visualResult.confidence * 100)}%)
-                  </span>
-                  {item.visualResult.predictions?.length > 1 && (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '2px' }}>
-                      {item.visualResult.predictions.slice(0, 4).map((pred) => (
-                        <span
-                          key={pred.disease}
-                          style={{
-                            fontSize: '10px',
-                            fontWeight: 600,
-                            padding: '2px 6px',
-                            borderRadius: '6px',
-                            background: pred.disease === item.visualResult.label ? '#dcfce7' : '#f1f5f9',
-                            color: pred.disease === item.visualResult.label ? '#166534' : '#64748b',
-                            border: '1px solid rgba(0,0,0,0.06)',
-                          }}
-                        >
-                          {pred.disease}: {typeof pred.confidence === 'number' ? `${(pred.confidence * 100).toFixed(1)}%` : pred.percentage}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
               {item.sources?.length > 0 && (
                 <div className="chat-source-section" style={{ marginTop: '8px', paddingTop: '6px', borderTop: '1px solid rgba(0,0,0,0.06)' }}>
                   <span className="source-badge"><Icon name="book" size={12} />{t('sourceReference')}</span>
@@ -711,7 +665,7 @@ export default function AIChat() {
               </aside>
               <EthicalCareBar
                 compact
-                prefillConcern={[item.visualResult?.label, item.sourceQuery].filter(Boolean).join(' — ')}
+                prefillConcern={item.sourceQuery || ''}
                 onBeforeAction={() => {
                   setOpen(false)
                   setExpanded(false)

@@ -12,7 +12,7 @@ export const MIN_REPORTERS = 3
 
 const LEVEL_LABEL = {
   en: { likely: 'Likely', possible: 'Possible', less_likely: 'Less likely' },
-  bn: { likely: 'সম্ভাব্য', possible: 'সম্ভব', less_likely: 'কম সম্ভাব্য' },
+  bn: { likely: 'সম্ভাবনা বেশি', possible: 'সম্ভাব্য', less_likely: 'সম্ভাবনা কম' },
 }
 
 const toBn = (text) => String(text).replace(/\d/g, (digit) => '০১২৩৪৫৬৭৮৯'[digit])

@@ -7750,7 +7750,21 @@ html[data-theme="dark"] .pmx-care-tabs button.is-active {
 .dx-escalate { margin-top: 10px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 0.86rem; }
 .dx-escalate.is-urgent { padding: 10px 12px; border-radius: 10px; background: #fdecec; color: #8a1c1c; font-weight: 600; }
 .dx-escalate .diagnosis-submit { margin: 0; }
-.dx-sources { margin: 10px 0 0; font-size: 0.74rem; color: #6b7883; }
+.dx-understood, .dx-questions, .dx-external { display: grid; gap: 6px; margin: 10px 0; padding: 10px 12px; border: 1px solid #dbe7df; border-radius: 10px; background: #f7fbf8; font-size: 0.86rem; line-height: 1.55; }
+.dx-understood h5, .dx-understood p, .dx-questions h5, .dx-external h5, .dx-external p { margin: 0; }
+.dx-understood small { color: #4d5b67; }
+.dx-questions ul { margin: 0; padding-left: 18px; }
+.dx-external { border-color: #e6d3a3; background: #fffaf0; }
+.dx-evidence { margin: 6px 0 0; padding-left: 22px; font-size: 0.8rem; line-height: 1.6; overflow-wrap: anywhere; }
+.dx-stages ol { list-style: none; margin: 6px 0 0; padding: 0; font-size: 0.8rem; }
+.dx-stages li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-top: 1px solid #e8eef2; }
+.dx-stages li strong { text-align: right; color: #5b6872; }
+.dx-stages li.is-done strong { color: #1f6b3a; }
+.dx-stages li.is-unavailable strong { color: #9a5b00; }
+.dx-compared { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 0.84rem; }
+.dx-compared li { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.dx-compared small { display: block; color: #4d5b67; line-height: 1.45; }
+.dx-compared .dx-level { flex-shrink: 0; }
 .dx-reference { margin-top: 8px; border-top: 1px dashed #d6dee5; padding-top: 6px; }
 .dx-reference > summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 0.82rem; font-weight: 600; color: #1d5f8a; list-style: none; min-height: 32px; }
 .dx-reference > summary::-webkit-details-marker { display: none; }
@@ -7792,7 +7806,7 @@ html[data-theme="dark"] .pmx-care-tabs button.is-active {
 .dark .dx-reference-narrative { background: #22303c; }
 .dark .dx-rejection { background: #2a2210; border-color: #5c4a1e; color: #f3e2b4; }
 .dark .dx-result { background: #1d2731; border-color: #33424f; color: #e5edf3; }
-.dark .dx-result h5, .dark .dx-name-en, .dark .dx-sources, .dark .dx-differential small { color: #a9b7c3; }
+.dark .dx-result h5, .dark .dx-name-en, .dark .dx-differential small { color: #a9b7c3; }
 .dark .dx-differential { border-color: #33424f; }
 .dark .dx-signals span, .dark .dx-level { background: #26333f; color: #d5e0e8; }
 .dark .dx-level.is-likely { background: #3a1616; color: #f6c9c9; }
@@ -7800,6 +7814,11 @@ html[data-theme="dark"] .pmx-care-tabs button.is-active {
 .dark .dx-disclaimer { background: #14222f; color: #cfe0ef; }
 .dark .dx-escalate.is-urgent { background: #3a1616; color: #f6c9c9; }
 .dark .dx-image-check { color: #8fd5a6; }
+.dark .dx-understood, .dark .dx-questions { background: #16241d; border-color: #2c4437; }
+.dark .dx-external { background: #2a2413; border-color: #54461f; }
+.dark .dx-understood small, .dark .dx-compared small, .dark .dx-stages li strong { color: #a9b7c3; }
+.dark .dx-stages li { border-color: #33424f; }
+.dark .dx-stages li.is-done strong { color: #8fd5a6; }
 
 /* Phase 7: one-tap outbreak report */
 .dx-report { margin-top: 12px; padding: 12px 14px; border: 1px solid #d6e4dc; border-radius: 12px; background: #f7fbf8; }

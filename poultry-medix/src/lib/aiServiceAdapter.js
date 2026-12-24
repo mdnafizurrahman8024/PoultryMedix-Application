@@ -90,28 +90,23 @@ export async function postToAiGateway(path, body, { accessToken } = {}) {
 }
 
 /**
- * Sends the latest chat question (plus recent history and any on-device image signal) to /api/chat.
+ * Sends the latest chat question (plus recent history) to /api/chat.
  */
 export async function sendChatMessage({
   messages = [],
   language = 'en',
   contextPrompt = '',
-  visualResult = null,
   accessToken = '',
 }) {
   const latestMessage = String(messages[messages.length - 1]?.content || '').trim()
-  const visualNote = visualResult
-    ? `\n\n[On-device image classifier, unverified: ${visualResult.label} (${Math.round((visualResult.confidence || 0) * 100)}%)]`
-    : ''
   const result = await postToAiGateway('/api/chat', {
-    text: `${latestMessage}${visualNote}`.slice(0, 12_000) || 'Poultry health question',
+    text: latestMessage.slice(0, 12_000) || 'Poultry health question',
     history: String(contextPrompt || '').slice(-6000),
     appLanguage: language,
   }, { accessToken })
   return {
     answer: result.answer,
     sources: Array.isArray(result.sources) ? result.sources : [],
-    visualResult,
   }
 }
 

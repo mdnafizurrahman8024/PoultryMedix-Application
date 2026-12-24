@@ -5,36 +5,79 @@ import { buildEscalationReport, DLS_HELPLINE, helplineHref, smsHref } from '../l
 import { requestUloDirectoryModal } from '../lib/uloDirectory.js'
 import DiseaseReferenceCard from './DiseaseReferenceCard.jsx'
 
-const pct = (value) => `${Math.round(Math.max(0, Math.min(1, value)) * 100)}%`
 const toBn = (text) => String(text).replace(/\d/g, (digit) => '০১২৩৪৫৬৭৮৯'[digit])
+// Citation markers use the same digits as the numbered source list.
+const cite = (text, bn) => (bn ? String(text || '').replace(/\[[\d,\s]+\]/g, (marker) => toBn(marker)) : text || '')
 
-/** Polite EN/BN rejection of a photo that is not a usable poultry photo, with photo tips. No scores. */
+/** Polite EN/BN refusal of a photo (with photo tips) or of text that is not about birds. No scores. */
 export function DxImageRejection({ reason, t, onRemovePhoto }) {
+  const aboutText = reason === 'off_topic'
   return (
     <section className="dx-rejection" role="alert" aria-labelledby="dx-rejection-title">
       <div className="dx-rejection-head">
-        <Icon name="image" size={18} />
-        <h4 id="dx-rejection-title">{t('dxRejectTitle')}</h4>
+        <Icon name={aboutText ? 'message' : 'image'} size={18} />
+        <h4 id="dx-rejection-title">{t(aboutText ? 'dxRejectTextTitle' : 'dxRejectTitle')}</h4>
       </div>
-      <p>{t(`dxReject_${reason}`)}</p>
-      <p className="dx-rejection-next">{t('dxRejectNext')}</p>
-      <details className="dx-photo-tips" open>
-        <summary>{t('dxPhotoTipsTitle')}</summary>
-        <ul>
-          {['1', '2', '3', '4'].map((n) => <li key={n}>{t(`dxPhotoTip${n}`)}</li>)}
-        </ul>
-      </details>
-      {onRemovePhoto && (
+      <p>{t(`dxReject_${reason}`)}{!aboutText && ` ${t('dxRejectNoResult')}`}</p>
+      <p className="dx-rejection-next">{t(aboutText ? 'dxRejectTextNext' : 'dxRejectNext')}</p>
+      {!aboutText && reason !== 'unverified' && (
+        <details className="dx-photo-tips" open>
+          <summary>{t('dxPhotoTipsTitle')}</summary>
+          <ul>
+            {['1', '2', '3', '4'].map((n) => <li key={n}>{t(`dxPhotoTip${n}`)}</li>)}
+          </ul>
+        </details>
+      )}
+      {!aboutText && onRemovePhoto && (
         <button type="button" className="diagnosis-reset" onClick={onRemovePhoto}>{t('dxRemovePhoto')}</button>
       )}
     </section>
   )
 }
 
+/** What really ran for this result: AI check → photo model → database → AI reasoning → studies. */
+export function DxStages({ stages = [], t }) {
+  if (!stages.length) return null
+  return (
+    <details className="dx-notes-fold dx-stages">
+      <summary>{t('dxStagesTitle')}</summary>
+      <ol>
+        {stages.map((stage) => (
+          <li key={stage.code} className={`is-${stage.status}`}>
+            <span>{t(`dxStage_${stage.code}`)}</span>
+            <strong>{t(`dxStageStatus_${stage.status}`)}</strong>
+          </li>
+        ))}
+      </ol>
+    </details>
+  )
+}
+
+function DxEvidenceList({ evidence, t, bn }) {
+  if (!evidence?.length) return null
+  return (
+    <details className="dx-notes-fold">
+      <summary>{t('dxEvidenceTitle', { count: bn ? toBn(evidence.length) : evidence.length })}</summary>
+      <ol className="dx-evidence">
+        {evidence.map((item) => {
+          const title = item.kind === 'reference' ? t('dxEvidenceBook') : item.title
+          const place = item.kind === 'pubmed' ? [item.publisher, item.locator] : [item.locator]
+          return (
+            <li key={item.id} value={item.id}>
+              {item.url ? <a href={item.url} target="_blank" rel="noopener noreferrer">{title}</a> : title}
+              {place.filter(Boolean).length > 0 && <span> · {place.filter(Boolean).join(' · ')}</span>}
+            </li>
+          )
+        })}
+      </ol>
+    </details>
+  )
+}
+
 /**
- * Phase 5 result: photo check, differentials from the reference table (match level + which signals
- * support it), biosecurity alerts, AI notes, the vet disclaimer and one-tap escalation. Phase 6 adds a
- * grounded reference with numbered sources under each differential.
+ * Smart Diagnosis result: what was understood, possible diseases (match level only, never a
+ * percentage), or "can't tell yet" with questions; a disease outside the book only with published
+ * studies; alerts, sources, the vet disclaimer and one-tap escalation.
  */
 export default function DxResultPanel({ result, t, language, onEscalate, symptoms = '', userRole = 'farmer', hideConsult = false }) {
   const [reported, setReported] = useState('')
@@ -46,71 +89,86 @@ export default function DxResultPanel({ result, t, language, onEscalate, symptom
   }
   const bn = language === 'bn'
   const num = (value) => (bn ? toBn(value) : value)
+  const pick = (item, field) => (bn ? item?.[`${field}_bn`] : item?.[`${field}_en`]) || ''
+  const names = (list) => (list || []).map((sign) => (bn ? sign.bn : sign.en)).join(', ')
   const differentials = result.differentials || []
   const alerts = result.alerts || []
-  // The most likely disease is shown in full with its reference open; the rest fold under
-  // "Other possibilities" (UI/UX redesign step 4).
+  const understood = result.understood || { signs: [], absent: [], other: [] }
+  const observations = pick(result, 'observations') || []
+  const summary = pick(result, 'summary')
+  // The best match is shown in full with its reference open; the rest fold under "Other possibilities".
+  const main = result.determined ? differentials.slice(0, 1) : []
+  const rest = differentials.slice(main.length)
   const renderDifferential = (item, top) => (
-          <li key={item.slug} className={`dx-differential is-${item.level}`}>
-            <div className="dx-differential-head">
-              <strong>{bn ? item.name_bn : item.name_en}</strong>
-              <span className={`dx-level is-${item.level}`}>{t(`dxLevel_${item.level}`)}</span>
-            </div>
-            {bn && item.name_bn !== item.name_en && <span className="dx-name-en">{item.name_en}</span>}
-            <div className="dx-signals">
-              {item.signals.clinical != null && <span>{t('dxSignalClinical', { value: num(pct(item.signals.clinical)) })}</span>}
-              {item.signals.image != null && <span>{t('dxSignalImage', { value: num(pct(item.signals.image)) })}</span>}
-              {item.signals.ai && <span>{t('dxSignalAi', { value: t(`dxAiSupport_${item.signals.ai}`) })}</span>}
-            </div>
-            {item.matchedSigns?.length > 0 && <small>{t('dxMatchedSigns', { signs: item.matchedSigns.join(', ') })}</small>}
-            {item.reasoning && <small className="dx-reasoning">{item.reasoning}</small>}
-            <DiseaseReferenceCard slug={item.slug} t={t} language={language} symptoms={symptoms} userRole={userRole} defaultOpen={top} />
-          </li>
+    <li key={item.slug} className={`dx-differential is-${item.level}`}>
+      <div className="dx-differential-head">
+        <strong>{bn ? item.name_bn : item.name_en}</strong>
+        <span className={`dx-level is-${item.level}`}>{t(`dxLevel_${item.level}`)}</span>
+      </div>
+      {bn && item.name_bn !== item.name_en && <span className="dx-name-en">{item.name_en}</span>}
+      <div className="dx-signals">
+        {item.signs?.length > 0 && <span>{t('dxSignalClinical', { value: num(item.signs.length) })}</span>}
+        {item.signals.image != null && <span>{t('dxSignalImage')}</span>}
+        {item.signals.ai && <span>{t('dxSignalAi', { value: t(`dxAiSupport_${item.signals.ai}`) })}</span>}
+      </div>
+      {item.matched?.length > 0 && <small>{t('dxMatchedSigns', { signs: names(item.matched) })}</small>}
+      {pick(item, 'reasoning') && <small className="dx-reasoning">{cite(pick(item, 'reasoning'), bn)}</small>}
+      <DiseaseReferenceCard slug={item.slug} t={t} language={language} symptoms={symptoms} userRole={userRole} defaultOpen={top} />
+    </li>
   )
   return (
     <section className="dx-result" aria-labelledby="dx-result-title">
-      {result.imageCheck && (
-        <p className={`dx-image-check${result.imageCheck.source === 'ai' ? ' is-ai' : ''}`}>
-          <Icon name="check" size={14} />
-          <span>
-            {result.imageCheck.source === 'ai'
-              ? t('dxImageChecked', { subject: t(`dxSubject_${result.imageCheck.subject}`) })
-              : t('dxImageCheckedDevice')}
-          </span>
+      {result.photoIgnored && (
+        <p className="rx-alert is-warning">
+          {t('dxPhotoIgnored', { reason: t(result.photoIgnored === 'unverified' ? 'dxPhotoCheckOff' : `dxReject_${result.photoIgnored}`) })}
         </p>
       )}
-      {result.imageModel?.status === 'healthy' && <p className="rx-alert is-info">{t('dxImageHealthy')}</p>}
+      {result.imageCheck && (
+        <p className="dx-image-check is-ai">
+          <Icon name="check" size={14} />
+          <span>{t('dxImageChecked', { subject: t(`dxSubject_${result.imageCheck.subject}`) })}</span>
+        </p>
+      )}
+      {result.imageModel?.status === 'healthy' && !understood.signs.length && <p className="rx-alert is-info">{t('dxImageHealthy')}</p>}
       {result.needsAiButUnavailable && <p className="rx-alert is-warning">{t('dxAiUnavailable')}</p>}
 
-      <h4 id="dx-result-title">{t('dxResultTitle')}</h4>
-      {differentials.length === 0 && <p className="rx-context-hint">{t('dxNoDifferentials')}</p>}
-      <ol className="dx-differentials">
-        {differentials.slice(0, 1).map((item) => renderDifferential(item, true))}
-      </ol>
-      {differentials.length > 1 && (
-        <details className="dx-more-differentials">
-          <summary>{t('dxOtherDifferentials', { count: num(differentials.length - 1) })}</summary>
-          <ol className="dx-differentials" start={2}>
-            {differentials.slice(1).map((item) => renderDifferential(item, false))}
-          </ol>
-        </details>
+      <div className="dx-understood">
+        <h5>{t('dxUnderstoodTitle')}</h5>
+        {understood.signs.length > 0
+          ? <div className="dx-signals">{understood.signs.map((sign) => <span key={sign.code}>{bn ? sign.bn : sign.en}</span>)}</div>
+          : <p>{t('dxUnderstoodNone')}</p>}
+        {understood.absent.length > 0 && <p>{t('dxUnderstoodAbsent', { signs: names(understood.absent) })}</p>}
+        {understood.other.length > 0 && <p>{t('dxUnderstoodOther', { signs: understood.other.join(', ') })}</p>}
+        <small>{t('dxUnderstoodFix')}</small>
+      </div>
+
+      <h4 id="dx-result-title">{t(result.determined ? 'dxResultTitle' : 'dxUndeterminedTitle')}</h4>
+      {!result.determined && !result.external && <p className="rx-context-hint">{t('dxUndeterminedText')}</p>}
+      {main.length > 0 && <ol className="dx-differentials">{main.map((item) => renderDifferential(item, true))}</ol>}
+
+      {result.external && (
+        <div className="dx-external">
+          <h5>{t('dxExternalTitle')}</h5>
+          <strong>{bn ? result.external.name_bn : result.external.name_en}</strong>
+          <p>{cite(pick(result.external, 'summary'), bn)}</p>
+          <p className="rx-context-hint">{t('dxExternalNote')}</p>
+          <DxEvidenceList evidence={result.external.evidence} t={t} bn={bn} />
+        </div>
       )}
 
-      {(result.observations?.length > 0 || result.summary) && (
-        <details className="dx-notes-fold">
-          <summary>{t('dxAiNotesFold')}</summary>
-      {result.observations?.length > 0 && (
-        <div className="dx-notes">
-          <h5>{t('dxObservationsTitle')}</h5>
-          <ul>{result.observations.map((line, index) => <li key={index}>{line}</li>)}</ul>
+      {result.questions?.length > 0 && (
+        <div className="dx-questions">
+          <h5>{t('dxQuestionsTitle')}</h5>
+          <ul>{result.questions.map((question) => <li key={question.en}>{bn ? question.bn : question.en}</li>)}</ul>
         </div>
       )}
-      {result.summary && (
-        <div className="dx-notes">
-          <h5>{t('dxSummaryTitle')}</h5>
-          <p>{result.summary}</p>
-        </div>
-      )}
+
+      {rest.length > 0 && (
+        <details className="dx-more-differentials">
+          <summary>{t('dxOtherDifferentials', { count: num(rest.length) })}</summary>
+          <ol className="dx-differentials" start={main.length + 1}>
+            {rest.map((item) => renderDifferential(item, false))}
+          </ol>
         </details>
       )}
 
@@ -123,6 +181,26 @@ export default function DxResultPanel({ result, t, language, onEscalate, symptom
         </div>
       )}
 
+      {(observations.length > 0 || summary) && (
+        <details className="dx-notes-fold">
+          <summary>{t('dxAiNotesFold')}</summary>
+          {observations.length > 0 && (
+            <div className="dx-notes">
+              <h5>{t('dxObservationsTitle')}</h5>
+              <ul>{observations.map((line) => <li key={line}>{line}</li>)}</ul>
+            </div>
+          )}
+          {summary && (
+            <div className="dx-notes">
+              <h5>{t('dxSummaryTitle')}</h5>
+              <p>{cite(summary, bn)}</p>
+            </div>
+          )}
+        </details>
+      )}
+      <DxEvidenceList evidence={result.evidence} t={t} bn={bn} />
+      <DxStages stages={result.stages} t={t} />
+
       <p className="dx-disclaimer"><Icon name="stethoscope" size={15} /> <span>{t('dxDisclaimer')}</span></p>
       {/* A registered vet is the one being consulted: no "Consult a vet" button for them. */}
       {!hideConsult && <div className={`dx-escalate${result.escalate ? ' is-urgent' : ''}`}>
@@ -133,7 +211,6 @@ export default function DxResultPanel({ result, t, language, onEscalate, symptom
         </button>
       </div>}
       <DxReportBar result={result} t={t} language={language} record={record} reported={reported} />
-      {result.sources?.length > 0 && <p className="dx-sources">{result.sources.join(' • ')}</p>}
     </section>
   )
 }
