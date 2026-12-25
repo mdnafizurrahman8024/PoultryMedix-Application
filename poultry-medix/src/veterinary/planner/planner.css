@@ -1795,3 +1795,230 @@ html[data-theme="dark"] .fp-out-verdict.is-low {
   max-width: 640px;
   margin-inline: auto;
 }
+
+/* Whole-farm map */
+.fp-farm {
+  display: grid;
+  gap: 16px;
+}
+
+.fp-farm > * {
+  min-width: 0;
+}
+
+.fp-farm-head h2 {
+  margin: 0 0 4px;
+}
+
+.fp-farm-head p {
+  margin: 0;
+}
+
+.fp-farm-shed,
+.fp-farm-bar,
+.fp-farm-bigger {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+
+.fp-farm-shed {
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #eef7f1;
+  color: #14532d;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.fp-farm-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #e8f6ec;
+  color: #14532d;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.fp-farm-status svg {
+  flex: none;
+}
+
+.fp-farm-status.is-fix {
+  background: #fdeaea;
+  color: #991b1b;
+}
+
+.fp-farm-status.is-look {
+  background: #fdf3e0;
+  color: #92400e;
+}
+
+.fp-farm-map {
+  width: 100%;
+  overflow: hidden;
+}
+
+.fp-farm-map svg {
+  display: block;
+  margin: 0 auto;
+  max-width: 100%;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: pan-y;
+}
+
+/* Dragging a thing must not scroll the page; the empty land still does. */
+.fp-farm-item {
+  cursor: grab;
+  outline: none;
+  touch-action: none;
+}
+
+.fp-farm-item * {
+  touch-action: none;
+}
+
+.fp-farm-item:active {
+  cursor: grabbing;
+}
+
+.fp-farm-item:focus-visible > rect:first-child {
+  stroke: #1d4ed8;
+  stroke-width: 2;
+  stroke-dasharray: 4 3;
+}
+
+.fp-farm-chosen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 8px 12px;
+  border: 1px solid #bfd3f5;
+  border-radius: 10px;
+}
+
+.fp-farm-chosen > :nth-child(3) {
+  flex: 1 1 100%;
+}
+
+.fp-farm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fp-farm .fp-3d-btn {
+  min-height: 40px;
+}
+
+.fp-farm .fp-3d-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.fp-farm .fp-3d-btn.is-danger {
+  border-color: #f1c4c4;
+  color: #b91c1c;
+}
+
+.fp-farm-issues {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fp-farm-issues button {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 0;
+  border-inline-start: 4px solid #dc2626;
+  border-radius: 8px;
+  background: #fdf3f3;
+  color: #7f1d1d;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: start;
+  cursor: pointer;
+}
+
+.fp-farm-issues .is-look button {
+  border-inline-start-color: #d97706;
+  background: #fdf6e9;
+  color: #78350f;
+}
+
+.fp-farm-issues .is-more {
+  color: #64748b;
+  font-size: 13px;
+}
+
+.fp-farm-bigger {
+  padding: 8px 12px;
+  border: 1px solid #cfe0d4;
+  border-radius: 10px;
+  color: #334155;
+  font-size: 13.5px;
+}
+
+.fp-farm-wind {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.fp-farm-wind .blueprint-control-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+
+html[data-theme="dark"] .fp-farm-shed,
+html[data-theme="dark"] .fp-farm-status {
+  background: #14301f;
+  color: #bbf7d0;
+}
+
+html[data-theme="dark"] .fp-farm-status.is-fix {
+  background: #3b1616;
+  color: #fecaca;
+}
+
+html[data-theme="dark"] .fp-farm-status.is-look {
+  background: #33290f;
+  color: #fde68a;
+}
+
+html[data-theme="dark"] .fp-farm-chosen,
+html[data-theme="dark"] .fp-farm-bigger {
+  border-color: #2a3b2e;
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .fp-farm-issues button {
+  background: #2c1717;
+  color: #fecaca;
+}
+
+html[data-theme="dark"] .fp-farm-issues .is-look button {
+  background: #2b2310;
+  color: #fde68a;
+}
+
+html[data-theme="dark"] .fp-farm .fp-3d-btn.is-danger {
+  border-color: #5b2a2a;
+  color: #fca5a5;
+}

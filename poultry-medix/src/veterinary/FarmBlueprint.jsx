@@ -9,6 +9,7 @@ import {
   ClipboardCheck,
   Compass,
   ExternalLink,
+  Map as MapIcon,
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
@@ -58,6 +59,8 @@ import {
   workshopSeatBookingId,
 } from '../lib/mfsPaymentsApp.js'
 import ShedBlueprintVisualizer from './ShedBlueprintVisualizer.jsx'
+import FarmMapPlanner from './planner/FarmMapPlanner.jsx'
+import { normalizeSystem, outdoorPlan } from '../lib/rearingSystem.js'
 import { PLANNER_FIELDS } from '../lib/plannerNumber.js'
 import { APPENDIX12_CHECKLIST, BIOSECURITY_CHECKLIST } from '../lib/plannerGuides.js'
 import PlannerNumberField from './planner/PlannerNumberField.jsx'
@@ -95,6 +98,15 @@ export default function FarmBlueprint({ liveWeather = null }) {
   const [view, setView] = useState('')
   const [flockSize, setFlockSize] = useState(1000)
   const [farmType, setFarmType] = useState('Broiler')
+  const [shedMode, setShedMode] = useState('auto')
+  const [systemChoice, setSystemChoice] = useState('closed')
+  const [ownPond, setOwnPond] = useState(0)
+  // The shed as designed under "Shed design": the farm map puts it on the farmer's land.
+  const mapShed = useMemo(() => {
+    const system = normalizeSystem(systemChoice, farmType)
+    const design = calculateShedDesign({ flockSize, farmType, shedMode, system })
+    return { design, outdoor: outdoorPlan({ system, farmType, flock: design.flockSize, lengthFt: design.lengthFt, widthFt: design.widthFt, ownPondDecimal: ownPond }) }
+  }, [flockSize, farmType, shedMode, systemChoice, ownPond])
 
   // Section 2 Live Neighborhood Risk Check state
   const [selectedDistrict, setSelectedDistrict] = useState('Rajshahi')
@@ -443,6 +455,7 @@ export default function FarmBlueprint({ liveWeather = null }) {
             label={t('farmBlueprintTitle')}
             tiles={[
               { id: 'shed', Icon: Warehouse, title: t('bpShed'), subtitle: t('bpShedSub'), onClick: () => openView('shed') },
+              { id: 'farm', Icon: MapIcon, title: t('bpFarm'), subtitle: t('bpFarmSub'), onClick: () => openView('farm') },
               { id: 'radar', Icon: ShieldCheck, title: t('bpRadar'), subtitle: t('bpRadarSub'), onClick: () => openView('radar'), badge: districtRisk?.isZoonotic ? '!' : null, tone: 'danger' },
               { id: 'fcr', Icon: Calculator, title: t('bpFcr'), subtitle: t('bpFcrSub', { cost: Math.round(Number(costEstimate.breakEvenCostPerKg) || 0) }), onClick: () => openView('fcr') },
               { id: 'chicks', Icon: CheckCircle2, title: t('bpChicks'), subtitle: t('bpChicksSub'), onClick: () => openView('chicks'), badge: `${checkedChicks.size}/${GRADE_A_CHICK_CHECKLIST.length}` },
@@ -467,7 +480,17 @@ export default function FarmBlueprint({ liveWeather = null }) {
           onFarmTypeChange={handleFarmTypeChange}
           isBn={isBn}
           liveWeather={liveWeather}
+          shedMode={shedMode}
+          onShedModeChange={setShedMode}
+          systemChoice={systemChoice}
+          onSystemChange={setSystemChoice}
+          ownPond={ownPond}
+          onOwnPondChange={setOwnPond}
         />
+      )}
+
+      {view === 'farm' && (
+        <FarmMapPlanner design={mapShed.design} outdoor={mapShed.outdoor} farmType={farmType} onEditShed={() => openView('shed')} />
       )}
 
       {/* SECTION 2: Biosecurity Distance Radar & Live Neighborhood Risk Check */}

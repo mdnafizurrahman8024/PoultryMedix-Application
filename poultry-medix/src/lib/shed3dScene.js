@@ -241,7 +241,7 @@ export function fitCamera(scene, camera, width, height, maxZoom = ZOOM_MAX) {
  */
 export function frameCamera(scene, name, width, height) {
   if (name === 'inside') return insideCamera(scene)
-  const cam = { ...(VIEW_PRESETS[name] ?? VIEW_PRESETS.reset) }
+  const cam = { ...(scene?.presets?.[name] ?? VIEW_PRESETS[name] ?? VIEW_PRESETS.reset) }
   if (!scene?.meta || !(width > 0) || !(height > 0)) return cam
   if ((name === 'reset' || !VIEW_PRESETS[name]) && width < height * 1.25) cam.yaw = 304
   const fitted = fitCamera(scene, cam, width, height)
@@ -1389,6 +1389,51 @@ function roofLook(view, it, roof) {
 }
 
 /**
+ * Drawing order of the buildings of a farm, back to front: rank per block { x0, y0, x1, y1 }. A line
+ * between two buildings decides which of them can stand in front of the other from where the eye is;
+ * sorting by distance alone gets a small store beside a long shed wrong.
+ */
+export function blockRanks(blocks, eye) {
+  const n = blocks.length
+  const far = blocks.map((b) => Math.sqrt(((b.x0 + b.x1) / 2 - eye[0]) ** 2 + ((b.y0 + b.y1) / 2 - eye[1]) ** 2))
+  /** Can block a hide a part of block b? */
+  const hides = (a, b) => {
+    let apart = false
+    for (const [a0, a1, b0, b1, e] of [[a.x0, a.x1, b.x0, b.x1, eye[0]], [a.y0, a.y1, b.y0, b.y1, eye[1]]]) {
+      if (a1 <= b0 + 0.3) {
+        apart = true
+        if (e >= b0) return false
+      } else if (b1 <= a0 + 0.3) {
+        apart = true
+        if (e <= b1) return false
+      }
+    }
+    return apart
+  }
+  const waits = blocks.map(() => 0) // buildings behind this one that are not drawn yet
+  const front = blocks.map(() => [])
+  for (let i = 0; i < n; i += 1) {
+    for (let j = 0; j < n; j += 1) {
+      if (i !== j && hides(blocks[i], blocks[j])) {
+        front[j].push(i)
+        waits[i] += 1
+      }
+    }
+  }
+  const rank = new Array(n).fill(-1)
+  for (let r = 0; r < n; r += 1) {
+    let pick = -1
+    for (let i = 0; i < n; i += 1) {
+      if (rank[i] >= 0) continue
+      if (pick < 0 || Math.min(waits[i], 1) < Math.min(waits[pick], 1) || (Math.min(waits[i], 1) === Math.min(waits[pick], 1) && far[i] > far[pick])) pick = i
+    }
+    rank[pick] = r
+    for (const i of front[pick]) waits[i] -= 1
+  }
+  return rank
+}
+
+/**
  * Project, cut away and depth-sort a scene for one frame. Returns { list, view } where every list
  * entry is already in screen pixels:
  * poly | segs | cyl | ell | glow | streak | bird | label, each with layer and depth.
@@ -1408,9 +1453,13 @@ export function buildRenderList(scene, cam, width, height, time = 0) {
   // Yard and pond lie south of it: the other way round.
   const yardLayer = view.eye[1] < -(scene?.meta?.widthFt ?? 0) / 2 ? LAYER_CUTAWAY + 0.25 : LAYER_BACK - 0.1
 
+  // A farm of many buildings: each one gets its own step inside the layer of things.
+  const ranks = scene?.blocks ? blockRanks(scene.blocks, view.eye) : null
+
   for (const it of scene?.items || []) {
     if (close && (it.dims || it.group === 'dims')) continue
     let layer = it.tank ? tankLayer : it.yard ? yardLayer : it.layer
+    if (ranks && it.block !== undefined && layer === LAYER_ITEMS) layer += ranks[it.block] * 0.001
     let alpha = it.alpha ?? 1
     let shade = 1
     const at = it.at || it.mountAt || (it.pts ? centroid(it.pts) : it.c)

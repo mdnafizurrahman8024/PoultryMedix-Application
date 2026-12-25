@@ -310,12 +310,15 @@ export default function ShedBlueprintVisualizer({
   onFarmTypeChange,
   isBn,
   liveWeather,
+  shedMode, // 'auto' | 'open' | 'ec'; these three belong to the page: the farm map uses them too
+  onShedModeChange: setShedMode,
+  systemChoice, // closed | semi | pond (ducks)
+  onSystemChange: setSystemChoice,
+  ownPond, // the farmer's pond in decimals, 0 = none given
+  onOwnPondChange: setOwnPond,
 }) {
   const { t } = useLanguage()
   const num = (v) => localDigits(v, isBn ? 'bn' : 'en')
-  const [shedMode, setShedMode] = useState('auto')
-  const [systemChoice, setSystemChoice] = useState('closed') // closed | semi | pond (ducks)
-  const [ownPond, setOwnPond] = useState(0) // the farmer's pond in decimals, 0 = none given
   const [viewMode, setViewMode] = useState('both') // 'both' | '2d' | '3d'
   const [drinkerType, setDrinkerType] = useState('bell') // 'bell' | 'nipple'
   const [ventChoice, setVentChoice] = useState(null) // null = default for the shed type
