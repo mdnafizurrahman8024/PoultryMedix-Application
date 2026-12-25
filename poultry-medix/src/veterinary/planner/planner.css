@@ -131,6 +131,57 @@ html[data-theme="dark"] .fp-number-hint.is-clamped {
   min-width: 0;
 }
 
+.fp-3d-stage {
+  position: relative;
+}
+
+/* On the canvas under the compass; shed3dPainter keeps labels off this spot (zoomBoxes). */
+.fp-3d-zoom {
+  position: absolute;
+  top: 80px;
+  right: 16px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid rgba(30, 126, 83, 0.5);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.fp-3d-zoom button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  color: #1e7e53;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.fp-3d-zoom button + button {
+  border-top: 1px solid rgba(30, 126, 83, 0.18);
+}
+
+.fp-3d-zoom button:hover {
+  background: rgba(30, 126, 83, 0.1);
+}
+
+.fp-3d-zoom button:focus-visible {
+  outline: 2px solid #1e7e53;
+  outline-offset: -2px;
+}
+
+.fp-3d-zoom.is-night {
+  border-color: rgba(110, 231, 183, 0.5);
+  background: rgba(16, 32, 26, 0.92);
+}
+
+.fp-3d-zoom.is-night button {
+  color: #6ee7b7;
+}
+
 .fp-3d-canvas {
   display: block;
   width: 100%;
@@ -138,6 +189,9 @@ html[data-theme="dark"] .fp-number-hint.is-clamped {
   max-height: 620px;
   border-radius: 12px;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   cursor: grab;
   outline: none;
   background: #f3f8f4;
@@ -218,6 +272,11 @@ html[data-theme="dark"] .fp-3d-btn.is-active {
   border-radius: 0;
 }
 
+.fp-3d-card.is-full .fp-3d-stage {
+  width: 100%;
+  height: 100%;
+}
+
 .fp-3d-card.is-full .fp-3d-canvas {
   width: 100%;
   height: 100%;
@@ -231,15 +290,20 @@ html[data-theme="dark"] .fp-3d-btn.is-active {
   display: none;
 }
 
+.fp-3d-card.is-full .fp-3d-toolbar,
+.fp-3d-card.is-full .fp-3d-zoom {
+  transition: opacity 200ms ease-out;
+}
+
 .fp-3d-card.is-full .fp-3d-toolbar {
   position: absolute;
   right: 16px;
   bottom: 16px;
   left: 16px;
   justify-content: center;
-  transition: opacity 200ms ease-out;
 }
 
+.fp-3d-card.is-full.is-idle .fp-3d-zoom:not(:focus-within),
 .fp-3d-card.is-full.is-idle .fp-3d-toolbar:not(:focus-within) {
   opacity: 0;
 }
@@ -260,9 +324,13 @@ html[data-theme="dark"] .fp-3d-btn.is-active {
     scrollbar-width: none;
   }
 
+  /* One row that slides sideways, so the buttons leave the shed free. */
   .fp-3d-card.is-full .fp-3d-toolbar {
-    flex-wrap: wrap;
-    overflow: visible;
+    right: 0;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    left: 0;
+    justify-content: flex-start;
+    padding: 0 12px;
   }
 
   /* First in the row: it must not hide at the end of the sideways scroll. */

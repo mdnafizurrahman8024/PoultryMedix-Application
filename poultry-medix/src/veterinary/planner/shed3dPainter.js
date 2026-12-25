@@ -246,8 +246,8 @@ function pill(ctx, x, y, w, h, pal, edge) {
 }
 
 function drawCompass(ctx, view, pal, north, width) {
-  const cx = width - 32
-  const cy = 34
+  const cx = width - 38
+  const cy = 38
   const a = compassNorthAngle(view)
   ctx.save()
   ctx.fillStyle = tint(pal.labelBg, 1, 0.9)
@@ -273,11 +273,11 @@ function drawCompass(ctx, view, pal, north, width) {
   ctx.fillStyle = pal.compassN
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  ctx.fillText(north, Math.min(width - 7, cx + Math.cos(a) * 25), Math.max(8, cy + Math.sin(a) * 25))
+  ctx.fillText(north, cx + Math.cos(a) * 26, cy + Math.sin(a) * 26)
 }
 
 /**
- * opts: { night, time (s), names, dims, format(key, value) → text, north }. Returns the number of
+ * opts: { night, time (s), names, dims, format(key, value) → text, north, taken: boxes covered by buttons }. Returns the number of
  * birds painted, which the tests and the debug tools read.
  */
 export function paintShed(ctx, scene, cam, w, h, opts) {
@@ -364,49 +364,48 @@ export function paintShed(ctx, scene, cam, w, h, opts) {
   }
 
   // Labels last: measurements are nudged apart, names that find no free place are left out.
-  const taken = [{ x: w - 32, y: 34, w: 60, h: 60 }]
+  const taken = [{ x: w - 38, y: 38, w: 70, h: 70 }, ...(opts.taken || [])]
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  if (opts.dims) {
-    ctx.font = DIM_FONT
-    const dims = labels.filter((l) => l.group === 'dims' && l.x > -20 && l.x < w + 20 && l.y > -20 && l.y < h + 20)
-    const texts = dims.map((l) => opts.format(l.key, l.value))
-    const boxes = dims.map((l, i) => ({ x: l.x, y: l.y, w: ctx.measureText(texts[i]).width + 14, h: LABEL_H }))
-    resolveLabelOverlaps(boxes, w, h, taken).forEach((p, i) => {
-      pill(ctx, p.x, p.y, boxes[i].w, LABEL_H, pal, pal.dim)
-      ctx.fillStyle = pal.label
-      ctx.fillText(texts[i], p.x, p.y + 1)
-      taken.push({ x: p.x, y: p.y, w: boxes[i].w, h: LABEL_H })
-    })
+  const dims = opts.dims ? labels.filter((l) => l.group === 'dims' && l.x > -20 && l.x < w + 20 && l.y > -20 && l.y < h + 20) : []
+  ctx.font = DIM_FONT
+  const dimTexts = dims.map((l) => opts.format(l.key, l.value))
+  const dimBoxes = dims.map((l, i) => ({ x: l.x, y: l.y, w: ctx.measureText(dimTexts[i]).width + 14, h: LABEL_H }))
+  const dimAt = resolveLabelOverlaps(dimBoxes, w, h, taken)
+  dimAt.forEach((p, i) => taken.push({ x: p.x, y: p.y, w: dimBoxes[i].w, h: LABEL_H }))
+  ctx.font = NAME_FONT
+  const names = opts.names ? pickNames(labels.filter((l) => l.group === 'names'), w, h, dims.length) : []
+  const nameTexts = names.map((l) => opts.format(l.key, l.value))
+  const nameBoxes = names.map((l, i) => ({ x: l.x, y: l.y, lift: l.lift, w: ctx.measureText(nameTexts[i]).width + 16, h: LABEL_H }))
+  const nameAt = placeCallouts(nameBoxes, w, h, taken)
+  // All pointer lines first, so none runs across a text.
+  const pointer = (a, p, color) => {
+    ctx.strokeStyle = tint(color, 1, 0.65)
+    ctx.lineWidth = 1
+    ctx.beginPath()
+    ctx.moveTo(a.x, a.y)
+    ctx.lineTo(p.x, p.y + (a.y > p.y ? LABEL_H / 2 : -LABEL_H / 2))
+    ctx.stroke()
+    ctx.fillStyle = color
+    ctx.beginPath()
+    ctx.arc(a.x, a.y, 2.4, 0, Math.PI * 2)
+    ctx.fill()
   }
-  if (opts.names) {
-    ctx.font = NAME_FONT
-    const names = pickNames(labels.filter((l) => l.group === 'names'), w, h)
-    const texts = names.map((l) => opts.format(l.key, l.value))
-    const boxes = names.map((l, i) => ({ x: l.x, y: l.y, lift: l.lift, w: ctx.measureText(texts[i]).width + 16, h: LABEL_H }))
-    const placed = placeCallouts(boxes, w, h, taken)
-    // All lines first, so none runs across another name.
-    placed.forEach((p, i) => {
+  dimAt.forEach((p, i) => {
+    if (Math.abs(p.y - dims[i].y) > LABEL_H) pointer(dims[i], p, pal.dim)
+  })
+  nameAt.forEach((p, i) => p && pointer(names[i], p, pal.label))
+  const write = (at, boxes, texts, font, edge) => {
+    ctx.font = font
+    at.forEach((p, i) => {
       if (!p) return
-      const a = names[i]
-      ctx.strokeStyle = tint(pal.label, 1, 0.65)
-      ctx.lineWidth = 1
-      ctx.beginPath()
-      ctx.moveTo(a.x, a.y)
-      ctx.lineTo(p.x, p.y + LABEL_H / 2)
-      ctx.stroke()
-      ctx.fillStyle = pal.label
-      ctx.beginPath()
-      ctx.arc(a.x, a.y, 2.4, 0, Math.PI * 2)
-      ctx.fill()
-    })
-    placed.forEach((p, i) => {
-      if (!p) return
-      pill(ctx, p.x, p.y, boxes[i].w, LABEL_H, pal, pal.label)
+      pill(ctx, p.x, p.y, boxes[i].w, LABEL_H, pal, edge)
       ctx.fillStyle = pal.label
       ctx.fillText(texts[i], p.x, p.y + 1)
     })
   }
+  write(dimAt, dimBoxes, dimTexts, DIM_FONT, pal.dim)
+  write(nameAt, nameBoxes, nameTexts, NAME_FONT, pal.label)
   drawCompass(ctx, view, pal, opts.north, w)
   return birds
 }

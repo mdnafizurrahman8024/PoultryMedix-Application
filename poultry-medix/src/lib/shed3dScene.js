@@ -39,9 +39,13 @@ export const MAX_BAYS = 16
 export const AUTO_ROTATE_DEG_PER_SEC = 12
 export const PITCH_MIN = 3
 export const PITCH_MAX = 89
-export const ZOOM_MIN = 0.4
-export const ZOOM_MAX = 6
-export const PAN_LIMIT = 1.2
+export const ZOOM_MIN = 0.1
+export const ZOOM_MAX = 60
+export const PAN_LIMIT = 60 // only against bad numbers; fenceCamera keeps the shed in sight
+/** Closest look: pixels per foot, so a bird fills a good part of the screen in any length of shed. */
+export const CLOSE_PX_PER_FT = 90
+/** How far from the middle of the canvas the shed may be pushed, as a part of its width and height. */
+const FENCE_SLACK = 0.18
 /** Length of the trough drawn for linear feeders (ft); birds eat from both sides. */
 export const TROUGH_FT = 4
 
@@ -154,23 +158,6 @@ export function orbitCamera(cam, dxPx, dyPx) {
   return { ...c, yaw: normalizeYaw(c.yaw - finite(dxPx, 0) * 0.35), pitch: clampPitch(c.pitch + finite(dyPx, 0) * 0.28) }
 }
 
-export function zoomCamera(cam, factor) {
-  const c = normalizeCamera(cam)
-  const f = finite(factor, 1)
-  return { ...c, zoom: clampZoom(c.zoom * (f > 0 ? f : 1)) }
-}
-
-/** Two-finger / shift / right-drag pan, stored as a fraction of the view's short side. */
-export function panCamera(cam, dxPx, dyPx, minDim) {
-  const c = normalizeCamera(cam)
-  if (!(minDim > 0)) return c
-  return {
-    ...c,
-    panX: clamp(c.panX + finite(dxPx, 0) / minDim, -PAN_LIMIT, PAN_LIMIT),
-    panY: clamp(c.panY + finite(dyPx, 0) / minDim, -PAN_LIMIT, PAN_LIMIT),
-  }
-}
-
 /** Glide from the drawn camera toward the wanted one (shortest way round); returns the target when close. */
 export function easeCamera(cur, target, dtSeconds, rate = 9) {
   const a = normalizeCamera(cur)
@@ -205,42 +192,205 @@ export function insideCamera(scene) {
   return { yaw: 263, pitch: 4 + clamp((44 - L) * 0.5, 0, 16), zoom: 0.62, panX: 0, panY: -0.04, dist: ahead / (radius * 3.2), tx: clamp((-L / 2 + 2.5 + ahead) / (L / 2), -1, 1) }
 }
 
-/**
- * A preset view fitted to the canvas: the whole shed in sight and as large as it goes. On a square or
- * tall canvas (a phone) the first view looks more along the shed, so a long shed stays big too.
- */
-export function frameCamera(scene, name, width, height) {
-  if (name === 'inside') return insideCamera(scene)
-  const cam = { ...(VIEW_PRESETS[name] ?? VIEW_PRESETS.reset) }
+/** Outline of the shed in feet: the ends of the ridge, the eaves and the feet of the walls, with or without a margin round it. */
+function shedCorners(m, margin = true) {
+  const over = margin ? (m.type === 'ec' ? 2.5 : 4) : 0
+  const edge = margin ? 1 : 0
+  const out = []
+  for (const sx of [-1, 1]) {
+    const x = sx * (m.lengthFt / 2 + 2 * edge)
+    out.push([x, 0, m.ridgeHeightFt])
+    for (const sy of [-1, 1]) out.push([x, sy * (m.widthFt / 2 + over), m.wallHeightFt], [x, sy * (m.widthFt / 2 + edge), 0])
+  }
+  return out
+}
+
+function sceneView(scene, cam, width, height) {
+  return makeView(cam, scene.radius, width, height, scene.targetZ, scene.halfLength)
+}
+
+/** The same direction, with the whole shed in sight and as large as it goes (never closer than maxZoom). */
+export function fitCamera(scene, camera, width, height, maxZoom = ZOOM_MAX) {
+  const cam = { ...normalizeCamera(camera), zoom: 1, panX: 0, panY: 0, dist: 1, tx: 0 }
   const m = scene?.meta
   if (!m || !(width > 0) || !(height > 0)) return cam
-  if ((name === 'reset' || !VIEW_PRESETS[name]) && width < height * 1.25) cam.yaw = 304
-  const view = makeView(cam, scene.radius, width, height, scene.targetZ, scene.halfLength)
-  const over = m.type === 'ec' ? 2.5 : 4
-  let x0 = Infinity
-  let x1 = -Infinity
-  let y0 = Infinity
-  let y1 = -Infinity
-  for (const sx of [-1, 1]) {
-    const x = sx * (m.lengthFt / 2 + 2)
-    for (const p of [[x, 0, m.ridgeHeightFt], ...[-1, 1].flatMap((sy) => [[x, sy * (m.widthFt / 2 + over), m.wallHeightFt], [x, sy * (m.widthFt / 2 + 1), 0]])]) {
-      const q = projectPoint(view, p)
-      if (!q) return cam
-      x0 = Math.min(x0, q.x)
-      x1 = Math.max(x1, q.x)
-      y0 = Math.min(y0, q.y)
-      y1 = Math.max(y1, q.y)
-    }
-  }
-  const zoom = clampZoom(cam.zoom * Math.min((width * 0.94) / Math.max(1e-6, x1 - x0), (height * 0.76) / Math.max(1e-6, y1 - y0)))
-  const k = zoom / cam.zoom
+  const view = sceneView(scene, cam, width, height)
+  const box = screenBox(scene, view)
+  if (!box) return cam
+  const [x0, x1, y0, y1] = box
+  const zoom = clampZoom(Math.min(maxZoom, (width * 0.94) / Math.max(1e-6, x1 - x0), (height * 0.76) / Math.max(1e-6, y1 - y0)))
   const minDim = Math.min(width, height)
   return normalizeCamera({
     ...cam,
     zoom,
-    panX: (width / 2 - (view.cx + ((x0 + x1) / 2 - view.cx) * k)) / minDim,
-    panY: (height * 0.54 - (view.cy + ((y0 + y1) / 2 - view.cy) * k)) / minDim,
+    panX: (width / 2 - (view.cx + ((x0 + x1) / 2 - view.cx) * zoom)) / minDim,
+    panY: (height * 0.54 - (view.cy + ((y0 + y1) / 2 - view.cy) * zoom)) / minDim,
   })
+}
+
+/**
+ * A preset view fitted to the canvas. On a square or tall canvas (a phone) the first view looks more
+ * along the shed and the top view stands a long shed upright, so it stays big.
+ */
+export function frameCamera(scene, name, width, height) {
+  if (name === 'inside') return insideCamera(scene)
+  const cam = { ...(VIEW_PRESETS[name] ?? VIEW_PRESETS.reset) }
+  if (!scene?.meta || !(width > 0) || !(height > 0)) return cam
+  if ((name === 'reset' || !VIEW_PRESETS[name]) && width < height * 1.25) cam.yaw = 304
+  const fitted = fitCamera(scene, cam, width, height)
+  if (name !== 'top') return fitted
+  const upright = fitCamera(scene, { ...cam, yaw: 90 }, width, height)
+  return upright.zoom > fitted.zoom * 1.15 ? upright : fitted
+}
+
+/** Inside the shed the camera stands next to its target: the outline of the shed says nothing there. */
+function standsInside(cam) {
+  return cam.dist < 0.5
+}
+
+/** Smallest and largest useful zoom from this direction, whatever the length of the shed. */
+export function zoomRange(scene, camera, width, height) {
+  const c = normalizeCamera(camera)
+  if (!scene?.meta || standsInside(c)) return [0.4, 6]
+  const fit = fitCamera(scene, c, width, height).zoom
+  const close = (CLOSE_PX_PER_FT * scene.radius) / Math.max(1, Math.min(width * 0.46, height * 0.66))
+  return [clampZoom(fit * 0.6), clampZoom(Math.max(fit * 3, close))]
+}
+
+/** Point of a convex outline nearest to (0, 0); null when (0, 0) lies inside it. */
+function nearestToOrigin(points) {
+  const pts = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1])
+  const turn = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+  const half = (list) => {
+    const out = []
+    for (const p of list) {
+      while (out.length > 1 && turn(out[out.length - 2], out[out.length - 1], p) <= 0) out.pop()
+      out.push(p)
+    }
+    return out.slice(0, -1)
+  }
+  const hull = [...half(pts), ...half(pts.reverse())]
+  if (hull.length > 2 && hull.every((a, i) => turn(a, hull[(i + 1) % hull.length], [0, 0]) >= 0)) return null
+  let best = null
+  hull.forEach((a, i) => {
+    const b = hull[(i + 1) % hull.length]
+    const dx = b[0] - a[0]
+    const dy = b[1] - a[1]
+    const k = clamp(-(a[0] * dx + a[1] * dy) / Math.max(1e-12, dx * dx + dy * dy), 0, 1)
+    const p = [a[0] + dx * k, a[1] + dy * k]
+    if (!best || Math.hypot(p[0], p[1]) < Math.hypot(best[0], best[1])) best = p
+  })
+  return best
+}
+
+/** Screen box of the shed with its margin; null when a corner lies behind the camera. */
+function screenBox(scene, view) {
+  const pts = shedCorners(scene.meta).map((p) => projectPoint(view, p))
+  if (pts.some((q) => !q)) return null
+  const xs = pts.map((q) => q.x)
+  const ys = pts.map((q) => q.y)
+  return [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
+}
+
+/**
+ * The shed can be moved about but never lost: zoomed out it stays whole inside the canvas, zoomed in
+ * any part of it can be brought to the middle. A turn keeps its pivot, so it asks only for the second.
+ */
+export function fenceCamera(scene, camera, width, height, turning = false) {
+  let c = normalizeCamera(camera)
+  if (!scene?.meta || !(width > 0) || !(height > 0)) return c
+  if (standsInside(c)) return { ...c, panX: clamp(c.panX, -1.2, 1.2), panY: clamp(c.panY, -1.2, 1.2) }
+  const minDim = Math.min(width, height)
+  const box = screenBox(scene, sceneView(scene, c, width, height))
+  if (!box) return c
+  const free = turning ? Infinity : clamp(c.zoom / fitCamera(scene, c, width, height).zoom - 1, 0, 1) * 0.7
+  const shift = (lo, hi, size) => {
+    const room = size - (hi - lo)
+    return clamp(lo, Math.min(0, room) - free * size, Math.max(0, room) + free * size) - lo
+  }
+  c = normalizeCamera({ ...c, panX: c.panX + shift(box[0], box[1], width) / minDim, panY: c.panY + shift(box[2], box[3], height) / minDim })
+  if (free === 0) return c // whole and inside the canvas: any place is fine
+  const view = sceneView(scene, c, width, height)
+  const pts = []
+  for (const p of shedCorners(scene.meta, false)) {
+    const q = projectPoint(view, p)
+    if (!q) return c
+    pts.push([q.x / width - 0.5, q.y / height - 0.5])
+  }
+  const near = nearestToOrigin(pts)
+  const far = near ? Math.hypot(near[0], near[1]) : 0
+  if (far <= FENCE_SLACK) return c
+  const back = FENCE_SLACK / far - 1
+  return normalizeCamera({ ...c, panX: c.panX + (near[0] * back * width) / minDim, panY: c.panY + (near[1] * back * height) / minDim })
+}
+
+/**
+ * Zoom and move in one: what lies under `from` (px) ends up under `to`. Fingers, wheel, double tap,
+ * zoom buttons and a plain drag (factor 1) all go through here.
+ */
+export function zoomAt(scene, camera, factor, from, to, width, height) {
+  const c = normalizeCamera(camera)
+  if (!(width > 0) || !(height > 0) || ![from.x, from.y, to.x, to.y].every(Number.isFinite)) return c
+  const f = finite(factor, 1)
+  const [lo, hi] = zoomRange(scene, c, width, height)
+  const zoom = clamp(c.zoom * (f > 0 ? f : 1), Math.min(lo, c.zoom), Math.max(hi, c.zoom))
+  const k = zoom / c.zoom
+  const minDim = Math.min(width, height)
+  const cx = width / 2 + c.panX * minDim
+  const cy = height * 0.51 + c.panY * minDim
+  return fenceCamera(scene, {
+    ...c,
+    zoom,
+    panX: (to.x - (from.x - cx) * k - width / 2) / minDim,
+    panY: (to.y - (from.y - cy) * k - height * 0.51) / minDim,
+  }, width, height)
+}
+
+/** The spot of the shed in the middle of the canvas: turning goes round it, so it stays in sight. */
+export function pivotOf(scene, camera, width, height) {
+  const c = normalizeCamera(camera)
+  if (!scene?.meta || standsInside(c)) return null
+  const view = sceneView(scene, c, width, height)
+  const per = view.scale * view.D
+  const a = (width / 2 - view.cx) / per
+  const b = (view.cy - height / 2) / per
+  const dir = [0, 1, 2].map((i) => view.f[i] + view.right[i] * a + view.up[i] * b)
+  const down = dir[2] < -1e-6 ? (scene.targetZ - view.eye[2]) / dir[2] : view.D
+  const at = down > 0 ? down : view.D
+  const { lengthFt, widthFt } = scene.meta
+  return [clamp(view.eye[0] + dir[0] * at, -lengthFt / 2, lengthFt / 2), clamp(view.eye[1] + dir[1] * at, -widthFt / 2, widthFt / 2), scene.targetZ]
+}
+
+/** Move `cam` so that the pivot is drawn at (x, y). */
+function pinPivot(scene, cam, pivot, x, y, width, height) {
+  const q = projectPoint(sceneView(scene, cam, width, height), pivot)
+  if (!q) return cam
+  const minDim = Math.min(width, height)
+  return normalizeCamera({ ...cam, panX: cam.panX + (x - q.x) / minDim, panY: cam.panY + (y - q.y) / minDim })
+}
+
+/**
+ * Turn from `before` to the direction of `after`. With `whole` the shed stays fitted to the canvas,
+ * otherwise the zoom stays and the pivot keeps its place on the screen.
+ */
+export function turnCamera(scene, before, after, pivot, whole, width, height) {
+  const a = normalizeCamera(before)
+  const b = normalizeCamera(after)
+  if (!scene?.meta || !(width > 0) || !(height > 0) || standsInside(a)) return b
+  if (whole) return fitCamera(scene, b, width, height, frameCamera(scene, 'reset', width, height).zoom)
+  const q = pivot ? projectPoint(sceneView(scene, a, width, height), pivot) : null
+  return q ? fenceCamera(scene, pinPivot(scene, b, pivot, q.x, q.y, width, height), width, height, true) : b
+}
+
+/** easeCamera for a turn: the pivot itself glides in a straight line instead of swinging about. */
+export function glideCamera(scene, cur, target, dtSeconds, rate, pivot, width, height) {
+  const c = easeCamera(cur, target, dtSeconds, rate)
+  if (!pivot || !scene?.meta || !(width > 0) || standsInside(c) || sameCamera(c, normalizeCamera(target))) return c
+  const a = projectPoint(sceneView(scene, cur, width, height), pivot)
+  const b = projectPoint(sceneView(scene, target, width, height), pivot)
+  if (!a || !b) return c
+  const k = 1 - Math.exp(-clamp(finite(dtSeconds, 0), 0, 0.1) * rate)
+  return pinPivot(scene, c, pivot, a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, width, height)
 }
 
 /** Orbit camera basis + projection constants for one frame. */
@@ -1232,9 +1382,9 @@ export function resolveLabelOverlaps(boxes, width, height, obstacles = []) {
 /** Which names come first when there is room for only a few. */
 const NAME_ORDER = Object.freeze(['pad', 'exhaust', 'supplyFan', 'brooder', 'feeder', 'trough', 'bell', 'nipple', 'fan', 'net', 'halfWall', 'ridgeVent', 'light', 'chickTray', 'curtain', 'footbath', 'tank', 'panel'])
 
-/** Names worth showing on a canvas of this size, most useful first (about one per 21,000 px²). */
-export function pickNames(labels, width, height) {
-  const room = Math.max(4, Math.round((width * height) / 21000))
+/** Names worth showing on a canvas of this size, most useful first (about one per 21,000 px²; fewer next to `sizes` measurements). */
+export function pickNames(labels, width, height, sizes = 0) {
+  const room = Math.max(4 - Math.min(2, sizes), Math.round((width * height) / 21000) - Math.ceil(sizes / 2))
   const rank = (l) => {
     const i = NAME_ORDER.indexOf(l.key)
     return i < 0 ? NAME_ORDER.length : i

@@ -1,31 +1,46 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Box, Home, Maximize2, Minimize2, Moon, Pause, Play, RotateCcw, Ruler, ScanLine, SquareSplitHorizontal, Sun, Tag, Warehouse } from 'lucide-react'
+import { Box, Home, Maximize2, Minimize2, Minus, Moon, Pause, Play, Plus, RotateCcw, Ruler, Scan, ScanLine, SquareSplitHorizontal, Sun, Tag, Warehouse } from 'lucide-react'
 import { useLanguage } from '../../context/useLanguage.js'
 import { localDigits } from '../../lib/plural.js'
 import {
   VIEW_PRESETS,
   autoRotateCamera,
   buildShedScene,
-  easeCamera,
+  fenceCamera,
+  fitCamera,
   formatFeet,
   frameCamera,
+  glideCamera,
   orbitCamera,
-  panCamera,
+  pivotOf,
   sameCamera,
-  zoomCamera,
+  turnCamera,
+  zoomAt,
 } from '../../lib/shed3dScene.js'
 import { paintShed } from './shed3dPainter.js'
 import './planner.css'
 
+const ZOOM_STEP = 1.6
 const ROOF_NEXT = { cut: 'full', full: 'off', off: 'cut' }
+
+/** Place of the zoom buttons on the canvas, kept free of labels. */
+const zoomBoxes = (w) => [{ x: w - 38, y: 146, w: 56, h: 140 }]
+
+/** Keep the view after the canvas or the shed changed size. */
+function refit(st) {
+  if (!st.scene || !(st.w > 0)) return
+  if (st.view) st.target = frameCamera(st.scene, st.view, st.w, st.h)
+  else st.target = (st.whole ? fitCamera : fenceCamera)(st.scene, st.target, st.w, st.h)
+}
 
 function isDarkTheme() {
   return typeof document !== 'undefined' && document.documentElement?.dataset?.theme === 'dark'
 }
 
 /**
- * 360° shed on a <canvas>: drag = turn, wheel / pinch = zoom, Shift-drag, right-drag or two fingers =
- * pan. The camera glides to where the hand sends it. Page scroll is blocked only over the canvas.
+ * 360° shed on a <canvas>: drag = turn round what is in the middle, wheel / pinch / double tap = zoom
+ * where the hand is, Shift-drag, right-drag or two fingers = move. The camera glides to where the hand
+ * sends it and never loses the shed. Page scroll is blocked only over the canvas.
  * `climate` = { heat, fansOn, padsOn, curtainPct } drives fans, water, curtain and the birds.
  */
 export default function Shed3DView({ design, feeders, drinkers, drinkerType = 'bell', feederType = 'round', ventMode, species, ageDays, layerColor, climate }) {
@@ -35,6 +50,8 @@ export default function Shed3DView({ design, feeders, drinkers, drinkerType = 'b
   const stateRef = useRef({
     scene: null, opts: null, cur: { ...VIEW_PRESETS.reset }, target: { ...VIEW_PRESETS.reset },
     view: 'reset', // the preset on screen; null once the user moves the camera
+    whole: true, // the shed stays fitted while it turns; false once the user zooms or moves it
+    pivot: null, // the spot a turn goes round
     w: 0, h: 0, quality: 1, cost: 0, slow: 0, auto: false, visible: true, reduced: false, dragging: false,
   })
   const requestRef = useRef(() => {})
@@ -136,13 +153,13 @@ export default function Shed3DView({ design, feeders, drinkers, drinkerType = 'b
       }
       st.painted = st.scene
       const dt = last ? (time - last) / 1000 : 0.016
-      if (st.auto && last) st.target = autoRotateCamera(st.target, dt)
+      if (st.auto && last) st.target = turnCamera(st.scene, st.target, autoRotateCamera(st.target, dt), st.pivot, st.whole, st.w, st.h)
       last = time
-      st.cur = st.reduced ? st.target : easeCamera(st.cur, st.target, dt, st.dragging ? 20 : 7)
+      st.cur = st.reduced ? st.target : glideCamera(st.scene, st.cur, st.target, dt, st.dragging ? 24 : 8, st.pivot, st.w, st.h)
       const dpr = fit()
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
       const t0 = performance.now()
-      paintShed(ctx, st.scene, st.cur, st.w, st.h, { ...st.opts, dpr, time: st.reduced ? 0 : Math.max(0, time - started) / 1000 })
+      paintShed(ctx, st.scene, st.cur, st.w, st.h, { ...st.opts, taken: zoomBoxes(st.w), dpr, time: st.reduced ? 0 : Math.max(0, time - started) / 1000 })
       // Weak devices: draw fewer pixels rather than fewer frames.
       st.cost = st.cost * 0.9 + (performance.now() - t0) * 0.1
       st.slow = st.cost > 24 ? st.slow + 1 : 0
@@ -187,7 +204,8 @@ export default function Shed3DView({ design, feeders, drinkers, drinkerType = 'b
       if (st.w === w && st.h === h) return
       st.w = w
       st.h = h
-      if (st.view && st.scene) st.target = frameCamera(st.scene, st.view, w, h)
+      st.pivot = null
+      refit(st)
       if (first) st.cur = { ...st.target }
       request()
     }
@@ -200,39 +218,68 @@ export default function Shed3DView({ design, feeders, drinkers, drinkerType = 'b
 
     const pointers = new Map()
     let pinch = null
+    let pinchedFrom = 0 // zoom when the second finger came down
+    let moved = false // this gesture used two fingers: the last one left moves, it does not turn
     let speed = { x: 0, y: 0, at: 0 }
-    const minDim = () => Math.min(st.w, st.h) || 1
+    let tap = null // where and when the finger went down, for the double tap
+    let lastTap = null
 
+    function at(e) {
+      const box = canvas.getBoundingClientRect()
+      return { x: e.clientX - box.left, y: e.clientY - box.top }
+    }
+    function turn(dx, dy) {
+      if (!st.pivot) st.pivot = pivotOf(st.scene, st.target, st.w, st.h)
+      st.view = null
+      st.target = turnCamera(st.scene, st.target, orbitCamera(st.target, dx, dy), st.pivot, st.whole, st.w, st.h)
+    }
+    function zoom(factor, from, to = from) {
+      st.pivot = null
+      st.view = null
+      st.whole = false
+      st.target = zoomAt(st.scene, st.target, factor, from, to, st.w, st.h)
+    }
     function onPointerDown(e) {
       stopAuto()
+      if (e.isPrimary) pointers.clear() // a finger whose end was never told
       canvas.setPointerCapture?.(e.pointerId)
-      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, pan: e.button === 1 || e.button === 2 })
+      const p = at(e)
+      pointers.set(e.pointerId, { ...p, pan: e.button === 1 || e.button === 2 })
       pinch = null
+      if (pointers.size === 1) {
+        moved = false
+        st.pivot = null
+        tap = { ...p, t: performance.now() }
+      } else {
+        if (!moved) pinchedFrom = st.target.zoom
+        moved = true
+        tap = null
+      }
       st.dragging = true
       speed = { x: 0, y: 0, at: performance.now() }
     }
     function onPointerMove(e) {
       const prev = pointers.get(e.pointerId)
-      if (!prev) return
+      if (!prev || !st.scene) return
       e.preventDefault()
-      st.view = null
-      const cur = { ...prev, x: e.clientX, y: e.clientY }
+      const cur = { ...prev, ...at(e) }
+      if (cur.x === prev.x && cur.y === prev.y) return
+      if (tap && Math.hypot(cur.x - tap.x, cur.y - tap.y) > 8) tap = null
       pointers.set(e.pointerId, cur)
       if (pointers.size === 1) {
+        const pan = prev.pan || e.shiftKey || moved
         const dx = cur.x - prev.x
         const dy = cur.y - prev.y
-        const pan = prev.pan || e.shiftKey
-        st.target = pan ? panCamera(st.target, dx, dy, minDim()) : orbitCamera(st.target, dx, dy)
-        const at = performance.now()
-        const ms = Math.max(4, at - speed.at)
-        speed = pan ? { x: 0, y: 0, at } : { x: speed.x * 0.6 + (dx / ms) * 0.4, y: speed.y * 0.6 + (dy / ms) * 0.4, at }
+        if (pan) zoom(1, prev, cur)
+        else turn(dx, dy)
+        const now = performance.now()
+        const ms = Math.max(4, now - speed.at)
+        speed = pan ? { x: 0, y: 0, at: now } : { x: speed.x * 0.6 + (dx / ms) * 0.4, y: speed.y * 0.6 + (dy / ms) * 0.4, at: now }
       } else {
         const [a, b] = [...pointers.values()]
         const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
-        const dist = Math.hypot(a.x - b.x, a.y - b.y)
-        if (pinch && pinch.dist > 0 && dist > 0) {
-          st.target = panCamera(zoomCamera(st.target, dist / pinch.dist), mid.x - pinch.mid.x, mid.y - pinch.mid.y, minDim())
-        }
+        const dist = Math.max(24, Math.hypot(a.x - b.x, a.y - b.y))
+        if (pinch) zoom(dist / pinch.dist, pinch.mid, mid)
         pinch = { mid, dist }
       }
       request()
@@ -243,37 +290,77 @@ export default function Shed3DView({ design, feeders, drinkers, drinkerType = 'b
       if (canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId)
       if (pointers.size > 0) return
       st.dragging = false
+      const now = performance.now()
+      if (tap && e.type === 'pointerup' && e.button === 0 && now - tap.t < 300) {
+        if (lastTap && now - lastTap.t < 350 && Math.hypot(tap.x - lastTap.x, tap.y - lastTap.y) < 40) {
+          st.doubleTap(tap)
+          lastTap = null
+        } else lastTap = { ...tap, t: now }
+        tap = null
+        return
+      }
+      tap = null
+      // Pinched out until the whole shed fits: it settles in the middle, like a photo in a gallery.
+      if (moved && st.scene && st.target.dist > 0.5 && st.target.zoom < pinchedFrom * 0.95 && st.target.zoom < fitCamera(st.scene, st.target, st.w, st.h).zoom * 1.05) {
+        st.fit()
+        return
+      }
       // Let a flick run on a little instead of stopping dead.
-      if (!st.reduced && performance.now() - speed.at < 60) {
-        st.target = orbitCamera(st.target, speed.x * 170, speed.y * 120)
+      if (!st.reduced && !moved && e.type === 'pointerup' && now - speed.at < 60 && st.scene) {
+        if (speed.x || speed.y) turn(speed.x * 170, speed.y * 120)
         request()
       }
     }
+    // Double tap: closer to that spot; when already close, back to the whole shed.
+    st.doubleTap = (p) => {
+      if (!st.scene) return
+      if (!st.whole && st.target.dist > 0.5 && st.target.zoom > fitCamera(st.scene, st.target, st.w, st.h).zoom * 1.8) st.fit()
+      else {
+        zoom(2.6, p)
+        request()
+      }
+    }
+    st.fit = () => {
+      stopAuto()
+      st.pivot = null
+      st.whole = true
+      st.view = st.target.dist < 0.5 ? 'reset' : null
+      refit(st)
+      request()
+    }
+    st.step = (factor) => {
+      if (!st.scene) return
+      stopAuto()
+      zoom(factor, { x: st.w / 2, y: st.h / 2 })
+      request()
+    }
     function onWheel(e) {
       e.preventDefault()
+      if (!st.scene) return
       stopAuto()
-      st.view = null
       const lines = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1
-      st.target = zoomCamera(st.target, Math.exp(-e.deltaY * lines * 0.0015))
+      // A pinch on a touchpad arrives as a wheel with Ctrl and small steps.
+      zoom(Math.exp(-e.deltaY * lines * (e.ctrlKey ? 0.01 : 0.0015)), at(e))
       request()
     }
     const onContextMenu = (e) => e.preventDefault()
     function onKeyDown(e) {
       const keys = {
-        ArrowLeft: () => orbitCamera(st.target, -28, 0),
-        ArrowRight: () => orbitCamera(st.target, 28, 0),
-        ArrowUp: () => orbitCamera(st.target, 0, -28),
-        ArrowDown: () => orbitCamera(st.target, 0, 28),
-        '+': () => zoomCamera(st.target, 1.15),
-        '=': () => zoomCamera(st.target, 1.15),
-        '-': () => zoomCamera(st.target, 1 / 1.15),
+        ArrowLeft: () => turn(-28, 0),
+        ArrowRight: () => turn(28, 0),
+        ArrowUp: () => turn(0, -28),
+        ArrowDown: () => turn(0, 28),
+        '+': () => st.step(1.15),
+        '=': () => st.step(1.15),
+        '-': () => st.step(1 / 1.15),
+        0: () => st.fit(),
       }
       const fn = keys[e.key]
-      if (!fn) return
+      if (!fn || !st.scene || e.ctrlKey || e.metaKey || e.altKey) return
       e.preventDefault()
       stopAuto()
-      st.view = null
-      st.target = fn()
+      if (e.key.startsWith('Arrow')) st.pivot = null
+      fn()
       request()
     }
 
@@ -313,8 +400,13 @@ export default function Shed3DView({ design, feeders, drinkers, drinkerType = 'b
     st.scene = scene
     st.opts = opts
     st.size = size
-    // Another shed: keep it filling the canvas, unless the user has already moved the camera.
-    if (resized && st.view && st.w > 0) st.target = frameCamera(scene, st.view, st.w, st.h)
+    // Another shed: an old zoom means nothing for it, so it fills the canvas again.
+    if (resized) {
+      st.pivot = null
+      if (!st.view || !st.whole) st.view = st.target.dist < 0.5 ? 'inside' : st.view
+      st.whole = true
+      refit(st)
+    }
     if (first) st.cur = { ...st.target }
     requestRef.current()
   }, [scene, opts])
@@ -323,8 +415,11 @@ export default function Shed3DView({ design, feeders, drinkers, drinkerType = 'b
     const st = stateRef.current
     st.auto = autoRotate
     if (!autoRotate) return
-    // Turning needs room for the long side; a camera the user placed keeps its zoom.
-    if (st.view) st.target = { ...(st.view === 'inside' ? VIEW_PRESETS.reset : st.target), zoom: Math.min(st.target.zoom, 1), panX: 0, panY: 0 }
+    if (st.view === 'inside' || st.target.dist < 0.5) {
+      st.whole = true
+      st.target = frameCamera(st.scene, 'reset', st.w, st.h)
+    }
+    st.pivot = pivotOf(st.scene, st.target, st.w, st.h)
     st.view = null
     requestRef.current()
   }, [autoRotate])
@@ -382,6 +477,8 @@ export default function Shed3DView({ design, feeders, drinkers, drinkerType = 'b
     const st = stateRef.current
     st.target = frameCamera(scene, name, st.w, st.h)
     st.view = name
+    st.whole = true
+    st.pivot = null
     if (st.auto) {
       st.auto = false
       setAutoRotate(false)
@@ -402,6 +499,16 @@ export default function Shed3DView({ design, feeders, drinkers, drinkerType = 'b
     ['night', night ? t('fpNight') : t('fpDay'), night ? Moon : Sun, night, () => setNightChoice(!night)],
   ]
 
+  function zoomBy(factor) {
+    if (factor) stateRef.current.step?.(factor)
+    else stateRef.current.fit?.()
+  }
+  const zoomButtons = [
+    ['fpZoomIn', Plus, ZOOM_STEP],
+    ['fpZoomOut', Minus, 1 / ZOOM_STEP],
+    ['fpZoomFit', Scan, 0],
+  ]
+
   return (
     <figure ref={figureRef} className={`blueprint-svg-card fp-3d-card dark:bg-gray-900 dark:border-gray-700${full ? ' is-full' : ''}${idle ? ' is-idle' : ''}`}>
       <figcaption className="blueprint-svg-caption dark:text-gray-200">
@@ -410,13 +517,22 @@ export default function Shed3DView({ design, feeders, drinkers, drinkerType = 'b
           {localDigits(`${design.lengthFt} × ${design.widthFt} × ${design.wallHeightFt}/${design.ridgeHeightFt}`, language)} {t('fpFt')}
         </strong>
       </figcaption>
-      <canvas
-        ref={canvasRef}
-        className="fp-3d-canvas"
-        tabIndex={0}
-        role="img"
-        aria-label={t('fp3dAria', { length: localDigits(design.lengthFt, language), width: localDigits(design.widthFt, language), birds: localDigits(design.flockSize, language) })}
-      />
+      <div className="fp-3d-stage">
+        <canvas
+          ref={canvasRef}
+          className="fp-3d-canvas"
+          tabIndex={0}
+          role="img"
+          aria-label={t('fp3dAria', { length: localDigits(design.lengthFt, language), width: localDigits(design.widthFt, language), birds: localDigits(design.flockSize, language) })}
+        />
+        <div className={`fp-3d-zoom${night ? ' is-night' : ''}`} role="group" aria-label={t('fpZoomControls')}>
+          {zoomButtons.map(([key, Icon, factor]) => (
+            <button key={key} type="button" aria-label={t(key)} title={t(key)} onClick={() => zoomBy(factor)}>
+              <Icon size={18} strokeWidth={1.75} aria-hidden="true" />
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="fp-3d-toolbar" role="group" aria-label={t('fpViewControls')}>
         <button type="button" className={`fp-3d-btn${autoRotate ? ' is-active' : ''}`} aria-pressed={autoRotate} onClick={() => setAutoRotate((on) => !on)}>
           {autoRotate ? <Pause size={16} strokeWidth={1.5} aria-hidden="true" /> : <Play size={16} strokeWidth={1.5} aria-hidden="true" />}

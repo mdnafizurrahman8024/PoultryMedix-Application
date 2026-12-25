@@ -20,22 +20,26 @@ import {
   compassNorthAngle,
   depthSort,
   easeCamera,
+  fenceCamera,
   flowStreaks,
   frameCamera,
+  glideCamera,
   insideCamera,
   makeView,
   mixColor,
   netLattice,
   normalizeYaw,
   orbitCamera,
-  panCamera,
   pickNames,
+  pivotOf,
   placeCallouts,
   projectPoint,
   sameCamera,
   shadeColor,
   smoothPath,
-  zoomCamera,
+  turnCamera,
+  zoomAt,
+  zoomRange,
 } from '../src/lib/shed3dScene.js'
 import { calculateShedDesign } from '../src/lib/farmBlueprintData.js'
 
@@ -74,10 +78,6 @@ test('yaw wraps continuously at 360 and pitch clamps to bird’s-eye / side limi
   for (let i = 0; i < 40; i += 1) cam = orbitCamera(cam, 100, 0) // drag right many times
   assert.ok(cam.yaw >= 0 && cam.yaw < 360)
   assert.equal(orbitCamera(VIEW_PRESETS.reset, 0, 10000).pitch, PITCH_MAX)
-  assert.equal(zoomCamera(VIEW_PRESETS.reset, 100).zoom, ZOOM_MAX)
-  assert.equal(zoomCamera(VIEW_PRESETS.reset, -1).zoom, 1) // a bad factor is ignored
-  assert.equal(panCamera(VIEW_PRESETS.reset, 10000, 0, 300).panX, 1.2)
-  assert.deepEqual(panCamera(VIEW_PRESETS.reset, 10, 10, 0), { ...VIEW_PRESETS.reset })
 })
 
 test('projection: the target lands at the centre; the compass needle follows yaw', () => {
@@ -186,6 +186,106 @@ test('preset views fill the canvas on a phone, in full screen and on a desktop',
   }
   assert.deepEqual(frameCamera(null, 'top', 300, 300), { ...VIEW_PRESETS.top })
   assert.deepEqual(frameCamera(sceneFor(1000), 'reset', 0, 0), { ...VIEW_PRESETS.reset })
+})
+
+const SHEDS = () => [sceneFor(100), sceneFor(1000), sceneFor(9000), sceneFor(5000, 'ec')]
+const CANVASES = [[336, 336], [360, 760], [760, 470], [1280, 620]]
+const viewOf = (s, c, w, h) => makeView(c, s.radius, w, h, s.targetZ, s.halfLength)
+/** Distance from the middle of the canvas to the shed (walls and roof, a convex body), in canvas sizes: the best separating line. */
+function away(scene, cam, w, h) {
+  const view = viewOf(scene, cam, w, h)
+  const { lengthFt: L, widthFt: W, wallHeightFt, ridgeHeightFt } = scene.meta
+  const pts = [-L / 2, L / 2].flatMap((x) => [[x, 0, ridgeHeightFt], ...[-W / 2, W / 2].flatMap((y) => [[x, y, 0], [x, y, wallHeightFt]])])
+    .map((p) => projectPoint(view, p)).map((q) => [q.x / w - 0.5, q.y / h - 0.5])
+  let best = 0
+  for (let a = 0; a < 720; a += 1) {
+    const [c, s] = [Math.cos((a * Math.PI) / 360), Math.sin((a * Math.PI) / 360)]
+    best = Math.max(best, Math.min(...pts.map((p) => p[0] * c + p[1] * s)))
+  }
+  return best
+}
+
+/** Every corner of the shed is on the canvas. */
+function inSight(scene, cam, w, h) {
+  const view = viewOf(scene, cam, w, h)
+  const { lengthFt, widthFt } = scene.meta
+  return [-0.5, 0.5].every((x) => [-0.5, 0.5].every((y) => {
+    const q = projectPoint(view, [x * lengthFt, y * widthFt, 0])
+    return q.x >= -0.01 && q.x <= w + 0.01 && q.y >= -0.01 && q.y <= h + 0.01
+  }))
+}
+
+test('zoom: the spot under the fingers stays under them, in every shed and on every canvas', () => {
+  for (const scene of SHEDS()) for (const [w, h] of CANVASES) {
+    const first = frameCamera(scene, 'reset', w, h)
+    let cam = zoomAt(scene, first, 2, { x: w / 2, y: h / 2 }, { x: w / 2, y: h / 2 }, w, h)
+    const spot = [scene.meta.lengthFt * 0.3, 2, scene.targetZ]
+    for (let i = 0; i < 6; i += 1) {
+      const from = projectPoint(viewOf(scene, cam, w, h), spot)
+      const to = { x: w * (0.4 + i * 0.03), y: h * 0.5 }
+      cam = zoomAt(scene, cam, 1.5, from, to, w, h)
+      const q = projectPoint(viewOf(scene, cam, w, h), spot)
+      assert.ok(Math.hypot(q.x - to.x, q.y - to.y) < 0.01)
+    }
+    const [lo, hi] = zoomRange(scene, cam, w, h)
+    assert.ok(lo < hi)
+    assert.ok(Math.abs(zoomAt(scene, cam, 1e6, { x: 0, y: 0 }, { x: 0, y: 0 }, w, h).zoom - hi) < 1e-9)
+    assert.ok(Math.abs(zoomAt(scene, cam, 1e-6, { x: 0, y: 0 }, { x: 0, y: 0 }, w, h).zoom - lo) < 1e-9)
+    // Close enough to look at one bird, in a 20 ft shed as well as in a 290 ft one.
+    const near = zoomAt(scene, cam, 1e6, { x: w / 2, y: h / 2 }, { x: w / 2, y: h / 2 }, w, h)
+    assert.ok(projectPoint(viewOf(scene, near, w, h), [0, 0, 0]).k > 55)
+    assert.deepEqual(zoomAt(scene, cam, NaN, { x: 1, y: 1 }, { x: 1, y: 1 }, w, h).zoom, cam.zoom)
+    assert.deepEqual(zoomAt(scene, cam, 2, { x: NaN, y: 1 }, { x: 1, y: 1 }, w, h), cam)
+  }
+})
+
+test('the shed can be moved about but never lost, also after a random run of gestures', () => {
+  let seed = 7
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  for (const scene of SHEDS()) for (const [w, h] of CANVASES) {
+    let cam = frameCamera(scene, 'reset', w, h)
+    for (const [dx, dy] of [[1e5, 0], [0, 1e5], [-1e5, -1e5]]) assert.ok(inSight(scene, zoomAt(scene, cam, 1, { x: 0, y: 0 }, { x: dx, y: dy }, w, h), w, h))
+    for (let i = 0; i < 80; i += 1) {
+      const from = { x: rnd() * w, y: rnd() * h }
+      if (rnd() < 0.5) cam = zoomAt(scene, cam, 0.4 + rnd() * 2, from, { x: rnd() * w, y: rnd() * h }, w, h)
+      else cam = turnCamera(scene, cam, orbitCamera(cam, (rnd() - 0.5) * 400, (rnd() - 0.5) * 300), pivotOf(scene, cam, w, h), false, w, h)
+      assert.ok(Object.values(cam).every(Number.isFinite))
+      assert.ok(inSight(scene, cam, w, h) || away(scene, cam, w, h) < 0.181, `step ${i} on ${w}×${h}: ${away(scene, cam, w, h)}`)
+    }
+    // Zoomed out it is whole, wherever the fingers push it.
+    const out = zoomAt(scene, zoomAt(scene, cam, 1e-6, { x: 0, y: 0 }, { x: 0, y: 0 }, w, h), 1, { x: 0, y: 0 }, { x: -1e4, y: -1e4 }, w, h)
+    assert.ok(inSight(scene, out, w, h))
+  }
+  assert.deepEqual(fenceCamera(null, VIEW_PRESETS.reset, 300, 300), { ...VIEW_PRESETS.reset })
+})
+
+test('turning goes round what is in the middle; a whole shed stays whole', () => {
+  for (const scene of SHEDS()) for (const [w, h] of CANVASES) {
+    const end = [scene.meta.lengthFt * 0.45, 0, scene.targetZ]
+    let cam = frameCamera(scene, 'reset', w, h)
+    cam = zoomAt(scene, cam, 3, projectPoint(viewOf(scene, cam, w, h), end), { x: w / 2, y: h / 2 }, w, h)
+    const pivot = pivotOf(scene, cam, w, h)
+    assert.ok(Math.hypot(pivot[0] - end[0], pivot[1] - end[1]) < 0.01)
+    let drawn = cam
+    for (let i = 0; i < 40; i += 1) {
+      cam = turnCamera(scene, cam, orbitCamera(cam, 25, i < 20 ? 3 : -3), pivot, false, w, h)
+      drawn = glideCamera(scene, drawn, cam, 0.016, 20, pivot, w, h)
+      for (const c of [cam, drawn]) {
+        const q = projectPoint(viewOf(scene, c, w, h), pivot)
+        assert.ok(Math.hypot(q.x - w / 2, q.y - h / 2) < 1, 'the end of the shed stays in the middle')
+      }
+    }
+    let whole = frameCamera(scene, 'reset', w, h)
+    const { lengthFt, widthFt } = scene.meta
+    for (let i = 0; i < 36; i += 1) {
+      whole = turnCamera(scene, whole, orbitCamera(whole, 29, 0), null, true, w, h)
+      const view = viewOf(scene, whole, w, h)
+      for (const sx of [-0.5, 0.5]) for (const sy of [-0.5, 0.5]) {
+        const q = projectPoint(view, [sx * lengthFt, sy * widthFt, 0])
+        assert.ok(q.x >= 0 && q.x <= w && q.y >= 0 && q.y <= h)
+      }
+    }
+  }
 })
 
 test('camera glide: takes the short way round and settles exactly on the target', () => {
