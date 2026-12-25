@@ -9,7 +9,6 @@ import {
   safePercent,
   safeRatio,
   stockingDensity,
-  ventilationAdvice,
 } from '../src/lib/plannerMetrics.js'
 import { BIOSECURITY_CHECKLIST, BIOSECURITY_FLOW, SHED_CHECKLIST } from '../src/lib/plannerGuides.js'
 
@@ -45,7 +44,7 @@ test('equipment ratios: 0 feeders → "none" + how many are needed, never NaN', 
   assert.equal(equipmentRatio(85, 3, 0).status, 'over') // a bad target falls back to 1 per unit
 })
 
-test('heat comfort gauge and ventilation advice', () => {
+test('heat comfort gauge', () => {
   assert.equal(heatComfort(20, 'Broiler').status, 'ok')
   assert.equal(heatComfort(12, 'Broiler').status, 'cold')
   assert.equal(heatComfort(26, 'Broiler').status, 'warm')
@@ -53,16 +52,8 @@ test('heat comfort gauge and ventilation advice', () => {
   assert.equal(heatComfort(25, 'Desi / Native').status, 'ok')
   assert.equal(heatComfort(null, 'Broiler').status, 'unknown')
   assert.equal(heatComfort(99, 'Unknown').needle, 1)
-  assert.equal(ventilationAdvice('open', 34, 0).curtainPct, 100)
-  assert.equal(ventilationAdvice('open', 10, 2).curtainPct, 15)
-  const ec = ventilationAdvice('ec', 31, 4)
-  assert.equal(ec.fansOn, 4)
-  assert.equal(ec.padsOn, true)
-  assert.equal(ventilationAdvice('ec', 15, 4).fansOn, 2, 'fans run in left-right pairs')
-  assert.equal(ventilationAdvice('ec', 21, 2).fansOn, 2)
-  assert.equal(ventilationAdvice('ec', 21, 4).fansOn, 2)
-  assert.equal(ventilationAdvice('ec', 15, 3).fansOn, 1)
-  assert.equal(ventilationAdvice('ec', 31, 0).fansOn, 0)
+  assert.deepEqual(heatComfort(33, 'Broiler', [32, 35]).band, [32, 35], 'the band for the birds\' age wins')
+  assert.equal(heatComfort(33, 'Broiler', [32, 35]).status, 'ok')
 })
 
 test('compliance ring guards an empty checklist', () => {

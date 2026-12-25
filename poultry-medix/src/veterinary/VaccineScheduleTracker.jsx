@@ -77,7 +77,7 @@ function statusMeta(status, isBn) {
 }
 
 export default function VaccineScheduleTracker({ isOpen, onToggle }) {
-  const { language } = useLanguage()
+  const { language, t } = useLanguage()
   const isBn = language === 'bn'
 
   const [internalOpen, setInternalOpen] = useState(false)
@@ -414,7 +414,7 @@ export default function VaccineScheduleTracker({ isOpen, onToggle }) {
                         {isBn ? `বয়স: ${shed.currentAgeDays} দিন` : `Day ${shed.currentAgeDays}`}
                       </span>
                     </div>
-                    <span className="vaccine-shed-citation">{DLS_BLRI_CITATION}</span>
+                    <span className="vaccine-shed-citation">{shed.species === 'Pigeon' ? t('vaccinePigeonNote') : DLS_BLRI_CITATION}</span>
                   </div>
 
                   <span className="vaccine-progress-pill">

@@ -10,7 +10,7 @@ import { localDigits } from '../lib/plural.js'
 import { PLANNER_FIELDS } from '../lib/plannerNumber.js'
 import { AIR_SPACE_PER_BIRD_CFT } from '../lib/provisionalLectureStandards.js'
 import { BIRD_STAGES } from '../lib/shedBirds.js'
-import { shedClimate } from '../lib/shedClimate.js'
+import { plannerWeather, shedClimate } from '../lib/shedClimate.js'
 import { normalizeSystem, outdoorPlan, pondDrawing } from '../lib/rearingSystem.js'
 import { SHED_PALETTE, birdMarkerCount } from '../lib/shed3dScene.js'
 import {
@@ -310,6 +310,7 @@ export default function ShedBlueprintVisualizer({
   onFarmTypeChange,
   isBn,
   liveWeather,
+  onRefreshWeather,
   shedMode, // 'auto' | 'open' | 'ec'; these three belong to the page: the farm map uses them too
   onShedModeChange: setShedMode,
   systemChoice, // closed | semi | pond (ducks)
@@ -329,8 +330,10 @@ export default function ShedBlueprintVisualizer({
   const [feederType, setFeederType] = useState('round') // 'round' | 'linear'
   const [layerColor, setLayerColor] = useState('brown') // 'brown' | 'white'
   const [stage, setStage] = useState(2) // 0 brooding · 1 growing · 2 ready for market / laying
-  const [outsideTemp, setOutsideTemp] = useState(30)
-  const [humidity, setHumidity] = useState(70)
+  // null = follow the live weather of the farm; { tempC, humidity } = the farmer's own numbers.
+  const [ownWeather, setOwnWeather] = useState(null)
+  const weather = plannerWeather(ownWeather, liveWeather)
+  const { tempC: outsideTemp, humidity } = weather
   const [shedChecked, setShedChecked] = useState(() => new Set())
 
   function toggleShedItem(id) {
@@ -572,15 +575,12 @@ export default function ShedBlueprintVisualizer({
           onLayerColorChange={setLayerColor}
           feederType={feederType}
           onFeederTypeChange={setFeederType}
-          tempC={outsideTemp}
-          onTempChange={setOutsideTemp}
-          humidity={humidity}
-          onHumidityChange={setHumidity}
+          weather={weather}
+          onManual={setOwnWeather}
+          hasLive={Boolean(liveWeather)}
+          onRefreshWeather={onRefreshWeather}
           climate={climate}
           isEc={isEc}
-          fans={fans}
-          ventMode={ventMode}
-          liveWeather={liveWeather}
         />
         {outdoor && (viewMode === 'both' || viewMode === '2d') && <YardMap2D plan={outdoor} design={design} pond={pond} />}
         {(viewMode === 'both' || viewMode === '2d') && <FloorPlan2D design={design} isBn={isBn} ventMode={ventMode} drinkerType={drinkerType} t={t} />}
@@ -622,7 +622,7 @@ export default function ShedBlueprintVisualizer({
           setDrinkersOverride(null)
         }}
         outsideTemp={outsideTemp}
-        onOutsideTempChange={setOutsideTemp}
+        onOutsideTempChange={(tempC) => setOwnWeather({ tempC, humidity })}
         climate={climate}
         checked={shedChecked}
         onToggle={toggleShedItem}

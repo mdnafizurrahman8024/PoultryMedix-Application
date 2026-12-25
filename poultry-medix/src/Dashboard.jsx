@@ -50,6 +50,7 @@ import {
   getPointsWalletState,
   refreshPointsFromServer,
 } from './lib/pointsStore.js'
+import { readLastWeather, saveLastWeather } from './lib/shedClimate.js'
 import ThemeToggle from './components/ThemeToggle.jsx'
 import { USER_ROLES, useUser } from './context/user-context.js'
 import {
@@ -89,7 +90,7 @@ import {
   resolveProfileAvatarDisplayUrl,
   saveEditedProfile,
 } from './lib/roleAccessControl.js'
-import { getProfileCoordinates } from './lib/geoLocation.js'
+import { getProfileCoordinates, resolveAdminCentroid } from './lib/geoLocation.js'
 import './Dashboard.css'
 import './VeterinaryFeatures.css'
 
@@ -99,6 +100,8 @@ const FarmBlueprint = React.lazy(() => import('./veterinary/FarmBlueprint.jsx'))
 const FreeSeminarHub = React.lazy(() => import('./veterinary/FreeSeminarHub.jsx'))
 const DiseaseHandbook = React.lazy(() => import('./veterinary/DiseaseHandbook.jsx'))
 const VetCircle = React.lazy(() => import('./veterinary/VetCircle.jsx'))
+
+const WEATHER_REFRESH_MS = 15 * 60_000
 
 function resolveWeatherTheme(weather) {
   if (weather?.icon?.endsWith('n')) return 'night'
@@ -160,6 +163,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
   const [weatherError, setWeatherError] = useState('')
   const [weatherLoadingState, setWeatherLoading] = useState(() => canFetchWeather)
   const [weatherRefresh, setWeatherRefresh] = useState(0)
+  const [lastWeather] = useState(readLastWeather) // the planner's fallback when the internet is off
   const weatherLoading = Boolean(canFetchWeather && weatherLoadingState)
   const weatherErrorMessage = !openWeatherApiKey
       ? t('weatherKeyMissing')
@@ -655,7 +659,10 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
       const place = Array.isArray(places) ? places[0] : null
       const currentWeather = current.weather[0]
       if (active) {
+        const at = Date.now()
+        saveLastWeather({ temperature: Math.round(current.main.temp), humidity: current.main.humidity, at })
         setWeather({
+          at,
           city: place?.local_names?.[language] || place?.name || savedLocationTitle || current.name || t('yourLocation'),
           country: place?.country || current.sys?.country || '',
           temperature: Math.round(current.main.temp),
@@ -674,6 +681,16 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
 
     async function fallbackToSavedDistrictWeather(errKey) {
       if (savedDistrict) {
+        // The weather service does not know every upazila and district by name; it knows every point.
+        const centre = resolveAdminCentroid(savedDistrict, savedUpazila)
+        if (centre) {
+          try {
+            await fetchWeatherByQueryParams({ lat: String(centre.lat), lon: String(centre.lng) })
+            return
+          } catch {
+            // try the names below
+          }
+        }
         try {
           await fetchWeatherByQueryParams({
             q: savedUpazila ? `${savedUpazila}, ${savedDistrict}, BD` : `${savedDistrict}, BD`,
@@ -726,6 +743,25 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
 
     return () => { active = false }
   }, [farmPinLat, farmPinLng, hasGeolocation, language, savedDistrict, savedLocationTitle, savedUpazila, t, weatherRefresh])
+
+  // Keep the weather live: every 15 minutes while the page is visible, and when it comes back.
+  const weatherAt = weather?.at ?? null
+  useEffect(() => {
+    if (weatherAt === null) return undefined
+    const refreshIfOld = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine !== false && Date.now() - weatherAt >= WEATHER_REFRESH_MS) {
+        setWeatherRefresh((refresh) => refresh + 1)
+      }
+    }
+    const timer = window.setInterval(refreshIfOld, 60_000 * 5)
+    document.addEventListener('visibilitychange', refreshIfOld)
+    window.addEventListener('online', refreshIfOld)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', refreshIfOld)
+      window.removeEventListener('online', refreshIfOld)
+    }
+  }, [weatherAt])
 
   useEffect(() => {
     if (!settingsOpen && !profileAction && !allNoticesModalOpen && !postGovtNoticeOpen) return undefined
@@ -1771,7 +1807,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
           </>
         ) : activeView === 'blueprint' ? (
           <Suspense fallback={<div className="p-4 text-center">{t('pleaseWait')}</div>}>
-            <FarmBlueprint liveWeather={weather} />
+            <FarmBlueprint liveWeather={weather ?? lastWeather} onRefreshWeather={openWeatherApiKey ? retryWeather : undefined} />
           </Suspense>
         ) : activeView === 'seminars' ? (
           <Suspense fallback={<div className="p-4 text-center">{t('pleaseWait')}</div>}>

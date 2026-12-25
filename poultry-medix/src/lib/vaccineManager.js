@@ -87,10 +87,14 @@ export const SPECIES_VACCINE_SCHEDULES = {
     { id: 'duck-cholera-1', dayLabel: 'Day 42–45', minDay: 42, maxDay: 45, name: 'Duck Cholera (1st)', nameBn: 'ডাক কলেরা (১ম)', route: 'SC', routeBn: 'চামড়ার নিচে (SC)', isBooster: false },
     { id: 'duck-cholera-b', dayLabel: 'Day 60', minDay: 60, maxDay: 60, name: 'Duck Cholera Booster', nameBn: 'ডাক কলেরা বুস্টার', route: 'SC', routeBn: 'চামড়ার নিচে (SC)', isBooster: true },
   ],
+  // Pigeons: no official Bangladesh schedule found. Pox age: farmerhope.org and vetsbd.com (government
+  // vaccine). Killed PMV-1 from 5 weeks, then yearly, not within 4 weeks of breeding: UK label of
+  // Nobilis Paramyxo P201 (VMD). Live Newcastle vaccines (BCRDV / RDV) are left out: the MSD Veterinary
+  // Manual calls them contraindicated in pigeons. The tracker shows this as `vaccinePigeonNote`.
   Pigeon: [
-    { id: 'pigeon-pmv-1', dayLabel: 'Day 7–10', minDay: 7, maxDay: 10, name: 'BCRDV / Pigeon Paramyxovirus (1st)', nameBn: 'বিসিআরডিভি / প্যারামিক্সোভাইরাস ১ম', route: 'Eye Drop', routeBn: 'চোখে ফোঁটা', isBooster: false },
-    { id: 'pigeon-pox', dayLabel: 'Day 21–25', minDay: 21, maxDay: 25, name: 'Pigeon Pox', nameBn: 'কবুতরের বসন্ত (Pigeon Pox)', route: 'Wing Web / Follicle', routeBn: 'ডানা / পালকের গোড়ায়', isBooster: false },
-    { id: 'pigeon-pmv-b', dayLabel: 'Day 30–35', minDay: 30, maxDay: 35, name: 'Paramyxovirus / ND Booster', nameBn: 'প্যারামিক্সোভাইরাস / এনডি বুস্টার', route: 'Eye Drop / SC', routeBn: 'চোখে ফোঁটা / SC', isBooster: true },
+    { id: 'pigeon-pox', dayLabel: 'Day 3–7', minDay: 3, maxDay: 7, name: 'Pigeon Pox', nameBn: 'কবুতরের বসন্ত (পিজিয়ন পক্স)', route: 'Wing Web', routeBn: 'ডানার পালকহীন চামড়ায় খোঁচা', isBooster: false },
+    { id: 'pigeon-pmv-killed', dayLabel: 'Day 35–42', minDay: 35, maxDay: 42, name: 'Paramyxovirus (PMV-1), killed vaccine', nameBn: 'প্যারামিক্সোভাইরাস (PMV-1), মৃত টিকা', route: 'SC, back of the neck', routeBn: 'ঘাড়ের পেছনে চামড়ার নিচে (SC)', isBooster: false },
+    { id: 'pigeon-pmv-yearly', dayLabel: 'Every year', minDay: 400, maxDay: 414, name: 'Paramyxovirus (PMV-1), yearly booster', nameBn: 'প্যারামিক্সোভাইরাস (PMV-1), বছরে একবার', route: 'SC, 4+ weeks before breeding', routeBn: 'চামড়ার নিচে (SC), প্রজনন শুরুর ৪ সপ্তাহ আগে', isBooster: true },
   ],
 }
 

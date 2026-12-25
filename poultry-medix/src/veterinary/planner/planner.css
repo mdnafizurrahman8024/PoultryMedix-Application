@@ -417,6 +417,75 @@ html[data-theme="dark"] .fp-cost-note {
   gap: 8px;
 }
 
+.fp-climate-source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: #14532d;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.fp-climate-source > svg {
+  flex: none;
+}
+
+.fp-climate-source.is-example,
+.fp-climate-source.is-saved {
+  color: #92400e;
+}
+
+.fp-climate-why {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fp-climate-why li {
+  display: flex;
+  gap: 8px;
+  color: #334155;
+}
+
+.fp-climate-why svg {
+  flex: none;
+  margin-top: 4px;
+  color: #1e7e53;
+}
+
+.fp-climate-why p {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.fp-climate-why strong {
+  color: #14532d;
+}
+
+.fp-climate-note {
+  color: #475569;
+  font-size: 13px;
+}
+
+.fp-climate-note summary {
+  min-height: 32px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.fp-climate-note p {
+  margin: 0 0 8px;
+  line-height: 1.6;
+}
+
 .fp-climate-status {
   display: flex;
   flex-wrap: wrap;
@@ -493,6 +562,25 @@ html[data-theme="dark"] .fp-climate-label {
 
 html[data-theme="dark"] .fp-climate-slider output {
   color: #d1fae5;
+}
+
+html[data-theme="dark"] .fp-climate-source,
+html[data-theme="dark"] .fp-climate-why strong {
+  color: #d1fae5;
+}
+
+html[data-theme="dark"] .fp-climate-source.is-example,
+html[data-theme="dark"] .fp-climate-source.is-saved {
+  color: #fcd34d;
+}
+
+html[data-theme="dark"] .fp-climate-why li,
+html[data-theme="dark"] .fp-climate-note {
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] .fp-climate-why svg {
+  color: #6ee7b7;
 }
 
 html[data-theme="dark"] .fp-climate-status {

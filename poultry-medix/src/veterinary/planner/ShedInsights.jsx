@@ -7,7 +7,6 @@ import {
   heatComfort,
   statusTone,
   stockingDensity,
-  ventilationAdvice,
 } from '../../lib/plannerMetrics.js'
 import { SHED_CHECKLIST, SHED_GUIDELINES } from '../../lib/plannerGuides.js'
 import PlannerNumberField from './PlannerNumberField.jsx'
@@ -16,6 +15,7 @@ import './planner.css'
 
 const STATUS_KEYS = { ok: 'fpStatusOk', tight: 'fpStatusTight', over: 'fpStatusOver', none: 'fpStatusNone', empty: 'fpStatusEmpty' }
 const HEAT_KEYS = { cold: 'fpHeatCold', ok: 'fpHeatOk', warm: 'fpHeatWarm', hot: 'fpHeatHot', unknown: 'fpHeatUnknown' }
+const CLIMATE_HEAT = { cold: 'cold', ok: 'ok', low: 'warm', medium: 'warm', high: 'hot' }
 
 /** Shed design check: Graphical meters (density, heat, ventilation, equipment) or Text guidelines + tick-list. */
 export default function ShedInsights({
@@ -40,11 +40,10 @@ export default function ShedInsights({
   const fmt = (n) => (n === null || n === undefined ? '—' : Number(n).toLocaleString(language === 'bn' ? 'bn-BD' : 'en-US'))
   const birds = design.flockSize
   const density = stockingDensity({ flock: birds, areaSqFt: design.totalAreaSqFt, sqFtPerBird: design.sqFtPerBird })
-  const heat = heatComfort(outsideTemp, farmType)
+  // The band for the birds' age and the status are the ones the 3D shed uses.
+  const heat = { ...heatComfort(outsideTemp, farmType, [climate.minC, climate.maxC]), status: CLIMATE_HEAT[climate.heat] }
   const isEc = design.activeType === 'ec'
-  const advice = ventilationAdvice(design.activeType, outsideTemp, isEc ? design.exhaustFansCount : design.roofFansCount)
-  // Same fans, pads and curtains as the 3D shed shows (it also knows the birds' age and the humidity).
-  const vent = climate ? { ...advice, fansOn: isEc ? climate.fansOn : advice.fansOn, padsOn: climate.padsOn, curtainPct: isEc ? null : climate.curtainPct } : advice
+  const vent = climate
   const ratios = [
     ['fpPerFeeder', equipmentRatio(birds, feeders, EQUIPMENT_TARGETS.feeder), EQUIPMENT_TARGETS.feeder],
     ['fpPerDrinker', equipmentRatio(birds, drinkers, EQUIPMENT_TARGETS.drinker), EQUIPMENT_TARGETS.drinker],

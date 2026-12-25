@@ -115,7 +115,7 @@ function readShed() {
   }
 }
 
-export default function FarmBlueprint({ liveWeather = null }) {
+export default function FarmBlueprint({ liveWeather = null, onRefreshWeather }) {
   const { language, t } = useLanguage()
   const isBn = language === 'bn'
 
@@ -516,6 +516,7 @@ export default function FarmBlueprint({ liveWeather = null }) {
           onFarmTypeChange={handleFarmTypeChange}
           isBn={isBn}
           liveWeather={liveWeather}
+          onRefreshWeather={onRefreshWeather}
           shedMode={shedMode}
           onShedModeChange={setShedMode}
           systemChoice={systemChoice}

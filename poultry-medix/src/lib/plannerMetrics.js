@@ -84,9 +84,9 @@ export function equipmentRatio(birds, count, target) {
   }
 }
 
-/** Outside temperature against the farm type's comfort band. */
-export function heatComfort(tempC, farmType) {
-  const band = COMFORT_BANDS[farmType] || COMFORT_BANDS.Broiler
+/** Outside temperature against the comfort band: the farm type's own, or the one for the birds' age. */
+export function heatComfort(tempC, farmType, ageBand) {
+  const band = ageBand || COMFORT_BANDS[farmType] || COMFORT_BANDS.Broiler
   const t = num(tempC)
   if (t === null) return { band: [...band], status: 'unknown', needle: null }
   const needle = clamp((t - GAUGE_MIN_C) / (GAUGE_MAX_C - GAUGE_MIN_C), 0, 1)
@@ -104,18 +104,6 @@ export function heatComfort(tempC, farmType) {
 export function evenFans(on, total) {
   const n = Math.max(0, Math.min(on, total))
   return n > 0 && (total - n) % 2 === 1 ? n + 1 : n
-}
-
-/** Curtain opening (open-sided) or fans / pads running (EC) for the outside temperature. */
-export function ventilationAdvice(type, tempC, fans) {
-  const t = num(tempC)
-  const totalFans = Math.max(0, Math.round(num(fans) ?? 0))
-  const level = t === null ? 0.5 : t < 18 ? 0.15 : t < 24 ? 0.5 : t < 30 ? 0.75 : 1
-  if (type === 'ec') {
-    const fansOn = totalFans === 0 ? 0 : evenFans(Math.min(totalFans, Math.max(1, Math.ceil(totalFans * level))), totalFans)
-    return { type: 'ec', level, fansOn, totalFans, padsOn: t !== null && t >= 28, curtainPct: null }
-  }
-  return { type: 'open', level, fansOn: 0, totalFans, padsOn: false, curtainPct: Math.round(level * 100) }
 }
 
 /** Checklist compliance ring: percent done and the risk it implies. */

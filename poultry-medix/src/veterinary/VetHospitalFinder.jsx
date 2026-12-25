@@ -72,7 +72,7 @@ function escapeHtml(value) {
 
 export default function VetHospitalFinder() {
   const { language, t } = useLanguage()
-  const { profile, role } = useUser()
+  const { profile, role, isDevGuest } = useUser()
   const isBn = language === 'bn'
 
   // One balance everywhere: the same wallet total as the header badge and the Points Wallet.
@@ -134,6 +134,7 @@ export default function VetHospitalFinder() {
 
   // Session, partner vets, approved community facilities
   useEffect(() => {
+    if (isDevGuest) return undefined // the guest test build makes no server calls
     let active = true
     supabase.auth.getUser().then(({ data }) => {
       if (active) setSessionUser(data?.user || null)
@@ -141,7 +142,7 @@ export default function VetHospitalFinder() {
     fetchPartnerVetClinics(supabase).then((rows) => active && setPartners(rows))
     fetchApprovedCommunityFacilities(supabase).then((rows) => active && setCommunity(rows))
     return () => { active = false }
-  }, [])
+  }, [isDevGuest])
 
   useEffect(() => {
     if (!sessionUser?.id) return undefined
