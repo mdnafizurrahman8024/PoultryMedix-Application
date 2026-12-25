@@ -149,11 +149,11 @@ const BUDGET = Object.freeze({
 })
 
 /** Where bird number `slot` stands at a pan (len 0) or along a trough (len > 0), facing it. */
-function stationSpot(st, slot, reach, seed) {
+function stationSpot(st, slot, reach, seed, halfWide = 0.22) {
   if (st.len > 0) {
     const side = slot % 2 === 0 ? 1 : -1
     const along = ((Math.floor(slot / 2) * 0.618 + seed) % 1) - 0.5
-    return { x: st.x + along * st.len, y: st.y + side * (0.22 + reach), face: side > 0 ? -Math.PI / 2 : Math.PI / 2 }
+    return { x: st.x + along * st.len, y: st.y + side * (halfWide + reach), face: side > 0 ? -Math.PI / 2 : Math.PI / 2 }
   }
   const ang = (slot * 0.381966 + seed * 0.12) * TAU
   const d = st.r + reach
@@ -179,8 +179,9 @@ function nearest(list, x, y) {
  * Place `count` birds. floor = {x0, x1, y0, y1}; feeders / drinkers = [{x, y, r, len}];
  * rings = brooder guards [{x, y, r}] (only used while the birds are brooding).
  * Every bird gets a rest spot, its nearest feeder and drinker, and its own rhythm.
+ * yard = birds outside on the ground at height `ground`: they peck at the ground instead of a pan.
  */
-export function buildFlock({ count, species, ageDays, layerColor, heat, floor, feeders, drinkers, rings, coolEnd = false }) {
+export function buildFlock({ count, species, ageDays, layerColor, heat, floor, feeders, drinkers, rings, coolEnd = false, ground = 0, yard = false, first = 0, drinkerHalfFt = 0.22 }) {
   const sp = normalizeSpecies(species)
   const m = BIRD_MODELS[sp]
   const level = normalizeHeat(heat)
@@ -204,7 +205,8 @@ export function buildFlock({ count, species, ageDays, layerColor, heat, floor, f
   const slotsF = feeders.map(() => 0)
   const slotsD = drinkers.map(() => 0)
   const [wf, wd, wr] = BUDGET[level]
-  for (let i = 0; i < n; i += 1) {
+  for (let j = 0; j < n; j += 1) {
+    const i = j + first // birds outside are other birds than those inside
     let rx
     let ry
     if (young) {
@@ -218,8 +220,8 @@ export function buildFlock({ count, species, ageDays, layerColor, heat, floor, f
       rx = ring.x + Math.cos(ang) * rr
       ry = ring.y + Math.sin(ang) * rr
     } else {
-      const col = i % cols
-      const row = Math.floor(i / cols)
+      const col = j % cols
+      const row = Math.floor(j / cols)
       rx = x0 + (w * (col + 0.5 + (hash01(i, 1) - 0.5) * 0.9)) / cols
       ry = y0 + (d * (row + 0.5 + (hash01(i, 2) - 0.5) * 0.9)) / rows
       let gx = 0
@@ -255,11 +257,11 @@ export function buildFlock({ count, species, ageDays, layerColor, heat, floor, f
     if (fi >= 0) {
       stops.push(stationSpot(feeders[fi], slotsF[fi], reach, seed))
       slotsF[fi] += 1
-      modes.push('feed')
+      modes.push(yard ? 'forage' : 'feed')
       stay.push(wf)
     }
     if (di >= 0) {
-      stops.push(stationSpot(drinkers[di], slotsD[di], reach, seed))
+      stops.push(stationSpot(drinkers[di], slotsD[di], reach, seed, drinkerHalfFt))
       slotsD[di] += 1
       modes.push('drink')
       stay.push(wd)
@@ -282,9 +284,53 @@ export function buildFlock({ count, species, ageDays, layerColor, heat, floor, f
     }
     const variety = 0.93 + 0.14 * hash01(i, 7)
     const c = pickCoat(coats, i)
-    birds.push({ coat: c, coatId: coats.indexOf(c), s: s * variety * (c.cock && !young ? 1.08 : 1), legs, total, start: hash01(i, 8) * total, seed, sits: hash01(i, 10) < (level === 'high' ? 0.62 : 0.55), speed })
+    birds.push({ coat: c, coatId: coats.indexOf(c), s: s * variety * (c.cock && !young ? 1.08 : 1), legs, total, start: hash01(i, 8) * total, seed, sits: hash01(i, 10) < (level === 'high' ? 0.62 : 0.55), speed, ground, yard })
   }
   return { species: sp, model: m, heat: level, young, birds }
+}
+
+/** Ducks on the water: each swims a slow round between a few spots inside the oval pond. */
+export function buildSwimmers({ count, species, ageDays, layerColor, pond, first = 0 }) {
+  const sp = normalizeSpecies(species)
+  const s = birdScale(sp, ageDays)
+  const coats = coatsFor(sp, ageDays, layerColor)
+  const birds = []
+  for (let j = 0; j < count; j += 1) {
+    const i = j + first
+    const flockId = Math.floor(j / 7) // ducks keep together in small rafts
+    const spots = [0, 1, 2, 3].map((k) => {
+      const ang = (hash01(flockId, 50 + k) + k * 0.31) * TAU
+      const far = 0.78 * Math.sqrt(hash01(flockId, 60 + k))
+      return {
+        x: pond.x + Math.cos(ang) * pond.rx * far + (hash01(i, 70 + k) - 0.5) * 7,
+        y: pond.y + Math.sin(ang) * pond.ry * far + (hash01(i, 80 + k) - 0.5) * 7,
+      }
+    })
+    for (const p of spots) {
+      const out = Math.hypot((p.x - pond.x) / pond.rx, (p.y - pond.y) / pond.ry)
+      if (out > 0.9) {
+        p.x = pond.x + ((p.x - pond.x) * 0.9) / out
+        p.y = pond.y + ((p.y - pond.y) * 0.9) / out
+      }
+    }
+    const speed = 0.8 + 0.4 * hash01(i, 5)
+    const legs = []
+    let total = 0
+    for (let k = 0; k < spots.length; k += 1) {
+      const from = spots[k]
+      const to = spots[(k + 1) % spots.length]
+      const before = spots[(k + spots.length - 1) % spots.length]
+      const leg = {
+        mode: 'swim', x: from.x, y: from.y, face: Math.atan2(from.y - before.y, from.x - before.x), stay: 4 + 14 * hash01(i, 90 + k),
+        walk: Math.hypot(to.x - from.x, to.y - from.y) / speed, tx: to.x, ty: to.y, tface: Math.atan2(to.y - from.y, to.x - from.x),
+      }
+      total += leg.stay + leg.walk
+      legs.push(leg)
+    }
+    const c = pickCoat(coats, i)
+    birds.push({ coat: c, coatId: coats.indexOf(c), s: s * (0.93 + 0.14 * hash01(i, 7)), legs, total, start: hash01(i, 8) * total, seed: hash01(i, 3), sits: false, speed, ground: pond.z, yard: true, swims: true })
+  }
+  return birds
 }
 
 function lerpAngle(a, b, k) {
@@ -327,7 +373,7 @@ export function projectBird(view, flock, bird, time) {
   const s = bird.s
   const vx = pose.x - view.eye[0]
   const vy = pose.y - view.eye[1]
-  const vz = -view.eye[2]
+  const vz = (bird.ground || 0) - view.eye[2]
   const depth = vx * view.f[0] + vy * view.f[1] + vz * view.f[2]
   if (!(depth > 1.2)) return null
   const k = (view.scale * view.D) / depth
@@ -339,7 +385,8 @@ export function projectBird(view, flock, bird, time) {
 
   const c = bird.coat
   const heat = flock.heat
-  const pant = (heat === 'high' || heat === 'medium') && pose.mode !== 'feed'
+  const swims = bird.swims === true
+  const pant = (heat === 'high' || heat === 'medium') && pose.mode !== 'feed' && !swims
   const sit = pose.mode === 'rest' && bird.sits
   const fx = Math.cos(pose.dir)
   const fy = Math.sin(pose.dir)
@@ -384,11 +431,22 @@ export function projectBird(view, flock, bird, time) {
 
   const wave = Math.sin((time * 1.7 + bird.seed * 7) * TAU)
   const slow = Math.sin((time * 0.23 + bird.seed) * TAU)
-  const z = sit ? m.h * 0.92 : m.z
+  // On the water a third of the body is under the surface.
+  const z = swims ? m.h * 0.42 : sit ? m.h * 0.92 : m.z
   let tilt = m.tilt
   let headF = m.headF
   let headU = m.headU - (m.z - z)
-  if (pose.mode === 'feed') {
+  if (swims) {
+    tilt = 6
+    headF = m.headF * 0.94
+    headU = z + (m.headU - m.z) * (0.9 + 0.05 * slow)
+  } else if (pose.mode === 'forage') {
+    // Pecking at the ground: the head goes right down and comes up again now and then.
+    const up = clamp((slow - 0.5) * 3, 0, 1)
+    tilt = -14 + 22 * up
+    headF = m.a + m.head * (1.5 - 1.5 * up)
+    headU = m.head + 0.12 * m.z * Math.max(0, wave) + (m.headU - m.head) * up
+  } else if (pose.mode === 'feed') {
     tilt = flock.young ? -16 : -4
     headF = m.a + m.head * 1.6
     headU = (flock.young ? 0.16 : (m.z + m.h) * 0.84) + (flock.young ? 0.1 : 0.12) * m.z * Math.max(0, wave)
@@ -397,7 +455,8 @@ export function projectBird(view, flock, bird, time) {
     const lift = clamp((slow - 0.35) * 3, 0, 1)
     tilt = 2 + 10 * lift
     headF = m.a + m.head * (1.7 - lift)
-    headU = (m.z + m.h) * (0.98 + 0.34 * lift)
+    headU = bird.yard ? m.head * 1.1 + (m.z + m.h) * 1.2 * lift : (m.z + m.h) * (0.98 + 0.34 * lift)
+    if (bird.yard) tilt = -12 + 24 * lift
   } else if (pose.mode === 'walk') {
     headF += 0.05 * Math.sin(pose.step * 9)
   } else if (sit) {
@@ -408,10 +467,11 @@ export function projectBird(view, flock, bird, time) {
   // Look number: coat, pose, direction, view angle and size in steps (coarser for tiny birds).
   const fine = px > 14 ? 1 : px > 8 ? 0.67 : 0.34
   const steps = (v, n) => Math.round(clamp(v, 0, 1) * Math.max(1, Math.round(n * fine)))
-  const phase = pose.mode === 'feed' ? 2 + steps((wave + 1) / 2, 3)
+  const phase = swims ? 19 : pose.mode === 'feed' ? 2 + steps((wave + 1) / 2, 3)
     : pose.mode === 'drink' ? 6 + steps((slow - 0.35) * 3, 3)
       : pose.mode === 'walk' ? 10 + steps((Math.sin(pose.step * 9) + 1) / 2, 4)
-        : sit ? 15 + steps((slow + 1) / 2, 3) : 0
+        : pose.mode === 'forage' ? 20 + steps((wave + 1) / 2, 3) + 4 * steps((slow - 0.5) * 3, 1)
+          : sit ? 15 + steps((slow + 1) / 2, 3) : 0
   const turns = px > 14 ? 32 : px > 8 ? 20 : 12
   const turn = Math.atan2(fx * vy - fy * vx, fx * vx + fy * vy) / TAU + 0.5
   const down = Math.atan2(view.eye[2], Math.hypot(vx, vy)) / (Math.PI / 2)
@@ -484,7 +544,7 @@ export function projectBird(view, flock, bird, time) {
 
   // Legs and feet.
   let legs = null
-  if (!sit && px > 7) {
+  if (!sit && !swims && px > 7) {
     legs = []
     const swing = pose.mode === 'walk' ? Math.sin(pose.step * 9) * m.z * 0.34 : 0
     for (const side of [1, -1]) {

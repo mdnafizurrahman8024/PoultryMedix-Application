@@ -6,6 +6,7 @@
  * Strictly excludes any interest-based loans or financial lending calculations.
  */
 
+import { houseSpace, normalizeSystem } from './rearingSystem.js'
 import { coolingPadAreaSqFt } from './shedVentilation.js'
 
 export const FLOCK_SIZE_PRESETS = [500, 1000, 2000, 5000]
@@ -25,7 +26,8 @@ const SPACE_SQFT_PER_BIRD = {
   Layer: { open: 1.5, ec: 1.2 },
   Sonali: { open: 1.2, ec: 1.0 },
   'Desi / Native': { open: 1.75, ec: 1.4 },
-  Duck: { open: 2.25, ec: 1.8 },
+  // Cornell Duck Research Laboratory: 2.5 sq ft at 7 weeks, 3 for layers.
+  Duck: { open: 3, ec: 2.5 },
   // Deep litter 210–240 cm² per quail (Birsa Agricultural University study); feeder and drinker
   // counts below still give at least the 2–3 cm feeder space per quail that TNAU recommends.
   Quail: { open: 0.26, ec: 0.23 },
@@ -35,13 +37,15 @@ export function calculateShedDesign({
   flockSize = 1000,
   farmType = 'Broiler',
   shedMode = 'auto', // 'auto' | 'open' | 'ec'
+  system = 'closed', // 'closed' | 'semi' | 'pond': birds that go out need an open house
 }) {
   const safeFlock = Math.max(10, Math.min(100000, Math.round(Number(flockSize)) || 1000))
   const recommendedType = safeFlock >= 2500 ? 'ec' : 'open'
-  const activeType = shedMode === 'auto' ? recommendedType : shedMode
+  const nightHouse = houseSpace(system, farmType)
+  const activeType = nightHouse ? 'open' : shedMode === 'auto' ? recommendedType : shedMode
 
   const spaceRates = SPACE_SQFT_PER_BIRD[farmType] || SPACE_SQFT_PER_BIRD.Broiler
-  const sqFtPerBird = activeType === 'ec' ? spaceRates.ec : spaceRates.open
+  const sqFtPerBird = nightHouse ?? (activeType === 'ec' ? spaceRates.ec : spaceRates.open)
   const rawAreaSqFt = Math.round(safeFlock * sqFtPerBird)
 
   const usualWidthFt = activeType === 'open'
@@ -82,6 +86,7 @@ export function calculateShedDesign({
   return {
     flockSize: safeFlock,
     farmType,
+    system: normalizeSystem(system, farmType),
     recommendedType,
     activeType,
     sqFtPerBird,

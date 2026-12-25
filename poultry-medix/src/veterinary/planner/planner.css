@@ -1659,3 +1659,139 @@ html[data-theme="dark"] .fp-number .fp-number-box input:not([type="file"]):not([
   background: transparent;
   color: #e2e8f0;
 }
+
+/* Rearing system: one question, then the sizes it leads to. */
+.fp-system {
+  margin: 0 0 12px;
+}
+
+.fp-system-cap {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #475569;
+}
+
+.fp-out {
+  margin: 0 0 12px;
+  padding: 12px 16px;
+  border: 1px solid #d5e7da;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.fp-out .fp-out-title {
+  margin: 0 0 4px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #14532d;
+}
+
+html[data-theme="dark"] .fp-out .fp-out-title {
+  color: #86efac;
+}
+
+.fp-out-rows {
+  display: grid;
+  margin: 0;
+}
+
+.fp-out-rows > div {
+  display: grid;
+  grid-template-columns: minmax(84px, 128px) 1fr;
+  gap: 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid #e8f0ea;
+}
+
+.fp-out-rows dt {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  color: #475569;
+}
+
+.fp-out-rows dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 20px;
+  color: #475569;
+}
+
+.fp-out-rows strong {
+  font-size: 14px;
+  color: #14532d;
+}
+
+.fp-out-rows > .is-total {
+  border-bottom: 0;
+}
+
+.fp-out-pond {
+  max-width: 420px;
+  padding: 8px 0 12px;
+}
+
+.fp-out-verdict {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.fp-out-verdict.is-ok {
+  color: #166534;
+}
+
+.fp-out-verdict.is-low {
+  color: #92400e;
+}
+
+.fp-out-rules {
+  margin: 0;
+}
+
+.fp-out-rules ul {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0;
+  padding-left: 20px;
+  list-style: disc;
+  line-height: 1.55;
+  color: #334155;
+}
+
+.fp-out-rules small {
+  color: #64748b;
+}
+
+html[data-theme="dark"] .fp-out {
+  border-color: #2f4438;
+  background: #13201a;
+}
+
+html[data-theme="dark"] .fp-out-rows > div {
+  border-color: #24362c;
+}
+
+html[data-theme="dark"] :is(.fp-system-cap, .fp-out-rows dt, .fp-out-rows dd, .fp-out-rules ul, .fp-out-rules small) {
+  color: #cbd5e1;
+}
+
+html[data-theme="dark"] :is(.fp-out-rows strong, .fp-out-verdict.is-ok) {
+  color: #86efac;
+}
+
+html[data-theme="dark"] .fp-out-verdict.is-low {
+  color: #fbbf24;
+}
+
+.fp-yard-map {
+  display: block;
+  max-width: 640px;
+  margin-inline: auto;
+}

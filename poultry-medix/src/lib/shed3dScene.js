@@ -23,9 +23,11 @@
  *    an option, not as a rule.
  *  - Pads on the end wall farthest from the fans, the rest across from each other on the side walls,
  *    at most 6 ft high: University of Kentucky, Poultry Production Manual ch. 9.
+ *  - Yard, water channel and duck pond: sizes come from lib/rearingSystem.js (sources there); fence,
+ *    pop holes, trees and the share of birds outside are only drawn to look right.
  */
 import { fanPlacement, normalizeVentilationMode, padLayout, ventilationFlowPaths } from './shedVentilation.js'
-import { birdBackHeight, birdScale, buildFlock, isBrooding, normalizeHeat, normalizeSpecies, projectBird, hash01 } from './shedBirds.js'
+import { birdBackHeight, birdScale, buildFlock, buildSwimmers, isBrooding, normalizeHeat, normalizeSpecies, projectBird, hash01 } from './shedBirds.js'
 
 export const MAX_BIRD_MARKERS = 1600
 export const MAX_FEEDER_MARKERS = 48
@@ -69,6 +71,7 @@ export const VIEW_PRESETS = Object.freeze({
 
 const LIGHT = normalize([-0.38, -0.52, 0.78])
 const GROUND_Z = -0.6
+const WATER_Z = -1.05 // pond level, under the bank
 const NEAR = 0.6
 
 function finite(v, fallback) {
@@ -202,11 +205,15 @@ function shedCorners(m, margin = true) {
     out.push([x, 0, m.ridgeHeightFt])
     for (const sy of [-1, 1]) out.push([x, sy * (m.widthFt / 2 + over), m.wallHeightFt], [x, sy * (m.widthFt / 2 + edge), 0])
   }
+  // The yard and pond lie south of the shed, as high as their fence.
+  if (m.outFt > 0) {
+    for (const sx of [-1, 1]) for (const z of [GROUND_Z, 5]) out.push([sx * (m.outHalfFt + 5 * edge), -(m.widthFt / 2 + m.outFt + 6 * edge), z])
+  }
   return out
 }
 
 function sceneView(scene, cam, width, height) {
-  return makeView(cam, scene.radius, width, height, scene.targetZ, scene.halfLength)
+  return makeView(cam, scene.radius, width, height, scene.targetZ, scene.halfLength, scene.targetY)
 }
 
 /** The same direction, with the whole shed in sight and as large as it goes (never closer than maxZoom). */
@@ -357,8 +364,9 @@ export function pivotOf(scene, camera, width, height) {
   const dir = [0, 1, 2].map((i) => view.f[i] + view.right[i] * a + view.up[i] * b)
   const down = dir[2] < -1e-6 ? (scene.targetZ - view.eye[2]) / dir[2] : view.D
   const at = down > 0 ? down : view.D
-  const { lengthFt, widthFt } = scene.meta
-  return [clamp(view.eye[0] + dir[0] * at, -lengthFt / 2, lengthFt / 2), clamp(view.eye[1] + dir[1] * at, -widthFt / 2, widthFt / 2), scene.targetZ]
+  const { lengthFt, widthFt, outFt, outHalfFt } = scene.meta
+  const half = Math.max(lengthFt / 2, outHalfFt)
+  return [clamp(view.eye[0] + dir[0] * at, -half, half), clamp(view.eye[1] + dir[1] * at, -widthFt / 2 - outFt, widthFt / 2), scene.targetZ]
 }
 
 /** Move `cam` so that the pivot is drawn at (x, y). */
@@ -394,7 +402,7 @@ export function glideCamera(scene, cur, target, dtSeconds, rate, pivot, width, h
 }
 
 /** Orbit camera basis + projection constants for one frame. */
-export function makeView(cam, radius, width, height, targetZ = 0, halfLength = 0) {
+export function makeView(cam, radius, width, height, targetZ = 0, halfLength = 0, targetY = 0) {
   const c = normalizeCamera(cam)
   const w = width > 0 ? width : 1
   const h = height > 0 ? height : 1
@@ -402,7 +410,8 @@ export function makeView(cam, radius, width, height, targetZ = 0, halfLength = 0
   const D = r * 3.2 * c.dist
   const yaw = (c.yaw * Math.PI) / 180
   const pitch = (c.pitch * Math.PI) / 180
-  const target = [c.tx * finite(halfLength, 0), 0, finite(targetZ, 0)]
+  // From outside the camera looks at the middle of shed and yard, inside it stands in the shed.
+  const target = [c.tx * finite(halfLength, 0), finite(targetY, 0) * clamp(c.dist * 2 - 1, 0, 1), finite(targetZ, 0)]
   const eye = [
     target[0] + D * Math.cos(pitch) * Math.sin(yaw),
     target[1] - D * Math.cos(pitch) * Math.cos(yaw),
@@ -514,6 +523,14 @@ export function sanitizeShedInput(input) {
     type,
     ventMode: normalizeVentilationMode(s.ventMode, type),
     roof: ['cut', 'full', 'off'].includes(s.roof) ? s.roof : 'cut',
+    yardDepthFt: type === 'open' ? clampNum(s.yardDepthFt, 0, 0, 1000) : 0,
+    yardSqFt: clampNum(s.yardSqFt, 0, 0, 1e7),
+    pondLengthFt: type === 'open' ? clampNum(s.pondLengthFt, 0, 0, 1500) : 0,
+    pondDepthFt: clampNum(s.pondDepthFt, 0, 0, 1500),
+    pondDecimal: clampNum(s.pondDecimal, 0, 0, 100000),
+    channel: Boolean(s.channel),
+    netTop: Boolean(s.netTop),
+    birdsOut: s.birdsOut !== false,
   }
 }
 
@@ -659,13 +676,156 @@ export function buildShedScene(design) {
     q([[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]], [1, 0, 0])
   }
 
+  // ---------------------------------------------------------------- yard, water channel, pond
+  const yardWater = [] // where the birds outside drink
+  const pondY = -hy - s.yardDepthFt - 6 - s.pondDepthFt / 2
+  const oval = (grow, z) => Array.from({ length: 40 }, (_, i) => {
+    const a = (i / 40) * Math.PI * 2
+    const soft = (v) => Math.sign(v) * Math.abs(v) ** 0.78
+    return [soft(Math.cos(a)) * (s.pondLengthFt / 2 + grow), pondY + soft(Math.sin(a)) * (s.pondDepthFt / 2 + grow), z]
+  })
+  const fence = (a, b, high, gate) => {
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1])
+    const n = Math.round(clamp(len / 9, 1, 14))
+    const at = (k) => [a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]
+    for (let i = 0; i < n; i += 1) {
+      const p = at(i)
+      const q = at(i + 1)
+      const wide = len / n
+      const on = (u, z) => [p[0] + ((q[0] - p[0]) * u) / wide, p[1] + ((q[1] - p[1]) * u) / wide, GROUND_Z + z]
+      segs([[on(0, 0), on(0, high + 0.25)], [on(wide, 0), on(wide, high + 0.25)]], 'fencePost', { yard: true, w: 0.24, min: 1 })
+      if (gate && i === 0) {
+        const g = Math.min(4, wide)
+        segs([[on(0, 0.3), on(g, 0.3)], [on(0, high * 0.92), on(g, high * 0.92)], [on(g, 0), on(g, high + 0.1)], [on(0, 0.3), on(g, high * 0.92)]], 'door', { yard: true, w: 0.22, min: 1 })
+        if (wide - g > 0.6) segs(netLattice(g, wide, 0, high, 1.1).map(([u0, z0, u1, z1]) => [on(u0, z0), on(u1, z1)]), 'net', { yard: true, w: 0.03, min: 0.5, alpha: 0.42 })
+      } else segs(netLattice(0, wide, 0, high, clamp(wide / 9, 0.8, 3)).map(([u0, z0, u1, z1]) => [on(u0, z0), on(u1, z1)]), 'net', { yard: true, w: 0.03, min: 0.5, alpha: 0.42 })
+      segs([[on(0, high), on(wide, high)]], 'fencePost', { yard: true, w: 0.1, min: 0.8 })
+    }
+  }
+  function buildOutside() {
+    const duck = s.species === 'Duck'
+    const y1 = -hy - 0.9
+    poly([[-hx, yS, GROUND_Z + 0.01], [hx, yS, GROUND_Z + 0.01], [hx, y1, GROUND_Z + 0.01], [-hx, y1, GROUND_Z + 0.01]], duck ? 'yardEarth' : 'yardStraw', { layer: LAYER_GROUND + 0.052 })
+    for (const [color, salt] of [[duck ? 'path' : 'litterLight', 111], [duck ? 'soil' : 'litterDark', 114]]) {
+      const straw = []
+      for (let i = 0; i < 240; i += 1) {
+        const x = -hx + 0.5 + (L - 1) * hash01(i, salt)
+        const y = yS + 0.5 + (yardFt - 1.6) * hash01(i, salt + 1)
+        const a = hash01(i, salt + 2) * Math.PI
+        const len = duck ? 0.3 : 0.7
+        straw.push([[x, y, GROUND_Z + 0.02], [x + Math.cos(a) * len, y + Math.sin(a) * len, GROUND_Z + 0.02]])
+      }
+      segs(straw, color, { layer: LAYER_GROUND + 0.055, w: 0.09, alpha: 0.75 })
+    }
+    label('names', [-hx * 0.45, yS + yardFt * 0.35, GROUND_Z], 'yard', Math.round(s.yardSqFt || L * yardFt), 6)
+    // Pop holes in the low wall with a ramp each.
+    const holes = Math.round(clamp(L / 22, 1, 7))
+    const half = duck ? 1.1 : 0.8
+    for (let i = 0; i < holes; i += 1) {
+      const x = -hx + (L * (i + 0.5)) / holes
+      for (const off of [-0.05, 0.05]) {
+        poly([[x - half, -hy + off, 0], [x + half, -hy + off, 0], [x + half, -hy + off, 1.7], [x - half, -hy + off, 1.7]], 'popHole', { normal: [0, Math.sign(off), 0], cull: true, mount: [0, -1, 0], mountAt: [x, -hy, 1], stroke: 'cap', lineWidth: 1.4 })
+      }
+      poly([[x - half, y1, 0.02], [x + half, y1, 0.02], [x + half, y1 - 2.6, GROUND_Z + 0.03], [x - half, y1 - 2.6, GROUND_Z + 0.03]], 'ramp', { layer: LAYER_GROUND + 0.36 })
+      if (i === Math.floor(holes / 2)) label('names', [x, -hy, 1.4], 'popHole', null, 4)
+    }
+    if (s.channel) {
+      // Shallow channel along the far end: ducks wash eyes and bill in it.
+      const cy = yS + 2.6
+      box(-hx + 1, cy - 1.05, GROUND_Z, hx - 1, cy + 1.05, GROUND_Z + 0.14, 'plinth', { layer: LAYER_GROUND + 0.37 })
+      poly([[-hx + 1.25, cy - 0.8, GROUND_Z + 0.15], [hx - 1.25, cy - 0.8, GROUND_Z + 0.15], [hx - 1.25, cy + 0.8, GROUND_Z + 0.15], [-hx + 1.25, cy + 0.8, GROUND_Z + 0.15]], 'water', { layer: LAYER_GROUND + 0.38 })
+      const parts = Math.max(1, Math.round((L - 3) / 10))
+      for (let i = 0; i < parts; i += 1) yardWater.push({ x: -hx + 1.5 + ((L - 3) * (i + 0.5)) / parts, y: cy, r: 0.8, len: ((L - 3) / parts) * 0.94 })
+      label('names', [hx * 0.5, cy, GROUND_Z + 0.2], 'channel', null, 8)
+    } else {
+      const n = Math.round(clamp(s.flockSize / 90, 1, 14))
+      const cols = Math.max(1, Math.min(n, Math.round(Math.sqrt((n * L) / yardFt))))
+      const rows = Math.ceil(n / cols)
+      for (let i = 0; i < n; i += 1) {
+        const x = -hx + (L * ((i % cols) + 0.5)) / cols
+        const y = yS + (yardFt * (Math.floor(i / cols) + 0.5)) / rows
+        flat(x, y, GROUND_Z + 0.05, 0.62, 'drinker', { yard: true })
+        flat(x, y, GROUND_Z + 0.08, 0.54, 'water', { yard: true, bias: -0.02 })
+        cyl(x, y, GROUND_Z + 0.06, 0.4, GROUND_Z + 1, 0.3, 'bottle', { yard: true, bias: -0.05 })
+        yardWater.push({ x, y, r: 0.55, len: 0 })
+      }
+    }
+    const high = duck ? 3.2 : 6
+    if (hasPond) {
+      const px = s.pondLengthFt / 2 + 3
+      const far = pondY - s.pondDepthFt / 2 - 3
+      const near = yS - 1
+      fence([-hx, -hy], [-hx, near], high, true)
+      if (px > hx + 1) fence([-hx, near], [-px, near], high, false)
+      fence([-Math.max(px, hx), near], [-Math.max(px, hx), far], high, false)
+      fence([-Math.max(px, hx), far], [Math.max(px, hx), far], high, false)
+      fence([Math.max(px, hx), far], [Math.max(px, hx), near], high, false)
+      if (px > hx + 1) fence([px, near], [hx, near], high, false)
+      fence([hx, near], [hx, -hy], high, false)
+      poly(oval(2.4, GROUND_Z + 0.01), 'bank', { layer: LAYER_GROUND + 0.3 })
+      poly(oval(0, WATER_Z), 'pond', { layer: LAYER_GROUND + 0.31 })
+      poly(oval(-Math.min(s.pondLengthFt, s.pondDepthFt) * 0.16, WATER_Z), 'pondDeep', { layer: LAYER_GROUND + 0.32, alpha: 0.55 })
+      const glints = []
+      for (let i = 0; i < 46; i += 1) {
+        const a = hash01(i, 121) * Math.PI * 2
+        const r = 0.86 * Math.sqrt(hash01(i, 122))
+        const x = Math.cos(a) * r * (s.pondLengthFt / 2)
+        const y = pondY + Math.sin(a) * r * (s.pondDepthFt / 2)
+        const len = 0.8 + 1.8 * hash01(i, 123)
+        glints.push([[x - len, y, WATER_Z], [x + len, y + 0.15, WATER_Z]])
+      }
+      segs(glints, 'ripple', { layer: LAYER_GROUND + 0.33, w: 0.09, min: 0.6, alpha: 0.5 })
+      for (let i = 0; i < 26; i += 1) {
+        // Floating plants in two corners.
+        const side = i % 2 ? 1 : -1
+        const a = side > 0 ? 0.5 + 0.5 * hash01(i, 124) : Math.PI + 0.5 + 0.5 * hash01(i, 124)
+        const r = 0.84 + 0.1 * hash01(i, 125)
+        flat(Math.cos(a) * r * (s.pondLengthFt / 2), pondY + Math.sin(a) * r * (s.pondDepthFt / 2), WATER_Z + 0.03, 0.35 + 0.45 * hash01(i, 126), i % 3 ? 'leaf' : 'leafDark', { layer: LAYER_GROUND + 0.34 })
+      }
+      const top = pondY + s.pondDepthFt / 2
+      poly([[-1.6, top + 2.6, GROUND_Z + 0.03], [1.6, top + 2.6, GROUND_Z + 0.03], [1.6, top - 3, WATER_Z + 0.02], [-1.6, top - 3, WATER_Z + 0.02]], 'ramp', { layer: LAYER_GROUND + 0.36 })
+      for (let i = 0; i < 4; i += 1) yardWater.push({ x: -hx * 0.7 + (hx * 1.4 * i) / 3, y: yS + 0.4, r: 0.2, len: 0 })
+      label('names', [s.pondLengthFt * 0.2, pondY, WATER_Z], 'pond', s.pondDecimal, 10)
+    } else {
+      fence([-hx, -hy], [-hx, yS], high, true)
+      fence([-hx, yS], [hx, yS], high, false)
+      fence([hx, yS], [hx, -hy], high, false)
+      if (s.netTop) {
+        const net = []
+        const step = clamp(L / 26, 1.5, 6)
+        for (let x = -hx; x <= hx + 0.01; x += step) net.push([[x, -hy, GROUND_Z + high], [x, yS, GROUND_Z + high]])
+        for (let y = -hy; y >= yS - 0.01; y -= step) net.push([[-hx, y, GROUND_Z + high], [hx, y, GROUND_Z + high]])
+        segs(net, 'net', { yard: true, w: 0.04, min: 0.5, alpha: 0.42, bias: -30 })
+        label('names', [hx * 0.4, yS + yardFt * 0.3, GROUND_Z + high], 'yardNet', null, 8)
+      }
+    }
+    // Shade trees just outside the fence.
+    for (const [tx, ty, big, id] of [[hx + 6.5, -hy - Math.min(yardFt * 0.45, 26), 1, 1], [-hx - 7.5, -hy - Math.min(yardFt * 0.75, 40), 0.85, 2]]) {
+      cyl(tx, ty, GROUND_Z, 0.5 * big, 6.5 * big, 0.32 * big, 'trunk', { yard: true })
+      flat(tx + 1, ty + 1, GROUND_Z + 0.02, 4.4 * big, 'shadow', { layer: LAYER_GROUND + 0.07, alpha: 0.2 })
+      for (let i = 0; i < 11; i += 1) {
+        const a = hash01(i, 130 + id) * Math.PI * 2
+        const r = 2.7 * big * Math.sqrt(hash01(i, 140 + id))
+        ball(tx + Math.cos(a) * r, ty + Math.sin(a) * r, (6.6 + 3.4 * (i / 10)) * big, (1.5 + 0.8 * hash01(i, 150 + id)) * big, i < 4 ? 'leafDark' : i < 8 ? 'leaf' : 'leafLight', { yard: true, bias: -i * 0.4 })
+      }
+    }
+  }
+
   // ---------------------------------------------------------------- ground, plinth, litter
-  const gx0 = -hx - 13
-  const gx1 = hx + 11
+  // Outside the south wall: yard, then (ducks) a dyke and the pond.
+  const yardFt = s.yardDepthFt
+  const hasPond = yardFt > 0 && s.pondLengthFt > 0 && s.pondDepthFt > 0
+  const dykeFt = 6
+  const outFt = yardFt > 0 ? yardFt + (hasPond ? dykeFt + s.pondDepthFt + 3 : 0) : 0
+  const outHalf = yardFt > 0 ? Math.max(hx, hasPond ? s.pondLengthFt / 2 + 3 : 0) : 0
+  const yS = -hy - yardFt
+  const gx0 = Math.min(-hx - 13, -outHalf - 5)
+  const gx1 = Math.max(hx + 11, outHalf + 5)
   const gy = hy + 10
+  const gs = yardFt > 0 ? hy + outFt + 6 : gy
   const soil = -2.4
-  poly([[gx0, -gy, GROUND_Z], [gx1, -gy, GROUND_Z], [gx1, gy, GROUND_Z], [gx0, gy, GROUND_Z]], 'grass', { layer: LAYER_GROUND })
-  for (const [a, b, n] of [[[gx0, -gy], [gx1, -gy], [0, -1, 0]], [[gx0, gy], [gx1, gy], [0, 1, 0]], [[gx0, -gy], [gx0, gy], [-1, 0, 0]], [[gx1, -gy], [gx1, gy], [1, 0, 0]]]) {
+  poly([[gx0, -gs, GROUND_Z], [gx1, -gs, GROUND_Z], [gx1, gy, GROUND_Z], [gx0, gy, GROUND_Z]], 'grass', { layer: LAYER_GROUND })
+  for (const [a, b, n] of [[[gx0, -gs], [gx1, -gs], [0, -1, 0]], [[gx0, gy], [gx1, gy], [0, 1, 0]], [[gx0, -gs], [gx0, gy], [-1, 0, 0]], [[gx1, -gs], [gx1, gy], [1, 0, 0]]]) {
     poly([[a[0], a[1], soil], [b[0], b[1], soil], [b[0], b[1], GROUND_Z], [a[0], a[1], GROUND_Z]], 'soil', { layer: LAYER_GROUND, normal: n, cull: true })
   }
   const tufts = []
@@ -674,7 +834,16 @@ export function buildShedScene(design) {
     const y = (hash01(i, 62) < 0.5 ? -1 : 1) * (hy + 1.5 + (gy - hy - 2) * hash01(i, 63))
     tufts.push([[x, y, GROUND_Z], [x + 0.25, y + 0.1, GROUND_Z + 0.35]])
   }
+  if (yardFt > 0) {
+    for (let i = 0; i < 160; i += 1) {
+      const x = gx0 + (gx1 - gx0) * hash01(i, 64)
+      const y = -gs + (gs - hy) * hash01(i, 65)
+      if (Math.abs(x) < hx + 0.5 && y > yS - 0.5) continue
+      tufts.push([[x, y, GROUND_Z], [x + 0.25, y + 0.1, GROUND_Z + 0.4]])
+    }
+  }
   segs(tufts, 'grassDark', { layer: LAYER_GROUND + 0.05, w: 0.1, alpha: 0.7 })
+  if (yardFt > 0) buildOutside()
   // Shade of the shed on the grass (sun from the south-west).
   poly([[-hx - o + 3, -hy - o + 5, GROUND_Z], [hx + o + 4, -hy - o + 5, GROUND_Z], [hx + o + 4, hy + o + 4, GROUND_Z], [-hx - o + 3, hy + o + 4, GROUND_Z]], 'shadow', { layer: LAYER_GROUND + 0.06, alpha: 0.2, day: true })
   // Path and foot bath at the west door.
@@ -704,9 +873,13 @@ export function buildShedScene(design) {
 
   // ---------------------------------------------------------------- dimensions on the ground
   const dz = GROUND_Z + 0.03
-  const dy = -hy - o - 2.2
+  const dy = yardFt > 0 ? yS - 2.6 : -hy - o - 2.2
   const dx = hx + o + 2.4
   segs([[[-hx, dy, dz], [hx, dy, dz]], [[-hx, dy - 1, dz], [-hx, dy + 1, dz]], [[hx, dy - 1, dz], [hx, dy + 1, dz]], [[dx, -hy, dz], [dx, hy, dz]], [[dx - 1, -hy, dz], [dx + 1, -hy, dz]], [[dx - 1, hy, dz], [dx + 1, hy, dz]]], 'dim', { layer: LAYER_GROUND + 0.35, w: 0.12, min: 1.4, dims: true })
+  if (yardFt > 0) {
+    segs([[[dx, -hy, dz], [dx, yS, dz]], [[dx - 1, yS, dz], [dx + 1, yS, dz]]], 'dim', { layer: LAYER_GROUND + 0.35, w: 0.12, min: 1.4, dims: true })
+    label('dims', [dx, (yS - hy) / 2, dz], 'yardDepth', yardFt)
+  }
   label('dims', [0, dy, dz], 'length', L)
   label('dims', [dx, 0, dz], 'width', W)
   label('dims', [-hx * 0.55, -hy, H], 'wall', H)
@@ -1115,8 +1288,12 @@ export function buildShedScene(design) {
 
   // ---------------------------------------------------------------- birds
   const birds = birdMarkerCount(s.flockSize)
+  // By day most birds are outside; chicks under the brooder and birds at night stay in the house.
+  const goOut = yardFt > 0 && s.birdsOut && !brooding && !isBrooding(s.ageDays)
+  const swimming = goOut && hasPond ? Math.round(birds * 0.35) : 0
+  const outside = goOut ? Math.round(birds * 0.7) - swimming : 0
   const flock = buildFlock({
-    count: birds,
+    count: birds - swimming - outside,
     species: s.species,
     ageDays: s.ageDays,
     layerColor: s.layerColor,
@@ -1127,13 +1304,35 @@ export function buildShedScene(design) {
     rings,
     coolEnd: pads.areaSqFt > 0,
   })
+  if (outside > 0) {
+    const pecks = Array.from({ length: Math.round(clamp(outside / 4, 3, 160)) }, (_, i) => ({ x: -hx + 1.5 + (L - 3) * hash01(i, 101), y: yS + 4 + Math.max(1, yardFt - 7) * hash01(i, 102), r: 0.1, len: 0 }))
+    flock.birds.push(...buildFlock({
+      count: outside,
+      species: s.species,
+      ageDays: s.ageDays,
+      layerColor: s.layerColor,
+      heat: s.heat,
+      floor: { x0: -hx + 0.7, x1: hx - 0.7, y0: yS + 0.5, y1: -hy - 1.6 },
+      feeders: pecks,
+      drinkers: yardWater,
+      rings: [],
+      ground: GROUND_Z,
+      yard: true,
+      first: birds,
+      drinkerHalfFt: s.channel ? 0.8 : 0.22,
+    }).birds)
+  }
+  if (swimming > 0) {
+    flock.birds.push(...buildSwimmers({ count: swimming, species: s.species, ageDays: s.ageDays, layerColor: s.layerColor, first: birds * 2, pond: { x: 0, y: pondY, rx: s.pondLengthFt / 2 - 1.5, ry: s.pondDepthFt / 2 - 1.5, z: WATER_Z } }))
+  }
 
   return {
     items,
     flock,
     roof: s.roof,
-    radius: 0.5 * Math.hypot(L + 16, W + 14, R),
+    radius: 0.5 * Math.hypot(Math.max(L, outHalf * 2) + 16, W + 14 + outFt, R),
     targetZ: R / 3,
+    targetY: -outFt / 2,
     halfLength: hx,
     meta: {
       lengthFt: L,
@@ -1163,6 +1362,12 @@ export function buildShedScene(design) {
       padSqFt: Math.round(pads.areaSqFt),
       padsWet: pads.areaSqFt > 0 && s.padsOn,
       flowPaths: flow.paths.length,
+      outFt,
+      outHalfFt: outHalf,
+      yardFt,
+      hasPond,
+      birdsOutside: outside,
+      birdsSwimming: swimming,
     },
   }
 }
@@ -1189,7 +1394,7 @@ function roofLook(view, it, roof) {
  * poly | segs | cyl | ell | glow | streak | bird | label, each with layer and depth.
  */
 export function buildRenderList(scene, cam, width, height, time = 0) {
-  const view = makeView(cam, scene?.radius, width, height, scene?.targetZ, scene?.halfLength)
+  const view = makeView(cam, scene?.radius, width, height, scene?.targetZ, scene?.halfLength, scene?.targetY)
   const out = []
   const now = Math.max(0, finite(time, 0))
   const sinP = -view.f[2]
@@ -1200,10 +1405,12 @@ export function buildRenderList(scene, cam, width, height, time = 0) {
   const close = normalizeCamera(cam).dist < 0.5
   // The tank stands north of the shed: in front of it when the camera looks from the north.
   const tankLayer = view.eye[1] > 0 ? LAYER_CUTAWAY + 0.25 : LAYER_BACK - 0.1
+  // Yard and pond lie south of it: the other way round.
+  const yardLayer = view.eye[1] < -(scene?.meta?.widthFt ?? 0) / 2 ? LAYER_CUTAWAY + 0.25 : LAYER_BACK - 0.1
 
   for (const it of scene?.items || []) {
     if (close && (it.dims || it.group === 'dims')) continue
-    let layer = it.tank ? tankLayer : it.layer
+    let layer = it.tank ? tankLayer : it.yard ? yardLayer : it.layer
     let alpha = it.alpha ?? 1
     let shade = 1
     const at = it.at || it.mountAt || (it.pts ? centroid(it.pts) : it.c)
@@ -1338,8 +1545,9 @@ export function buildRenderList(scene, cam, width, height, time = 0) {
     for (const bird of flock.birds) {
       const b = projectBird(view, flock, bird, now)
       if (!b) continue
-      if (b.shadow) out.push({ type: 'ell', ...b.shadow, fill: 'shadow', alpha: 0.24, shade: 1, depth: b.depth, layer: LAYER_GROUND + 0.6 })
-      out.push({ type: 'bird', x: b.x, y: b.y, px: b.px, key: b.key, parts: b.parts, legs: b.legs, depth: b.depth, layer: LAYER_ITEMS })
+      if (b.shadow && !bird.swims) out.push({ type: 'ell', ...b.shadow, fill: 'shadow', alpha: 0.24, shade: 1, depth: b.depth, layer: LAYER_GROUND + 0.6 })
+      else if (b.shadow) out.push({ type: 'ell', ...b.shadow, rx: b.shadow.rx * 1.55, ry: b.shadow.ry * 1.55, fill: 'ripple', alpha: 0.35, shade: 1, depth: b.depth, layer: LAYER_GROUND + 0.55 })
+      out.push({ type: 'bird', x: b.x, y: b.y, px: b.px, key: b.key, parts: b.parts, legs: b.legs, depth: b.depth, layer: bird.yard ? yardLayer : LAYER_ITEMS })
     }
   }
   return { list: depthSort(out), view }
@@ -1380,7 +1588,7 @@ export function resolveLabelOverlaps(boxes, width, height, obstacles = []) {
 }
 
 /** Which names come first when there is room for only a few. */
-const NAME_ORDER = Object.freeze(['pad', 'exhaust', 'supplyFan', 'brooder', 'feeder', 'trough', 'bell', 'nipple', 'fan', 'net', 'halfWall', 'ridgeVent', 'light', 'chickTray', 'curtain', 'footbath', 'tank', 'panel'])
+const NAME_ORDER = Object.freeze(['pond', 'yard', 'channel', 'yardNet', 'popHole', 'pad', 'exhaust', 'supplyFan', 'brooder', 'feeder', 'trough', 'bell', 'nipple', 'fan', 'net', 'halfWall', 'ridgeVent', 'light', 'chickTray', 'curtain', 'footbath', 'tank', 'panel'])
 
 /** Names worth showing on a canvas of this size, most useful first (about one per 21,000 px²; fewer next to `sizes` measurements). */
 export function pickNames(labels, width, height, sizes = 0) {
@@ -1427,6 +1635,8 @@ export const SHED_PALETTE = Object.freeze({
     fanBlade: '#aeb9c0', fanHub: '#59656d', fanGuard: '#f4f7f8', feeder: '#d63a2f', feederIn: '#a92a22', feed: '#c89a4e', hopper: '#fbf6ea',
     drinker: '#d8402f', bottle: '#dcecf2', hover: '#c3cace', guard: '#c79c5f', chain: '#5f666b', heat: '#ff8a2e', lamp: '#ffd978', bulb: '#fff6d6', socket: '#eef1f2',
     duct: '#8b979f', footbath: '#6fbfe3', airCool: '#1c9ad6', airWarm: '#ef7d33', label: '#14532d', labelBg: '#ffffff', compass: '#1e7e53', compassN: '#c2410c',
+    yardStraw: '#d9c48c', yardEarth: '#c3a67c', bank: '#8f8455', pond: '#6fb3bf', pondDeep: '#3f8d9f', ripple: '#d8f0f0', popHole: '#3a2f26', ramp: '#a5794c', fencePost: '#8a7458',
+    leaf: '#5f9a4c', leafDark: '#437a3a', leafLight: '#86b862', trunk: '#7a5a3c',
     ambient: 1,
   }),
   night: Object.freeze({
@@ -1439,6 +1649,8 @@ export const SHED_PALETTE = Object.freeze({
     fanBlade: '#8b979e', fanHub: '#434d54', fanGuard: '#c7d0d4', feeder: '#c5362c', feederIn: '#87211b', feed: '#b58841', hopper: '#efe6d2',
     drinker: '#c83a2b', bottle: '#a9c3cd', hover: '#9aa4a9', guard: '#9c7947', chain: '#98a1a6', heat: '#ff8a2e', lamp: '#ffd27a', bulb: '#fffbe8', socket: '#c9d0d3',
     duct: '#6c7880', footbath: '#3f8fb4', airCool: '#5cc8ff', airWarm: '#ff9a55', label: '#d1fae5', labelBg: '#10201a', compass: '#6ee7b7', compassN: '#fb923c',
+    yardStraw: '#7d6f4c', yardEarth: '#6b5a42', bank: '#4b4731', pond: '#2f5d6b', pondDeep: '#1f4452', ripple: '#8fc3cc', popHole: '#15110d', ramp: '#6d5134', fencePost: '#6f5f4a',
+    leaf: '#35592f', leafDark: '#264524', leafLight: '#4a7040', trunk: '#4a3726',
     ambient: 0.84,
   }),
 })

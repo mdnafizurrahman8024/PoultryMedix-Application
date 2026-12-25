@@ -16,8 +16,8 @@ export const SHED_GUIDELINES = Object.freeze([
     id: 'space',
     titleEn: 'Stocking density',
     titleBn: 'পাখির ঘনত্ব',
-    detailEn: 'Give each bird the space its breed needs (Broiler about 1.0–1.25 sq ft, Layer 1.2–1.5, Duck 1.8–2.25). Overcrowding raises heat, wet litter and leg problems.',
-    detailBn: 'জাত অনুযায়ী প্রতিটি পাখিকে জায়গা দিন (ব্রয়লার প্রায় ১.০–১.২৫ বর্গফুট, লেয়ার ১.২–১.৫, হাঁস ১.৮–২.২৫)। গাদাগাদি করলে গরম, ভেজা লিটার ও পায়ের সমস্যা বাড়ে।',
+    detailEn: 'Give each bird the space its breed needs (Broiler about 1.0–1.25 sq ft, Layer 1.2–1.5, Duck 2.5–3). Overcrowding raises heat, wet litter and leg problems.',
+    detailBn: 'জাত অনুযায়ী প্রতিটি পাখিকে জায়গা দিন (ব্রয়লার প্রায় ১.০–১.২৫ বর্গফুট, লেয়ার ১.২–১.৫, হাঁস ২.৫–৩)। গাদাগাদি করলে গরম, ভেজা লিটার ও পায়ের সমস্যা বাড়ে।',
   },
   {
     id: 'ventilation',

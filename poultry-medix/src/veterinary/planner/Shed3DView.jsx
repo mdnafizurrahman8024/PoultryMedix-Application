@@ -41,9 +41,10 @@ function isDarkTheme() {
  * 360° shed on a <canvas>: drag = turn round what is in the middle, wheel / pinch / double tap = zoom
  * where the hand is, Shift-drag, right-drag or two fingers = move. The camera glides to where the hand
  * sends it and never loses the shed. Page scroll is blocked only over the canvas.
+ * `outdoor` (lib/rearingSystem.js) adds the yard and pond; its birds stay in at night.
  * `climate` = { heat, fansOn, padsOn, curtainPct } drives fans, water, curtain and the birds.
  */
-export default function Shed3DView({ design, feeders, drinkers, drinkerType = 'bell', feederType = 'round', ventMode, species, ageDays, layerColor, climate }) {
+export default function Shed3DView({ design, feeders, drinkers, drinkerType = 'bell', feederType = 'round', ventMode, species, ageDays, layerColor, climate, outdoor, pond }) {
   const { t, language } = useLanguage()
   const figureRef = useRef(null)
   const canvasRef = useRef(null)
@@ -98,12 +99,20 @@ export default function Shed3DView({ design, feeders, drinkers, drinkerType = 'b
       type: design.activeType,
       ventMode,
       roof,
+      yardDepthFt: outdoor?.yardDepthFt ?? 0,
+      yardSqFt: outdoor?.yardSqFt ?? 0,
+      pondLengthFt: pond?.lengthFt ?? 0,
+      pondDepthFt: pond?.depthFt ?? 0,
+      pondDecimal: outdoor?.pondShownDecimal ?? 0,
+      channel: (outdoor?.channelFt ?? 0) > 0,
+      netTop: Boolean(outdoor?.netTop),
+      birdsOut: !night,
     }),
-    [design, species, ageDays, layerColor, feederCount, feederType, drinkerCount, drinkerType, fans, fansOn, padsOn, curtainPct, heat, ventMode, roof],
+    [design, species, ageDays, layerColor, feederCount, feederType, drinkerCount, drinkerType, fans, fansOn, padsOn, curtainPct, heat, ventMode, roof, outdoor, pond, night],
   )
 
   const opts = useMemo(() => {
-    const dimNames = { length: t('fpDimLength'), width: t('fpDimWidth'), wall: t('fpDimWall'), ridge: t('fpDimRidge') }
+    const dimNames = { length: t('fpDimLength'), width: t('fpDimWidth'), wall: t('fpDimWall'), ridge: t('fpDimRidge'), yardDepth: t('fpDimYardDepth') }
     const num = (v) => localDigits(v, language)
     return {
       night,
@@ -113,7 +122,8 @@ export default function Shed3DView({ design, feeders, drinkers, drinkerType = 'b
       format: (key, value) => {
         if (dimNames[key]) return `${dimNames[key]} ${num(formatFeet(value))} ${t('fpFt')}`
         const name = t(`fpEq_${key}`)
-        if (key === 'pad') return `${name} ${num(value)} ${t('fpSqFt')}`
+        if (key === 'pad' || key === 'yard') return `${name} ${num(value.toLocaleString('en-US'))} ${t('fpSqFt')}`
+        if (key === 'pond') return `${name} ${t('fpOutDecimal', { n: num(value) })}`
         return value ? `${name} × ${num(value)}` : name
       },
     }
@@ -394,7 +404,7 @@ export default function Shed3DView({ design, feeders, drinkers, drinkerType = 'b
   useEffect(() => {
     const st = stateRef.current
     const m = scene.meta
-    const size = `${m.lengthFt}|${m.widthFt}|${m.type}`
+    const size = `${m.lengthFt}|${m.widthFt}|${m.type}|${m.outFt}|${m.outHalfFt}`
     const resized = st.size !== size
     const first = !st.scene
     st.scene = scene

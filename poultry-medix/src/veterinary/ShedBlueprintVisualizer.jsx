@@ -11,6 +11,7 @@ import { PLANNER_FIELDS } from '../lib/plannerNumber.js'
 import { AIR_SPACE_PER_BIRD_CFT } from '../lib/provisionalLectureStandards.js'
 import { BIRD_STAGES } from '../lib/shedBirds.js'
 import { shedClimate } from '../lib/shedClimate.js'
+import { normalizeSystem, outdoorPlan, pondDrawing } from '../lib/rearingSystem.js'
 import { SHED_PALETTE, birdMarkerCount } from '../lib/shed3dScene.js'
 import {
   VENTILATION_MODES,
@@ -22,6 +23,7 @@ import {
   ventilationPlan,
 } from '../lib/shedVentilation.js'
 import PlannerNumberField from './planner/PlannerNumberField.jsx'
+import { OutdoorCard, SystemPicker, YardMap2D } from './planner/RearingPanel.jsx'
 import Shed3DView from './planner/Shed3DView.jsx'
 import ShedClimateBar from './planner/ShedClimateBar.jsx'
 import ShedInsights from './planner/ShedInsights.jsx'
@@ -312,6 +314,8 @@ export default function ShedBlueprintVisualizer({
   const { t } = useLanguage()
   const num = (v) => localDigits(v, isBn ? 'bn' : 'en')
   const [shedMode, setShedMode] = useState('auto')
+  const [systemChoice, setSystemChoice] = useState('closed') // closed | semi | pond (ducks)
+  const [ownPond, setOwnPond] = useState(0) // the farmer's pond in decimals, 0 = none given
   const [viewMode, setViewMode] = useState('both') // 'both' | '2d' | '3d'
   const [drinkerType, setDrinkerType] = useState('bell') // 'bell' | 'nipple'
   const [ventChoice, setVentChoice] = useState(null) // null = default for the shed type
@@ -335,10 +339,16 @@ export default function ShedBlueprintVisualizer({
     })
   }
 
+  const system = normalizeSystem(systemChoice, farmType)
   const design = useMemo(
-    () => calculateShedDesign({ flockSize, farmType, shedMode }),
-    [flockSize, farmType, shedMode]
+    () => calculateShedDesign({ flockSize, farmType, shedMode, system }),
+    [flockSize, farmType, shedMode, system]
   )
+  const outdoor = useMemo(
+    () => outdoorPlan({ system, farmType, flock: design.flockSize, lengthFt: design.lengthFt, widthFt: design.widthFt, ownPondDecimal: ownPond }),
+    [system, farmType, design, ownPond]
+  )
+  const pond = useMemo(() => pondDrawing(outdoor), [outdoor])
 
   const openComparison = useMemo(
     () => calculateShedDesign({ flockSize, farmType, shedMode: 'open' }),
@@ -425,8 +435,13 @@ export default function ShedBlueprintVisualizer({
         </div>
       </div>
 
-      {/* Smart Scale Recommendation + Manual Toggle */}
-      <div className="blueprint-recommend-bar dark:bg-gray-900/70 dark:border-gray-700">
+      <SystemPicker system={system} farmType={farmType} onChange={(s) => {
+        setSystemChoice(s)
+        setVentChoice(null)
+      }} />
+
+      {/* Smart Scale Recommendation + Manual Toggle: only a closed shed can be an EC shed */}
+      {!outdoor && <div className="blueprint-recommend-bar dark:bg-gray-900/70 dark:border-gray-700">
         <div className="blueprint-recommend-copy">
           <Sparkles size={16} aria-hidden="true" className="shrink-0 text-emerald-700 dark:text-emerald-400" />
           <div>
@@ -467,7 +482,9 @@ export default function ShedBlueprintVisualizer({
             </button>
           ))}
         </div>
-      </div>
+      </div>}
+
+      {outdoor && <OutdoorCard plan={outdoor} design={design} farmType={farmType} ownPond={ownPond} onOwnPondChange={setOwnPond} />}
 
       {/* Compact header strip: shed + size + axis, drinker type, air space and the view switch */}
       <div className="fp-strip">
@@ -540,6 +557,8 @@ export default function ShedBlueprintVisualizer({
             ageDays={ageDays}
             layerColor={layerColor}
             climate={climate}
+            outdoor={outdoor}
+            pond={pond}
           />
         )}
         <ShedClimateBar
@@ -560,6 +579,7 @@ export default function ShedBlueprintVisualizer({
           ventMode={ventMode}
           liveWeather={liveWeather}
         />
+        {outdoor && (viewMode === 'both' || viewMode === '2d') && <YardMap2D plan={outdoor} design={design} pond={pond} />}
         {(viewMode === 'both' || viewMode === '2d') && <FloorPlan2D design={design} isBn={isBn} ventMode={ventMode} drinkerType={drinkerType} t={t} />}
       </div>
 
@@ -607,7 +627,7 @@ export default function ShedBlueprintVisualizer({
       />
 
       {/* Compact Side-by-Side Open-Sided vs EC Comparison Summary */}
-      <div className="blueprint-compare-note dark:bg-gray-900/40 dark:border-gray-700 dark:text-gray-300">
+      {!outdoor && <div className="blueprint-compare-note dark:bg-gray-900/40 dark:border-gray-700 dark:text-gray-300">
         <span>
           <strong>{isBn ? 'তুলনা: ' : 'Design Comparison: '}</strong>
           {isBn ? 'খোলামেলা শেড' : 'Open-Sided'}: {num(`${openComparison.lengthFt}×${openComparison.widthFt}`)} {t('fpFt')} ({num(openComparison.totalAreaSqFt)} {t('fpSqFt')}) ·{' '}
@@ -618,7 +638,7 @@ export default function ShedBlueprintVisualizer({
             ? 'সূত্র: প্রাণিসম্পদ অধিদপ্তর (DLS বাংলাদেশ) এবং Cobb / Aviagen হাউজিং ম্যানুয়াল'
             : 'Source: DLS Bangladesh & Cobb / Aviagen Housing Manuals'}
         </small>
-      </div>
+      </div>}
     </section>
   )
 }

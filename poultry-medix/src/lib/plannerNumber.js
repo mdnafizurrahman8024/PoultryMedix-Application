@@ -19,6 +19,7 @@ export const PLANNER_FIELDS = Object.freeze({
   marketSaleBdtPerKg: Object.freeze({ min: 0, max: 5000, decimals: 2, step: 1 }),
   feeders: Object.freeze({ min: 0, max: 5000, decimals: 0, step: 1 }),
   drinkers: Object.freeze({ min: 0, max: 5000, decimals: 0, step: 1 }),
+  ownPondDecimal: Object.freeze({ min: 0, max: 5000, decimals: 1, step: 5 }),
   outsideTempC: Object.freeze({ min: 0, max: 55, decimals: 1, step: 1 }),
 })
 
