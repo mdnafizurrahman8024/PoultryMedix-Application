@@ -1,0 +1,81 @@
+.prani-mark { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.prani-mark img, .prani-footer img, .settings-row--brand img { flex: 0 0 auto; object-fit: contain; }
+.prani-word { color: #1f5445; font: 800 16px/1.2 'Manrope', 'Noto Sans Bengali', sans-serif; }
+.prani-word > span { color: #c65a18; }
+
+.prani-links { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 4px; }
+.prani-links a { display: inline-flex; align-items: center; min-height: 40px; padding: 0 8px; border-radius: 8px; color: #566b5c; font-size: 13px; font-weight: 600; text-decoration: none; }
+.prani-links a:hover { color: #15803d; text-decoration: underline; text-underline-offset: 3px; }
+
+.prani-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; margin-top: 16px; padding: 12px 0 4px; border-top: 1px solid #dfe8df; }
+.prani-footer-line { display: inline-flex; align-items: center; gap: 8px; color: #566b5c; font-size: 13px; font-weight: 600; }
+
+.prani-verify { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border: 1px solid #fde68a; border-radius: 8px; background: #fef3c7; color: #92400e; font-size: 12px; font-weight: 700; }
+.prani-verify.is-verified { border-color: #bbf7d0; background: #dcfce7; color: #166534; }
+.prani-verify.is-rejected { border-color: #fecaca; background: #fee2e2; color: #991b1b; }
+
+.settings-group { padding-top: 20px; }
+.settings-group > h3 { margin: 0 4px 8px; color: #397347; font-size: 13px; font-weight: 800; }
+.settings-list { overflow: hidden; border: 1px solid #dfe8df; border-radius: 12px; background: #fff; }
+.settings-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; box-sizing: border-box; padding: 8px 16px; border: 0; background: transparent; color: #24382a; font: inherit; font-size: 14px; font-weight: 600; text-align: left; text-decoration: none; }
+.settings-row > svg { flex: 0 0 auto; color: #4f6a56; }
+.settings-row > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.settings-row small, .settings-profile-card small { display: block; color: #64786a; font-size: 12.5px; font-weight: 500; line-height: 1.45; }
+#root .settings-list > .settings-row.settings-row { border-radius: 0; box-shadow: none; }
+a.settings-row, button.settings-row, .settings-profile-card { cursor: pointer; }
+a.settings-row:hover, button.settings-row:hover, .settings-profile-card:hover { background: #f2fbf5; }
+a.settings-row:focus-visible, button.settings-row:focus-visible, .settings-profile-card:focus-visible, .prani-links a:focus-visible, .settings-back:focus-visible { outline: 2px solid #15803d; outline-offset: -2px; }
+.settings-row--stack { flex-wrap: wrap; }
+.settings-row .theme-toggle, .settings-row .header-menu-language-options { flex: 0 0 auto; }
+
+.settings-list > * + * { border-top: 1px solid #e8efe8; }
+.settings-fold > summary { list-style: none; cursor: pointer; }
+.settings-fold > summary::-webkit-details-marker { display: none; }
+.settings-fold > summary > small { flex: 0 0 auto; }
+.settings-fold > summary > svg:last-child { transition: transform 160ms ease; }
+.settings-fold[open] > summary > svg:last-child { transform: rotate(180deg); }
+.settings-fold > summary:hover { background: #f2fbf5; }
+.settings-fold-body { padding: 4px 16px 16px; }
+
+.settings-profile-card { display: flex; align-items: center; gap: 14px; width: 100%; box-sizing: border-box; margin-top: 18px; padding: 16px; border: 1px solid #dfe8df; border-radius: 12px; background: #fff; color: #24382a; font: inherit; text-align: left; }
+.settings-profile-card > span:nth-child(2) { flex: 1; min-width: 0; }
+.settings-profile-card strong { display: block; font-size: 16px; font-weight: 800; }
+.settings-profile-card .prani-verify { margin-top: 8px; }
+.settings-profile-avatar { display: grid; flex: 0 0 48px; width: 48px; height: 48px; overflow: hidden; place-items: center; border-radius: 50%; background: #e4f1e5; color: #397347; }
+.settings-profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.settings-back { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 8px; padding: 0 8px 0 0; border: 0; background: transparent; color: #1f6b3a; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.settings-back svg { transform: rotate(180deg); }
+.settings-foot { margin: 20px 0 4px; color: #64786a; font-size: 12.5px; text-align: center; }
+
+html[data-theme="dark"] .prani-word { color: #d7eadf; }
+html[data-theme="dark"] .prani-word > span { color: #f0955a; }
+html[data-theme="dark"] .prani-links a, html[data-theme="dark"] .prani-footer-line, html[data-theme="dark"] .settings-foot, html[data-theme="dark"] .settings-row small, html[data-theme="dark"] .settings-profile-card small { color: #a9bfb0; }
+html[data-theme="dark"] .prani-links a:hover { color: #86efac; }
+html[data-theme="dark"] .prani-footer { border-top-color: #2f4737; }
+html[data-theme="dark"] .settings-group > h3 { color: #9fd3ab; }
+html[data-theme="dark"] .settings-list, html[data-theme="dark"] .settings-profile-card { border-color: #35503f; background: #17231b; color: #e6f0e8; }
+html[data-theme="dark"] .settings-row { color: #e6f0e8; }
+html[data-theme="dark"] .settings-fold > summary:hover { background: #1f3528; }
+html[data-theme="dark"] .settings-list > * + * { border-top-color: #2a3f32; }
+html[data-theme="dark"] .settings-row > svg { color: #a9bfb0; }
+html[data-theme="dark"] a.settings-row:hover, html[data-theme="dark"] button.settings-row:hover, html[data-theme="dark"] .settings-profile-card:hover { background: #1f3528; }
+html[data-theme="dark"] .settings-profile-avatar { background: #234131; color: #c9e2c5; }
+html[data-theme="dark"] .settings-back { color: #86efac; }
+html[data-theme="dark"] .prani-verify { border-color: #6b4e16; background: #3a2c0d; color: #fcd34d; }
+html[data-theme="dark"] .prani-verify.is-verified { border-color: #22543a; background: #173a24; color: #86efac; }
+html[data-theme="dark"] .prani-verify.is-rejected { border-color: #7f1d1d; background: #3b1414; color: #fca5a5; }
+
+@media (max-width: 767px) {
+  /* theme.css enlarges every heading and small text on phones; group titles stay below the row text. */
+  #root .settings-group > h3 { font-size: 15px !important; }
+  #root .settings-row small, #root .settings-profile-card small, #root .prani-verify { font-size: 14px !important; }
+
+  /* The 44px button height stretched the on/off switch; keep its shape and a large touch area. */
+  #root button.toggle-switch.toggle-switch { flex: 0 0 auto; min-height: 21px; }
+  #root .toggle-switch::after { content: ''; position: absolute; inset: -13px -8px; }
+  #root .toggle-row { gap: 12px; min-height: 48px; }
+}
+
+@media (max-width: 639px) {
+  .prani-footer { justify-content: center; text-align: center; }
+}

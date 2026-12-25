@@ -564,7 +564,8 @@ export function validateRoleSignupMetadata({
       university_name: dbRole === 'vet_student' || dbRole === 'intern_vet' ? cleanUni : '',
       student_id: dbRole === 'vet_student' ? cleanStudentId : '',
       academic_year_semester: dbRole === 'vet_student' ? cleanYearSem : '',
-      student_id_card_url: dbRole === 'vet_student' ? cleanMetadataText(studentIdCardUrl, 300) : '',
+      // Student ID card, or an intern's ID / institution letter: the proof an administrator checks.
+      student_id_card_url: dbRole === 'vet_student' || dbRole === 'intern_vet' ? cleanMetadataText(studentIdCardUrl, 300) : '',
       clinical_interest_tags: dbRole === 'vet_student' ? cleanTags : [],
       intern_id: dbRole === 'intern_vet' ? cleanInternId : '',
       supervisor_id: dbRole === 'intern_vet' && !isManualSup ? cleanSupId : null,
@@ -696,6 +697,14 @@ export async function resolveProfileAvatarDisplayUrl(supabaseClient, avatarUrl =
   }
 }
 
+// The form never carries the paths of files sent earlier, so an empty one means "unchanged". Writing it
+// would erase the ID card, BVC certificate or signature already waiting for the administrator.
+function dropEmptyProof(body) {
+  for (const key of ['student_id_card_url', 'bvc_certificate_url', 'digital_signature_url']) {
+    if (!body[key]) delete body[key]
+  }
+}
+
 export async function savePostLoginOnboardingProfile(supabaseClient, user, payload = {}) {
   if (!supabaseClient || !user?.id) return { ok: false, errorKey: 'authError' }
   const validation = validateRoleSignupMetadata({
@@ -710,7 +719,7 @@ export async function savePostLoginOnboardingProfile(supabaseClient, user, paylo
     const p = await uploadProfileMediaAsset(supabaseClient, user.id, 'avatar', payload.avatarFile)
     if (p) meta.avatar_url = p
   }
-  if (payload.studentIdCardFile && validation.dbRole === 'vet_student') {
+  if (payload.studentIdCardFile && ['vet_student', 'intern_vet'].includes(validation.dbRole)) {
     const p = await uploadProfileMediaAsset(supabaseClient, user.id, 'student-id', payload.studentIdCardFile)
     if (p) meta.student_id_card_url = p
   }
@@ -729,6 +738,7 @@ export async function savePostLoginOnboardingProfile(supabaseClient, user, paylo
       const updateBody = { ...meta }
       delete updateBody.total_points
       delete updateBody.is_verified
+      dropEmptyProof(updateBody)
       const { data, error } = await runProfileQueryWithLocationFallback((cols, shape) => supabaseClient
         .from('profiles')
         .update(shape(updateBody))
@@ -785,7 +795,7 @@ export async function saveEditedProfile(supabaseClient, existingProfile, payload
   } else if (existingProfile?.avatar_url && !meta.avatar_url) {
     meta.avatar_url = existingProfile.avatar_url
   }
-  if (payload.studentIdCardFile && validation.dbRole === 'vet_student' && userId && supabaseClient) {
+  if (payload.studentIdCardFile && ['vet_student', 'intern_vet'].includes(validation.dbRole) && userId && supabaseClient) {
     const p = await uploadProfileMediaAsset(supabaseClient, userId, 'student-id', payload.studentIdCardFile)
     if (p) meta.student_id_card_url = p
   }
@@ -804,6 +814,7 @@ export async function saveEditedProfile(supabaseClient, existingProfile, payload
   delete editableFields.is_verified
   delete editableFields.total_points
   delete editableFields.onboarding_completed
+  dropEmptyProof(editableFields)
   if (existingProfile?.is_verified) {
     delete editableFields.bvc_reg_no
   }

@@ -26,6 +26,11 @@ const MapPinPicker = lazy(() => import('./MapPinPicker.jsx'))
 
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024
 
+// What this role has to prove before the account counts as verified (farmers: nothing).
+function VerifyNote({ role, show, t }) {
+  return show ? <p className={role === 'FARMER' ? 'pmx-farmer-open-note' : 'pmx-vet-pending-banner'} data-verify-note={role}>{t(`pmVerify_${role}`)}</p> : null
+}
+
 function OptionalFilePicker({ id, label, hint, file, onChange, accept = 'image/*,.pdf', t }) {
   const [sizeError, setSizeError] = useState(false)
 
@@ -99,6 +104,7 @@ export default function AuthRoleFields({
   onSupervisorSearchChange,
   showBackupPhone = false,
   showBackupEmail = false,
+  showVerifyNote = true,
   hideAvatarPicker = false,
   onPreferredLanguageChange,
   t,
@@ -535,6 +541,7 @@ export default function AuthRoleFields({
       {selectedRole === 'FARMER' && (
         <div className="pmx-role-specific-box">
           <div className="pmx-role-specific-title">{t('authFarmerSectionTitle')}</div>
+          <VerifyNote role="FARMER" show={showVerifyNote} t={t} />
 
           <div className="pmx-auth-field-group">
             <label className="field-label field-label--spaced" htmlFor="signup-farm-type">{t('authFarmTypeLabel')}</label>
@@ -631,6 +638,7 @@ export default function AuthRoleFields({
       {selectedRole === 'VET_STUDENT' && (
         <div className="pmx-role-specific-box">
           <div className="pmx-role-specific-title">{t('authStudentSectionTitle')}</div>
+          <VerifyNote role="VET_STUDENT" show={showVerifyNote} t={t} />
 
           <div className="pmx-auth-field-group">
             <label className="field-label field-label--spaced" htmlFor="signup-university">{t('authUniversityName')}</label>
@@ -726,6 +734,7 @@ export default function AuthRoleFields({
       {selectedRole === 'INTERN_VET' && (
         <div className="pmx-role-specific-box">
           <div className="pmx-role-specific-title">{t('authInternSectionTitle')}</div>
+          <VerifyNote role="INTERN_VET" show={showVerifyNote} t={t} />
 
           <div className="pmx-auth-field-group">
             <label className="field-label field-label--spaced" htmlFor="signup-intern-university">{t('authUniversityName')}</label>
@@ -943,13 +952,21 @@ export default function AuthRoleFields({
               />
             </div>
           </div>
+
+          <OptionalFilePicker
+            id="signup-intern-id-photo"
+            label={t('pmInternIdPhoto')}
+            file={values.studentIdCardFile}
+            onChange={(f) => onFileChange('studentIdCardFile', f)}
+            t={t}
+          />
         </div>
       )}
 
       {selectedRole === 'REGISTERED_VET' && (
         <div className="pmx-role-specific-box">
           <div className="pmx-role-specific-title">{t('authVetSectionTitle')}</div>
-          <p className="pmx-vet-pending-banner">{t('authVetVerificationPendingNote')}</p>
+          <VerifyNote role="REGISTERED_VET" show={showVerifyNote} t={t} />
 
           <div className="pmx-auth-field-group">
             <label className="field-label field-label--spaced" htmlFor="signup-bvc-reg">{t('authBvcRegNo')}</label>

@@ -4,6 +4,7 @@ import Icon from './components/Icon.jsx'
 import { isLocalDevGuestAllowed } from './lib/devAccess.js'
 import ThemeToggle from './components/ThemeToggle.jsx'
 import AuthRoleFields from './components/AuthRoleFields.jsx'
+import { praniPage } from './lib/praniMedix.js'
 import {
   parsePhoneOrEmailIdentity,
   sanitizeSixDigitOtp,
@@ -638,7 +639,7 @@ export default function AuthScreen({
               </>
             )}
 
-            <p className="legal-note">{t('legalPrefix')} <a href="#terms">{t('terms')}</a> {t('and')} <a href="#privacy">{t('privacy')}</a>.</p>
+            <p className="legal-note">{t('legalPrefix')} <a href={praniPage('/terms/', language)} target="_blank" rel="noopener noreferrer">{t('terms')}</a> {t('and')} <a href={praniPage('/privacy/', language)} target="_blank" rel="noopener noreferrer">{t('privacy')}</a>.</p>
           </div>
           <div className="mobile-footer">{t('mobileFooter')}</div>
         </div>

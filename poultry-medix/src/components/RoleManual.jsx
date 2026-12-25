@@ -2,7 +2,7 @@ import { useState } from 'react'
 import Icon from './Icon.jsx'
 
 /** Manual sections, in reading order. Text keys: rm_<section>_title and rm_<section>_<role>. */
-const SECTIONS = ['intro', 'rx_scan', 'drug_search', 'withdrawal', 'image_dx', 'audio_dx', 'outbreak', 'telemed', 'cases', 'rx_write', 'planner', 'shed3d', 'farmmap', 'mixed', 'pigeon', 'contribute', 'handbook', 'credit', 'forms', 'privacy']
+const SECTIONS = ['intro', 'account', 'rx_scan', 'drug_search', 'withdrawal', 'image_dx', 'audio_dx', 'outbreak', 'telemed', 'cases', 'rx_write', 'planner', 'shed3d', 'farmmap', 'mixed', 'pigeon', 'contribute', 'handbook', 'credit', 'forms', 'privacy']
 const ROLES = ['farmer', 'student', 'intern', 'vet']
 const APP_ROLE_TO_MANUAL = { FARMER: 'farmer', VET_STUDENT: 'student', INTERN_VET: 'intern', REGISTERED_VET: 'vet' }
 

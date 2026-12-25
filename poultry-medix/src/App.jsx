@@ -628,6 +628,7 @@ function AuthApp() {
             setSelectedRole(pickedRole)
             savePendingOAuthRole(pickedRole)
           }
+          setIsSignUp(true) // picking a role opens a new account (same as the phone)
           setAuthFlowView('credentials')
           setStatus({ type: '', key: '' })
           setWelcomeGateOpen(false)

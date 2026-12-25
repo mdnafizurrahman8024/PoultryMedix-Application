@@ -85,6 +85,8 @@ import PointsWalletModal from './veterinary/PointsWalletModal.jsx'
 import PublicCreditForm from './veterinary/PublicCreditForm.jsx'
 import { OPEN_PUBLIC_CREDIT_EVENT } from './lib/contributorCreditStore.js'
 import AuthRoleFields from './components/AuthRoleFields.jsx'
+import { PraniFooter, PraniSettings, VerifyChip } from './components/PraniMedixBrand.jsx'
+import { praniMail, verifyProofMissing, verifyStateOf } from './lib/praniMedix.js'
 import {
   fetchVerifiedSupervisors,
   resolveProfileAvatarDisplayUrl,
@@ -183,7 +185,11 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
   const [postGovtNoticeOpen, setPostGovtNoticeOpen] = useState(false)
   const [isSupabaseAdmin, setIsSupabaseAdmin] = useState(false)
 
+  // Settings opens on its list; the profile form is one step in (same as the phone).
+  const [settingsProfileOpen, setSettingsProfileOpen] = useState(false)
+
   function openSettingsModal() {
+    setSettingsProfileOpen(false)
     setProfileAction('')
     setUloModalOpen(false)
     setSettingsMessage('')
@@ -1785,6 +1791,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
         </section>
 
         <footer className="dashboard-footer"><BrandFooter /> <span>{t('dashboardFooter')}</span></footer>
+        <PraniFooter />
         </>) : activeView === 'map' ? (
           <Suspense fallback={<div className="p-4 text-center">{t('loadingMap')}</div>}>
             <EpidemiologyMap />
@@ -1868,6 +1875,8 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
               <button className="icon-button modal-close" type="button" aria-label={t('close')} onClick={() => setSettingsOpen(false)}><Icon name="close" size={20} /></button>
             </div>
             <div className="settings-body">
+              {settingsProfileOpen ? <>
+              <button className="settings-back" type="button" onClick={() => setSettingsProfileOpen(false)}><Icon name="arrow" size={16} />{t('pmBack')}</button>
               <section className="settings-block dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700">
                 <div className="settings-block-heading"><span className="settings-icon settings-logo-icon"><img src="/images/logo.png" alt="" /></span><div><h3>{t('profileSettings')}</h3><p>{t('profileDescription')}</p></div></div>
                 <div className="profile-photo-row">
@@ -1892,6 +1901,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
                     showBackupPhone={true}
                     showBackupEmail={true}
                     hideAvatarPicker={true}
+                    showVerifyNote={['pending', 'rejected'].includes(verifyStateOf(role, profile))}
                     onPreferredLanguageChange={setLanguage}
                     t={t}
                   />
@@ -1904,32 +1914,74 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
                 <div className="settings-block-heading"><span className="settings-icon"><Icon name="book" size={17} /></span><div><h3>{t('handbookMyContributionsHeading')}</h3><p>{t('handbookMyContributionsSub')}</p></div></div>
                 <MyContributionsPanel />
               </section>
+              </> : <>
+              <button className="settings-profile-card" type="button" data-settings="profile" onClick={() => { setSettingsMessage(''); setSettingsProfileOpen(true) }}>
+                <span className="settings-profile-avatar">{avatar ? <img src={avatar} alt="" /> : <Icon name="user" size={24} />}</span>
+                <span>
+                  <strong>{(!isDevGuest && !isGuestPreview && String(name || '').trim()) || t('pmProfile')}</strong>
+                  <small>{isGuestPreview && !isDevGuest ? t('pmAccount') : `${t(`pmRole_${role}`)} · ${t('pmAccount')}`}</small>
+                  {(isDevGuest || !isGuestPreview) && <VerifyChip role={role} profile={profile} />}
+                  {!isDevGuest && !isGuestPreview && verifyProofMissing(role, profile) && <small>{t('pmProofMissing')}</small>}
+                  {!isDevGuest && !isGuestPreview && verifyStateOf(role, profile) === 'rejected' && <small>{t('pmRejectedHelp')}</small>}
+                </span>
+                <Icon name="arrow" size={16} />
+              </button>
+              {settingsMessage && <p className="settings-feedback" role="status">{settingsMessage}</p>}
 
-              <section className="settings-block">
-               <div className="settings-block-heading"><span className="settings-icon"><Icon name="globe" size={17} /></span><div><h3>{t('fontSize')}</h3><p>{t('fontSizeDescription')}</p></div></div>
-               <label className="settings-label" htmlFor="font-size-range">
-                 {t('fontSize')}: <strong>{fontSize}px</strong>
-                 <input id="font-size-range" type="range" min="14" max="24" step="1" value={fontSize} onChange={updateFontSize} />
-                 <span className="settings-range-labels"><span>14px</span><span>24px</span></span>
-               </label>
-               <label className="settings-label" htmlFor="font-family-select">
-                 {t('fontStyleFamily')}
-                 <select id="font-family-select" value={fontFamily} onChange={updateFontFamily}>
-                   <option value="system">{t('fontDefaultSystem')}</option>
-                   <option value="hind-siliguri">Hind Siliguri (English + বাংলা)</option>
-                   <option value="noto-bengali">Noto Sans Bengali</option>
-                   <option value="inter">Inter</option>
-                   <option value="poppins">Poppins</option>
-                 </select>
-               </label>
+              {(isDevGuest || !isGuestPreview) && (
+                <section className="settings-group">
+                  <div className="settings-list">
+                    <a className="settings-row" href={praniMail(t('pmRoleMail'), t('pmRoleMailBody', { role: t(`pmRole_${role}`) }))}>
+                      <Icon name="users" size={18} /><span>{t('pmRoleChange')}<small>{t('pmRoleChangeSub')}</small></span><Icon name="arrow" size={15} />
+                    </a>
+                  </div>
+                </section>
+              )}
+
+              <section className="settings-group">
+                <h3>{t('pmSecApp')}</h3>
+                <div className="settings-list">
+                  <div className="settings-row settings-row--stack">
+                    <Icon name="globe" size={18} /><span>{t('pmLanguage')}</span>
+                    <span className="header-menu-language-options">
+                      {[['en', 'EN'], ['bn', 'বাংলা']].map(([code, label]) => (
+                        <button key={code} type="button" lang={code} className={language === code ? 'is-active' : undefined} aria-pressed={language === code} onClick={() => setLanguage(code)}>{label}</button>
+                      ))}
+                    </span>
+                  </div>
+                  <div className="settings-row settings-row--stack"><Icon name="sun" size={18} /><span>{t('pmTheme')}</span><ThemeToggle /></div>
+                  <details className="settings-fold">
+                    <summary className="settings-row"><Icon name="bell" size={18} /><span>{t('pmNotif')}</span><small>{t(dailyTipsEnabled || noticesEnabled ? 'pmOn' : 'pmOff')}</small><Icon name="chevron" size={16} /></summary>
+                    <div className="settings-fold-body">
+                      <div className="toggle-row"><span>{t('dailyTipsNotifications')}</span><button type="button" role="switch" aria-checked={dailyTipsEnabled} aria-label={t('dailyTipsNotifications')} className={`toggle-switch${dailyTipsEnabled ? ' is-on' : ''}`} onClick={() => saveNotification('tips', !dailyTipsEnabled)}><span /></button></div>
+                      <div className="toggle-row"><span>{t('noticeNotifications')}</span><button type="button" role="switch" aria-checked={noticesEnabled} aria-label={t('noticeNotifications')} className={`toggle-switch${noticesEnabled ? ' is-on' : ''}`} onClick={() => saveNotification('notices', !noticesEnabled)}><span /></button></div>
+                    </div>
+                  </details>
+                  <details className="settings-fold">
+                    <summary className="settings-row"><Icon name="book" size={18} /><span>{t('pmTextSize')}</span><small>{fontSize}px</small><Icon name="chevron" size={16} /></summary>
+                    <div className="settings-fold-body">
+                      <label className="settings-label" htmlFor="font-size-range">
+                        {t('fontSize')}: <strong>{fontSize}px</strong>
+                        <input id="font-size-range" type="range" min="14" max="24" step="1" value={fontSize} onChange={updateFontSize} />
+                        <span className="settings-range-labels"><span>14px</span><span>24px</span></span>
+                      </label>
+                      <label className="settings-label" htmlFor="font-family-select">
+                        {t('fontStyleFamily')}
+                        <select id="font-family-select" value={fontFamily} onChange={updateFontFamily}>
+                          <option value="system">{t('fontDefaultSystem')}</option>
+                          <option value="hind-siliguri">Hind Siliguri (English + বাংলা)</option>
+                          <option value="noto-bengali">Noto Sans Bengali</option>
+                          <option value="inter">Inter</option>
+                          <option value="poppins">Poppins</option>
+                        </select>
+                      </label>
+                    </div>
+                  </details>
+                </div>
               </section>
 
-              <section className="settings-block">
-                <div className="settings-block-heading"><span className="settings-icon"><Icon name="bell" size={17} /></span><div><h3>{t('notifications')}</h3><p>{t('notificationDescription')}</p></div></div>
-                <div className="toggle-row"><span>{t('dailyTipsNotifications')}</span><button type="button" role="switch" aria-checked={dailyTipsEnabled} aria-label={t('dailyTipsNotifications')} className={`toggle-switch${dailyTipsEnabled ? ' is-on' : ''}`} onClick={() => saveNotification('tips', !dailyTipsEnabled)}><span /></button></div>
-                <div className="toggle-row"><span>{t('noticeNotifications')}</span><button type="button" role="switch" aria-checked={noticesEnabled} aria-label={t('noticeNotifications')} className={`toggle-switch${noticesEnabled ? ' is-on' : ''}`} onClick={() => saveNotification('notices', !noticesEnabled)}><span /></button></div>
-              </section>
-
+              <PraniSettings onPrivacy={() => { setSettingsOpen(false); setActiveView('privacy'); window.scrollTo({ top: 0 }) }} />
+              </>}
             </div>
           </section>
         </div>
