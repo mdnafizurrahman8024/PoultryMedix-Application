@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ClipboardCheck,
   Compass,
+  Egg,
   ExternalLink,
   Map as MapIcon,
   RotateCcw,
@@ -60,6 +61,7 @@ import {
 } from '../lib/mfsPaymentsApp.js'
 import ShedBlueprintVisualizer from './ShedBlueprintVisualizer.jsx'
 import FarmMapPlanner from './planner/FarmMapPlanner.jsx'
+import MixedFarmGuide from './planner/MixedFarmGuide.jsx'
 import { normalizeSystem, outdoorPlan } from '../lib/rearingSystem.js'
 import { PLANNER_FIELDS } from '../lib/plannerNumber.js'
 import { APPENDIX12_CHECKLIST, BIOSECURITY_CHECKLIST } from '../lib/plannerGuides.js'
@@ -456,6 +458,7 @@ export default function FarmBlueprint({ liveWeather = null }) {
             tiles={[
               { id: 'shed', Icon: Warehouse, title: t('bpShed'), subtitle: t('bpShedSub'), onClick: () => openView('shed') },
               { id: 'farm', Icon: MapIcon, title: t('bpFarm'), subtitle: t('bpFarmSub'), onClick: () => openView('farm') },
+              { id: 'mixed', Icon: Egg, title: t('bpMixed'), subtitle: t('bpMixedSub'), onClick: () => openView('mixed') },
               { id: 'radar', Icon: ShieldCheck, title: t('bpRadar'), subtitle: t('bpRadarSub'), onClick: () => openView('radar'), badge: districtRisk?.isZoonotic ? '!' : null, tone: 'danger' },
               { id: 'fcr', Icon: Calculator, title: t('bpFcr'), subtitle: t('bpFcrSub', { cost: Math.round(Number(costEstimate.breakEvenCostPerKg) || 0) }), onClick: () => openView('fcr') },
               { id: 'chicks', Icon: CheckCircle2, title: t('bpChicks'), subtitle: t('bpChicksSub'), onClick: () => openView('chicks'), badge: `${checkedChicks.size}/${GRADE_A_CHICK_CHECKLIST.length}` },
@@ -492,6 +495,8 @@ export default function FarmBlueprint({ liveWeather = null }) {
       {view === 'farm' && (
         <FarmMapPlanner design={mapShed.design} outdoor={mapShed.outdoor} farmType={farmType} onEditShed={() => openView('shed')} />
       )}
+
+      {view === 'mixed' && <MixedFarmGuide />}
 
       {/* SECTION 2: Biosecurity Distance Radar & Live Neighborhood Risk Check */}
       {view === 'radar' && (

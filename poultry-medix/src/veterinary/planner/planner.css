@@ -2022,3 +2022,374 @@ html[data-theme="dark"] .fp-farm .fp-3d-btn.is-danger {
   border-color: #5b2a2a;
   color: #fca5a5;
 }
+
+/* Mixed-farm guide */
+.fp-mix,
+.fp-mix-panel,
+.fp-mix-flocks,
+.fp-mix-edit {
+  display: grid;
+  gap: 16px;
+}
+
+.fp-mix > *,
+.fp-mix-panel > * {
+  min-width: 0;
+}
+
+.fp-mix-flocks,
+.fp-mix-panel {
+  gap: 12px;
+}
+
+.fp-mix h3 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.fp-mix h3 span {
+  color: #475569;
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.fp-mix p,
+.fp-mix ul,
+.fp-mix ol,
+.fp-mix dl,
+.fp-mix dd {
+  margin: 0;
+}
+
+.fp-mix-flocks > ul,
+.fp-mix-pairs,
+.fp-mix-vaccines ul {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.fp-mix-warn {
+  display: flex;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #fdf3e0;
+  color: #78350f;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.fp-mix-warn svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.fp-mix-flocks > ul > li {
+  border: 1px solid #cfe0d4;
+  border-radius: 12px;
+}
+
+.fp-mix-flock {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 12px;
+  align-items: center;
+  width: 100%;
+  min-height: 56px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.fp-mix-flock span {
+  grid-row: 2;
+  color: #475569;
+  font-size: 13.5px;
+}
+
+.fp-mix-flock em {
+  grid-row: 1 / 3;
+  grid-column: 2;
+  color: #166534;
+  font-size: 13.5px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.fp-mix-flock:focus-visible {
+  outline: 2px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+.fp-mix-edit {
+  padding: 4px 12px 12px;
+}
+
+.fp-mix .fp-3d-btn {
+  min-height: 40px;
+  justify-self: start;
+}
+
+.fp-mix .fp-3d-btn.is-danger {
+  border-color: #f1c4c4;
+  color: #b91c1c;
+}
+
+.fp-mix-tabs {
+  display: flex;
+}
+
+.fp-mix-tabs button {
+  flex: 1 1 0;
+  min-height: 40px;
+  padding: 4px 6px;
+  font-size: 13.5px;
+}
+
+.fp-mix-pairs li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 12px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #fdf6e9;
+}
+
+.fp-mix-pairs em {
+  color: #92400e;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 700;
+  text-align: end;
+}
+
+.fp-mix-pairs p {
+  grid-column: 1 / -1;
+  font-size: 14px;
+}
+
+.fp-mix-pairs .is-avoid {
+  background: #fdf0f0;
+}
+
+.fp-mix-pairs .is-avoid em {
+  color: #b91c1c;
+}
+
+.fp-mix-pairs .is-same {
+  background: #eef7f1;
+}
+
+.fp-mix-pairs .is-same em {
+  color: #166534;
+}
+
+.fp-mix-order {
+  display: grid;
+  gap: 8px;
+  padding-inline-start: 24px;
+}
+
+.fp-mix-order li::marker {
+  color: #166534;
+  font-weight: 800;
+}
+
+.fp-mix-order span {
+  color: #475569;
+  font-size: 14px;
+}
+
+.fp-mix-list {
+  display: grid;
+  gap: 6px;
+  padding-inline-start: 20px;
+  font-size: 14px;
+  list-style: disc;
+}
+
+.fp-mix small {
+  color: #475569;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.fp-mix-vaccines,
+.fp-mix-cost {
+  display: grid;
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #dbe7df;
+}
+
+.fp-mix-vaccines ul {
+  gap: 0;
+}
+
+.fp-mix-vaccines li {
+  display: grid;
+  grid-template-columns: 92px 1fr auto;
+  gap: 8px;
+  align-items: center;
+  padding: 8px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.fp-mix-vaccines li b {
+  font-variant-numeric: tabular-nums;
+}
+
+.fp-mix-vaccines li small {
+  display: block;
+}
+
+.fp-mix-vaccines li em {
+  color: #475569;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.fp-mix-vaccines .is-past {
+  color: #64748b;
+}
+
+.fp-mix-vaccines .is-now {
+  background: #fdf3e0;
+}
+
+.fp-mix-vaccines .is-now em {
+  color: #92400e;
+}
+
+.fp-mix-vaccines .is-next {
+  background: #eef7f1;
+}
+
+.fp-mix-vaccines .is-next em {
+  color: #166534;
+}
+
+.fp-mix-total {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.fp-mix-total div {
+  padding: 12px;
+  border-radius: 10px;
+  background: #eef7f1;
+}
+
+.fp-mix-total dt,
+.fp-mix-cost dt {
+  color: #475569;
+  font-size: 13.5px;
+}
+
+.fp-mix-total dd {
+  color: #14532d;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.fp-mix-cost dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+}
+
+.fp-mix-cost dd {
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.fp-mix-cost .is-sum {
+  border-top: 1px solid #dbe7df;
+  font-weight: 700;
+}
+
+.fp-mix-cost p {
+  font-size: 14px;
+}
+
+.fp-mix-failed {
+  color: #b45309;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* The map card inside the guide is part of the page, not a second card. */
+.fp-mix-panel .fp-farm {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+html[data-theme="dark"] .fp-mix h3 span,
+html[data-theme="dark"] .fp-mix small,
+html[data-theme="dark"] .fp-mix-flock span,
+html[data-theme="dark"] .fp-mix-order span,
+html[data-theme="dark"] .fp-mix-vaccines li em,
+html[data-theme="dark"] .fp-mix-total dt,
+html[data-theme="dark"] .fp-mix-cost dt,
+html[data-theme="dark"] .fp-mix-vaccines .is-past {
+  color: #b6c4bd;
+}
+
+html[data-theme="dark"] .fp-mix-flocks > ul > li,
+html[data-theme="dark"] .fp-mix-vaccines,
+html[data-theme="dark"] .fp-mix-cost,
+html[data-theme="dark"] .fp-mix-cost .is-sum {
+  border-color: #34493d;
+}
+
+html[data-theme="dark"] .fp-mix-warn,
+html[data-theme="dark"] .fp-mix-pairs li,
+html[data-theme="dark"] .fp-mix-vaccines .is-now {
+  background: #3b2d14;
+  color: #fde7bf;
+}
+
+html[data-theme="dark"] .fp-mix-pairs .is-avoid {
+  background: #41201f;
+  color: #fde2e2;
+}
+
+html[data-theme="dark"] .fp-mix-pairs .is-same,
+html[data-theme="dark"] .fp-mix-vaccines .is-next,
+html[data-theme="dark"] .fp-mix-total div {
+  background: #1c3527;
+  color: #dcf3e4;
+}
+
+html[data-theme="dark"] .fp-mix-pairs em,
+html[data-theme="dark"] .fp-mix-vaccines .is-now em,
+html[data-theme="dark"] .fp-mix-failed {
+  color: #fbbf6b;
+}
+
+html[data-theme="dark"] .fp-mix-pairs .is-avoid em {
+  color: #fca5a5;
+}
+
+html[data-theme="dark"] .fp-mix-flock em,
+html[data-theme="dark"] .fp-mix-pairs .is-same em,
+html[data-theme="dark"] .fp-mix-order li::marker,
+html[data-theme="dark"] .fp-mix-vaccines .is-next em,
+html[data-theme="dark"] .fp-mix-total dd {
+  color: #86e0a8;
+}

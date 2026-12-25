@@ -15,6 +15,10 @@
  *  - Pit 50 ft from homes at least, 200 ft if there is room: Texas A&M AgriLife Extension.
  *  - No source gives a pit-to-shed distance: the figure for the litter heap is used (`own`).
  *  - Wind from the south in summer and from the north in winter: Banglapedia, Climate.
+ *
+ * A mixed farm (lib/mixedFarm.js) has one shed per flock: `sizes.groups[id]` holds the design behind the
+ * shed with `g: id`. Flocks of another age keep the 45 m of the first source; no source gives a distance
+ * between kinds of birds, or from a duck pond to other birds, so the same figure is used there (`own`).
  */
 import { DECIMAL_SQFT } from './rearingSystem.js'
 
@@ -34,6 +38,14 @@ export const MAP_RULES = Object.freeze([
   { id: 'litterShed', a: ['litter'], b: ['shed', 'chick'], need: 100 },
   { id: 'pitHome', a: ['pit'], b: ['home'], need: 50 },
 ])
+
+/** Extra distances on a farm with several flocks. */
+export const MIXED_RULES = Object.freeze([
+  { id: 'mixedShed', need: 148, own: true },
+  { id: 'mixedPond', need: 148, own: true },
+])
+/** Flocks of one kind hatched within a week of each other count as one age. */
+export const SAME_AGE_DAYS = 7
 
 /** What must not lie upwind of what. */
 const WIND_PAIRS = Object.freeze([
@@ -62,11 +74,15 @@ export function mapSizes({ lengthFt, widthFt, ec = false, plan = null }) {
   }
 }
 
+/** The design behind one shed: a mixed farm has one per flock. */
+export const shedSizes = (item, sizes) => sizes.groups?.[item.g] ?? sizes
+
 /** Width (east–west) and height (north–south) of an item in feet. `sheds` = number of sheds on the map. */
 export function sizeOf(item, sizes, sheds = 1) {
   let w
   let h
-  if (item.type === 'shed') [w, h] = [sizes.lengthFt, sizes.widthFt + sizes.yardFt]
+  const own = shedSizes(item, sizes)
+  if (item.type === 'shed') [w, h] = [own.lengthFt, own.widthFt + own.yardFt]
   else if (item.type === 'chick') [w, h] = [Math.round(clamp(sizes.lengthFt / 3, 14, 60)), Math.min(20, sizes.widthFt)]
   else if (item.type === 'pond') {
     const sqFt = pondDecimalOf(item, sizes, sheds) * DECIMAL_SQFT
@@ -80,7 +96,7 @@ export function sizeOf(item, sizes, sheds = 1) {
 /** Size of a pond in decimals: the farmer's own figure, else what the ducks of all sheds need. */
 export function pondDecimalOf(item, sizes, sheds = 1) {
   if (num(item.dec) > 0) return num(item.dec)
-  return sizes.pondDecimal > 0 ? Math.round(sizes.pondDecimal * Math.max(1, sheds) * 10) / 10 : 10
+  return sizes.pondDecimal > 0 ? Math.round(sizes.pondDecimal * (sizes.groups ? 1 : Math.max(1, sheds)) * 10) / 10 : 10
 }
 
 const shedCount = (items) => items.filter((it) => it.type === 'shed').length
@@ -93,9 +109,10 @@ export function rectOf(item, sizes, sheds = 1) {
 
 /** The house of a shed without its yard; the yard lies south of it, or east when the shed is turned. */
 export function houseRect(item, sizes) {
+  const { lengthFt, widthFt } = shedSizes(item, sizes)
   return item.rot
-    ? { x: item.x, y: item.y, w: sizes.widthFt, h: sizes.lengthFt }
-    : { x: item.x, y: item.y, w: sizes.lengthFt, h: sizes.widthFt }
+    ? { x: item.x, y: item.y, w: widthFt, h: lengthFt }
+    : { x: item.x, y: item.y, w: lengthFt, h: widthFt }
 }
 
 /** Shortest distance between two rectangles, with the two points it runs between. */
@@ -153,7 +170,23 @@ export function resizeLand(map, land, sizes) {
   return { land, items }
 }
 
-function ruleFor(p, q) {
+/** The rule between two flocks of a mixed farm, or between the ducks' pond and other birds. */
+function mixedRule(p, q, sizes) {
+  const a = sizes.groups?.[p.g]
+  const b = sizes.groups?.[q.g]
+  if (a && b) {
+    const alike = a.bird === b.bird && Math.abs(a.age - b.age) <= SAME_AGE_DAYS
+    return alike ? null : { rule: MIXED_RULES[0], a: p, b: q }
+  }
+  if (!(sizes.groups && sizes.pondDecimal > 0)) return null
+  if (p.type === 'pond' && b && !(b.pondDecimal > 0)) return { rule: MIXED_RULES[1], a: p, b: q }
+  if (q.type === 'pond' && a && !(a.pondDecimal > 0)) return { rule: MIXED_RULES[1], a: q, b: p }
+  return null
+}
+
+function ruleFor(p, q, sizes) {
+  const mixed = mixedRule(p, q, sizes)
+  if (mixed) return mixed
   for (const r of MAP_RULES) {
     if (r.a.includes(p.type) && r.b.includes(q.type)) return { rule: r, a: p, b: q }
     if (r.a.includes(q.type) && r.b.includes(p.type)) return { rule: r, a: q, b: p }
@@ -163,7 +196,7 @@ function ruleFor(p, q) {
 
 /** Measured distance of a pair that has a rule: { rule, a, b, need, gap, ok } or null. */
 export function measure(p, q, sizes, sheds = 1) {
-  const found = ruleFor(p, q)
+  const found = ruleFor(p, q, sizes)
   if (!found) return null
   const { rule, a, b } = found
   const box = (it) => (rule.house ? houseRect(it, sizes) : rectOf(it, sizes, sheds))
@@ -194,7 +227,7 @@ export function mapIssues(items, land, sizes) {
   const tooBig = boxes.map((b) => b.w > land.l || b.h > land.w)
   items.forEach((p, i) => {
     if (tooBig[i]) fix.push({ kind: 'out', level: 'fix', a: p.id, b: null })
-    if (p.type === 'shed' && p.rot && !sizes.ec) look.push({ kind: 'axis', level: 'look', a: p.id, b: null })
+    if (p.type === 'shed' && p.rot && !shedSizes(p, sizes).ec) look.push({ kind: 'axis', level: 'look', a: p.id, b: null })
     for (let j = i + 1; j < items.length; j += 1) {
       const q = items[j]
       if (tooBig[i] || tooBig[j]) continue // said once is enough
@@ -258,7 +291,7 @@ export function findSpot(item, placed, land, sizes, sheds) {
       const nearest = birds.length ? Math.min(...birds.map(far)) : 0
       if (item.type === 'shed') {
         // Ducks: next to the pond, with the yard toward it. Else on the side away from the gate.
-        if (pond && sizes.pondDecimal > 0) cost += 3 * far(pond) + (at.y + s.h > pond.y + 6 && !item.rot ? 2 : 0)
+        if (pond && shedSizes(item, sizes).pondDecimal > 0) cost += 3 * far(pond) + (at.y + s.h > pond.y + 6 && !item.rot ? 2 : 0)
         else cost += (land.l - at.x - s.w) / land.l + (0.3 * at.y) / land.w - 0.2 * far(gate)
       } else if (item.type === 'chick') cost += at.x / land.l + (0.2 * at.y) / land.w
       else if (item.type === 'pit') cost += 1 - nearest + 0.3 * (1 - far(gate))
@@ -325,10 +358,33 @@ export function landFor(items, sizes) {
   return { ...last, ok: false }
 }
 
-/** A first map for a shed design: { land, items }. */
+const flockSheds = (sizes) => Object.keys(sizes.groups).map((g) => ({ ...newItem('shed', g), g }))
+
+/** A first map for a shed design, or for the flocks of a mixed farm: { land, items }. */
 export function newFarmMap(sizes) {
-  const { land, items } = landFor(startTypes(sizes).map((type) => newItem(type, 1)), sizes)
+  const start = startTypes(sizes).flatMap((type) => (type === 'shed' && sizes.groups ? flockSheds(sizes) : [newItem(type, 1)]))
+  const { land, items } = landFor(start, sizes)
   return { land, items }
+}
+
+/** The farmer's map of a mixed farm after flocks came or went; everything else stays where it is. */
+export function syncFlocks(map, sizes) {
+  const wanted = flockSheds(sizes)
+  const sheds = wanted.length
+  const kept = wanted.map((w) => map.items.find((it) => it.type === 'shed' && it.g === w.g))
+  // A pond that came for the ducks leaves with them; one with the farmer's own size stays.
+  const others = map.items.filter((it) => it.type !== 'shed' && !(it.type === 'pond' && !(sizes.pondDecimal > 0) && !(num(it.dec) > 0)))
+  const placed = [...kept.filter(Boolean), ...others]
+  if (sizes.pondDecimal > 0 && !others.some((it) => it.type === 'pond')) {
+    others.push(findSpot(newItem('pond', 1), placed, map.land, sizes, sheds))
+    placed.push(others[others.length - 1])
+  }
+  wanted.forEach((w, i) => {
+    if (kept[i]) return
+    kept[i] = findSpot(w, placed, map.land, sizes, sheds)
+    placed.push(kept[i])
+  })
+  return { land: map.land, items: settleAll([...kept, ...others], map.land, sizes) }
 }
 
 /** Add an item in the best free place; the map is returned as it is when there are enough of that type. */
@@ -355,6 +411,7 @@ export function readFarmMap(raw) {
     count[it.type] = (count[it.type] ?? 0) + 1
     if (count[it.type] > MAP_MAX[it.type]) continue
     const item = { id: it.id, type: it.type, x: Math.round(num(it.x)), y: Math.round(num(it.y)), rot: it.rot === true }
+    if (it.type === 'shed' && typeof it.g === 'string') item.g = it.g
     if (it.type === 'pond' && num(it.dec) > 0) item.dec = clamp(num(it.dec), 0.1, 5000)
     items.push(item)
   }

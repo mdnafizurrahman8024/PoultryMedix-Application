@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { DoorOpen, Droplet, Egg, Home, Package, Recycle, Shirt, Skull } from 'lucide-react'
 import { useLanguage } from '../../context/useLanguage.js'
 import { localDigits } from '../../lib/plural.js'
-import { houseRect, measure, placeTags, pondDecimalOf, rectOf } from '../../lib/farmMap.js'
+import { houseRect, measure, placeTags, pondDecimalOf, rectOf, shedSizes } from '../../lib/farmMap.js'
 import { SHED_PALETTE } from '../../lib/shed3dScene.js'
 
 const MARK = 30 // px, small things are drawn as a round mark of this size
@@ -162,6 +162,7 @@ export default function FarmMap2D({ map, sizes, issues, selected, wind, nameOf, 
           const hitW = Math.max(44, b.w)
           const hitH = Math.max(44, b.h)
           const house = it.type === 'shed' ? px(houseRect(it, sizes)) : null
+          const own = shedSizes(it, sizes)
           const Icon = ICONS[it.type]
           const on = it.id === selected
           const edge = on ? '#1d4ed8' : badFix.has(it.id) ? '#b91c1c' : badLook.has(it.id) ? '#b45309' : null
@@ -170,7 +171,7 @@ export default function FarmMap2D({ map, sizes, issues, selected, wind, nameOf, 
               <rect x={cx - hitW / 2} y={cy - hitH / 2} width={hitW} height={hitH} fill="transparent" />
               {it.type === 'shed' && (
                 <>
-                  {sizes.yardFt > 0 && <rect x={b.x} y={b.y} width={b.w} height={b.h} fill={sizes.pondDecimal > 0 ? pal.yardEarth : pal.yardStraw} stroke={pal.fencePost} strokeDasharray="5 2" />}
+                  {own.yardFt > 0 && <rect x={b.x} y={b.y} width={b.w} height={b.h} fill={own.pondDecimal > 0 ? pal.yardEarth : pal.yardStraw} stroke={pal.fencePost} strokeDasharray="5 2" />}
                   <rect x={house.x} y={house.y} width={house.w} height={house.h} fill={pal.tin} stroke={pal.edge} strokeWidth="1.5" />
                   {it.rot
                     ? <line x1={house.x + house.w / 2} x2={house.x + house.w / 2} y1={house.y} y2={house.y + house.h} stroke={pal.ridgeCap} strokeWidth="1.5" />

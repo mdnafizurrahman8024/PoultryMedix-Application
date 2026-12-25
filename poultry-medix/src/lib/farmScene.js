@@ -6,7 +6,7 @@
  * World: x east, y north, z up, (0, 0) in the middle of the land. Every building is a block; the
  * engine works out which block stands in front of which.
  */
-import { houseRect, pondDecimalOf, rectOf } from './farmMap.js'
+import { houseRect, pondDecimalOf, rectOf, shedSizes } from './farmMap.js'
 import { LAYER_AIR, LAYER_GROUND, LAYER_ITEMS, netLattice, smoothPath } from './shed3dScene.js'
 
 const BIRDS_PER_YARD = 46
@@ -171,16 +171,17 @@ export function buildFarmScene({ map, sizes, wind = null, birdsOut = true }) {
     const n = nth(t)
     if (t.type === 'shed') {
       const h = houseRect(t, sizes)
+      const own = shedSizes(t, sizes)
       const [a0, a1, b0, b1] = [X(h.x), X(h.x + h.w), Y(h.y + h.h), Y(h.y)]
       const ridge = 9 + Math.min(7, Math.min(h.w, h.h) * 0.22)
       ground(a0 - 2.5, b0 - 2.5, a1 + 2.5, b1 + 2.5, 0.04, 'plinth', 0.08)
-      building(a0, b0, a1, b1, () => house(a0, b0, a1, b1, 9, ridge, { low: sizes.ec ? 0 : 2.5, wallFill: sizes.ec ? 'panel' : 'brick', roofFill: 'tin' }))
+      building(a0, b0, a1, b1, () => house(a0, b0, a1, b1, 9, ridge, { low: own.ec ? 0 : 2.5, wallFill: own.ec ? 'panel' : 'brick', roofFill: 'tin' }))
       label((a0 + a1) / 2, (b0 + b1) / 2, ridge, 'shed', n, 6)
-      if (sizes.yardFt > 0) {
+      if (own.yardFt > 0) {
         const [q0, q1, r0, r1] = t.rot ? [a1, x1, y0, y1] : [x0, x1, y0, b0]
-        ground(q0, r0, q1, r1, 0.03, sizes.pondDecimal > 0 ? 'yardEarth' : 'yardStraw', 0.07)
+        ground(q0, r0, q1, r1, 0.03, own.pondDecimal > 0 ? 'yardEarth' : 'yardStraw', 0.07)
         const corners = t.rot ? [[q0, r0], [q1, r0], [q1, r1], [q0, r1]] : [[q0, r1], [q0, r0], [q1, r0], [q1, r1]]
-        for (let i = 0; i < 3; i += 1) fence(corners[i], corners[i + 1], sizes.pondDecimal > 0 ? 3.2 : 5)
+        for (let i = 0; i < 3; i += 1) fence(corners[i], corners[i + 1], own.pondDecimal > 0 ? 3.2 : 5)
         if (birdsOut) {
           building(q0 + 0.3, r0 + 0.3, q1 - 0.3, r1 - 0.3, () => {
             for (let i = 0; i < BIRDS_PER_YARD; i += 1) {
