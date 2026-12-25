@@ -167,8 +167,9 @@ export const DAM_COST_DEFAULTS = {
     marketSaleBdtPerKg: 285,
     cycleDays: '70–80',
   },
+  // Layer: until laying starts; 8.5 kg of feed per pullet (Tamil Nadu Agricultural University) / 1.55 kg.
   Layer: {
-    fcr: 2.15,
+    fcr: 5.48,
     targetWeightKg: 1.55,
     survivalPct: 96,
     docPriceBdt: 48,

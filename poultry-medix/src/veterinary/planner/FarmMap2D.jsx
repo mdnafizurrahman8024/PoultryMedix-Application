@@ -154,7 +154,8 @@ export default function FarmMap2D({ map, sizes, issues, selected, wind, nameOf, 
             return <path key={u} d={`M${x} ${y} v${lineEnd * 15} m-5 ${-lineEnd * 6} l5 ${lineEnd * 6} l5 ${-lineEnd * 6}`} />
           })}
         </g>
-        {items.map((it, i) => {
+        {/* Sheds and ponds first, the small round marks on top of them. */}
+        {items.map((it, i) => [it, i]).sort((p, q) => isMark(p[0], boxes[p[1]]) - isMark(q[0], boxes[q[1]])).map(([it, i]) => {
           const b = boxes[i]
           const mark = isMark(it, b)
           const cx = b.x + b.w / 2

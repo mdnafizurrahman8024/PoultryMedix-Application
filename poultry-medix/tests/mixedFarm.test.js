@@ -6,7 +6,8 @@ import {
   addFlock, farmTotals, feedRules, flockPairs, flockPlan, flockVaccines, mixedReport, mixedSizes, pairAdvice, readFlocks, visitOrder,
 } from '../src/lib/mixedFarm.js'
 import { FARM_TYPES } from '../src/lib/farmBlueprintData.js'
-import { mapIssues, measure, newFarmMap, readFarmMap, rectOf, sizeOf, syncFlocks } from '../src/lib/farmMap.js'
+import { addToMap, mapIssues, mapSizes, measure, newFarmMap, pondDecimalOf, readFarmMap, rectOf, sizeOf, syncFlocks } from '../src/lib/farmMap.js'
+import { outdoorPlan } from '../src/lib/rearingSystem.js'
 import { buildFarmScene } from '../src/lib/farmScene.js'
 import { SPECIES_VACCINE_SCHEDULES } from '../src/lib/vaccineManager.js'
 import { farmMapSvg, mixedReportHtml } from '../src/lib/mixedFarmPrint.js'
@@ -133,5 +134,34 @@ test('the printed guide has every part in both languages and no missing text', (
     const html = mixedReportHtml({ blocks, svg: farmMapSvg({ map, sizes, num, north: 'N' }), legend: map.items.map((it) => it.id), num, language, origin: '' })
     assert.ok(!/undefined|NaN|fpMix|\{\{/.test(html))
     assert.ok(html.includes('&lt;b&gt;'))
+  }
+})
+
+test('review fixes: layer feed, hatched chicks, repeated vaccine, ponds', () => {
+  const layer = flockPlan({ id: 'g1', type: 'Layer', flock: 500, age: 1, system: 'closed', prices: {} })
+  const perBird = layer.cost.totalFeedKg / layer.cost.survivingBirds
+  assert.ok(Math.abs(perBird - FEED_FACTS.Layer.layKg) < 0.1, `${perBird} kg per pullet`)
+
+  const own = (prices) => flockPlan({ id: 'g1', type: 'Desi / Native', flock: 200, age: 1, system: 'closed', prices }).priced
+  assert.equal(own({ docPriceBdt: 0 }), true, 'own hatch costs nothing')
+  assert.equal(own({ feedBagPriceBdt: 0 }), false)
+  assert.equal(flockPlan({ id: 'g1', type: 'Quail', flock: 200, age: 1, system: 'closed', prices: {} }).priced, false)
+
+  const rdv = flockVaccines({ type: 'Desi / Native', age: 250 }, SPECIES_VACCINE_SCHEDULES).at(-1)
+  assert.equal(rdv.state, 'repeat')
+
+  // No duck needs a pond: one the farmer adds stays; ducks that need one keep the first at their size.
+  const dry = mixedSizes(START_FLOCKS.map(flockPlan))
+  const added = syncFlocks(addToMap(newFarmMap(dry), 'pond', dry), dry)
+  assert.equal(added.items.find((it) => it.type === 'pond').dec, 10)
+  const wet = mapSizes({ lengthFt: 50, widthFt: 25, plan: outdoorPlan({ system: 'pond', farmType: 'Duck', flock: 300, lengthFt: 50, widthFt: 25 }) })
+  const two = addToMap(newFarmMap(wet), 'pond', wet).items.filter((it) => it.type === 'pond')
+  assert.deepEqual(two.map((it) => it.dec), [undefined, 10])
+  const mine = mapSizes({ lengthFt: 50, widthFt: 25, plan: outdoorPlan({ system: 'pond', farmType: 'Duck', flock: 300, lengthFt: 50, widthFt: 25, ownPondDecimal: 40 }) })
+  assert.equal(pondDecimalOf({ type: 'pond' }, mine, 3), 40, 'one own pond for all sheds')
+  assert.equal(pondDecimalOf({ type: 'pond' }, wet, 3), wet.pondDecimal * 3)
+  for (const pond of [41.2, 41.3, 41.7, 42]) {
+    const o = outdoorPlan({ system: 'pond', farmType: 'Duck', flock: 100, lengthFt: 50, widthFt: 25, ownPondDecimal: pond })
+    assert.equal(o.ownPondEnough, o.ownPondDucks >= 100)
   }
 })

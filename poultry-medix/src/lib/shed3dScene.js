@@ -26,6 +26,7 @@
  *  - Yard, water channel and duck pond: sizes come from lib/rearingSystem.js (sources there); fence,
  *    pop holes, trees and the share of birds outside are only drawn to look right.
  */
+import { evenFans } from './plannerMetrics.js'
 import { fanPlacement, normalizeVentilationMode, padLayout, ventilationFlowPaths } from './shedVentilation.js'
 import { birdBackHeight, birdScale, buildFlock, buildSwimmers, isBrooding, normalizeHeat, normalizeSpecies, projectBird, hash01 } from './shedBirds.js'
 
@@ -195,10 +196,13 @@ export function insideCamera(scene) {
   return { yaw: 263, pitch: 4 + clamp((44 - L) * 0.5, 0, 16), zoom: 0.62, panX: 0, panY: -0.04, dist: ahead / (radius * 3.2), tx: clamp((-L / 2 + 2.5 + ahead) / (L / 2), -1, 1) }
 }
 
-/** Outline of the shed in feet: the ends of the ridge, the eaves and the feet of the walls, with or without a margin round it. */
+/**
+ * `small` = a pigeon house: hardly any margin, and the first view keeps its direction on a phone.
+ * Outline of the shed in feet: the ends of the ridge, the eaves and the feet of the walls, with or without a margin round it.
+ */
 function shedCorners(m, margin = true) {
-  const over = margin ? (m.type === 'ec' ? 2.5 : 4) : 0
-  const edge = margin ? 1 : 0
+  const over = margin ? (m.small ? 0.8 : m.type === 'ec' ? 2.5 : 4) : 0
+  const edge = margin ? (m.small ? 0.25 : 1) : 0
   const out = []
   for (const sx of [-1, 1]) {
     const x = sx * (m.lengthFt / 2 + 2 * edge)
@@ -207,7 +211,7 @@ function shedCorners(m, margin = true) {
   }
   // The yard and pond lie south of the shed, as high as their fence.
   if (m.outFt > 0) {
-    for (const sx of [-1, 1]) for (const z of [GROUND_Z, 5]) out.push([sx * (m.outHalfFt + 5 * edge), -(m.widthFt / 2 + m.outFt + 6 * edge), z])
+    for (const sx of [-1, 1]) for (const z of [GROUND_Z, m.outHighFt ?? 5]) out.push([sx * (m.outHalfFt + 5 * edge), -(m.widthFt / 2 + m.outFt + 6 * edge), z])
   }
   return out
 }
@@ -243,7 +247,7 @@ export function frameCamera(scene, name, width, height) {
   if (name === 'inside') return insideCamera(scene)
   const cam = { ...(scene?.presets?.[name] ?? VIEW_PRESETS[name] ?? VIEW_PRESETS.reset) }
   if (!scene?.meta || !(width > 0) || !(height > 0)) return cam
-  if ((name === 'reset' || !VIEW_PRESETS[name]) && width < height * 1.25) cam.yaw = 304
+  if ((name === 'reset' || !VIEW_PRESETS[name]) && width < height * 1.25 && !scene.meta.small) cam.yaw = 304
   const fitted = fitCamera(scene, cam, width, height)
   if (name !== 'top') return fitted
   const upright = fitCamera(scene, { ...cam, yaw: 90 }, width, height)
@@ -1015,10 +1019,11 @@ export function buildShedScene(design) {
     const r = perRow === 1 ? Math.min(fanR, free / 2 - 0.3, (H - 1.2) / 2) : fanR
     fans = Math.min(fans, east ? perRow : Math.max(2, Math.floor((hy - doorHalf - 1) / cell) * 2))
     const zc = r + 0.8
-    const turning = s.fans > 0 ? Math.max(s.fansOn > 0 ? 1 : 0, Math.round((fans * s.fansOn) / s.fans)) : 0
+    const turning = s.fans > 0 ? evenFans(Math.max(s.fansOn > 0 ? 1 : 0, Math.round((fans * s.fansOn) / s.fans)), fans) : 0
     for (let i = 0; i < fans; i += 1) {
       const y = east ? (i - (fans - 1) / 2) * Math.min(cell * 1.3, free / fans) : (i % 2 ? 1 : -1) * (doorHalf + 0.8 + cell * (Math.floor(i / 2) + 0.5))
-      const on = i < turning
+      // The resting fans are the outer ones, the same on both sides of the ridge.
+      const on = east ? Math.abs(2 * i - (fans - 1)) < turning : i < turning
       const h = r + 0.28
       const mount = [dir, 0, 0]
       const mountAt = [gx, y, zc]

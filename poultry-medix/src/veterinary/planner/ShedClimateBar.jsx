@@ -18,7 +18,7 @@ export default function ShedClimateBar({ species, stage, onStageChange, layerCol
   const live = liveWeather && Number.isFinite(liveWeather.temperature) && Number.isFinite(liveWeather.humidity) ? liveWeather : null
   const doing = [
     isEc
-      ? t('fpClimateFans', { on: num(climate.fansOn), n: num(fans) })
+      ? t(climate.fansOn < fans ? 'fpClimateFansRest' : 'fpClimateFans', { on: num(climate.fansOn), n: num(fans) })
       : climate.fansOn > 0 ? t('fpClimateCeilingOn') : t('fpClimateCeilingOff'),
     isEc
       ? climate.padsOn ? t('fpClimatePadsWet') : ventMode === 'extraction' ? t('fpClimatePadsDry') : t('fpClimatePadsMode')

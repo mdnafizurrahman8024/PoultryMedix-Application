@@ -1,6 +1,7 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react'
 import {
   AlertTriangle,
+  Bird,
   Building2,
   Calculator,
   Calendar,
@@ -24,6 +25,7 @@ import {
   BIOSECURITY_ZONES,
   DAM_COST_DEFAULTS,
   DLS_REGISTRATION_CHECKLIST,
+  FARM_TYPES,
   GRADE_A_CHICK_CHECKLIST,
   UPCOMING_MENTORSHIP_WORKSHOPS,
   calculateFcrAndBreakEven,
@@ -62,6 +64,7 @@ import {
 import ShedBlueprintVisualizer from './ShedBlueprintVisualizer.jsx'
 import FarmMapPlanner from './planner/FarmMapPlanner.jsx'
 import MixedFarmGuide from './planner/MixedFarmGuide.jsx'
+import PigeonHouse from './planner/PigeonHouse.jsx'
 import { normalizeSystem, outdoorPlan } from '../lib/rearingSystem.js'
 import { PLANNER_FIELDS } from '../lib/plannerNumber.js'
 import { APPENDIX12_CHECKLIST, BIOSECURITY_CHECKLIST } from '../lib/plannerGuides.js'
@@ -91,6 +94,27 @@ function readWorkshopSeatPayments() {
   return map
 }
 
+const SHED_KEY = 'pmx.farmPlanner.shed'
+/** The shed as the farmer left it: the saved farm map stands on this design. */
+function readShed() {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(SHED_KEY) || 'null')
+    if (!raw || !FARM_TYPES.some((f) => f.id === raw.type)) return null
+    const flock = Math.round(Number(raw.flock))
+    if (!(flock >= PLANNER_FIELDS.flockSize.min && flock <= PLANNER_FIELDS.flockSize.max)) return null
+    const pond = Number(raw.pond)
+    return {
+      flock,
+      type: raw.type,
+      mode: ['auto', 'open', 'ec'].includes(raw.mode) ? raw.mode : 'auto',
+      system: normalizeSystem(raw.system, raw.type),
+      pond: pond >= 0 && pond <= PLANNER_FIELDS.ownPondDecimal.max ? pond : 0,
+    }
+  } catch {
+    return null
+  }
+}
+
 export default function FarmBlueprint({ liveWeather = null }) {
   const { language, t } = useLanguage()
   const isBn = language === 'bn'
@@ -98,11 +122,19 @@ export default function FarmBlueprint({ liveWeather = null }) {
   // Section 1 state
   // UI/UX redesign: the page opens as a hub of planning tools; one tool shows at a time.
   const [view, setView] = useState('')
-  const [flockSize, setFlockSize] = useState(1000)
-  const [farmType, setFarmType] = useState('Broiler')
-  const [shedMode, setShedMode] = useState('auto')
-  const [systemChoice, setSystemChoice] = useState('closed')
-  const [ownPond, setOwnPond] = useState(0)
+  const [saved] = useState(readShed)
+  const [flockSize, setFlockSize] = useState(() => saved?.flock ?? 1000)
+  const [farmType, setFarmType] = useState(() => saved?.type ?? 'Broiler')
+  const [shedMode, setShedMode] = useState(() => saved?.mode ?? 'auto')
+  const [systemChoice, setSystemChoice] = useState(() => saved?.system ?? 'closed')
+  const [ownPond, setOwnPond] = useState(() => saved?.pond ?? 0)
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SHED_KEY, JSON.stringify({ flock: flockSize, type: farmType, mode: shedMode, system: systemChoice, pond: ownPond }))
+    } catch {
+      // Private browsing / storage full: the shed simply is not remembered.
+    }
+  }, [flockSize, farmType, shedMode, systemChoice, ownPond])
   // The shed as designed under "Shed design": the farm map puts it on the farmer's land.
   const mapShed = useMemo(() => {
     const system = normalizeSystem(systemChoice, farmType)
@@ -139,7 +171,7 @@ export default function FarmBlueprint({ liveWeather = null }) {
   )
 
   // Section 3 Editable FCR & Break-Even Estimator (strictly cash basis — zero loans/interest)
-  const [costInputs, setCostInputs] = useState(() => ({ ...DAM_COST_DEFAULTS.Broiler }))
+  const [costInputs, setCostInputs] = useState(() => ({ ...(DAM_COST_DEFAULTS[farmType] || DAM_COST_DEFAULTS.Broiler) }))
 
   function handleFarmTypeChange(nextType) {
     setFarmType(nextType)
@@ -459,6 +491,7 @@ export default function FarmBlueprint({ liveWeather = null }) {
               { id: 'shed', Icon: Warehouse, title: t('bpShed'), subtitle: t('bpShedSub'), onClick: () => openView('shed') },
               { id: 'farm', Icon: MapIcon, title: t('bpFarm'), subtitle: t('bpFarmSub'), onClick: () => openView('farm') },
               { id: 'mixed', Icon: Egg, title: t('bpMixed'), subtitle: t('bpMixedSub'), onClick: () => openView('mixed') },
+              { id: 'pigeon', Icon: Bird, title: t('bpPigeon'), subtitle: t('bpPigeonSub'), onClick: () => openView('pigeon') },
               { id: 'radar', Icon: ShieldCheck, title: t('bpRadar'), subtitle: t('bpRadarSub'), onClick: () => openView('radar'), badge: districtRisk?.isZoonotic ? '!' : null, tone: 'danger' },
               { id: 'fcr', Icon: Calculator, title: t('bpFcr'), subtitle: t('bpFcrSub', { cost: Math.round(Number(costEstimate.breakEvenCostPerKg) || 0) }), onClick: () => openView('fcr') },
               { id: 'chicks', Icon: CheckCircle2, title: t('bpChicks'), subtitle: t('bpChicksSub'), onClick: () => openView('chicks'), badge: `${checkedChicks.size}/${GRADE_A_CHICK_CHECKLIST.length}` },
@@ -497,6 +530,8 @@ export default function FarmBlueprint({ liveWeather = null }) {
       )}
 
       {view === 'mixed' && <MixedFarmGuide />}
+
+      {view === 'pigeon' && <PigeonHouse />}
 
       {/* SECTION 2: Biosecurity Distance Radar & Live Neighborhood Risk Check */}
       {view === 'radar' && (

@@ -85,7 +85,7 @@ export function outdoorPlan({ system, farmType, flock, lengthFt, widthFt, ownPon
     pondShownDecimal: shownPond, // the farmer's own pond when it is given
     ownPondDecimal: own,
     ownPondDucks: own > 0 ? Math.floor(own * DUCKS_PER_DECIMAL) : 0,
-    ownPondEnough: own > 0 ? own >= pondDecimal : null,
+    ownPondEnough: own > 0 ? Math.floor(own * DUCKS_PER_DECIMAL) >= birds : null,
     grass: s === 'semi' && !duck && !quail ? { minDecimal: Math.ceil((birds * GRASS_RUN.min) / DECIMAL_SQFT), maxDecimal: Math.ceil((birds * GRASS_RUN.max) / DECIMAL_SQFT) } : null,
     landDecimal: round1((houseSqFt + yardSqFt) / DECIMAL_SQFT + shownPond),
   }

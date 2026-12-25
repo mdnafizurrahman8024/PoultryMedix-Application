@@ -97,13 +97,22 @@ export function heatComfort(tempC, farmType) {
   return { band: [...band], status, needle }
 }
 
+/**
+ * Running fans are kept even across the wall: the outer ones rest in left-right pairs, so the air
+ * is never pulled from one side of the shed only.
+ */
+export function evenFans(on, total) {
+  const n = Math.max(0, Math.min(on, total))
+  return n > 0 && (total - n) % 2 === 1 ? n + 1 : n
+}
+
 /** Curtain opening (open-sided) or fans / pads running (EC) for the outside temperature. */
 export function ventilationAdvice(type, tempC, fans) {
   const t = num(tempC)
   const totalFans = Math.max(0, Math.round(num(fans) ?? 0))
   const level = t === null ? 0.5 : t < 18 ? 0.15 : t < 24 ? 0.5 : t < 30 ? 0.75 : 1
   if (type === 'ec') {
-    const fansOn = totalFans === 0 ? 0 : Math.min(totalFans, Math.max(1, Math.ceil(totalFans * level)))
+    const fansOn = totalFans === 0 ? 0 : evenFans(Math.min(totalFans, Math.max(1, Math.ceil(totalFans * level))), totalFans)
     return { type: 'ec', level, fansOn, totalFans, padsOn: t !== null && t >= 28, curtainPct: null }
   }
   return { type: 'open', level, fansOn: 0, totalFans, padsOn: false, curtainPct: Math.round(level * 100) }

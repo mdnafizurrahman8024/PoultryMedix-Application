@@ -79,7 +79,7 @@ export const SPECIES_VACCINE_SCHEDULES = {
     { id: 'desi-bcrdv-b', dayLabel: 'Day 24', minDay: 24, maxDay: 24, name: 'BCRDV Booster', nameBn: 'বিসিআরডিভি বুস্টার', route: 'Eye Drop / Water', routeBn: 'চোখে ফোঁটা / পানি', isBooster: true },
     { id: 'desi-fowlpox', dayLabel: 'Day 35', minDay: 35, maxDay: 35, name: 'Fowl Pox', nameBn: 'ফাউল পক্স (বসন্ত)', route: 'Wing Web', routeBn: 'ডানার পর্দায়', isBooster: false },
     { id: 'desi-cholera', dayLabel: 'Day 45–50', minDay: 45, maxDay: 50, name: 'Fowl Cholera', nameBn: 'ফাউল কলেরা', route: 'SC', routeBn: 'চামড়ার নিচে (SC)', isBooster: false },
-    { id: 'desi-rdv', dayLabel: 'Day 65–70', minDay: 65, maxDay: 70, name: 'RDV (Every 6 Months Booster)', nameBn: 'আরডিভি (প্রতি ৬ মাস পর বুস্টার)', route: 'IM', routeBn: 'মাংসপেশিতে (IM)', isBooster: true },
+    { id: 'desi-rdv', dayLabel: 'Day 65–70', minDay: 65, maxDay: 70, name: 'RDV (Every 6 Months Booster)', nameBn: 'আরডিভি (প্রতি ৬ মাস পর বুস্টার)', route: 'IM', routeBn: 'মাংসপেশিতে (IM)', isBooster: true, repeatDays: 182 },
   ],
   Duck: [
     { id: 'duck-plague-1', dayLabel: 'Day 14–15', minDay: 14, maxDay: 15, name: 'Duck Plague (Duck Viral Enteritis - 1st)', nameBn: 'ডাক প্লেগ (হাঁসের প্লেগ ১ম)', route: 'SC', routeBn: 'চামড়ার নিচে (SC)', isBooster: false },

@@ -70,6 +70,7 @@ export function mapSizes({ lengthFt, widthFt, ec = false, plan = null }) {
     widthFt: Math.round(num(widthFt, 20)),
     yardFt: plan ? Math.round(plan.yardDepthFt) : 0,
     pondDecimal: plan ? plan.pondShownDecimal : 0,
+    ownPond: Boolean(plan && plan.ownPondDecimal > 0), // the farmer's one pond, however many sheds there are
     ec: Boolean(ec),
   }
 }
@@ -96,7 +97,7 @@ export function sizeOf(item, sizes, sheds = 1) {
 /** Size of a pond in decimals: the farmer's own figure, else what the ducks of all sheds need. */
 export function pondDecimalOf(item, sizes, sheds = 1) {
   if (num(item.dec) > 0) return num(item.dec)
-  return sizes.pondDecimal > 0 ? Math.round(sizes.pondDecimal * (sizes.groups ? 1 : Math.max(1, sheds)) * 10) / 10 : 10
+  return sizes.pondDecimal > 0 ? Math.round(sizes.pondDecimal * (sizes.groups || sizes.ownPond ? 1 : Math.max(1, sheds)) * 10) / 10 : 10
 }
 
 const shedCount = (items) => items.filter((it) => it.type === 'shed').length
@@ -395,6 +396,8 @@ export function addToMap(map, type, sizes) {
   while (map.items.some((it) => it.id === `${type}-${n}`)) n += 1
   const sheds = shedCount(map.items) + (type === 'shed' ? 1 : 0)
   const item = newItem(type, n)
+  // The first pond is as big as the ducks need; any other starts at 10 decimals of its own.
+  if (type === 'pond' && (same.length > 0 || (sizes.groups && !(sizes.pondDecimal > 0)))) item.dec = 10
   const at = type === 'gate' ? settle({ ...item, x: map.land.l * 0.12, y: map.land.w }, map.land, sizes) : findSpot(item, map.items, map.land, sizes, sheds)
   return { ...map, items: settleAll([...map.items, at], map.land, sizes) }
 }
@@ -426,6 +429,21 @@ export function itemNumber(items, id) {
   if (!it) return 0
   const same = items.filter((p) => p.type === it.type)
   return same.length > 1 ? same.findIndex((p) => p.id === id) + 1 : 0
+}
+
+/** Name of a thing on the map; `x` = { t, num, shedName(flockId) on a mixed farm }. */
+export function itemName(items, id, { t, num: digits, shedName }) {
+  const it = items.find((p) => p.id === id)
+  if (!it) return ''
+  if (it.type === 'shed' && shedName) return shedName(it.g)
+  const n = itemNumber(items, id)
+  return n ? `${t(`fpFarmItem_${it.type}`)} ${digits(n)}` : t(`fpFarmItem_${it.type}`)
+}
+
+/** One sentence of mapIssues(). */
+export function issueText(issue, items, x) {
+  const values = { a: itemName(items, issue.a, x), b: issue.b ? itemName(items, issue.b, x) : '', ft: x.num(issue.ft ?? 0), need: x.num(issue.need ?? 0) }
+  return x.t(`fpIssue_${issue.kind}${issue.kind === 'wind' ? `_${issue.season}` : ''}`, values)
 }
 
 /**

@@ -86,12 +86,12 @@ export function visitOrder(flocks) {
   return [...byAge.filter((g) => g.type !== 'Duck'), ...byAge.filter((g) => g.type === 'Duck')]
 }
 
-/** Vaccines of a flock with their state at its age: past | now | next | later. */
+/** Vaccines of a flock with their state at its age: past | repeat (due again and again) | now | next | later. */
 export function flockVaccines(flock, schedules) {
   let next = false
   return (schedules[flock.type] ?? []).map((v) => {
     let state = 'later'
-    if (v.maxDay < flock.age) state = 'past'
+    if (v.maxDay < flock.age) state = v.repeatDays > 0 ? 'repeat' : 'past'
     else if (v.minDay <= flock.age) state = 'now'
     else if (!next) {
       state = 'next'
@@ -107,7 +107,7 @@ export function feedRules(flocks) {
   return ['bins', ...(has('Duck') ? ['mould', 'niacin'] : []), ...(has('Layer') ? ['layer'] : [])]
 }
 
-/** Shed, yard, feed and cost of one flock for one batch. priced = the farmer or the app has its prices. */
+/** Shed, yard, feed and cost of one flock for one batch. priced = the farmer or the app has its prices; a chick may cost nothing when the farmer hatches it, but only the farmer can say so. */
 export function flockPlan(flock) {
   const system = normalizeSystem(flock.system, flock.type)
   const design = calculateShedDesign({ flockSize: flock.flock, farmType: flock.type, system })
@@ -115,7 +115,7 @@ export function flockPlan(flock) {
   const preset = DAM_COST_DEFAULTS[flock.type]
   const prices = { docPriceBdt: preset.docPriceBdt, feedBagPriceBdt: preset.feedBagPriceBdt, miscPerBirdBdt: preset.miscPerBirdBdt, ...flock.prices }
   const cost = calculateFcrAndBreakEven({ ...preset, ...prices, flockSize: flock.flock })
-  return { flock, system, design, outdoor, prices, cost, days: preset.cycleDays, priced: prices.docPriceBdt > 0 && prices.feedBagPriceBdt > 0 }
+  return { flock, system, design, outdoor, prices, cost, days: preset.cycleDays, priced: (prices.docPriceBdt > 0 || flock.prices?.docPriceBdt === 0) && prices.feedBagPriceBdt > 0 }
 }
 
 /** Sum of the batches; flocks without prices count for feed but not for money. */

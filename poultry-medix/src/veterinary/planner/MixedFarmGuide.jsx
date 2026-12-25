@@ -8,7 +8,7 @@ import {
   addFlock, dayRange, daysText, farmTotals, feedRules, feedText, flockPairs, flockPlan, flockVaccines, mixedReport, mixedSizes, readFlocks, visitOrder,
 } from '../../lib/mixedFarm.js'
 import { farmMapSvg, mixedReportHtml, printHtml } from '../../lib/mixedFarmPrint.js'
-import { landDecimal, mapIssues, newFarmMap, readFarmMap, syncFlocks } from '../../lib/farmMap.js'
+import { issueText, itemName, landDecimal, mapIssues, newFarmMap, readFarmMap, syncFlocks } from '../../lib/farmMap.js'
 import { PLANNER_FIELDS } from '../../lib/plannerNumber.js'
 import { normalizeSystem } from '../../lib/rearingSystem.js'
 import { SPECIES_VACCINE_SCHEDULES } from '../../lib/vaccineManager.js'
@@ -82,8 +82,8 @@ export default function MixedFarmGuide() {
       // Nothing usable was saved.
     }
     const map = own ? syncFlocks(own, sizes) : newFarmMap(sizes)
-    const wrong = mapIssues(map.items, map.land, sizes).filter((i) => i.level === 'fix').length
-    return { map, issues: wrong ? [t('fpFarmFix', { n: num(wrong) })] : [], names: map.items.map((it) => (it.type === 'shed' ? shedName(it.g) : t(`fpFarmItem_${it.type}`))) }
+    const words = { t, num, shedName }
+    return { map, issues: mapIssues(map.items, map.land, sizes).map((i) => issueText(i, map.items, words)), names: map.items.map((it) => itemName(map.items, it.id, words)) }
   }
 
   async function print() {

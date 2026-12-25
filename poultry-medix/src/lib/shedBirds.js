@@ -352,6 +352,7 @@ export function birdPose(bird, time) {
     t -= leg.stay
     if (t < leg.walk) {
       const k = t / leg.walk
+      if (bird.flies) return { x: leg.x + (leg.tx - leg.x) * k, y: leg.y + (leg.ty - leg.y) * k, dir: lerpAngle(leg.face, leg.tface, k), mode: 'fly', step: t * bird.speed }
       const way = Math.atan2(leg.ty - leg.y, leg.tx - leg.x)
       const dir = t < 0.5 ? lerpAngle(leg.face, way, t / 0.5) : leg.walk - t < 0.5 ? lerpAngle(leg.tface, way, (leg.walk - t) / 0.5) : way
       return { x: leg.x + (leg.tx - leg.x) * k, y: leg.y + (leg.ty - leg.y) * k, dir, mode: 'walk', step: t * bird.speed }
@@ -386,6 +387,7 @@ export function projectBird(view, flock, bird, time) {
   const c = bird.coat
   const heat = flock.heat
   const swims = bird.swims === true
+  const flies = bird.flies === true
   const pant = (heat === 'high' || heat === 'medium') && pose.mode !== 'feed' && !swims
   const sit = pose.mode === 'rest' && bird.sits
   const fx = Math.cos(pose.dir)
@@ -432,6 +434,7 @@ export function projectBird(view, flock, bird, time) {
   const wave = Math.sin((time * 1.7 + bird.seed * 7) * TAU)
   const slow = Math.sin((time * 0.23 + bird.seed) * TAU)
   // On the water a third of the body is under the surface.
+  const flap = Math.sin((time * 5 + bird.seed * 5) * TAU)
   const z = swims ? m.h * 0.42 : sit ? m.h * 0.92 : m.z
   let tilt = m.tilt
   let headF = m.headF
@@ -440,6 +443,11 @@ export function projectBird(view, flock, bird, time) {
     tilt = 6
     headF = m.headF * 0.94
     headU = z + (m.headU - m.z) * (0.9 + 0.05 * slow)
+  } else if (flies) {
+    // Pigeons in the air: body level, neck stretched, wings beating.
+    tilt = 4
+    headF = m.a + m.head
+    headU = z + (m.headU - m.z) * 0.3
   } else if (pose.mode === 'forage') {
     // Pecking at the ground: the head goes right down and comes up again now and then.
     const up = clamp((slow - 0.5) * 3, 0, 1)
@@ -467,7 +475,7 @@ export function projectBird(view, flock, bird, time) {
   // Look number: coat, pose, direction, view angle and size in steps (coarser for tiny birds).
   const fine = px > 14 ? 1 : px > 8 ? 0.67 : 0.34
   const steps = (v, n) => Math.round(clamp(v, 0, 1) * Math.max(1, Math.round(n * fine)))
-  const phase = swims ? 19 : pose.mode === 'feed' ? 2 + steps((wave + 1) / 2, 3)
+  const phase = swims ? 19 : flies ? 28 + steps((flap + 1) / 2, 3) : pose.mode === 'feed' ? 2 + steps((wave + 1) / 2, 3)
     : pose.mode === 'drink' ? 6 + steps((slow - 0.35) * 3, 3)
       : pose.mode === 'walk' ? 10 + steps((Math.sin(pose.step * 9) + 1) / 2, 4)
         : pose.mode === 'forage' ? 20 + steps((wave + 1) / 2, 3) + 4 * steps((slow - 0.5) * 3, 1)
@@ -476,10 +484,18 @@ export function projectBird(view, flock, bird, time) {
   const turn = Math.atan2(fx * vy - fy * vx, fx * vx + fy * vy) / TAU + 0.5
   const down = Math.atan2(view.eye[2], Math.hypot(vx, vy)) / (Math.PI / 2)
   const key = bird.coatId + 8 * (phase + 32 * (Math.round(turn * turns) % turns) + 1024 * Math.round(clamp(down, 0, 1) * 24) + 32768 * Math.round(clamp(Math.log2(px) * 3, 0, 60)))
+  // A flying bird is wider than a standing one: twice the room for its picture.
+  const room = flies ? px * 2 : px
   const breathe = pant ? 1 + 0.035 * Math.sin((time * 2.6 + bird.seed) * TAU) : 1
 
   // Trunk (and the deep breast of a broiler). Far away a bird is only body, head, tail and comb.
   ell(0, 0, z, m.a, m.b * breathe, m.h * breathe, tilt, c.body, 1)
+  if (flies) {
+    for (const side of [1, -1]) {
+      ell(m.a * 0.12, side * m.a * 0.72, z + m.h * 0.5 + flap * m.a * 0.2, m.a * 0.52, m.a * 0.56, m.a * 0.1, 4, c.wing, 0.99)
+      ell(-m.a * 0.06, side * m.a * 1.5, z + m.h * 0.5 + flap * m.a * 0.72, m.a * 0.36, m.a * 0.5, m.a * 0.08, 4, c.wing, 0.93)
+    }
+  }
   if (px < 8) {
     ell(headF * 0.86, 0, (headU + z) * 0.5 + (headU - z) * 0.3, m.head * 1.3, m.head * 1.3, Math.max(m.head * 1.5, Math.abs(headU - z) * 0.45), 0, c.neck, 1.03)
     if (px > 4) {
@@ -488,7 +504,7 @@ export function projectBird(view, flock, bird, time) {
       else ell(headF + m.head, 0, headU, m.head * 0.6, m.head * 0.5, m.head * 0.4, 0, c.beak, 1)
     }
     parts.sort((p, q) => q.d - p.d)
-    return { depth, x: bx, y: by, px, parts, legs: null, shadow: null, key }
+    return { depth, x: bx, y: by, px: room, parts, legs: null, shadow: null, key }
   }
   if (m.breast > 0) ell(m.a * 0.3, 0, z - m.h * 0.08, m.a * 0.62, m.b * 0.98 * m.breast ** 0.3, m.h * 0.92, tilt, c.body, 1.02)
 
@@ -506,7 +522,7 @@ export function projectBird(view, flock, bird, time) {
   // Wings: held away from the body and lower when the bird is too hot.
   const wl = pant ? 1.26 : 0.84
   const wu = z + m.h * (pant ? -0.2 : 0.14)
-  if (!flock.young || px > 10) {
+  if (!flies && (!flock.young || px > 10)) {
     for (const side of [1, -1]) ell(-m.a * 0.12, side * m.b * wl, wu, m.a * 0.66, m.b * 0.2, m.h * 0.62, tilt - (pant ? 14 : 6), c.wing, 0.97)
   }
 
@@ -530,7 +546,7 @@ export function projectBird(view, flock, bird, time) {
     for (const side of [1, -1]) ell(headF + m.head * 0.42, side * m.head * 0.86, headU + m.head * 0.16, m.head * 0.2, m.head * 0.1, m.head * 0.2, 0, '#1b1512', 1)
   }
   // Speckles on back and wings (Sonali, some Deshi, quail).
-  if (c.speck && px > 15) {
+  if (c.speck && px > 15 && !flies) {
     const marks = flock.young ? 3 : 6
     for (const side of [1, -1]) {
       for (let j = 0; j < marks; j += 1) {
@@ -544,7 +560,7 @@ export function projectBird(view, flock, bird, time) {
 
   // Legs and feet.
   let legs = null
-  if (!sit && !swims && px > 7) {
+  if (!sit && !swims && !flies && px > 7) {
     legs = []
     const swing = pose.mode === 'walk' ? Math.sin(pose.step * 9) * m.z * 0.34 : 0
     for (const side of [1, -1]) {
@@ -556,6 +572,8 @@ export function projectBird(view, flock, bird, time) {
       legs.push({ a: P(hf, hipU), b: P(f, 0.02), c: P(f + m.head * (m.duck ? 1.3 : 1.05), 0.01), w: Math.max(0.6, m.leg * ks), color: c.leg })
     }
   }
+
+  if (flies) return { depth, x: bx, y: by, px: room, parts, legs, shadow: null, key }
 
   // Soft contact shadow on the litter.
   const sh = 1.05

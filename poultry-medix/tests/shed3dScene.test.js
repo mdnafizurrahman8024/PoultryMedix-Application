@@ -343,6 +343,11 @@ test('heat drives the shed: water on the pads and faster fans', () => {
   assert.ok(hot.items.some((it) => it.kind === 'drips') && !calm.items.some((it) => it.kind === 'drips'))
   assert.equal(calm.meta.fansTurning, 2)
   assert.equal(hot.meta.fansTurning, 4)
+  // Whatever the weather, the turning fans mirror each other across the ridge.
+  for (const fansOn of [1, 2, 3, 4]) {
+    const ys = sceneFor(5000, 'ec', { heat: 'ok', fansOn }).items.filter((it) => it.kind === 'rotor' && it.speed > 0).map((it) => it.c[1])
+    assert.ok(ys.length > 0 && Math.abs(ys.reduce((a, b) => a + b, 0)) < 1e-6, `lopsided with ${fansOn}`)
+  }
   assert.equal(hot.meta.padsWet, true)
 })
 

@@ -2393,3 +2393,13 @@ html[data-theme="dark"] .fp-mix-vaccines .is-next em,
 html[data-theme="dark"] .fp-mix-total dd {
   color: #86e0a8;
 }
+
+/* Pigeon house */
+.fp-pigeon-pick {
+  display: grid;
+  gap: 8px;
+}
+
+.fp-out .fp-pigeon-pick {
+  padding: 4px 0 8px;
+}

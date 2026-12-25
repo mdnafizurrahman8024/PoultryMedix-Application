@@ -75,7 +75,7 @@ test('climate link: hot EC shed runs all fans and wet pads, cold open shed lets 
   assert.equal(shedClimate({ species: 'Broiler', ageDays: 32, tempC: 38, humidity: 75, type: 'ec', fans: 4, ventMode: 'plenum' }).padsOn, false)
   // Chicks need about 32–35 °C: no water on the pads, only the smallest air change.
   const chicks = shedClimate({ species: 'Broiler', ageDays: 5, tempC: 33, humidity: 60, type: 'ec', fans: 4 })
-  assert.deepEqual([chicks.heat, chicks.fansOn, chicks.padsOn], ['ok', 1, false])
+  assert.deepEqual([chicks.heat, chicks.fansOn, chicks.padsOn], ['ok', 2, false])
   const cold = shedClimate({ species: 'Broiler', ageDays: 5, tempC: 18, humidity: 60, type: 'open', fans: 3 })
   assert.deepEqual([cold.heat, cold.fansOn, cold.curtainPct], ['cold', 0, 15])
   assert.equal(shedClimate({ species: 'Quail', ageDays: 42, tempC: Number.NaN, humidity: 60, type: 'open', fans: 3 }).heat, 'ok')

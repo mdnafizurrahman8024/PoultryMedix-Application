@@ -4,7 +4,7 @@
  * Mirrored by Flutter lib/features/farm/planner/shed_climate.dart.
  */
 import { evaluateShedThermalStress } from './shedManager.js'
-import { ventilationAdvice } from './plannerMetrics.js'
+import { evenFans, ventilationAdvice } from './plannerMetrics.js'
 import { isBrooding } from './shedBirds.js'
 import { normalizeVentilationMode } from './shedVentilation.js'
 
@@ -21,7 +21,7 @@ export function shedClimate({ species, ageDays, tempC, humidity, type, fans, ven
   return {
     heat,
     // Chicks and cold weather only need the smallest air change.
-    fansOn: ec ? (heat === 'cold' || (chicks && heat === 'ok') ? Math.min(1, total) : advice.fansOn) : heat === 'cold' || chicks ? 0 : total,
+    fansOn: ec ? (heat === 'cold' || (chicks && heat === 'ok') ? evenFans(Math.min(1, total), total) : advice.fansOn) : heat === 'cold' || chicks ? 0 : total,
     // Pads work only when the fans pull all the air through them, and never on chicks in the brooder.
     padsOn: ec && advice.padsOn && heat !== 'cold' && !chicks && normalizeVentilationMode(ventMode, type) === 'extraction',
     curtainPct: ec ? 100 : heat === 'cold' ? 15 : chicks && heat === 'ok' ? Math.min(50, advice.curtainPct) : advice.curtainPct,

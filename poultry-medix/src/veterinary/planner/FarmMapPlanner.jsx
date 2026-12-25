@@ -5,7 +5,7 @@ import { localDigits } from '../../lib/plural.js'
 import { FARM_TYPES } from '../../lib/farmBlueprintData.js'
 import {
   FARM_TYPES_ON_MAP, LAND_MAX, LAND_MIN, MAP_MAX, MAP_RULES, MIXED_RULES,
-  addToMap, arrange, itemNumber, landDecimal, landFor, mapIssues, mapSizes, newFarmMap, readFarmMap, resizeLand, settle, settleAll, syncFlocks,
+  addToMap, arrange, issueText as textOf, itemName, landDecimal, landFor, mapIssues, mapSizes, newFarmMap, readFarmMap, resizeLand, settle, settleAll, syncFlocks,
 } from '../../lib/farmMap.js'
 import { buildFarmScene } from '../../lib/farmScene.js'
 import { PLANNER_FIELDS } from '../../lib/plannerNumber.js'
@@ -51,8 +51,9 @@ export default function FarmMapPlanner({ design, outdoor, farmType, onEditShed, 
     () => flocks ?? mapSizes({ lengthFt: design.lengthFt, widthFt: design.widthFt, ec: design.activeType === 'ec', plan: outdoor }),
     [flocks, design, outdoor],
   )
-  const fresh = useMemo(() => newFarmMap(sizes), [sizes])
   const [own, setOwn] = useState(() => readSaved(storeKey)) // null = the farmer has changed nothing yet
+  const untouched = own === null
+  const fresh = useMemo(() => (untouched ? newFarmMap(sizes) : null), [untouched, sizes])
   const [past, setPast] = useState([]) // earlier maps for "undo"
   const [draft, setDraft] = useState(null) // while a thing is being dragged
   const moving = useRef(null) // the draft as the last pointer event left it
@@ -79,13 +80,8 @@ export default function FarmMapPlanner({ design, outdoor, farmType, onEditShed, 
     return best.ok ? best : null
   }, [draft, map, sizes])
 
-  const nameOf = (id) => {
-    const it = items.find((p) => p.id === id)
-    if (!it) return ''
-    if (it.type === 'shed' && mixed) return mixed.shedName(it.g)
-    const n = itemNumber(items, id)
-    return n ? `${t(`fpFarmItem_${it.type}`)} ${num(n)}` : t(`fpFarmItem_${it.type}`)
-  }
+  const words = { t, num, shedName: mixed?.shedName }
+  const nameOf = (id) => itemName(items, id, words)
   function change(next) {
     setPast((p) => [...p.slice(-19), own])
     setOwn(next)
@@ -116,6 +112,10 @@ export default function FarmMapPlanner({ design, outdoor, farmType, onEditShed, 
   const chosen = items.find((it) => it.id === selected)
   const addable = FARM_TYPES_ON_MAP.filter((type) => !(mixed && type === 'shed') && items.filter((it) => it.type === type).length < MAP_MAX[type])
 
+  const ponds = items.filter((it) => it.type === 'pond').length
+  // Ducks that need a pond get it back at once, so their last pond cannot be deleted; without such ducks a pond keeps a size of its own.
+  const pondStays = Boolean(mixed) && sizes.pondDecimal > 0 && ponds === 1
+  const pondOwnSize = Boolean(mixed) && !(sizes.pondDecimal > 0)
   const noPond = sizes.pondDecimal > 0 && !items.some((it) => it.type === 'pond') // a map made before the ducks came
   function add(type) {
     const next = addToMap(map, type, sizes)
@@ -123,10 +123,7 @@ export default function FarmMapPlanner({ design, outdoor, farmType, onEditShed, 
     setSelected(next.items[next.items.length - 1].id)
   }
 
-  const issueText = (i) => {
-    const values = { a: nameOf(i.a), b: i.b ? nameOf(i.b) : '', ft: num(i.ft ?? 0), need: num(i.need ?? 0) }
-    return t(`fpIssue_${i.kind}${i.kind === 'wind' ? `_${i.season}` : ''}`, values)
-  }
+  const issueText = (i) => textOf(i, items, words)
 
   useEffect(() => {
     if (!onMap || draft) return
@@ -209,7 +206,7 @@ export default function FarmMapPlanner({ design, outdoor, farmType, onEditShed, 
                 {TURNS.includes(chosen.type) && (
                   <button type="button" className="fp-3d-btn" onClick={() => edit(chosen.id, { rot: !chosen.rot })}><RotateCw size={16} aria-hidden="true" /><span>{t('fpFarmRotate')}</span></button>
                 )}
-                {!(chosen.type === 'shed' && (mixed || sheds === 1)) && (
+                {!(chosen.type === 'shed' && (mixed || sheds === 1)) && !(chosen.type === 'pond' && pondStays) && (
                   <button type="button" className="fp-3d-btn is-danger" onClick={() => {
                     setSelected(null)
                     change({ ...map, items: map.items.filter((it) => it.id !== chosen.id) })
@@ -217,7 +214,9 @@ export default function FarmMapPlanner({ design, outdoor, farmType, onEditShed, 
                 )}
               </div>
               {chosen.type === 'pond' && (
-                <PlannerNumberField key={chosen.id} id="fp-farm-pond" label={t('fpFarmPondSize')} value={chosen.dec ?? 0} onChange={(v) => edit(chosen.id, { dec: v > 0 ? v : undefined })} spec={PLANNER_FIELDS.ownPondDecimal} unit={t('fpDecimalUnit')} hint={t(sizes.pondDecimal > 0 ? 'fpFarmPondHint' : 'fpFarmPondHintAny')} />
+                <PlannerNumberField key={chosen.id} id="fp-farm-pond" label={t('fpFarmPondSize')} value={chosen.dec ?? 0} onChange={(v) => {
+                  if (v > 0 || !pondOwnSize) edit(chosen.id, { dec: v > 0 ? v : undefined })
+                }} spec={PLANNER_FIELDS.ownPondDecimal} unit={t('fpDecimalUnit')} hint={pondOwnSize ? undefined : t(sizes.pondDecimal > 0 ? 'fpFarmPondHint' : 'fpFarmPondHintAny')} />
               )}
             </div>
           ) : <p className="fp-3d-hint">{t('fpFarmHint')}</p>}

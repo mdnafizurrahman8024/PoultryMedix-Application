@@ -58,7 +58,10 @@ test('heat comfort gauge and ventilation advice', () => {
   const ec = ventilationAdvice('ec', 31, 4)
   assert.equal(ec.fansOn, 4)
   assert.equal(ec.padsOn, true)
-  assert.equal(ventilationAdvice('ec', 15, 4).fansOn, 1)
+  assert.equal(ventilationAdvice('ec', 15, 4).fansOn, 2, 'fans run in left-right pairs')
+  assert.equal(ventilationAdvice('ec', 21, 2).fansOn, 2)
+  assert.equal(ventilationAdvice('ec', 21, 4).fansOn, 2)
+  assert.equal(ventilationAdvice('ec', 15, 3).fansOn, 1)
   assert.equal(ventilationAdvice('ec', 31, 0).fansOn, 0)
 })
 
