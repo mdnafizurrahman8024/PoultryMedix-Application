@@ -84,7 +84,7 @@ no device; skipped unless `--dart-define=API_BASE_URL=…` is given) and
 The phone test build can use the online AI server, so no USB cable and no running PC are needed:
 
 1. `D:\A.Technical Skill\PoultryMedix android app\env.tester.json` (never in git) holds the server address and the
-   tester code `pmt-YYYYMMDD-<random>`. The date is the last day the code works.
+   tester code (`pmt-` and random characters). It has **no last day**: it works until it is deleted.
 2. The same code is in Render → pranimedix-api → **Environment** as `PM_TESTER_CODE`.
 3. Build: `flutter build apk --profile --target-platform android-arm64 --dart-define-from-file=env.json --dart-define-from-file=env.tester.json`
 

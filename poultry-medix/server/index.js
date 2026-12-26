@@ -208,7 +208,7 @@ async function authenticateUser(request, response, next, countQuota, burstScope 
     return next()
   }
   if (!token && testerAccess.asked(request)) {
-    return response.status(401).json({ error: 'The test code does not match this server, or its last day has passed.', code: 'tester_code' })
+    return response.status(401).json({ error: 'The test code does not match this server.', code: 'tester_code' })
   }
   if (!token) return response.status(401).json({ error: 'Sign in to use the AI tools.', code: 'auth_required' })
   try {
@@ -284,6 +284,12 @@ async function geminiGenerate(parts, generationConfig = {}, { timeoutMs = 90_000
   }
   throw lastError
 }
+
+// Prescription reading, chat and explanations: the main model first, a fast one as soon as it is slow or
+// busy, so one overloaded model never leaves the user waiting.
+const slowModels = new Map()
+const askAnyModel = createModelChain({ slow: slowModels, generate: geminiGenerate, models: dxReasonModels, hedgeMs: 7_000, timeoutMs: 30_000, totalMs: 45_000 })
+const geminiAnswer = async (parts, config) => (await askAnyModel(parts, config)).value
 
 function parseJsonResponse(text) {
   return JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/gi, '').trim())
@@ -473,7 +479,7 @@ registerRxRoutes(app, {
     supabaseAnonKey,
     snapshotPath: path.join(projectRoot, 'src', 'data', 'knowledgeBaseSnapshot.json'),
   }),
-  geminiGenerate,
+  geminiGenerate: geminiAnswer,
   parseJsonResponse,
   sendGeminiError,
   createGeminiEmbedding,
@@ -527,8 +533,8 @@ const pubmedFor = createPubMedLookup()
 const documentsFor = createDocumentSearch({ supabaseUrl, supabaseAnonKey })
 registerDxRoutes(app, {
   requireAiUser,
-  askGuard: createModelChain({ generate: geminiGenerate, models: dxGuardModels, hedgeMs: 7_000, timeoutMs: 22_000, totalMs: 25_000 }),
-  askReason: createModelChain({ generate: geminiGenerate, models: dxReasonModels, hedgeMs: 12_000, timeoutMs: 32_000, totalMs: 34_000 }),
+  askGuard: createModelChain({ slow: slowModels, generate: geminiGenerate, models: dxGuardModels, hedgeMs: 7_000, timeoutMs: 22_000, totalMs: 25_000 }),
+  askReason: createModelChain({ slow: slowModels, generate: geminiGenerate, models: dxReasonModels, hedgeMs: 12_000, timeoutMs: 32_000, totalMs: 34_000 }),
   parseJsonResponse,
   getDiseases: createDiseaseLoader({
     supabaseUrl,
@@ -550,7 +556,7 @@ registerDxRoutes(app, {
 registerDxEvidenceRoutes(app, {
   requireSignedInUser,
   requireAiUser,
-  geminiGenerate,
+  geminiGenerate: geminiAnswer,
   parseJsonResponse,
   sendGeminiError,
   isGeminiError: (error) => error instanceof GeminiError,
@@ -577,7 +583,7 @@ app.post('/api/chat', requireAiUser, async (request, response) => {
   try {
     let keyword = ''
     try {
-      const keywordJson = await geminiGenerate([{ text: [
+      const keywordJson = await geminiAnswer([{ text: [
         'Extract exactly one core veterinary medical keyword or topic (in English) from the user message.',
         'The message may be English, Bengali, Banglish, or mixed language.',
         'Return JSON only in this exact shape: {"keyword":"coccidiosis"}. Do not answer the question.',
@@ -601,7 +607,7 @@ app.post('/api/chat', requireAiUser, async (request, response) => {
       sources = [`Source: ${external.source}, URL: ${external.url}`]
     }
 
-    const answer = await geminiGenerate([{ text: [
+    const answer = await geminiAnswer([{ text: [
       'You are PoultryMedix, a cautious poultry veterinary information assistant.',
       veterinarySystemPrompt,
       roleInstructionFor(request.aiRole),
@@ -672,7 +678,7 @@ app.post('/api/diagnose', requireAiUser, async (request, response) => {
       ? localReferences.map(({ bookName, pageNumber }) => `Source: ${bookName}, Page: ${pageNumber}`)
       : [`Source: ${externalReference.source}, URL: ${externalReference.url}`]
 
-    const answer = await geminiGenerate(parts, structuredMode ? { responseMimeType: 'application/json' } : { maxOutputTokens: 1400 })
+    const answer = await geminiAnswer(parts, structuredMode ? { responseMimeType: 'application/json' } : { maxOutputTokens: 1400 })
 
     if (structuredMode) {
       let structured
@@ -729,6 +735,6 @@ app.listen(port, () => {
   if (!geminiKey) console.warn('GEMINI_API_KEY is not set; AI routes will return 503.')
   if (isDevelopment) console.log('Development mode: login-free dev-guest AI access is enabled for localhost / private LAN clients only.')
   console.log(`MFS payments: ${mfsPayments.config.methods.length} method(s) configured, auto-verify ${mfsPayments.config.autoVerify ? 'on' : 'off (set MFS_WEBHOOK_SECRET and SUPABASE_SERVICE_ROLE_KEY)'}.`)
-  if (testerAccess.active()) console.warn(`ONLINE TEST ACCESS is ON until ${testerAccess.lastDay} (PM_TESTER_CODE): the phone test build can use the AI tools without signing in, ${TESTER_DAILY_LIMIT} requests a day in all. Delete the setting before release.`)
+  if (testerAccess.active) console.warn(`ONLINE TEST ACCESS is ON (PM_TESTER_CODE): the phone test build can use the AI tools without signing in, ${TESTER_DAILY_LIMIT} requests a day in all. Delete the setting before release.`)
   if (localTestBypass.enabled) console.warn('TEMPORARY LOCAL-TEST BYPASS is ON: Dev Guests can mark cases reported and file data requests without signing in (rows flagged is_local_test), and try MFS payments (server memory only). Set PM_LOCAL_TEST_BYPASS=off to disable; see docs/LOCAL_TEST_BYPASS.md.')
 })
