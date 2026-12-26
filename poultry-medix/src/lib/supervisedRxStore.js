@@ -150,7 +150,6 @@ function makeHandbookMedicationRows(protocolRows = []) {
       antibioticClass: masterMatch?.category || 'Veterinary Protocol',
       requiresRegisteredVetRx: masterMatch ? Boolean(masterMatch.requiresRegisteredVetRx) : isWithdrawalRequiredMedication({ genericName: rawGen }),
       generation: '',
-      whoAwareCategory: masterMatch?.whoAwareCategory || 'Watch',
       route: routeText,
       formulation: masterMatch?.formulation || routeText,
       dosage: row.doseMgKg || masterMatch?.standardDose || '',

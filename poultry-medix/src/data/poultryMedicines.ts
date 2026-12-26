@@ -16,7 +16,6 @@ export interface PoultryMedicineBrand {
 
 export interface PoultryMedicineGenericGroup {
   readonly genericName: string
-  readonly whoAwareCategory?: 'Access' | 'Watch'
   readonly formulation: string
   readonly indicationEn: string
   readonly indicationBn: string

@@ -29,9 +29,11 @@ import { ENABLE_AUDIO_DIAGNOSIS } from './config/features.js'
 import AiSafetyBanner from './components/AiSafetyBanner.jsx'
 import RxContextSheet, { RxPurposePrompt } from './components/RxContextSheet.jsx'
 import { isRxContextComplete, isRxContextReusable, loadRxContext, rxLocationLabel, saveRxContext, toRxContextPayload } from './lib/rxContext.js'
+import { isSupplementName } from './lib/stewardship.js'
 import RxMedicineCard from './components/RxMedicineCard.jsx'
 import RxConfirmStep from './components/RxConfirmStep.jsx'
 import RxSafeDates from './components/RxSafeDates.jsx'
+import RxStewardCard from './components/RxStewardCard.jsx'
 import RxUseCard from './components/RxUseCard.jsx'
 import FoldSection from './components/FoldSection.jsx'
 import './components/RxScanLayout.css'
@@ -100,6 +102,14 @@ function RxNotFoundCard({ name, t, onSearchGeneric, onScanPacket }) {
       localStorage.setItem(RX_MISSING_KEY, JSON.stringify(next))
     } catch { /* storage unavailable */ }
     setReported(true)
+  }
+  if (isSupplementName(name)) {
+    return (
+      <div className="rx-notfound is-supplement" role="status">
+        <h5>{name}: {t('rxNotAntibiotic')}</h5>
+        <p>{t('rxSupplementBody')}</p>
+      </div>
+    )
   }
   return (
     <div className="rx-notfound" role="status">
@@ -1425,6 +1435,7 @@ export default function DiagnosisHub({
                   <RxSafeDates medicines={[drugSearchResult]} productionType={drugInfoOnly ? '' : rxContext.productionType} t={t} language={language} />
                 </>
               )}
+              <RxStewardCard medicines={[drugSearchResult]} t={t} />
               {drugInfoOnly ? (
                 <p className="rx-info-note">
                   <span>{t('rxInfoOnlyNote')}</span>
@@ -1515,6 +1526,7 @@ export default function DiagnosisHub({
               {prescriptionResult.medicines?.some((drug) => drug.withdrawalStatus !== 'unknown_drug') && (
                 <RxSafeDates medicines={prescriptionResult.medicines.filter((drug) => drug.withdrawalStatus !== 'unknown_drug')} productionType={prescriptionResult.infoOnly ? '' : rxContext.productionType} t={t} language={language} />
               )}
+              <RxStewardCard medicines={prescriptionResult.medicines || []} t={t} />
               {prescriptionResult.medicines?.length > 0 && !prescriptionResult.infoOnly && (
                 <RxUseCard key={prescriptionResult.localId} medicines={prescriptionResult.medicines} recordId={prescriptionResult.recordId} t={t} onAnswer={(use) => updatePrescriptionUse(prescriptionResult.localId, use)} />
               )}

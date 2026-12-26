@@ -3,16 +3,16 @@
  *
  * Aggregates diagnostic, prescription, and Field/ULO surveillance data from
  * 3 verified sources (Govt. ULO Hospitals, BVC Registered Vets, Farmer AI Logs)
- * to power dynamic Outbreak Maps, Zoonotic Alerts, and WHO AWaRe Analytics.
+ * to power dynamic Outbreak Maps, Zoonotic Alerts, and antibiotic use by WHO importance class.
  */
 
 import { getClinicalLogs } from './clinicalLogsStore.js'
 import {
-  SURVEILLANCE_ANTIBIOTICS,
   getZoonoticInfo,
   normalizeReporterSource,
 } from './oneHealthSurveillance.js'
 import { formatWithdrawalRow } from './rxAudit.js'
+import { MIA_TIERS, miaTier } from './stewardship.js'
 
 export const ANALYTICS_UPDATED_EVENT = 'poultrymedix-analytics-updated'
 export const PRESCRIPTION_DATA_CHANGED_EVENT = 'poultrymedix-prescriptions-updated'
@@ -55,18 +55,6 @@ export const BANGLADESH_DISTRICT_COORDINATES = {
   Kushtia: [23.9013, 89.1205],
 }
 
-const ULO_TRADE_MAP = {
-  'Sulfadiazine + Trimethoprim': { tradeName: 'Cotrim-Vet (Govt. Formulary)', company: 'DLS Approved Supply' },
-  Enrofloxacin: { tradeName: 'Enrocin / Enrovet (AST Guided)', company: 'Techno Drugs Ltd.' },
-  Oxytetracycline: { tradeName: 'Renamycin Vet', company: 'Renata PLC' },
-  Tylosin: { tradeName: 'Tylovet', company: 'ACME Laboratories Ltd.' },
-  Amoxicillin: { tradeName: 'Moxacil Vet', company: 'Square Pharmaceuticals PLC' },
-  Doxycycline: { tradeName: 'Doxy-A Vet', company: 'ACME Laboratories Ltd.' },
-  Ciprofloxacin: { tradeName: 'Ciprocin Vet', company: 'Square Pharmaceuticals PLC' },
-}
-
-const antibioticMetaMap = new Map(SURVEILLANCE_ANTIBIOTICS.map((item) => [item.name.toLowerCase(), item]))
-
 // No seeded prescription rows: AMR / prescription statistics are built only from real logs.
 export const defaultPrescriptionSeeds = Object.freeze({ home: [], consult: [], ulo: [] })
 
@@ -101,23 +89,6 @@ export function inferAntibioticClass(genericName) {
 /** Antibiotics of the medicine database (anticoccidials, vitamins and pain medicines are not counted). */
 function isAntibioticName(genericName) {
   return /cycline|amoxi|ampicillin|penicillin|cef|floxacin|tylo|tylval|erythro|tilmicosin|azithro|spiramycin|lincomycin|colistin|polymyxin|sulfa|sulpha|trimethoprim|neomycin|gentamicin|streptomycin|tiamulin|bacitracin|florfenicol|chloramphenicol|nitrofur|furazolidone|metronidazole|fosfomycin/i.test(String(genericName || ''))
-}
-
-export function inferWhoAwareCategory(genericName, generation = '') {
-  const name = String(genericName || '').toLowerCase()
-  const gen = String(generation || '').toLowerCase()
-
-  if (name.includes('colistin') || name.includes('fosfomycin') || name.includes('linezolid')) {
-    return { aware: 'Reserve', risk: 'Critical AMR risk' }
-  }
-  if (
-    name.includes('cipro') || name.includes('enro') || name.includes('flox')
-    || name.includes('cef') || name.includes('tylo') || name.includes('erythro')
-    || name.includes('azithro') || name.includes('neomycin') || gen.includes('3rd') || gen.includes('4th')
-  ) {
-    return { aware: 'Watch', risk: 'High AMR risk' }
-  }
-  return { aware: 'Access', risk: 'Moderate AMR risk' }
 }
 
 function getAllSurveillanceAndDiagnosticEvents() {
@@ -406,8 +377,6 @@ export function getLiveAntibioticAnalytics(source = 'all', district = '') {
       const items = audited || [{ genericName: med.genericName || med.generic || '' }]
       items.filter((item) => isAntibioticName(item.genericName)).forEach((item, part) => {
         const generic = item.genericName
-        const generation = med.generation || 'N/A'
-        const { aware, risk } = inferWhoAwareCategory(generic, generation)
         records.push({
           id: `${log.id || 'rx'}-${idx}-${part}`,
           source: logSource,
@@ -416,9 +385,8 @@ export function getLiveAntibioticAnalytics(source = 'all', district = '') {
           generic,
           tradeName: med.tradeName || med.name || generic,
           company: med.company || med.match?.companies?.[0] || '—',
-          generation,
-          aware,
-          risk,
+          generation: med.generation || 'Not recorded',
+          tier: miaTier(generic),
           meatDays: item.withdrawal?.meat ? formatWithdrawalRow(item.withdrawal.meat) : med.meatWithdrawalDays || '—',
           eggDays: item.withdrawal?.egg ? formatWithdrawalRow(item.withdrawal.egg) : med.eggWithdrawalDays || '—',
           quantity: 1,
@@ -435,24 +403,19 @@ export function getLiveAntibioticAnalytics(source = 'all', district = '') {
     const logSource = normalizeReporterSource(log.reporterRole || log.source)
     if (normalizedFilter !== 'all' && logSource !== normalizedFilter) return
 
-    const meta = antibioticMetaMap.get(drug.toLowerCase()) || {}
-    const generation = meta.generation || 'N/A'
-    const { aware, risk } = inferWhoAwareCategory(drug, generation)
-    const tradeInfo = ULO_TRADE_MAP[drug] || { tradeName: drug, company: log.reporterName || 'Field / ULO Supply' }
-
     records.push({
       id: `surv-${log.id}`,
       source: logSource,
       district: log.district || '',
-      className: meta.className || inferAntibioticClass(drug),
+      // The report names only the antibiotic: brand, company, generation and days are not guessed.
+      className: inferAntibioticClass(drug),
       generic: drug,
-      tradeName: tradeInfo.tradeName,
-      company: tradeInfo.company,
-      generation,
-      aware: meta.aware || aware,
-      risk: meta.restricted ? 'Critical AMR risk' : risk,
-      meatDays: meta.meatDays || '—',
-      eggDays: meta.eggDays || '—',
+      tradeName: drug,
+      company: '—',
+      generation: 'Not recorded',
+      tier: miaTier(drug),
+      meatDays: '—',
+      eggDays: '—',
       quantity: 1,
     })
   })
@@ -465,15 +428,10 @@ export function getLiveAntibioticAnalytics(source = 'all', district = '') {
   const percentage = (val) => (total > 0 ? Math.round((val / total) * 100) : 0)
 
   const classMap = new Map()
-  const awareCounts = { Access: 0, Watch: 0, Reserve: 0 }
+  const tierCounts = Object.fromEntries([...MIA_TIERS, 'none'].map((tier) => [tier, 0]))
 
   filtered.forEach((record) => {
-    const awareCategory = record.aware || 'Access'
-    if (awareCounts[awareCategory] !== undefined) {
-      awareCounts[awareCategory] += record.quantity
-    } else {
-      awareCounts.Watch += record.quantity
-    }
+    tierCounts[record.tier || 'none'] += record.quantity
 
     const classEntry = classMap.get(record.className) || {
       name: record.className,
@@ -501,8 +459,7 @@ export function getLiveAntibioticAnalytics(source = 'all', district = '') {
     const generationEntry = tradeEntry.generations.get(record.generation) || {
       name: record.generation,
       count: 0,
-      aware: record.aware,
-      risk: record.risk,
+      tier: record.tier,
       meatDays: record.meatDays,
       eggDays: record.eggDays,
     }
@@ -540,11 +497,8 @@ export function getLiveAntibioticAnalytics(source = 'all', district = '') {
   return {
     total,
     classes,
-    awareSummary: {
-      Access: { count: awareCounts.Access, percentage: percentage(awareCounts.Access) },
-      Watch: { count: awareCounts.Watch, percentage: percentage(awareCounts.Watch) },
-      Reserve: { count: awareCounts.Reserve, percentage: percentage(awareCounts.Reserve) },
-    },
+    /** WHO importance class → share; 'none' = not on the WHO list, never guessed. */
+    tierSummary: Object.fromEntries(Object.entries(tierCounts).map(([tier, count]) => [tier, { count, percentage: percentage(count) }])),
   }
 }
 

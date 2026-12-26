@@ -16,7 +16,6 @@
       "generics": [
         {
           "genericName": "Florfenicol",
-          "whoAwareCategory": "Watch",
           "formulation": "Oral Solution (D.W)",
           "indicationEn": "CRD, Airsacculitis, E. coli septicaemia, Infectious Coryza",
           "indicationBn": "সিআরডি, এয়ারস্যাকুলাইটিস, ই. কোলাই ও করাইজা",
@@ -49,7 +48,6 @@
         },
         {
           "genericName": "Tilmicosin 25%",
-          "whoAwareCategory": "Watch",
           "formulation": "Oral Solution (D.W)",
           "indicationEn": "Mycoplasma gallisepticum, Mycoplasma synoviae, severe CRD",
           "indicationBn": "মাইকোপ্লাজমোসিস ও জটিল শ্বাসতন্ত্রের সংক্রমণ",
@@ -82,7 +80,6 @@
         },
         {
           "genericName": "Amoxicillin + Clavulanic Acid",
-          "whoAwareCategory": "Access",
           "formulation": "Water-Soluble Powder (WSP)",
           "indicationEn": "Beta-lactamase resistant E. coli, Necrotic Enteritis, yolk sac infection",
           "indicationBn": "নেক্রোটিক এন্টারাইটিস ও ই. কোলাই সংক্রমণ",
@@ -99,7 +96,6 @@
         },
         {
           "genericName": "Amoxicillin Trihydrate",
-          "whoAwareCategory": "Access",
           "formulation": "Water-Soluble Powder (WSP)",
           "indicationEn": "Necrotic enteritis, fowl cholera, salmonellosis, E. coli",
           "indicationBn": "নেক্রোটিক এন্টারাইটিস, ফাউল কলেরা ও সালমোনেলোসিস",
@@ -132,7 +128,6 @@
         },
         {
           "genericName": "Enrofloxacin 10%",
-          "whoAwareCategory": "Watch",
           "formulation": "Oral Solution (D.W)",
           "indicationEn": "Colibacillosis, Fowl Typhoid, Salmonellosis, Mycoplasmosis",
           "indicationBn": "কলিব্যাসিলোসিস, ফাউল টাইফয়েড ও সালমোনেলোসিস",
@@ -165,7 +160,6 @@
         },
         {
           "genericName": "Doxycycline Hyclate Plain",
-          "whoAwareCategory": "Watch",
           "formulation": "Water-Soluble Powder (WSP)",
           "indicationEn": "CRD, Infectious Coryza, Mycoplasmosis, Fowl Cholera",
           "indicationBn": "সিআরডি, সংক্রামক করাইজা ও মাইকোপ্লাজমোসিস",
@@ -198,7 +192,6 @@
         },
         {
           "genericName": "Tylvalosin Tartrate",
-          "whoAwareCategory": "Watch",
           "formulation": "Water-Soluble Granules (WSG)",
           "indicationEn": "Refractory Mycoplasma gallisepticum & necrotic enteritis",
           "indicationBn": "তীব্র মাইকোপ্লাজমোসিস ও সিআরডি প্রতিরোধ",
@@ -215,7 +208,6 @@
         },
         {
           "genericName": "Tylosin Tartrate",
-          "whoAwareCategory": "Watch",
           "formulation": "Water-Soluble Powder (WSP)",
           "indicationEn": "CRD, Mycoplasma airsacculitis, spirochetosis",
           "indicationBn": "সিআরডি ও মাইকোপ্লাজমাজনিত শ্বাসকষ্ট",
@@ -248,7 +240,6 @@
         },
         {
           "genericName": "Ciprofloxacin",
-          "whoAwareCategory": "Watch",
           "formulation": "Oral Solution / WSP (D.W)",
           "indicationEn": "Bacterial enteritis, E. coli peritonitis, Salmonellosis",
           "indicationBn": "ব্যাকটেরিয়াল ডায়রিয়া, ই. কোলাই ও সালমোনেলোসিস",
@@ -281,7 +272,6 @@
         },
         {
           "genericName": "Danofloxacin",
-          "whoAwareCategory": "Watch",
           "formulation": "Oral Solution (D.W)",
           "indicationEn": "CRD complicated with E. coli, Mycoplasma respiratory disease",
           "indicationBn": "জটিল সিআরডি ও ই. কোলাই শ্বাসতন্ত্র সংক্রমণ",
@@ -298,7 +288,6 @@
         },
         {
           "genericName": "Neomycin Sulphate 70%",
-          "whoAwareCategory": "Access",
           "formulation": "Water-Soluble Powder (WSP)",
           "indicationEn": "Bacterial enteritis, non-systemic E. coli & Salmonella gut infections",
           "indicationBn": "অন্ত্রের ব্যাকটেরিয়াল সংক্রমণ ও পাতলা পায়খানা",
@@ -315,7 +304,6 @@
         },
         {
           "genericName": "Chlortetracycline 20%/45%",
-          "whoAwareCategory": "Access",
           "formulation": "Water-Soluble / Oral Feed Premix",
           "indicationEn": "Chronic bacterial respiratory stress, bluecomb, hexamitiasis",
           "indicationBn": "শ্বাসতন্ত্রের জটিলতা ও ব্লুকম্ব সংক্রমণ",
@@ -340,7 +328,6 @@
         },
         {
           "genericName": "Sulphadiazine + Trimethoprim",
-          "whoAwareCategory": "Access",
           "formulation": "Oral Suspension / WSP (D.W)",
           "indicationEn": "Infectious Coryza, Fowl Cholera, E. coli, secondary coccidiosis",
           "indicationBn": "সংক্রামক করাইজা, ফাউল কলেরা ও কক্সিডিওসিস সহযোগী সংক্রমণ",
@@ -373,7 +360,6 @@
         },
         {
           "genericName": "Oxytetracycline",
-          "whoAwareCategory": "Access",
           "formulation": "Water-Soluble Powder (WSP)",
           "indicationEn": "Fowl cholera, infectious synovitis, stress-related secondary infections",
           "indicationBn": "ফাউল কলেরা, সংক্রামক সাইনোভাইটিস ও ধকলজনিত সংক্রমণ",
@@ -398,7 +384,6 @@
         },
         {
           "genericName": "Gentamicin 2% WSP",
-          "whoAwareCategory": "Access",
           "formulation": "Water-Soluble Powder (WSP)",
           "indicationEn": "Early chick bacterial enteritis and gram-negative enteric infections",
           "indicationBn": "বাচ্চা মুরগির প্রাথমিক অন্ত্রীয় সংক্রমণ",

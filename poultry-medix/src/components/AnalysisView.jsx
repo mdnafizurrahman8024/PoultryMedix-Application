@@ -62,7 +62,7 @@ export function RankedBars({ rows, ariaLabel, emptyText }) {
 }
 
 /**
- * One whole split into a few parts (WHO AWaRe): each part a block with its share printed on it
+ * One whole split into a few parts (WHO importance classes): each part a block with its share printed on it
  * where it fits, plus a legend of names and counts.
  * parts: [{ id, label, value, percentage, className }]
  */

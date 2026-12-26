@@ -38,7 +38,6 @@ export function getAllMasterMedicineEntries() {
             categoryBn: cat.categoryBn,
             requiresRegisteredVetRx: cat.requiresRegisteredVetRx,
             genericName: gen.genericName,
-            whoAwareCategory: gen.whoAwareCategory || 'Access',
             formulation: gen.formulation,
             indicationEn: gen.indicationEn,
             indicationBn: gen.indicationBn,

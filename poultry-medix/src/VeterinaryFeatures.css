@@ -71,6 +71,8 @@
   font: 750 25px/1.2 'Manrope', 'Noto Sans Bengali', sans-serif;
   letter-spacing: -0.7px;
 }
+html[data-theme='dark'] .veterinary-page-heading h1,
+.dark .veterinary-page-heading h1 { color: #e3eee7; }
 
 .veterinary-page-heading p {
   max-width: 660px;

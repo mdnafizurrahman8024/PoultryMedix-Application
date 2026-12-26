@@ -118,7 +118,6 @@ export default function HybridMedicationRow({
       genericName: found.genericName,
       categoryId: found.categoryId,
       antibioticClass: found.category,
-      whoAwareCategory: found.whoAwareCategory || 'Access',
       requiresRegisteredVetRx: found.requiresRegisteredVetRx,
       formulation: mapFormulationToRxSelect(found.formulation),
       suggestedDose: firstBrand?.standardDose || '',

@@ -25,6 +25,7 @@ import {
   ANALYTICS_UPDATED_EVENT,
   PRESCRIPTION_DATA_CHANGED_EVENT,
 } from '../lib/analyticsEngine.js'
+import { MIA_TIERS } from '../lib/stewardship.js'
 import { CLINICAL_LOGS_UPDATED_EVENT } from '../lib/clinicalLogsStore.js'
 import { ELIGIBLE_APP_ROLES } from '../lib/dataAccess.js'
 import FoldSection from '../components/FoldSection.jsx'
@@ -111,7 +112,9 @@ function AntibioticHierarchy({ source, district }) {
     })
   }
 
-  const aware = analytics.awareSummary || { Access: { percentage: 0 }, Watch: { percentage: 0 }, Reserve: { percentage: 0 } }
+  const tiers = analytics.tierSummary
+  const number = (value) => (isBn ? toBnDigits(value) : String(value))
+  const tierKeys = [...MIA_TIERS, ...(tiers.none.count ? ['none'] : [])]
   const sourceButtons = [
     ['all', t('allCombined')],
     ['ulo_hospital', isBn ? REPORTER_ROLES.ulo_hospital.shortBn : REPORTER_ROLES.ulo_hospital.shortEn],
@@ -124,7 +127,7 @@ function AntibioticHierarchy({ source, district }) {
       id="antibiotic-hierarchy"
       icon={Pill}
       title={t('antibioticHierarchy')}
-      summary={['Access', 'Watch', 'Reserve'].map((k) => `${t(`awareCategories.${k}`, k)} ${aware[k].percentage}%`).join(' · ')}
+      summary={tierKeys.filter((k) => tiers[k].count > 0).map((k) => `${t(`miaTiers.${k}`)} ${number(tiers[k].percentage)}%`).join(' · ')}
     >
     <section className="amr-analytics-card dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700" aria-labelledby="antibiotic-hierarchy-title">
       <div className="amr-analytics-heading">
@@ -137,72 +140,35 @@ function AntibioticHierarchy({ source, district }) {
 
       <ViewSwitch view={view} onChange={setView} t={t} />
 
-      {view === 'chart' ? (
-        <SegmentedBar
-          ariaLabel={t('whoAwareRatios', 'WHO AWaRe Classification Ratios')}
-          format={(value) => (isBn ? toBnDigits(value) : String(value))}
-          parts={['Access', 'Watch', 'Reserve'].map((k) => ({
-            id: k,
-            label: t(`awareCategories.${k}`, k),
-            value: aware[k].count || 0,
-            percentage: aware[k].percentage,
-            className: `is-${k.toLowerCase()}`,
-          }))}
-        />
-      ) : (
-      /* WHO AWaRe Surveillance Overview Banner */
-      <div className="mb-4 rounded-xl border border-gray-200/70 bg-white/70 p-3.5 shadow-sm dark:border-gray-700 dark:bg-gray-800/80">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-gray-700 dark:text-gray-300">
-          <span className="flex items-center gap-1.5">
-            <span className="inline-block h-2 w-2 rounded-full bg-emerald-500" />
-            {t('whoAwareRatios', 'WHO AWaRe Classification Ratios')}
-          </span>
-          <span className="text-gray-500 dark:text-gray-400">
-            {district
-              ? t('filteredByDistrict', { district: t(`districts.${district}`, district) })
-              : t('allSurveillanceDistricts', 'All Surveillance Districts')}
-          </span>
-        </div>
-        <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-gray-200 dark:bg-gray-700">
-          <div style={{ width: `${aware.Access.percentage}%` }} className="bg-emerald-500 transition-all duration-300" title={`${t('awareCategories.Access', 'Access')}: ${aware.Access.percentage}%`} />
-          <div style={{ width: `${aware.Watch.percentage}%` }} className="bg-amber-500 transition-all duration-300" title={`${t('awareCategories.Watch', 'Watch')}: ${aware.Watch.percentage}%`} />
-          <div style={{ width: `${aware.Reserve.percentage}%` }} className="bg-rose-600 transition-all duration-300" title={`${t('awareCategories.Reserve', 'Reserve')}: ${aware.Reserve.percentage}%`} />
-        </div>
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-600 dark:text-gray-400">
-          <span className="flex items-center gap-1">
-            <strong className="text-emerald-700 dark:text-emerald-400">{t('awareCategories.Access', 'Access')}:</strong> {aware.Access.percentage}% ({aware.Access.count || 0})
-          </span>
-          <span className="flex items-center gap-1">
-            <strong className="text-amber-700 dark:text-amber-400">{t('awareCategories.Watch', 'Watch')}:</strong> {aware.Watch.percentage}% ({aware.Watch.count || 0})
-          </span>
-          <span className="flex items-center gap-1">
-            <strong className="text-rose-700 dark:text-rose-400">{t('awareCategories.Reserve', 'Reserve')}:</strong> {aware.Reserve.percentage}% ({aware.Reserve.count || 0})
-          </span>
-        </div>
-      </div>
-      )}
+      <h3 className="pm-chart-heading">{t('miaRatios')}</h3>
+      <p className="pm-amr-scope">
+        {district ? t('filteredByDistrict', { district: t(`districts.${district}`, district) }) : t('allSurveillanceDistricts')}
+      </p>
+      <SegmentedBar
+        ariaLabel={t('miaRatios')}
+        format={number}
+        parts={tierKeys.map((k) => ({
+          id: k,
+          label: t(`miaTiers.${k}`),
+          value: tiers[k].count,
+          percentage: tiers[k].percentage,
+          className: `is-${k.toLowerCase()}`,
+        }))}
+      />
 
-      <div className="mb-4 flex w-full min-w-0 flex-wrap items-center gap-2 rounded-2xl border border-gray-200 bg-white/80 p-3 shadow-sm dark:border-gray-700 dark:bg-gray-900/60 lg:gap-[0.6rem]">
-        <strong className="w-full min-w-0 sm:w-auto text-gray-900 dark:text-gray-100">
-          {t('totalAnalyzed', { count: analytics.total })}
-        </strong>
-        {sourceButtons.map(([value, label]) => {
-          const active = source === value
-          return (
-            <button
-              key={value}
-              type="button"
-              onClick={() => window.dispatchEvent(new CustomEvent('poultrymedix-source-filter', { detail: value }))}
-              className={`min-w-0 max-w-full flex-[1_1_auto] whitespace-normal rounded-full px-3 py-1.5 text-center text-xs font-bold leading-snug transition-all active:scale-95 lg:flex-[0_1_auto] ${
-                active
-                  ? 'bg-emerald-700 text-white'
-                  : 'bg-gray-100 text-slate-700 hover:bg-gray-200 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700'
-              }`}
-            >
-              {label}
-            </button>
-          )
-        })}
+
+      <div className="pm-amr-sources">
+        <strong>{t('totalAnalyzed', { count: number(analytics.total) })}</strong>
+        {sourceButtons.map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            aria-pressed={source === value}
+            onClick={() => window.dispatchEvent(new CustomEvent('poultrymedix-source-filter', { detail: value }))}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
       {view === 'chart' ? (
@@ -260,7 +226,7 @@ function AntibioticHierarchy({ source, district }) {
                                           </button>
                                           {open && (
                                             <div className="dark:text-gray-900 dark:border-gray-300 dark:font-semibold" style={{ background: 'rgba(255, 255, 255, .92)', border: '1px solid #e2e8f0', borderRadius: '.7rem', fontSize: '.82rem', marginTop: '.3rem', padding: '.55rem' }}>
-                                              WHO AWaRe: <strong>{t(`awareCategories.${generation.aware}`, generation.aware)}</strong> · {t('amrResistanceRisk', 'AMR Resistance Risk')}: <strong>{t(`risks.${generation.risk}`, generation.risk)}</strong> · {t('meatShort', 'Meat')}: <strong>{generation.meatDays}</strong> · {t('eggShort', 'Egg')}: <strong>{generation.eggDays}</strong>
+                                              {t('miaLabel')}: <strong>{t(`miaTiers.${generation.tier || 'none'}`)}</strong> · {t('meatShort', 'Meat')}: <strong>{generation.meatDays}</strong> · {t('eggShort', 'Egg')}: <strong>{generation.eggDays}</strong>
                                             </div>
                                           )}
                                         </div>

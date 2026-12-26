@@ -249,3 +249,27 @@ html[data-theme='dark'] .rx-use-message.is-done, .dark .rx-use-message.is-done {
 .rx-sheet-actions--stack .diagnosis-reset { color: #1e6b47; border-color: #1e6b47; }
 html[data-theme='dark'] .rx-sheet-actions--stack .diagnosis-reset,
 .dark .rx-sheet-actions--stack .diagnosis-reset { color: #8fd9b0; border-color: #4fbf86; }
+
+/* Before / during / after giving an antibiotic, and its importance class on the medicine card */
+.rx-steward { margin-top: 12px; padding: 14px; border: 1px solid #cfdcd3; border-radius: 12px; background: #fff; color: #14261c; }
+.rx-steward h5 { margin: 0; font-size: 1rem; font-weight: 800; }
+.rx-steward details { border-top: 1px solid #dfe8e2; }
+.rx-steward summary { display: flex; align-items: center; justify-content: space-between; min-height: 48px; font-weight: 700; cursor: pointer; }
+.rx-steward summary::after { content: '+'; font-size: 1.2rem; color: #1e6b47; }
+.rx-steward details[open] > summary::after { content: '−'; }
+.rx-steward ul { display: grid; gap: 8px; margin: 0 0 12px; padding: 0 0 0 20px; list-style: disc; font-size: 0.9rem; line-height: 1.55; }
+.rx-steward-note { margin: 0; padding-top: 10px; border-top: 1px solid #dfe8e2; font-size: 0.78rem; line-height: 1.5; color: #51635a; }
+.rx-steward-note a { color: #1e6b47; text-decoration: underline; }
+.rx-mia { margin: 6px 0 0; font-size: 0.82rem; color: #51635a; }
+.rx-mia strong { color: #14261c; }
+.rx-notfound.is-supplement { border-color: #cfdcd3; background: #f6faf7; }
+.rx-notfound.is-supplement p { margin: 0; }
+html[data-theme='dark'] .rx-steward, .dark .rx-steward { background: #16211b; border-color: #34463b; color: #e3eee7; }
+html[data-theme='dark'] .rx-steward details, .dark .rx-steward details,
+html[data-theme='dark'] .rx-steward-note, .dark .rx-steward-note { border-color: #34463b; }
+html[data-theme='dark'] .rx-steward-note, .dark .rx-steward-note,
+html[data-theme='dark'] .rx-mia, .dark .rx-mia { color: #a9bbb0; }
+html[data-theme='dark'] .rx-mia strong, .dark .rx-mia strong { color: #e3eee7; }
+html[data-theme='dark'] .rx-steward summary::after, .dark .rx-steward summary::after,
+html[data-theme='dark'] .rx-steward-note a, .dark .rx-steward-note a { color: #8fd9b0; }
+html[data-theme='dark'] .rx-notfound.is-supplement, .dark .rx-notfound.is-supplement { background: #16211b; border-color: #34463b; color: #e3eee7; }

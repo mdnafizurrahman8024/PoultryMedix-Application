@@ -103,16 +103,16 @@ button.pm-ranked-bars__row { cursor: pointer; }
 .pm-segmented__legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: 0.8rem; color: #374151; }
 .pm-segmented__legend > span { display: inline-flex; align-items: center; gap: 5px; }
 .pm-segmented__swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; }
-.is-access { background: #10b981; }
-.is-watch { background: #f59e0b; }
-.is-reserve { background: #e11d48; }
+.is-hpcia { background: #be123c; }
+.is-cia { background: #ea580c; }
+.is-hia { background: #0d9488; }
+.is-ia { background: #3b82f6; }
+.is-none { background: #6b7280; }
 .dark .pm-segmented__bar { background: #374151; }
 .dark .pm-segmented__legend { color: #d1d5db; }
-/* Dark steps validated against the #1f2937 surface (lightness band, CVD and contrast). */
-.dark .is-watch { background: #d97706; }
-.dark .is-reserve { background: #e11d48; }
 
-.pm-chart-heading { margin: var(--pm-space-4, 16px) 0 var(--pm-space-2, 8px); font-size: 0.9rem; font-weight: 800; }
+/* theme.css enlarges every heading; a chart title stays below the section title. */
+#root .pm-chart-heading { margin: var(--pm-space-4, 16px) 0 var(--pm-space-2, 8px); font-size: 17px !important; font-weight: 800; }
 
 /* Division browser: 2-column cards on phones, 4 on wide screens. */
 .pm-division-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
@@ -174,3 +174,11 @@ button.pm-district-row { cursor: pointer; }
   .pm-fold-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: row dense; }
   .pm-fold-grid > .pm-fold[open] { grid-column: 1 / -1; }
 }
+.pm-amr-scope { margin: -4px 0 8px; font-size: 0.8rem; color: #4b5563; }
+.pm-amr-sources { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.pm-amr-sources strong { flex: 1 0 100%; }
+.pm-amr-sources button { min-height: 40px; padding: 8px 14px; border: 1px solid #cfdcd3; border-radius: 10px; background: #fff; color: #14261c; font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
+.pm-amr-sources button[aria-pressed='true'] { border-color: #15803d; background: #15803d; color: #fff; }
+.dark .pm-amr-scope { color: #a9bbb0; }
+.dark .pm-amr-sources button { background: #16211b; border-color: #34463b; color: #e3eee7; }
+.dark .pm-amr-sources button[aria-pressed='true'] { background: #15803d; border-color: #15803d; color: #fff; }

@@ -282,7 +282,6 @@ const emptyMedication = () => ({
   antibioticClass: 'Veterinary Antimicrobial',
   requiresRegisteredVetRx: false,
   generation: '',
-  whoAwareCategory: 'Watch',
   route: '',
   formulation: '',
   dosage: '',
@@ -1219,7 +1218,6 @@ export default function Telemedicine() {
             genericName: entry.genericName,
             antibioticClass: entry.category,
             requiresRegisteredVetRx: Boolean(entry.requiresRegisteredVetRx),
-            whoAwareCategory: entry.whoAwareCategory,
             route: mappedRoute === 'Drops' ? 'Oral Drop' : (mappedRoute === 'Feed premix' ? 'Feed Mix' : 'Drinking Water'),
             formulation: entry.formulation || mappedRoute,
             dosage: entry.standardDose,
@@ -2551,7 +2549,6 @@ export default function Telemedicine() {
           antibioticClass: medication.antibioticClass || medication.class || 'Veterinary Care',
           requiresRegisteredVetRx: requiresWithdrawal,
           generation: medication.generation || '',
-          whoAwareCategory: medication.whoAwareCategory || 'Watch',
           route: medication.route || medication.formulation || '',
           formulation: medication.route || medication.formulation || '',
           // What the vet left empty stays empty (shown as "Not stated"): never a made-up dose or period.

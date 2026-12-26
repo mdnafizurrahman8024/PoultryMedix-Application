@@ -115,9 +115,8 @@ function getInitialLogs() {
           medications: Array.isArray(item.medications) ? item.medications.map((m) => ({
             tradeName: m.tradeName || m.name || 'Prescribed Medicine',
             genericName: m.genericName || m.generic || m.name || '',
-            antibioticClass: m.antibioticClass || m.class || 'Veterinary Antimicrobial',
+            antibioticClass: m.antibioticClass || m.class || '',
             generation: m.generation || '',
-            whoAwareCategory: m.whoAwareCategory || 'Watch',
             dosage: m.dosage || '',
             meatWithdrawalDays: m.meatWithdrawalDays || m.withdrawal || '',
             eggWithdrawalDays: m.eggWithdrawalDays || '',

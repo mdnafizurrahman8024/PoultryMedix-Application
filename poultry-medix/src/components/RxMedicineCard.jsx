@@ -1,6 +1,8 @@
 import { formatWithdrawalRow } from '../lib/rxAudit.js'
 import { rxCategoryKey } from '../lib/rxUse.js'
+import { medicineTier } from '../lib/stewardship.js'
 import './FoldSection.css'
+import './RxContextSheet.css'
 
 const MATCH_KEYS = {
   trade_exact: 'rxMatch_trade',
@@ -63,6 +65,7 @@ export default function RxMedicineCard({ drug, t, language }) {
   const method = drug.match?.method || 'none'
   const banned = drug.withdrawalStatus === 'banned_bd'
   const summary = drug.withdrawalSummary?.[bn ? 'bn' : 'en'] || drug.withdrawalPeriod
+  const tier = medicineTier(drug)
   const tableRows = (drug.antimicrobials || []).filter((item) => item.status === 'kb_bd')
 
   return (
@@ -84,6 +87,8 @@ export default function RxMedicineCard({ drug, t, language }) {
         <span className={`prescription-status-pill rx-match-pill is-${method}`}>{t(MATCH_KEYS[method] || 'rxMatch_none')}</span>
       </div>
 
+      {tier && <p className="rx-mia">{t('miaLabel')}: <strong>{t(`miaTiers.${tier}`)}</strong></p>}
+      {tier === 'HPCIA' && !banned && <p className="rx-alert is-warning">{t('miaHighestWarn')}</p>}
       {lowLegibility && <p className="rx-alert is-warning">{t('rxLowLegibility')}</p>}
 
       {banned ? (
@@ -92,7 +97,7 @@ export default function RxMedicineCard({ drug, t, language }) {
           <span>{(drug.alerts || []).find((item) => item.code === 'banned_dgda')?.[bn ? 'message_bn' : 'message_en'] || drug.bannedNote}</span>
         </div>
       ) : drug.withdrawalStatus === 'not_antimicrobial' ? (
-        <p className="rx-alert is-info">{summary}</p>
+        <p className="rx-alert is-info"><strong>{t('rxNotAntibiotic')}.</strong> {t('rxNotAntibioticBody')}</p>
       ) : (
         <div className="prescription-withdrawal-strip">
           {tableRows.length > 0 && <WithdrawalChips items={tableRows} t={t} language={language} />}

@@ -1,0 +1,13 @@
+{
+  "tiers": [
+    ["Enrofloxacin", "HPCIA"], ["Danofloxacin", "HPCIA"], ["Ciprofloxacin", "HPCIA"], ["Ceftiofur", "HPCIA"], ["Colistin Sulfate", "HPCIA"],
+    ["Tylosin", "CIA"], ["Tylvalosin", "CIA"], ["Tilmicosin", "CIA"], ["Erythromycin", "CIA"], ["Neomycin", "CIA"], ["Gentamicin", "CIA"],
+    ["Amoxicillin", "HIA"], ["Amoxycillin + Clavulanic acid", "HIA"], ["Doxycycline", "HIA"], ["Oxytetracycline", "HIA"], ["Chlortetracycline", "HIA"],
+    ["Sulphadimidine", "HIA"], ["Sulfadiazine + Trimethoprim", "HIA"], ["Florfenicol", "HIA"], ["Lincomycin", "HIA"],
+    ["Tiamulin", "IA"], ["Bacitracin", "IA"], ["Nitrofurans", "IA"], ["Lincomycin + Spectinomycin", "HIA"],
+    ["Amprolium", ""], ["Toltrazuril", ""], ["Paracetamol", ""], ["Vitamin C", ""], ["", ""]
+  ],
+  "databaseWithoutTier": ["amprolium", "diclazuril", "maduramicin_nicarbazin", "narasin_nicarbazin", "toltrazuril"],
+  "supplements": ["Vitamin C", "vitamin AD3E", "Vitamin B-Complex", "Calcium", "Zinc sulfate 20 mg", "ভিটামিন সি", "ভিতামিন সি", "Multivitamin + Minerals", "Vitamin E & Selenium"],
+  "notSupplements": ["Vitamin C + Oxytetracycline", "Oxyvit", "Renavit", "ACE", "Doxivet", "Vitacox", "Complex", "B", "", "100 mg", "Vitamin premix with Tylosin"]
+}
