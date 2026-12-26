@@ -108,6 +108,8 @@ export function toRxContextPayload(value, language) {
   const division = district ? BD_DIVISIONS.find((item) => item.id === district.divisionId) : null
   const hasArea = Boolean(district || location.latitude != null)
   return {
+    // The flock form is only opened for a check made to treat birds.
+    purpose: 'treatment',
     prescribedBy: value.prescribedBy,
     productionType: value.productionType,
     targetDisease: rxTargetDisease(value),

@@ -12,6 +12,7 @@ import {
   getZoonoticInfo,
   normalizeReporterSource,
 } from './oneHealthSurveillance.js'
+import { formatWithdrawalRow } from './rxAudit.js'
 
 export const ANALYTICS_UPDATED_EVENT = 'poultrymedix-analytics-updated'
 export const PRESCRIPTION_DATA_CHANGED_EVENT = 'poultrymedix-prescriptions-updated'
@@ -97,6 +98,11 @@ export function inferAntibioticClass(genericName) {
   return 'Other antibiotics'
 }
 
+/** Antibiotics of the medicine database (anticoccidials, vitamins and pain medicines are not counted). */
+function isAntibioticName(genericName) {
+  return /cycline|amoxi|ampicillin|penicillin|cef|floxacin|tylo|tylval|erythro|tilmicosin|azithro|spiramycin|lincomycin|colistin|polymyxin|sulfa|sulpha|trimethoprim|neomycin|gentamicin|streptomycin|tiamulin|bacitracin|florfenicol|chloramphenicol|nitrofur|furazolidone|metronidazole|fosfomycin/i.test(String(genericName || ''))
+}
+
 export function inferWhoAwareCategory(genericName, generation = '') {
   const name = String(genericName || '').toLowerCase()
   const gen = String(generation || '').toLowerCase()
@@ -123,7 +129,7 @@ function getAllSurveillanceAndDiagnosticEvents() {
     const disease = log.primaryDisease || 'Clinical Screening'
     events.push({
       id: log.id,
-      district: (log.district || 'Rajshahi').trim(),
+      district: (log.district || '').trim(),
       upazila: (log.upazila || '').trim(),
       reporterRole: normalizeReporterSource(log.source || log.reporterRole || 'farmer_ai'),
       reporterName: log.reporterName || 'Smart Diagnosis AI Scan',
@@ -143,7 +149,7 @@ function getAllSurveillanceAndDiagnosticEvents() {
     const disease = log.disease || log.primaryDisease || 'Clinical Screening'
     events.push({
       id: log.id,
-      district: (log.district || 'Rajshahi').trim(),
+      district: (log.district || '').trim(),
       upazila: (log.upazila || '').trim(),
       reporterRole: normalizeReporterSource(log.reporterRole || log.source),
       reporterName: log.reporterName || 'Field Surveillance Officer',
@@ -171,7 +177,8 @@ export function getLiveOutbreakDistricts() {
   const severityOrder = { critical: 3, high: 2, moderate: 1 }
 
   events.forEach((ev) => {
-    const rawDistrict = ev.district || 'Rajshahi'
+    const rawDistrict = ev.district
+    if (!rawDistrict) return // no place given: counted in the totals, not on the map
     const key = rawDistrict.toLowerCase()
     const caseWeight = Number(ev.cases) || 1
     const role = ev.reporterRole
@@ -303,10 +310,10 @@ export function getOneHealthSurveillanceSummary(districtFilter = '', zoonoticOnl
     if (ev.isLive) liveTotalCases += count
     totalMortality += Number(ev.mortalityCount) || 0
 
-    activeDistricts.add(ev.district)
+    if (ev.district) activeDistricts.add(ev.district)
     if (ev.zoonotic.isZoonotic) {
       zoonoticCaseCount += count
-      zoonoticDistricts.add(ev.district)
+      if (ev.district) zoonoticDistricts.add(ev.district)
     }
 
     if (sourceTotals[role]) {
@@ -324,7 +331,7 @@ export function getOneHealthSurveillanceSummary(districtFilter = '', zoonoticOnl
     }
     dEntry.count += count
     dEntry.mortality += Number(ev.mortalityCount) || 0
-    dEntry.districts.add(ev.district)
+    if (ev.district) dEntry.districts.add(ev.district)
     diseaseAgg.set(ev.disease, dEntry)
   })
 
@@ -387,41 +394,35 @@ export function getLiveAntibioticAnalytics(source = 'all', district = '') {
     const logSource = normalizeReporterSource(log.source)
     if (normalizedFilter !== 'all' && logSource !== normalizedFilter) return
 
-    const logDistrict = log.district || 'Rajshahi'
-    const medications = Array.isArray(log.medications) && log.medications.length > 0
-      ? log.medications
-      : [
-          {
-            tradeName: log.tradeName || log.medicineName || 'Analyzed Medicine',
-            genericName: log.genericName || log.generic || 'Doxycycline',
-            antibioticClass: log.antibioticClass || log.className,
-            generation: log.generation || '2nd Gen',
-            whoAwareCategory: log.whoAwareCategory,
-            meatWithdrawalDays: log.meatWithdrawalDays || log.withdrawalMeat,
-            eggWithdrawalDays: log.eggWithdrawalDays || log.withdrawalEgg,
-          },
-        ]
-
+    // A scan counts only when the user said it was to treat birds. Nothing is filled in: a medicine
+    // without a known antibiotic generic is left out, a missing district stays empty.
+    if (logSource === 'farmer_ai' && log.purpose !== 'treatment') return
+    const use = log.medicineUse
+    if (use?.status === 'not_given') return
+    const medications = Array.isArray(log.medications) ? log.medications : []
     medications.forEach((med, idx) => {
-      const generic = med.genericName || med.generic || med.name || 'Veterinary Antimicrobial'
-      const className = med.antibioticClass || med.className || inferAntibioticClass(generic)
-      const generation = med.generation || '2nd Gen'
-      const { aware, risk } = inferWhoAwareCategory(generic, generation)
-
-      records.push({
-        id: `${log.id || 'rx'}-${idx}`,
-        source: logSource,
-        district: logDistrict,
-        className,
-        generic,
-        tradeName: med.tradeName || med.name || generic,
-        company: med.company || 'Veterinary Formulator',
-        generation,
-        aware: med.whoAwareCategory || aware,
-        risk: med.risk || risk,
-        meatDays: med.meatWithdrawalDays || '7 days',
-        eggDays: med.eggWithdrawalDays || '5 days',
-        quantity: 1,
+      if (use?.status === 'given' && !use.medicines.some((item) => item.index === idx)) return
+      const audited = Array.isArray(med.antimicrobials) ? med.antimicrobials : null
+      const items = audited || [{ genericName: med.genericName || med.generic || '' }]
+      items.filter((item) => isAntibioticName(item.genericName)).forEach((item, part) => {
+        const generic = item.genericName
+        const generation = med.generation || 'N/A'
+        const { aware, risk } = inferWhoAwareCategory(generic, generation)
+        records.push({
+          id: `${log.id || 'rx'}-${idx}-${part}`,
+          source: logSource,
+          district: log.district || '',
+          className: inferAntibioticClass(generic),
+          generic,
+          tradeName: med.tradeName || med.name || generic,
+          company: med.company || med.match?.companies?.[0] || '—',
+          generation,
+          aware,
+          risk,
+          meatDays: item.withdrawal?.meat ? formatWithdrawalRow(item.withdrawal.meat) : med.meatWithdrawalDays || '—',
+          eggDays: item.withdrawal?.egg ? formatWithdrawalRow(item.withdrawal.egg) : med.eggWithdrawalDays || '—',
+          quantity: 1,
+        })
       })
     })
   })
@@ -435,14 +436,14 @@ export function getLiveAntibioticAnalytics(source = 'all', district = '') {
     if (normalizedFilter !== 'all' && logSource !== normalizedFilter) return
 
     const meta = antibioticMetaMap.get(drug.toLowerCase()) || {}
-    const generation = meta.generation || '2nd Gen'
+    const generation = meta.generation || 'N/A'
     const { aware, risk } = inferWhoAwareCategory(drug, generation)
     const tradeInfo = ULO_TRADE_MAP[drug] || { tradeName: drug, company: log.reporterName || 'Field / ULO Supply' }
 
     records.push({
       id: `surv-${log.id}`,
       source: logSource,
-      district: log.district || 'Rajshahi',
+      district: log.district || '',
       className: meta.className || inferAntibioticClass(drug),
       generic: drug,
       tradeName: tradeInfo.tradeName,
@@ -450,8 +451,8 @@ export function getLiveAntibioticAnalytics(source = 'all', district = '') {
       generation,
       aware: meta.aware || aware,
       risk: meta.restricted ? 'Critical AMR risk' : risk,
-      meatDays: meta.meatDays || '7 days',
-      eggDays: meta.eggDays || '5 days',
+      meatDays: meta.meatDays || '—',
+      eggDays: meta.eggDays || '—',
       quantity: 1,
     })
   })

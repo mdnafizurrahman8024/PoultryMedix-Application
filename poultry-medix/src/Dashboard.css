@@ -6180,6 +6180,9 @@ html[data-theme="dark"] .mobile-profile-control {
   filter: brightness(0.98);
 }
 
+html[data-theme='dark'] .diagnosis-tool-card,
+.dark .diagnosis-tool-card { background: rgba(22, 32, 27, 0.72); border-color: #34463b; }
+
 .diagnosis-tool-card.is-collapsed {
   padding: 14px 16px;
 }

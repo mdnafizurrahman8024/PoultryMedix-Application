@@ -147,8 +147,9 @@ html[data-theme='dark'] .rx-sheet-help,
 .rx-ui-grid2 .rx-ui-action { flex-direction: column; align-items: flex-start; min-height: 128px; }
 .rx-ui-grid2 .rx-ui-action > svg:last-child { display: none; }
 .rx-ui-search { position: relative; margin-top: 12px; }
-.rx-ui-search .rx-search-form { display: flex; gap: 8px; }
-.rx-ui-search .rx-search-form input { flex: 1; min-width: 0; }
+.rx-ui-search .rx-search-form { display: flex; flex-wrap: wrap; gap: 8px; }
+.rx-ui-search .rx-search-form input { flex: 1 1 200px; min-width: 0; }
+.rx-ui-search .rx-search-form .diagnosis-submit { flex: 1 0 auto; justify-content: center; }
 .rx-suggest {
   position: absolute;
   z-index: 30;
@@ -210,3 +211,32 @@ html[data-theme='dark'] .rx-suggest__tag.is-banned,
 .dark .rx-suggest__tag.is-banned { color: #fca5a5; }
 html[data-theme='dark'] .rx-notfound,
 .dark .rx-notfound { background: #2a2312; border-color: #6b5520; color: #f3e6c4; }
+
+/* "Was the medicine given?" after a check for treatment */
+.rx-use { margin-top: 12px; padding: 14px; border: 1px solid #cfdcd3; border-radius: 12px; background: #f6faf7; color: #14261c; }
+.rx-use h5 { margin: 0; font-size: 1rem; font-weight: 800; }
+.rx-use-hint { margin: 4px 0 10px; font-size: 0.84rem; color: #51635a; }
+.rx-use-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.rx-use form { display: grid; gap: 10px; margin-top: 14px; }
+.rx-use-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.rx-use-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; min-height: 44px; }
+.rx-use-list .rx-sheet-check { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
+.rx-use-number { display: inline-flex; align-items: center; gap: 8px; font-size: 0.88rem; }
+.rx-use-number input { width: 64px; min-height: 42px; padding: 8px 10px; border: 1px solid #cfdcd3; border-radius: 10px; background: #fff; color: inherit; font: inherit; }
+.rx-use-birds { flex-wrap: wrap; }
+.rx-use-birds input { width: 130px; }
+.rx-use form .diagnosis-submit { justify-self: start; }
+.rx-use-message { margin: 10px 0 0; font-size: 0.86rem; color: #8a5a00; }
+.rx-use-message.is-done { color: #1e6b47; font-weight: 700; }
+html[data-theme='dark'] .rx-use, .dark .rx-use { background: #16211b; border-color: #34463b; color: #e3eee7; }
+html[data-theme='dark'] .rx-use-hint, .dark .rx-use-hint { color: #a9bbb0; }
+html[data-theme='dark'] .rx-use-number input, .dark .rx-use-number input { background: #1b2620; border-color: #34463b; }
+html[data-theme='dark'] .rx-use-message, .dark .rx-use-message { color: #f5c97a; }
+html[data-theme='dark'] .rx-use-message.is-done, .dark .rx-use-message.is-done { color: #6ee7b7; }
+
+/* Both answers of "why are you checking" weigh the same: readable, thumb-sized */
+.rx-sheet-actions--stack .diagnosis-submit,
+.rx-sheet-actions--stack .diagnosis-reset { min-height: 48px; font-size: 1rem; font-weight: 700; }
+.rx-sheet-actions--stack .diagnosis-reset { color: #1e6b47; border-color: #1e6b47; }
+html[data-theme='dark'] .rx-sheet-actions--stack .diagnosis-reset,
+.dark .rx-sheet-actions--stack .diagnosis-reset { color: #8fd9b0; border-color: #4fbf86; }

@@ -115,10 +115,10 @@ export async function askAboutFiles({ text, files, accessToken, userRole, appLan
  * and logs the scan (signed-in users). context: see RxContextForm (prescribedBy, productionType,
  * targetDisease, optional location).
  */
-export async function scanPrescription(file, language = 'en', { accessToken, context, recordId, imagePath, confirmFirst = false } = {}) {
+export async function scanPrescription(file, language = 'en', { accessToken, context, recordId, imagePath, confirmFirst = false, infoOnly = false } = {}) {
   if (!(file instanceof Blob)) throw new Error(language === 'bn' ? 'প্রেসক্রিপশন ফাইল পাওয়া যায়নি।' : 'No prescription file was provided.')
   const data = await readFileAsBase64(file)
-  return postToAiGateway('/api/rx/extract', { name: file.name, mimeType: file.type, data, context, recordId, imagePath, confirmFirst }, { accessToken })
+  return postToAiGateway('/api/rx/extract', { name: file.name, mimeType: file.type, data, context, recordId, imagePath, confirmFirst, infoOnly }, { accessToken })
 }
 
 /** Confirmation step: local + online (RxNorm / openFDA) suggestions for an edited name (no AI call). */
@@ -127,8 +127,13 @@ export async function suggestMedicineName(name, { accessToken } = {}) {
 }
 
 /** Confirmation step: the corrected medicine names → withdrawal audit + log (no AI call). */
-export async function confirmPrescriptionMedicines({ medicines, context, transcription, fileName, recordId, imagePath }, { accessToken } = {}) {
-  return postToAiGateway('/api/rx/confirm', { medicines, context, transcription, fileName, recordId, imagePath }, { accessToken })
+export async function confirmPrescriptionMedicines({ medicines, context, transcription, fileName, recordId, imagePath, infoOnly = false }, { accessToken } = {}) {
+  return postToAiGateway('/api/rx/confirm', { medicines, context, transcription, fileName, recordId, imagePath, infoOnly }, { accessToken })
+}
+
+/** After a check for treatment: was the medicine given, for how many days, to how many birds. */
+export async function saveMedicineUse(use, { accessToken } = {}) {
+  return postToAiGateway('/api/rx/use', use, { accessToken })
 }
 
 /** Manual drug search: one brand or generic name → deterministic match + withdrawal audit. */

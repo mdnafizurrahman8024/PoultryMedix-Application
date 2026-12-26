@@ -372,11 +372,13 @@ export function savePrescriptionLog({
   lockedAt = '',
   digitalSignature = '',
   signatureDigest = '',
+  purpose = '',
 }) {
   return saveClinicalLog({
     id: id || crypto.randomUUID(),
     type: 'prescription',
     source,
+    purpose,
     roomId: roomId || roomCode || '',
     roomCode: roomCode || roomId || '',
     shedId: String(shedId || ''),
@@ -409,6 +411,13 @@ export function savePrescriptionLog({
     signatureDigest,
     syncedToCloud: false,
   })
+}
+
+/** "Was the medicine given?" for a scan kept on this device: { status, birds, medicines: [{ index, days }] }. */
+export function updatePrescriptionUse(id, use) {
+  const log = getClinicalLogs('prescription').find((item) => item.id === id)
+  if (!log || log.isImmutable) return null
+  return saveClinicalLog({ ...log, medicineUse: use })
 }
 
 /**

@@ -357,7 +357,7 @@ export default function RxContextSheet({ initial, onConfirm, onCancel, t, langua
   )
 }
 
-/** "Prescribed / used on flock" or "Just viewing info" for an antibiotic search. */
+/** "To treat birds" or "Just to learn", before every scan and antibiotic search. Only treatment is counted. */
 export function RxPurposePrompt({ onFlock, onInfo, onCancel, t }) {
   const dialogRef = useRef(null)
   useEffect(() => {

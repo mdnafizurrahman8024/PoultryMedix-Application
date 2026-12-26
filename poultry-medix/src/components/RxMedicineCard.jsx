@@ -1,4 +1,5 @@
 import { formatWithdrawalRow } from '../lib/rxAudit.js'
+import { rxCategoryKey } from '../lib/rxUse.js'
 import './FoldSection.css'
 
 const MATCH_KEYS = {
@@ -74,7 +75,7 @@ export default function RxMedicineCard({ drug, t, language }) {
           <p className="prescription-item-generic dark:text-gray-300">
             <strong>{t('rxGenericLabel')}:</strong>{' '}
             {generics.length ? generics.join(' + ') : t('rxGenericUnknown')}
-            {drug.match?.category && <span className="rx-category"> · {drug.match.category}</span>}
+            {rxCategoryKey(drug.match?.category) && <span className="rx-category"> · {t(rxCategoryKey(drug.match.category))}</span>}
           </p>
           {drug.match?.companies?.length > 0 && (
             <p className="rx-companies dark:text-gray-400">{drug.match.companies.slice(0, 3).join(', ')}</p>

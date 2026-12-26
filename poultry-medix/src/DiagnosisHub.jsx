@@ -4,7 +4,7 @@ import { AlertTriangle, Info, MapPin, Stethoscope } from 'lucide-react'
 import { supabase } from './lib/supabase.js'
 import { runSmartDiagnosisPipeline, runOfflineDiagnosis, scanPrescription, confirmPrescriptionMedicines, searchMedicineWithdrawal } from './lib/ai.js'
 import { auditMedicineOffline, autocompleteMedicinesOffline, classifyMedicineOffline } from './lib/knowledgeBase.js'
-import { saveDiagnosisLog, savePrescriptionLog } from './lib/clinicalLogsStore.js'
+import { saveDiagnosisLog, savePrescriptionLog, updatePrescriptionUse } from './lib/clinicalLogsStore.js'
 import { recordActivity } from './lib/activityStore.js'
 import { isLocalDevGuestAllowed, requestSignIn } from './lib/devAccess.js'
 import { getSheds, POULTRYMEDIX_SHEDS_UPDATED_EVENT } from './lib/shedManager.js'
@@ -32,6 +32,7 @@ import { isRxContextComplete, isRxContextReusable, loadRxContext, rxLocationLabe
 import RxMedicineCard from './components/RxMedicineCard.jsx'
 import RxConfirmStep from './components/RxConfirmStep.jsx'
 import RxSafeDates from './components/RxSafeDates.jsx'
+import RxUseCard from './components/RxUseCard.jsx'
 import FoldSection from './components/FoldSection.jsx'
 import './components/RxScanLayout.css'
 import DxResultPanel, { DxImageRejection, DxStages } from './components/DxResultPanel.jsx'
@@ -244,7 +245,13 @@ export default function DiagnosisHub({
       databaseSaved,
     }, recordId)
 
+    if (result.infoOnly) {
+      // Looked up to learn: kept in the user's own history, never counted as medicine use.
+      setSaveMessage(t('rxInfoOnlyNote'))
+      return
+    }
     savePrescriptionLog({
+      purpose: 'treatment',
       id: recordId,
       source: 'image_scan',
       fileName: file.name,
@@ -347,7 +354,7 @@ export default function DiagnosisHub({
       const response = await searchMedicineWithdrawal(query, flockUse
         ? { context: toRxContextPayload(context, language) }
         : { infoOnly: true, context: { platform: 'web', appLanguage: language === 'bn' ? 'bn' : 'en' } })
-      setDrugSearchResult(response.result)
+      setDrugSearchResult({ ...response.result, recordId: response.recordId || null })
       if (flockUse) recordDrugCheck(query, response.result)
     } catch (searchError) {
       // No connection, or an older server without info-only lookups: the same verified offline
@@ -389,9 +396,19 @@ export default function DiagnosisHub({
 
   function startPrescriptionAnalysis(file) {
     if (!file) return
-    if (isRxContextReusable(rxContext)) runPrescriptionAnalysis(file, rxContext)
-    else setRxSheet({ purpose: 'scan', file })
+    setRxPurpose({ file })
   }
+
+  /** Treatment: the flock form, then the scan. Just to learn: scan at once, nothing is counted. */
+  function chooseScanPurpose(file, treatment) {
+    setRxPurpose(null)
+    if (!treatment) return runPrescriptionAnalysis(file, null)
+    if (isRxContextReusable(rxContext)) return runPrescriptionAnalysis(file, rxContext)
+    setRxSheet({ purpose: 'scan', file })
+  }
+
+  /** Context of a lookup made to learn: no flock details. */
+  const infoContext = () => ({ platform: 'web', appLanguage: language === 'bn' ? 'bn' : 'en' })
 
   function removePrescription() {
     if (prescriptionPreview) {
@@ -406,9 +423,11 @@ export default function DiagnosisHub({
     if (prescriptionCameraInput.current) prescriptionCameraInput.current.value = ''
   }
 
-  async function runPrescriptionAnalysis(file = prescription, context = rxContext) {
+  /** context: the flock details for treatment, or null for a lookup made to learn. */
+  async function runPrescriptionAnalysis(file, context) {
     if (!file) return
-    if (!isRxContextComplete(context)) {
+    const infoOnly = !context
+    if (!infoOnly && !isRxContextComplete(context)) {
       setRxSheet({ purpose: 'scan', file })
       return
     }
@@ -418,11 +437,11 @@ export default function DiagnosisHub({
     const recordId = crypto.randomUUID()
     let storagePath = null
     try {
-      storagePath = await uploadPrescriptionImage(file, recordId)
+      if (!infoOnly) storagePath = await uploadPrescriptionImage(file, recordId)
       // Step 1: read the prescription; the user confirms the names before anything is audited.
-      const result = await scanPrescription(file, language, { context: toRxContextPayload(context, language), confirmFirst: true })
+      const result = await scanPrescription(file, language, { context: infoOnly ? infoContext() : toRxContextPayload(context, language), confirmFirst: true, infoOnly })
       if (result.stage === 'confirm') {
-        setRxDraft({ ...result, recordId, storagePath, file })
+        setRxDraft({ ...result, recordId, storagePath, file, infoOnly })
       } else {
         // No medicine could be read: nothing to confirm.
         if (storagePath) await supabase.storage.from('clinical-submissions').remove([storagePath]).catch(() => {})
@@ -441,12 +460,13 @@ export default function DiagnosisHub({
     if (!rxDraft) return
     setRxConfirming(true)
     setPrescriptionError('')
-    const { recordId, file } = rxDraft
+    const { recordId, file, infoOnly } = rxDraft
     let { storagePath } = rxDraft
     try {
       const result = await confirmPrescriptionMedicines({
         medicines: lines.map(({ name, strength, ocrName, legibility, aiGenerics, suggestedName, suggestedGenerics }) => ({ name: name.trim(), strength, ocrName, legibility, aiGenerics, suggestedName, suggestedGenerics })),
-        context: toRxContextPayload(rxContext, language),
+        context: infoOnly ? infoContext() : toRxContextPayload(rxContext, language),
+        infoOnly,
         transcription: rxDraft.transcription,
         fileName: rxDraft.fileName,
         recordId,
@@ -457,8 +477,8 @@ export default function DiagnosisHub({
         storagePath = null
       }
       setRxDraft(null)
-      setPrescriptionResult(result)
-      await savePrescriptionAnalysis(file, result, recordId, storagePath)
+      setPrescriptionResult({ ...result, infoOnly, localId: recordId })
+      await savePrescriptionAnalysis(file, { ...result, infoOnly }, recordId, storagePath)
     } catch (confirmError) {
       setPrescriptionError(confirmError?.message || t('rxSearchFailed'))
     } finally {
@@ -1345,14 +1365,16 @@ export default function DiagnosisHub({
               ) : (
                 <>
                   <RxMedicineCard drug={drugSearchResult} t={t} language={language} />
-                  {drugInfoOnly && drugSearchResult.antimicrobials?.length > 0 && (
-                    <p className="rx-info-note">
-                      <span>{t('rxInfoOnlyNote')}</span>
-                      <button type="button" className="rx-sheet-link" onClick={() => chooseSearchPurpose(drugSearchResult.inputName || drugQuery, true)}>{t('rxPurposeFlock')}</button>
-                    </p>
-                  )}
                   <RxSafeDates medicines={[drugSearchResult]} productionType={drugInfoOnly ? '' : rxContext.productionType} t={t} language={language} />
                 </>
+              )}
+              {drugInfoOnly ? (
+                <p className="rx-info-note">
+                  <span>{t('rxInfoOnlyNote')}</span>
+                  <button type="button" className="rx-sheet-link" onClick={() => chooseSearchPurpose(drugSearchResult.inputName || drugQuery, true)}>{t('rxPurposeFlock')}</button>
+                </p>
+              ) : (
+                <RxUseCard key={drugSearchResult.recordId || drugSearchResult.inputName} medicines={[drugSearchResult]} recordId={drugSearchResult.recordId} t={t} />
               )}
             </div>
           </div>
@@ -1434,7 +1456,10 @@ export default function DiagnosisHub({
                 <RxMedicineCard key={`${drug.inputName || drug.tradeName}-${index}`} drug={drug} t={t} language={language} />
               )))}
               {prescriptionResult.medicines?.some((drug) => drug.withdrawalStatus !== 'unknown_drug') && (
-                <RxSafeDates medicines={prescriptionResult.medicines.filter((drug) => drug.withdrawalStatus !== 'unknown_drug')} productionType={rxContext.productionType} t={t} language={language} />
+                <RxSafeDates medicines={prescriptionResult.medicines.filter((drug) => drug.withdrawalStatus !== 'unknown_drug')} productionType={prescriptionResult.infoOnly ? '' : rxContext.productionType} t={t} language={language} />
+              )}
+              {prescriptionResult.medicines?.length > 0 && !prescriptionResult.infoOnly && (
+                <RxUseCard key={prescriptionResult.localId} medicines={prescriptionResult.medicines} recordId={prescriptionResult.recordId} t={t} onAnswer={(use) => updatePrescriptionUse(prescriptionResult.localId, use)} />
               )}
             </div>
 
@@ -1460,8 +1485,8 @@ export default function DiagnosisHub({
         {rxPurpose && (
           <RxPurposePrompt
             t={t}
-            onFlock={() => chooseSearchPurpose(rxPurpose.query, true)}
-            onInfo={() => chooseSearchPurpose(rxPurpose.query, false)}
+            onFlock={() => (rxPurpose.file ? chooseScanPurpose(rxPurpose.file, true) : chooseSearchPurpose(rxPurpose.query, true))}
+            onInfo={() => (rxPurpose.file ? chooseScanPurpose(rxPurpose.file, false) : chooseSearchPurpose(rxPurpose.query, false))}
             onCancel={cancelRxPurpose}
           />
         )}

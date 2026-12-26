@@ -12,7 +12,11 @@
  *   3. Free official online references (DailyMed / US-FDA labels, PubMed) — badge "Pending Vet Verification"
  *   4. "No confirmed withdrawal period found"
  * Tiers 2–4 also queue the drug in withdrawal_lookup_queue for veterinary review (background).
- * Every scan / search is logged to prescription_analysis_logs with the flock context (signed-in users).
+ *   POST /api/rx/use         after a check for treatment: given or not, days, birds
+ *
+ * Only a check the user made to treat birds (context.purpose = 'treatment') counts in research. With
+ * infoOnly ('just to learn') no flock context is needed and nothing is logged. Clients from before the
+ * question send no purpose: their rows are kept for the user but not counted.
  */
 import {
   LOCATION_SOURCES,
@@ -27,6 +31,8 @@ import {
 } from '../src/lib/rxAudit.js'
 import { bannedInBangladesh, findOnlineWithdrawalReferences, ONLINE_REFERENCE_BADGE } from './withdrawalFallback.js'
 import { findOnlineNameSuggestions } from './onlineNameLookup.js'
+import { randomUUID } from 'node:crypto'
+import { parseRxUse } from '../src/lib/rxUse.js'
 
 const STATUS_RANK = ['banned_bd', 'unknown_drug', 'not_found', 'online_reference', 'document_evidence', 'kb_bd', 'not_antimicrobial']
 
@@ -60,6 +66,7 @@ export function parseRxContext(raw, { required = true } = {}) {
       prescribedBy,
       productionType,
       species: productionType ? speciesFor(productionType) : null,
+      purpose: input.purpose === 'treatment' ? 'treatment' : null,
       targetDisease: targetDisease || null,
       platform: ['web', 'android'].includes(input.platform) ? input.platform : null,
       appLanguage: input.appLanguage === 'bn' ? 'bn' : 'en',
@@ -292,19 +299,19 @@ export function registerRxRoutes(app, deps) {
 
   const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
-  /** The single writer of prescription_analysis_logs. Returns whether a row was saved. */
+  /** The single writer of prescription_analysis_logs. Returns the id of the saved row, or null. */
   async function logAnalysis(request, context, { requestSource, fileName = null, transcription = '', searchQuery = null, medicines }) {
-    if (!request.authorizationHeader || !request.userId || request.isDevGuest) return false
+    if (!request.authorizationHeader || !request.userId || request.isDevGuest) return null
     const generics = [...new Set(medicines.flatMap((item) => item.antimicrobials.map((am) => am.genericName)))]
     // The client may pass its own record id (so device history and the database row match) and the
     // storage path of the image it already uploaded; the path must sit in the caller's own folder.
-    const recordId = typeof request.body?.recordId === 'string' && UUID_PATTERN.test(request.body.recordId) ? request.body.recordId : undefined
+    const recordId = typeof request.body?.recordId === 'string' && UUID_PATTERN.test(request.body.recordId) ? request.body.recordId : randomUUID()
     const imagePath = typeof request.body?.imagePath === 'string'
       && request.body.imagePath.startsWith(`${request.userId}/prescription-scans/`)
       && !request.body.imagePath.includes('..')
       && request.body.imagePath.length <= 400 ? request.body.imagePath : null
-    return supabaseInsert('prescription_analysis_logs', {
-      ...(recordId ? { id: recordId } : {}),
+    const row = {
+      id: recordId,
       image_path: imagePath,
       user_id: request.userId,
       request_source: requestSource,
@@ -316,6 +323,8 @@ export function registerRxRoutes(app, deps) {
         match: item.match.method,
         generics: item.genericNames,
         status: item.withdrawalStatus,
+        category: item.match.category || (item.antimicrobials.length ? (/anticoccidial/i.test(item.antimicrobials[0].drugClass || '') ? 'anticoccidial' : 'antibiotic') : null),
+        antimicrobial: Boolean(item.isAntimicrobial),
         alerts: item.alerts.map((a) => a.code),
       })),
       sources: [...new Map(medicines.flatMap((item) => item.sources).map((source) => [source.label, { label: source.label, url: source.url || null, provider: source.provider }])).values()],
@@ -338,17 +347,27 @@ export function registerRxRoutes(app, deps) {
       banned_drug_detected: medicines.some((item) => item.withdrawalStatus === 'banned_bd'),
       withdrawal_statuses: [...new Set(medicines.map((item) => item.withdrawalStatus))],
       alerts: [...new Set(medicines.flatMap((item) => item.alerts.map((a) => a.code)))],
-    }, request.authorizationHeader).then(() => true).catch((error) => {
+    }
+    try {
+      try {
+        await supabaseInsert('prescription_analysis_logs', context.purpose ? { ...row, purpose: context.purpose } : row, request.authorizationHeader)
+      } catch (error) {
+        // The database does not have the purpose column yet: keep the user's record without it.
+        if (!context.purpose || !/purpose/.test(error.message)) throw error
+        await supabaseInsert('prescription_analysis_logs', row, request.authorizationHeader)
+      }
+      return recordId
+    } catch (error) {
       console.warn('[rx] Analysis log insert failed.', error.message)
-      return false
-    })
+      return null
+    }
   }
 
   // -------------------------------------------------------------------------------------------
   // Prescription OCR
   // -------------------------------------------------------------------------------------------
   async function extractHandler(request, response, { contextRequired }) {
-    const parsed = parseRxContext(request.body?.context, { required: contextRequired })
+    const parsed = parseRxContext(request.body?.context, { required: contextRequired && request.body?.infoOnly !== true })
     if (!parsed.ok) return response.status(400).json({ error: parsed.error, code: 'context_required' })
     const { context } = parsed
     const { name, mimeType } = request.body || {}
@@ -432,9 +451,12 @@ export function registerRxRoutes(app, deps) {
       const result = await auditMedicineName(request, line, context, 'prescription_scan', index, aiGenericsByName.get(line.name.toLowerCase()) || [])
       medicines.push(line.ocrName ? { ...result, ocrName: line.ocrName } : result)
     }
-    const saved = await logAnalysis(request, context, { requestSource: 'image_scan', fileName, transcription, medicines })
+    const infoOnly = request.body?.infoOnly === true
+    const recordId = infoOnly ? null : await logAnalysis(request, context, { requestSource: 'image_scan', fileName, transcription, medicines })
     return response.json({
-      saved,
+      saved: Boolean(recordId),
+      recordId,
+      infoOnly,
       fileName,
       transcription,
       context: { prescribedBy: context.prescribedBy, productionType: context.productionType, targetDisease: context.targetDisease },
@@ -465,7 +487,7 @@ export function registerRxRoutes(app, deps) {
   // Confirmed names from the confirmation screen → audit + log. No AI call, so no AI quota.
   app.post('/api/rx/confirm', requireSignedInUser, async (request, response, next) => {
     try {
-      const parsed = parseRxContext(request.body?.context, { required: true })
+      const parsed = parseRxContext(request.body?.context, { required: request.body?.infoOnly !== true })
       if (!parsed.ok) return response.status(400).json({ error: parsed.error, code: 'context_required' })
       const submitted = Array.isArray(request.body?.medicines) ? request.body.medicines : []
       const lines = submitted
@@ -506,6 +528,29 @@ export function registerRxRoutes(app, deps) {
     }
   })
 
+  // Was the medicine given? Saved on the user's own treatment record. No AI call, so no AI quota.
+  app.post('/api/rx/use', requireSignedInUser, async (request, response, next) => {
+    try {
+      const recordId = request.body?.recordId
+      const use = parseRxUse(request.body)
+      if (!use) return response.status(400).json({ error: 'Check the number of days and birds.' })
+      if (request.isDevGuest || !request.authorizationHeader || !supabaseUrl || !UUID_PATTERN.test(String(recordId || ''))) return response.json({ saved: false })
+      const reply = await fetch(`${supabaseUrl}/rest/v1/rpc/rx_record_use`, {
+        method: 'POST',
+        headers: { apikey: supabaseAnonKey, authorization: request.authorizationHeader, 'content-type': 'application/json' },
+        body: JSON.stringify({ p_record: recordId, p_status: use.status, p_birds: use.birds, p_medicines: use.medicines }),
+        signal: AbortSignal.timeout(8000),
+      })
+      if (!reply.ok) {
+        console.warn('[rx] Medicine use was not saved.', reply.status, (await reply.text()).slice(0, 200))
+        return response.json({ saved: false })
+      }
+      return response.json({ saved: (await reply.json()) === true })
+    } catch (error) {
+      return next(error)
+    }
+  })
+
   // -------------------------------------------------------------------------------------------
   // Manual drug search
   // -------------------------------------------------------------------------------------------
@@ -520,8 +565,8 @@ export function registerRxRoutes(app, deps) {
       if (!parsed.ok) return response.status(400).json({ error: parsed.error, code: 'context_required' })
       const { index, source: kbSource } = await getKnowledgeBase()
       const result = await auditMedicineName(request, { name: query }, parsed.context, 'manual_search', index, [])
-      const saved = infoOnly ? false : await logAnalysis(request, parsed.context, { requestSource: 'manual_search', searchQuery: query, medicines: [result] })
-      return response.json({ saved, infoOnly, query, knowledgeBase: kbSource, result })
+      const recordId = infoOnly ? null : await logAnalysis(request, parsed.context, { requestSource: 'manual_search', searchQuery: query, medicines: [result] })
+      return response.json({ saved: Boolean(recordId), recordId, infoOnly, query, knowledgeBase: kbSource, result })
     } catch (error) {
       return next(error)
     }
