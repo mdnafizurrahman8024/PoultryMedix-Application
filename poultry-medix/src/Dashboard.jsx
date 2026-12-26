@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Brain, CalendarCheck, Calculator, Camera, ChevronDown, ChevronLeft, ClipboardList, DraftingCompass, ExternalLink, FilePen, FlaskConical, Flame, Globe, GraduationCap, HeartHandshake, Megaphone, Menu, Trophy, UserRoundPen, Microscope, Pill, ScanLine, Share2, ShieldAlert, Syringe, Users, Warehouse, X } from 'lucide-react'
 import ToolGrid from './components/ToolGrid.jsx'
 import { HOME_TOOL_TARGETS, TOOL_PILLS, TOOL_TITLES, getActiveFooterIndex, getFooterTabs, getHomeToolOrder, getRoleViews, showsHeaderVetCircle, showsMenuHistory } from './lib/homeTools.js'
@@ -86,10 +86,14 @@ import PublicCreditForm from './veterinary/PublicCreditForm.jsx'
 import { OPEN_PUBLIC_CREDIT_EVENT } from './lib/contributorCreditStore.js'
 import AuthRoleFields from './components/AuthRoleFields.jsx'
 import { PraniFooter, PraniSettings, VerifyChip } from './components/PraniMedixBrand.jsx'
-import { praniMail, verifyProofMissing, verifyStateOf } from './lib/praniMedix.js'
+import { AccountReviewsPanel, AccountRolesPanel } from './components/AccountRoles.jsx'
+import { devAccountRoles, serverAccountRoles } from './lib/accountRoles.js'
+import { profileFormFrom } from './lib/profileForm.js'
+import { verifyProofMissing, verifyStateOf } from './lib/praniMedix.js'
 import {
   fetchVerifiedSupervisors,
   resolveProfileAvatarDisplayUrl,
+  fetchAuthenticatedProfile,
   saveEditedProfile,
 } from './lib/roleAccessControl.js'
 import { getProfileCoordinates, resolveAdminCentroid } from './lib/geoLocation.js'
@@ -130,7 +134,7 @@ const TOOL_ICONS = {
 
 function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) {
   const { t, language, setLanguage } = useLanguage()
-  const { role, setRole, profile, updateAuthenticatedProfile, canSwitchDevRole, isDevGuest, isGuestPreview } = useUser()
+  const { role, setRole, profile, updateAuthenticatedProfile, applyAuthenticatedProfile, canSwitchDevRole, isDevGuest, isGuestPreview } = useUser()
   const [signInPromptOpen, setSignInPromptOpen] = useState(false)
 
   // Guest Preview: any clinical / AI / prescription action dispatches SIGN_IN_REQUIRED_EVENT.
@@ -185,11 +189,24 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
   const [postGovtNoticeOpen, setPostGovtNoticeOpen] = useState(false)
   const [isSupabaseAdmin, setIsSupabaseAdmin] = useState(false)
 
-  // Settings opens on its list; the profile form is one step in (same as the phone).
-  const [settingsProfileOpen, setSettingsProfileOpen] = useState(false)
+  // Settings opens on its list; the profile form, "My roles" and the administrator's account checks
+  // are one step in (same as the phone).
+  const [settingsPage, setSettingsPage] = useState('')
+  const canUseRoles = isDevGuest || (!isGuestPreview && Boolean(profile?.id))
+  const accountRoles = useMemo(() => (isDevGuest
+    ? devAccountRoles({ role, setRole })
+    : serverAccountRoles(supabase, { userId: profile?.id || '', fullName: profile?.full_name || '' })), [isDevGuest, role, setRole, profile?.id, profile?.full_name])
+  // null: not an administrator; otherwise the number of accounts waiting.
+  const [reviewsWaiting, setReviewsWaiting] = useState(null)
+  const refreshReviewsWaiting = useCallback(async () => {
+    if (!canUseRoles || !await accountRoles.isReviewer()) return null
+    const res = await accountRoles.reviews('pending')
+    return res.ok ? res.rows.length : 0
+  }, [accountRoles, canUseRoles])
 
   function openSettingsModal() {
-    setSettingsProfileOpen(false)
+    setSettingsPage('')
+    refreshReviewsWaiting().then(setReviewsWaiting)
     setProfileAction('')
     setUloModalOpen(false)
     setSettingsMessage('')
@@ -278,46 +295,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
   const [profileSaving, setProfileSaving] = useState(false)
   const [supSearchQuery, setSupSearchQuery] = useState('')
   const [supSearchState, setSupSearchState] = useState({ queryKey: '', supervisors: [] })
-  const [profileForm, setProfileForm] = useState(() => ({
-    fullName: profile?.full_name || initialName || '',
-    backupEmail: profile?.backup_email || '',
-    phone: profile?.phone || '',
-    preferredLanguage: profile?.preferred_language || language || 'en',
-    district: profile?.district || '',
-    upazila: profile?.upazila || '',
-    unionName: profile?.union_name || '',
-    // admin_centroid rows are derived from District/Upazila, so they are not shown as a pin
-    latitude: profile?.location_source && profile.location_source !== 'admin_centroid' ? (profile?.latitude ?? null) : null,
-    longitude: profile?.location_source && profile.location_source !== 'admin_centroid' ? (profile?.longitude ?? null) : null,
-    locationSource: profile?.location_source && profile.location_source !== 'admin_centroid' ? profile.location_source : '',
-    preciseLocationConsent: Boolean(profile?.precise_location_consent),
-    farmType: profile?.farm_type || '',
-    farmName: profile?.farm_name || '',
-    approxFlockSize: profile?.approx_flock_size != null ? String(profile.approx_flock_size) : '',
-    shedType: profile?.shed_type || '',
-    universityName: profile?.university_name || '',
-    studentId: profile?.student_id || '',
-    academicYearSemester: profile?.academic_year_semester || '',
-    clinicalInterestTags: Array.isArray(profile?.clinical_interest_tags) ? profile.clinical_interest_tags : [],
-    internId: profile?.intern_id || '',
-    supervisorId: profile?.supervisor_id || '',
-    manualSupervisor: Boolean(profile?.manual_supervisor),
-    manualSupervisorName: profile?.manual_supervisor_name || '',
-    manualSupervisorDesignationOrg: profile?.manual_supervisor_designation_org || '',
-    manualSupervisorBvcNo: profile?.manual_supervisor_bvc_no || '',
-    manualSupervisorContact: profile?.manual_supervisor_contact || '',
-    internPlacementLocation: profile?.intern_placement_location || '',
-    bvcRegNo: profile?.bvc_reg_no || '',
-    academicDegrees: profile?.academic_degrees || '',
-    designation: profile?.designation || '',
-    clinicDetails: profile?.clinic_details || '',
-    consultationFeeBdt: profile?.consultation_fee_bdt ?? 500,
-    consultationScheduleNote: profile?.consultation_schedule_note || '',
-    clinicPhonePublic: Boolean(profile?.clinic_phone_public),
-    studentIdCardFile: null,
-    bvcCertificateFile: null,
-    digitalSignatureFile: null,
-  }))
+  const [profileForm, setProfileForm] = useState(() => profileFormFrom(profile, { fullName: initialName, language }))
   const [dailyTipsEnabled, setDailyTipsEnabled] = useState(() => localStorage.getItem('poultry-notify-tips') !== 'false')
   const [noticesEnabled, setNoticesEnabled] = useState(() => localStorage.getItem('poultry-notify-notices') !== 'false')
   const [feedback, setFeedback] = useState('')
@@ -1011,6 +989,17 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
     return () => { cancelled = true }
   }, [shouldLoadProfileSupervisors, supSearchQuery, supQueryKey])
 
+  // The database changed the role: read the profile again so the app and the form follow it.
+  async function applySwitchedRole() {
+    if (isDevGuest) return true
+    const row = await fetchAuthenticatedProfile(supabase, { id: profile?.id })
+    if (!row) return false
+    applyAuthenticatedProfile(row)
+    setProfileForm(profileFormFrom(row, { fullName: initialName, language }))
+    setProfileLocation(row.farm_location || [row.union_name, row.upazila, row.district].filter(Boolean).join(', '))
+    return true
+  }
+
   async function saveProfile() {
     setProfileSaving(true)
     setSettingsMessage('')
@@ -1163,6 +1152,15 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
     <div className="header-menu-setting">
       <span className="header-menu-setting-label"><Icon name="sun" size={16} />{t('themePreference')}</span>
       <ThemeToggle />
+    </div>
+  )
+
+  // Test builds only: every mode of the app in one tap, on Home.
+  const renderDevRoleBar = () => canSwitchDevRole && (
+    <div className="dev-role-bar" role="group" aria-label={t('switchDevelopmentRole')}>
+      {USER_ROLES.map((key) => (
+        <button key={key} type="button" data-dev-role={key} aria-pressed={role === key} onClick={() => setRole(key)}>{t(`pmRole_${key}`)}</button>
+      ))}
     </div>
   )
 
@@ -1561,9 +1559,10 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
 
       <div key={`content-${role}`} className="dashboard-content w-full min-w-0 max-w-full md:max-w-7xl mx-auto px-4 md:px-8 bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-white" style={isWideDesktop ? { width: 'min(calc(100% - 96px), 1280px)', maxWidth: '1280px', marginInline: 'auto', paddingInline: '32px' } : undefined}>
         {ENABLE_AI_DIAGNOSTIC && <AIChat />}
-        {(isDevGuest || isGuestPreview) && (
-          <div className={`guest-mode-banner${isDevGuest ? ' guest-mode-banner--dev' : ''}`} role="status">
-            <span>{isDevGuest ? t('devGuestBanner') : t('guestPreviewBanner')}</span>
+        {(isDevGuest || isGuestPreview || canSwitchDevRole) && (
+          <div className={`guest-mode-banner${canSwitchDevRole ? ' guest-mode-banner--dev' : ''}`}>
+            {(isDevGuest || isGuestPreview) && <span>{isDevGuest ? t('devGuestBanner') : t('guestPreviewBanner')}</span>}
+            {renderDevRoleBar()}
             {isGuestPreview && (
               <button type="button" className="guest-mode-banner__action" onClick={() => onRequestSignIn?.()}>
                 {t('guestSignInAction')}
@@ -1599,7 +1598,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
         <section className="dashboard-greeting">
           <div>
             <p className="dashboard-kicker">{t('dashboardEyebrow')}</p>
-            <h1>{t('hello')} {name.trim() || t('farmer')}</h1>
+            <h1>{t('hello')} {name.trim() || t(`pmRole_${role}`)}</h1>
           </div>
         </section>
 
@@ -1875,8 +1874,12 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
               <button className="icon-button modal-close" type="button" aria-label={t('close')} onClick={() => setSettingsOpen(false)}><Icon name="close" size={20} /></button>
             </div>
             <div className="settings-body">
-              {settingsProfileOpen ? <>
-              <button className="settings-back" type="button" onClick={() => setSettingsProfileOpen(false)}><Icon name="arrow" size={16} />{t('pmBack')}</button>
+              {settingsPage && <button className="settings-back" type="button" onClick={() => { setSettingsPage(''); refreshReviewsWaiting().then(setReviewsWaiting) }}><Icon name="arrow" size={16} />{t('pmBack')}</button>}
+              {settingsPage === 'roles' ? (
+                <AccountRolesPanel service={accountRoles} role={role} supabase={isDevGuest ? null : supabase} initialForm={profileForm} onSwitched={applySwitchedRole} />
+              ) : settingsPage === 'reviews' ? (
+                <AccountReviewsPanel service={accountRoles} />
+              ) : settingsPage === 'profile' ? <>
               <section className="settings-block dark:bg-gray-800 dark:text-gray-100 dark:border-gray-700">
                 <div className="settings-block-heading"><span className="settings-icon settings-logo-icon"><img src="/images/logo.png" alt="" /></span><div><h3>{t('profileSettings')}</h3><p>{t('profileDescription')}</p></div></div>
                 <div className="profile-photo-row">
@@ -1901,7 +1904,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
                     showBackupPhone={true}
                     showBackupEmail={true}
                     hideAvatarPicker={true}
-                    showVerifyNote={['pending', 'rejected'].includes(verifyStateOf(role, profile))}
+                    showVerifyNote={!isDevGuest && ['pending', 'rejected'].includes(verifyStateOf(role, profile))}
                     onPreferredLanguageChange={setLanguage}
                     t={t}
                   />
@@ -1915,12 +1918,12 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
                 <MyContributionsPanel />
               </section>
               </> : <>
-              <button className="settings-profile-card" type="button" data-settings="profile" onClick={() => { setSettingsMessage(''); setSettingsProfileOpen(true) }}>
+              <button className="settings-profile-card" type="button" data-settings="profile" onClick={() => { setSettingsMessage(''); setSettingsPage('profile') }}>
                 <span className="settings-profile-avatar">{avatar ? <img src={avatar} alt="" /> : <Icon name="user" size={24} />}</span>
                 <span>
                   <strong>{(!isDevGuest && !isGuestPreview && String(name || '').trim()) || t('pmProfile')}</strong>
                   <small>{isGuestPreview && !isDevGuest ? t('pmAccount') : `${t(`pmRole_${role}`)} · ${t('pmAccount')}`}</small>
-                  {(isDevGuest || !isGuestPreview) && <VerifyChip role={role} profile={profile} />}
+                  {(isDevGuest || !isGuestPreview) && <VerifyChip role={role} profile={isDevGuest ? { is_verified: true } : profile} />}
                   {!isDevGuest && !isGuestPreview && verifyProofMissing(role, profile) && <small>{t('pmProofMissing')}</small>}
                   {!isDevGuest && !isGuestPreview && verifyStateOf(role, profile) === 'rejected' && <small>{t('pmRejectedHelp')}</small>}
                 </span>
@@ -1928,12 +1931,17 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
               </button>
               {settingsMessage && <p className="settings-feedback" role="status">{settingsMessage}</p>}
 
-              {(isDevGuest || !isGuestPreview) && (
+              {canUseRoles && (
                 <section className="settings-group">
                   <div className="settings-list">
-                    <a className="settings-row" href={praniMail(t('pmRoleMail'), t('pmRoleMailBody', { role: t(`pmRole_${role}`) }))}>
-                      <Icon name="users" size={18} /><span>{t('pmRoleChange')}<small>{t('pmRoleChangeSub')}</small></span><Icon name="arrow" size={15} />
-                    </a>
+                    <button className="settings-row" type="button" data-settings="open-roles" onClick={() => setSettingsPage('roles')}>
+                      <Icon name="users" size={18} /><span>{t('arTitle')}<small>{t('arSub')}</small></span><Icon name="arrow" size={15} />
+                    </button>
+                    {reviewsWaiting !== null && (
+                      <button className="settings-row" type="button" data-settings="open-reviews" onClick={() => setSettingsPage('reviews')}>
+                        <Icon name="shield" size={18} /><span>{t('arReviewTitle')}<small>{reviewsWaiting > 0 ? t('arReviewWaiting', { count: reviewsWaiting.toLocaleString(language === 'bn' ? 'bn-BD' : 'en-GB') }) : t('arReviewSub')}</small></span><Icon name="arrow" size={15} />
+                      </button>
+                    )}
                   </div>
                 </section>
               )}

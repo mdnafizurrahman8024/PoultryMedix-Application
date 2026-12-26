@@ -74,6 +74,7 @@ function AuthApp() {
     role,
     profile,
     enterGuest,
+    resumeDevGuest,
     applyAuthenticatedProfile,
     clearAuthSession,
   } = useUser()
@@ -196,7 +197,7 @@ function AuthApp() {
         }
       } else if (mounted && !data.session) {
         setPendingOnboardingUser(null)
-        clearAuthSession()
+        if (!resumeDevGuest()) clearAuthSession()
       }
       if (mounted) setAuthInitializing(false)
     }).catch((error) => {
@@ -220,14 +221,14 @@ function AuthApp() {
       } else {
         isRecoveryModeRef.current = false
         setPendingOnboardingUser(null)
-        clearAuthSession()
+        if (event !== 'INITIAL_SESSION' || !resumeDevGuest()) clearAuthSession()
       }
     })
     return () => {
       mounted = false
       subscription.unsubscribe()
     }
-  }, [clearAuthSession, hydrateAuthenticatedSession])
+  }, [clearAuthSession, hydrateAuthenticatedSession, resumeDevGuest])
 
   const shouldLoadSupervisors = Boolean((isSignUp || pendingOnboardingUser) && selectedRole === 'INTERN_VET')
   const supervisorQueryKey = `${shouldLoadSupervisors}:${selectedRole}:${supervisorSearch}`

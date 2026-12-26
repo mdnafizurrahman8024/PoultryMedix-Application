@@ -7380,10 +7380,16 @@ html[data-theme="dark"] .pmx-care-tabs button.is-active {
 }
 
 .guest-mode-banner--dev {
+  margin-bottom: 16px;
   border-color: #f0d79a;
   background: #fff8e6;
   color: #5a4210;
 }
+
+.dev-role-bar { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: 8px; }
+.dev-role-bar button { min-height: 40px; padding: 0 14px; border: 1px solid #dcc27f; border-radius: 8px; background: #fffdf6; color: #5a4210; font: inherit; font-weight: 600; cursor: pointer; }
+.dev-role-bar button[aria-pressed="true"] { border-color: #166534; background: #166534; color: #fff; }
+.dev-role-bar button:focus-visible { outline: 2px solid #15803d; outline-offset: 2px; }
 
 .guest-mode-banner__action,
 .guest-signin-primary {
@@ -7442,6 +7448,8 @@ html[data-theme="dark"] .pmx-care-tabs button.is-active {
 
 .dark .guest-mode-banner { background: #16261a; border-color: #2c4a33; color: #d6ead9; }
 .dark .guest-mode-banner--dev { background: #2a2210; border-color: #5c4a1e; color: #f3e2b4; }
+.dark .dev-role-bar button { border-color: #5c4a1e; background: #1f1a0e; color: #f3e2b4; }
+.dark .dev-role-bar button[aria-pressed="true"] { border-color: #15803d; background: #15803d; color: #fff; }
 .dark .guest-signin-dialog { background: #1b2420; color: #e6efe8; }
 
 /* Prescription scan: DGDA ban, online-reference badge and jurisdiction tag */

@@ -1403,6 +1403,25 @@ html[data-theme="dark"] .pmx-upload-drop {
   margin-bottom: 10px;
 }
 
+/* The dashboard paints every input itself; inside .input-wrap the frame belongs to the wrapper. */
+#root .settings-modal .input-wrap :is(input, select) {
+  border: 0;
+  background-color: transparent;
+  box-shadow: none;
+}
+
+html[data-theme="dark"] #root .settings-modal .input-wrap :is(input, select) {
+  color: #e0e9df;
+}
+
+html[data-theme="dark"] #root .settings-modal .input-wrap option {
+  background: #1c2a20;
+}
+
+html[data-theme="dark"] .settings-modal .pmx-role-specific-title {
+  color: #86c497;
+}
+
 .pmx-rx-manual-sup-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

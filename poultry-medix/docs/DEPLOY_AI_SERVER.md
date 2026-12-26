@@ -14,7 +14,8 @@
 - A new version goes live only with **Manual Deploy** (automatic deploys are off).
 - Free plan: the server sleeps after 15 minutes without requests and needs about a minute to wake.
   The Android "Disease Check" screen wakes it when it opens. A paid plan does not sleep.
-- Online, every AI tool needs a real sign-in. Dev Guest works only with a server on your own PC.
+- Online, every AI tool needs a real sign-in. The one exception, before release only, is the phone test build
+  with a tester code (`PM_TESTER_CODE`, see `LOCAL_TEST_BYPASS.md`, "Testing without the PC").
 - `SUPABASE_SERVICE_ROLE_KEY` and the `MFS_*` values are **not** needed for the AI tools. Add them only when
   payments should run online (see `MFS_PAYMENTS.md`). Until then payments answer "not available".
 - If the Gemini key is restricted to certain IP addresses in Google Cloud, Render's requests are refused;

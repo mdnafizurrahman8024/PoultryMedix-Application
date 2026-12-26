@@ -31,7 +31,7 @@ function VerifyNote({ role, show, t }) {
   return show ? <p className={role === 'FARMER' ? 'pmx-farmer-open-note' : 'pmx-vet-pending-banner'} data-verify-note={role}>{t(`pmVerify_${role}`)}</p> : null
 }
 
-function OptionalFilePicker({ id, label, hint, file, onChange, accept = 'image/*,.pdf', t }) {
+function OptionalFilePicker({ id, label, hint, file, onChange, accept = 'image/*,.pdf', required = false, t }) {
   const [sizeError, setSizeError] = useState(false)
 
   function handleFilePick(event) {
@@ -56,7 +56,7 @@ function OptionalFilePicker({ id, label, hint, file, onChange, accept = 'image/*
         <label className="field-label field-label--spaced" htmlFor={id} style={{ margin: 0 }}>
           {label}
         </label>
-        <span className="pmx-optional-tag">{t('authOptionalBadge')}</span>
+        <span className="pmx-optional-tag">{t(required ? 'arRequired' : 'authOptionalBadge')}</span>
       </div>
       {hint && <p className="pmx-field-hint">{hint}</p>}
 
@@ -106,6 +106,8 @@ export default function AuthRoleFields({
   showBackupEmail = false,
   showVerifyNote = true,
   hideAvatarPicker = false,
+  // Asking for another role: name and area are already known, and the ID photo is needed at once.
+  roleOnly = false,
   onPreferredLanguageChange,
   t,
 }) {
@@ -281,6 +283,7 @@ export default function AuthRoleFields({
 
   return (
     <div className="pmx-role-fields-stack">
+      {!roleOnly && <>
       <div className="pmx-auth-field-group">
         <label className="field-label field-label--spaced" htmlFor="signup-fullname">{t('authFullName')}</label>
         <div className="input-wrap">
@@ -527,7 +530,9 @@ export default function AuthRoleFields({
         </div>
       </div>
 
-      {!hideAvatarPicker && (
+      </>}
+
+      {!hideAvatarPicker && !roleOnly && (
         <OptionalFilePicker
           id="signup-avatar-photo"
           label={t('authProfilePhotoLabel')}
@@ -698,6 +703,7 @@ export default function AuthRoleFields({
 
           <OptionalFilePicker
             id="signup-student-id-card"
+            required={roleOnly}
             label={t('authStudentIdCardLabel')}
             file={values.studentIdCardFile}
             onChange={(f) => onFileChange('studentIdCardFile', f)}
@@ -955,6 +961,7 @@ export default function AuthRoleFields({
 
           <OptionalFilePicker
             id="signup-intern-id-photo"
+            required={roleOnly}
             label={t('pmInternIdPhoto')}
             file={values.studentIdCardFile}
             onChange={(f) => onFileChange('studentIdCardFile', f)}
@@ -1094,20 +1101,21 @@ export default function AuthRoleFields({
           <div className="pmx-auth-row-2">
             <OptionalFilePicker
               id="signup-bvc-cert"
+              required={roleOnly}
               label={t('authBvcCertLabel')}
               file={values.bvcCertificateFile}
               onChange={(f) => onFileChange('bvcCertificateFile', f)}
               accept="image/*,.pdf"
               t={t}
             />
-            <OptionalFilePicker
+            {!roleOnly && <OptionalFilePicker
               id="signup-rx-sig"
               label={t('authDigitalSigLabel')}
               file={values.digitalSignatureFile}
               onChange={(f) => onFileChange('digitalSignatureFile', f)}
               accept="image/png,image/jpeg,image/webp"
               t={t}
-            />
+            />}
           </div>
         </div>
       )}

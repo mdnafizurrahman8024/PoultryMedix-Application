@@ -12,6 +12,7 @@ import { createModelChain } from './geminiChain.js'
 import fs from 'node:fs'
 import { createLocalTestBypass, registerLocalTestRoutes } from './localTestBypass.js'
 import { registerMfsBodyLimits, registerMfsRoutes } from './mfsRoutes.js'
+import { createTesterAccess, TESTER_DAILY_LIMIT } from './testerAccess.js'
 
 const serverDirectory = path.dirname(fileURLToPath(import.meta.url))
 const projectRoot = path.resolve(serverDirectory, '..')
@@ -23,6 +24,7 @@ dotenv.config({ path: path.join(serverDirectory, '.env') })
  * - The only process that holds GEMINI_API_KEY. The key is sent to Google in the x-goog-api-key
  *   header, never in a URL, and must never use a VITE_ prefix or a Flutter --dart-define.
  * - Every AI route requires a valid Supabase session (Authorization: Bearer <access token>).
+ *   Before release only, the phone test build may send a tester code instead (testerAccess.js).
  * - The AI access role comes from the caller's profiles row, not from the request body.
  * - Each user gets DAILY_AI_QUOTA requests per Bangladesh day (public.consume_ai_quota) plus a
  *   short burst limit, purely to stop bots and scripted abuse.
@@ -55,6 +57,7 @@ const allowedMimeTypes = new Set([
 ])
 const supportedUserRoles = new Set(['farmer', 'vet_student', 'registered_vet'])
 const dbRoleToAiRole = { farmer: 'farmer', vet_student: 'vet_student', intern_vet: 'registered_vet', reg_vet: 'registered_vet' }
+const testerAccess = createTesterAccess()
 const burstByUser = new Map()
 const fallbackDailyQuota = new Map()
 let quotaFallbackWarned = false
@@ -76,7 +79,7 @@ registerMfsBodyLimits(app)
 // read a large body into memory (the token itself is checked later, per route).
 const parseLargeJson = express.json({ limit: '22mb', strict: true })
 const parseSmallJson = express.json({ limit: '256kb', strict: true })
-app.use((request, response, next) => (isDevelopment || request.get('authorization') ? parseLargeJson : parseSmallJson)(request, response, next))
+app.use((request, response, next) => (isDevelopment || request.get('authorization') || testerAccess.allows(request) ? parseLargeJson : parseSmallJson)(request, response, next))
 registerPaymentRoutes(app)
 
 app.get('/api/health', (_request, response) => {
@@ -134,14 +137,14 @@ function consumeBurstAllowance(userId) {
   return true
 }
 
-function consumeFallbackDailyQuota(userId) {
+function consumeFallbackDailyQuota(userId, limit = DAILY_AI_QUOTA) {
   const day = new Date(Date.now() + 6 * 3_600_000).toISOString().slice(0, 10) // Asia/Dhaka (UTC+6)
   const key = `${userId}:${day}`
   const used = fallbackDailyQuota.get(key) || 0
   if (fallbackDailyQuota.size > 20_000) fallbackDailyQuota.clear()
-  if (used >= DAILY_AI_QUOTA) return { allowed: false, used, limit: DAILY_AI_QUOTA }
+  if (used >= limit) return { allowed: false, used, limit }
   fallbackDailyQuota.set(key, used + 1)
-  return { allowed: true, used: used + 1, limit: DAILY_AI_QUOTA }
+  return { allowed: true, used: used + 1, limit }
 }
 
 async function consumeDailyQuota(userId, token, endpoint) {
@@ -186,12 +189,15 @@ async function authenticateUser(request, response, next, countQuota, burstScope 
   if (!supabaseUrl || !supabaseAnonKey) {
     return response.status(503).json({ error: 'The AI service is not configured on this server.' })
   }
-  if (!token && isLocalDevGuestRequest(request)) {
-    const guestId = `dev-guest:${String(request.socket?.remoteAddress || 'local')}`
+  const localGuest = !token && isLocalDevGuestRequest(request)
+  // The tester code never opens the payment routes.
+  const onlineTester = !token && !localGuest && burstScope === '' && testerAccess.allows(request)
+  if (localGuest || onlineTester) {
+    const guestId = onlineTester ? 'online-tester' : `dev-guest:${String(request.socket?.remoteAddress || 'local')}`
     if (!consumeBurstAllowance(burstScope + guestId)) {
       return response.status(429).json({ error: 'Please wait a minute before making another AI request.', code: 'burst_limited' })
     }
-    const quota = countQuota ? consumeFallbackDailyQuota(guestId) : { allowed: true }
+    const quota = countQuota ? consumeFallbackDailyQuota(guestId, onlineTester ? TESTER_DAILY_LIMIT : DAILY_AI_QUOTA) : { allowed: true }
     if (!quota.allowed) {
       return response.status(429).json({ error: `Daily AI limit reached (${quota.limit} requests).`, code: 'daily_quota', limit: quota.limit })
     }
@@ -200,6 +206,9 @@ async function authenticateUser(request, response, next, countQuota, burstScope 
     request.aiRole = supportedUserRoles.has(request.body?.userRole) ? request.body.userRole : 'farmer'
     request.isDevGuest = true
     return next()
+  }
+  if (!token && testerAccess.asked(request)) {
+    return response.status(401).json({ error: 'The test code does not match this server, or its last day has passed.', code: 'tester_code' })
   }
   if (!token) return response.status(401).json({ error: 'Sign in to use the AI tools.', code: 'auth_required' })
   try {
@@ -720,5 +729,6 @@ app.listen(port, () => {
   if (!geminiKey) console.warn('GEMINI_API_KEY is not set; AI routes will return 503.')
   if (isDevelopment) console.log('Development mode: login-free dev-guest AI access is enabled for localhost / private LAN clients only.')
   console.log(`MFS payments: ${mfsPayments.config.methods.length} method(s) configured, auto-verify ${mfsPayments.config.autoVerify ? 'on' : 'off (set MFS_WEBHOOK_SECRET and SUPABASE_SERVICE_ROLE_KEY)'}.`)
+  if (testerAccess.active()) console.warn(`ONLINE TEST ACCESS is ON until ${testerAccess.lastDay} (PM_TESTER_CODE): the phone test build can use the AI tools without signing in, ${TESTER_DAILY_LIMIT} requests a day in all. Delete the setting before release.`)
   if (localTestBypass.enabled) console.warn('TEMPORARY LOCAL-TEST BYPASS is ON: Dev Guests can mark cases reported and file data requests without signing in (rows flagged is_local_test), and try MFS payments (server memory only). Set PM_LOCAL_TEST_BYPASS=off to disable; see docs/LOCAL_TEST_BYPASS.md.')
 })

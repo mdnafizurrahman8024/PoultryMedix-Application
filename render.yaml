@@ -27,3 +27,5 @@ services:
         sync: false
       - key: SUPABASE_ANON_KEY
         sync: false
+      - key: PM_TESTER_CODE # before release only; docs/LOCAL_TEST_BYPASS.md, "Testing without the PC"
+        sync: false

@@ -11,6 +11,8 @@ without signing in, as a **Dev Guest** ("Continue as Guest (Dev Mode)"):
 | Smart Diagnosis → **Mark as reported** (ULO / DLS 16358) | The local gateway saves the result as a test log and returns its id; marking it as reported goes through `/api/local-test/dx-escalate`. |
 | **Request research data** (submit, *My requests*, withdraw) | The form shows a yellow "Local test mode" notice and goes through `/api/local-test/data-requests/*`. |
 | **MFS / bank payments** (consultation fee, paid course) | Dev Guest payments live in the gateway's memory only (nothing is written to `telemedicine_payments` or `verified_mfs_inbox`) and are gone when the server restarts. "Dev: simulate payment SMS" posts a test SMS to `/api/local-test/mfs-sms`, which goes through the same parser and matching as the real SMS webhook (see `docs/MFS_PAYMENTS.md`). |
+| **Every mode in one tap** | Home shows a bar with the four roles (farmer, vet student, intern vet, registered vet), on the web and on the phone. No photo, no approval and no warning. *Settings → My roles* also starts with all four approved. |
+| **The real "ask for a role" path** | Withdraw a role under *Settings → Account checks → Approved*; *My roles* then shows the request form, the waiting state and the refusal reason. Nothing is sent to the server. |
 | Team script `node scripts/data_access_requests.mjs list` | Always worked without app sign-in (it uses the server key from `.env`); test requests are tagged `[LOCAL TEST]`. |
 
 ## When it is active
@@ -77,6 +79,21 @@ The Android test files are `test/live/local_test_bypass_live_test.dart` (app cod
 no device; skipped unless `--dart-define=API_BASE_URL=…` is given) and
 `integration_test/local_test_bypass_device_test.dart` (the real app on a phone).
 
+## Testing without the PC (phone + online server)
+
+The phone test build can use the online AI server, so no USB cable and no running PC are needed:
+
+1. `D:\A.Technical Skill\PoultryMedix android app\env.tester.json` (never in git) holds the server address and the
+   tester code `pmt-YYYYMMDD-<random>`. The date is the last day the code works.
+2. The same code is in Render → pranimedix-api → **Environment** as `PM_TESTER_CODE`.
+3. Build: `flutter build apk --profile --target-platform android-arm64 --dart-define-from-file=env.json --dart-define-from-file=env.tester.json`
+
+What it opens: the AI and drug-lookup routes only, 100 AI requests a day for all testers together, 10 a minute. The
+daily count is kept in the server's memory, so it starts again when the free server has slept. Payments and data
+requests stay on the phone (pretend payments, `DevSandbox`), and "Mark as reported" is not recorded.
+A release build ignores the code even when it is given. Anyone who has the test APK can use up the daily limit, so do
+not hand it out.
+
 ## Clearing test data
 
 ```
@@ -125,6 +142,8 @@ After steps 1–3 the Dev Guest MFS payments are off too: `/api/local-test/mfs-s
 `/api/payments/verify-mfs` refuses Dev Guests (401), because both need the active local-test bypass. Real
 payments always need a signed-in user. There is no MFS test data to remove (it was only in server memory).
 
+**Online server:** delete `PM_TESTER_CODE` in Render → Environment, and delete `env.tester.json`.
+
 **4. Remove test data:**
 
 ```
@@ -157,6 +176,8 @@ The second part must print nothing (no bypass code in the production bundle).
 - Start the server with `npm run dev`: the line `TEMPORARY LOCAL-TEST BYPASS is ON` must **not** appear.
 - On Android, `flutter build apk --release --dart-define-from-file=env.json` (release builds never use
   the bypass or the Dev Guest sandbox because `kReleaseMode` is true).
+- The bar with the four roles is not on Home (`canSwitchDevRole` is false in a production web build and in a release APK).
+  From then on the server decides: a new role needs a photo and an approval (migration `202612300001`).
 - Open the app signed out: the request form shows "Sign in to request data", and "Mark as reported" shows
   no "recorded" note.
 

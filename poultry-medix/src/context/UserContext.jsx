@@ -6,6 +6,16 @@ import { supabase } from '../lib/supabase.js'
 import { setPointsSession } from '../lib/pointsStore.js'
 
 const roleStorageKey = 'poultry-medix-user-role'
+const devGuestKey = 'poultry-medix-dev-guest'
+
+/** Dev Guest stays in the app after a page refresh (dev server only), like the phone test build. */
+function rememberDevGuest(on) {
+  if (!isLocalDevGuestAllowed()) return
+  try {
+    if (on) localStorage.setItem(devGuestKey, '1')
+    else localStorage.removeItem(devGuestKey)
+  } catch { /* private window: it is just not remembered */ }
+}
 
 function readStoredDevRole() {
   try {
@@ -68,6 +78,7 @@ export function UserProvider({ children }) {
   const applyAuthenticatedProfile = useCallback((profileRow, fallbackDbRole = 'farmer') => {
     const resolvedDbRole = toDbUserRole(profileRow?.role || fallbackDbRole)
     const resolvedAppRole = toAppUserRole(resolvedDbRole)
+    rememberDevGuest(false)
     setUserContext((current) => ({
       ...current,
       isLoggedIn: true,
@@ -79,6 +90,7 @@ export function UserProvider({ children }) {
 
   /** Enters Dev Guest on a local dev server, otherwise the read-only Guest Preview. */
   const enterGuest = useCallback(() => {
+    rememberDevGuest(true)
     setUserContext({
       isLoggedIn: true,
       guestMode: isLocalDevGuestAllowed() ? 'dev' : 'preview',
@@ -86,6 +98,18 @@ export function UserProvider({ children }) {
       profile: null,
     })
   }, [])
+
+  /** Back into Dev Guest after a refresh. False when there is nothing to resume. */
+  const resumeDevGuest = useCallback(() => {
+    if (!isLocalDevGuestAllowed()) return false
+    try {
+      if (localStorage.getItem(devGuestKey) !== '1') return false
+    } catch {
+      return false
+    }
+    enterGuest()
+    return true
+  }, [enterGuest])
 
   const setLoggedIn = useCallback((isLoggedIn) => {
     setUserContext((current) => ({ ...current, isLoggedIn }))
@@ -105,6 +129,7 @@ export function UserProvider({ children }) {
   }, [])
 
   const clearAuthSession = useCallback(() => {
+    rememberDevGuest(false)
     setUserContext({
       isLoggedIn: false,
       role: null,
@@ -137,10 +162,11 @@ export function UserProvider({ children }) {
     setRole,
     setLoggedIn,
     enterGuest,
+    resumeDevGuest,
     applyAuthenticatedProfile,
     updateAuthenticatedProfile,
     clearAuthSession,
-  }), [applyAuthenticatedProfile, canSwitchDevRole, clearAuthSession, effectiveRole, enterGuest, setLoggedIn, setRole, updateAuthenticatedProfile, userContext])
+  }), [applyAuthenticatedProfile, canSwitchDevRole, clearAuthSession, effectiveRole, enterGuest, resumeDevGuest, setLoggedIn, setRole, updateAuthenticatedProfile, userContext])
 
   return <UserContext.Provider value={value}>{children}</UserContext.Provider>
 }
