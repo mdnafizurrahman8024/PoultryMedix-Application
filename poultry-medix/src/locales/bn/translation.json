@@ -2215,7 +2215,7 @@
   "rxConfirmShowText": "স্ক্যানে পড়া লেখা দেখুন",
   "rxConfirmEmpty": "কোনো ওষুধের লাইন নেই। প্রেসক্রিপশন থেকে ওষুধ যোগ করুন।",
   "rxConfirmName": "ওষুধের নাম",
-  "rxConfirmStrength": "মাত্রা (ঐচ্ছিক)",
+  "rxConfirmStrength": "পাওয়ার (যেমন ২০%)",
   "rxConfirmAdd": "ওষুধ যোগ করুন",
   "rxConfirmRemove": "এই লাইন মুছুন",
   "rxConfirmCancel": "বাতিল",

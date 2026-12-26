@@ -364,7 +364,7 @@ export function registerRxRoutes(app, deps) {
     let extracted
     try {
       const visionText = await geminiGenerate([
-        { text: 'Read this poultry veterinary prescription, medicine packet, or handwritten drug note. Transcribe the medicine lines and list each medicine exactly as written (trade/brand or generic name). Return JSON only: {"transcription":"...","medicines":[{"name":"...","strength":"...","legibility":0.0}]}. legibility is 0-1 for how clearly the name is written. Do not guess unreadable text; omit it instead. Do not add medicines that are not written.' },
+        { text: 'Read this poultry veterinary prescription, medicine packet, or handwritten drug note. Transcribe the medicine lines and list each medicine exactly as written (trade/brand or generic name). Return JSON only: {"transcription":"...","medicines":[{"name":"...","strength":"...","legibility":0.0}]}. strength is only the concentration of the product itself, written with its name (for example "20%" or "100 mg/ml"). Leave strength empty for anything that tells how to give the medicine: amounts after Sig, grams or ml per litre of water, times a day, number of days. Ignore letters and digits that were crossed out or scribbled over. legibility is 0-1 for how clearly the name is written; use 0.6 or less when a letter was corrected or could be read in two ways. Do not guess unreadable text; omit it instead. Do not add medicines that are not written.' },
         { inlineData: { mimeType, data } },
       ], { responseMimeType: 'application/json' })
       extracted = parseJsonResponse(visionText)

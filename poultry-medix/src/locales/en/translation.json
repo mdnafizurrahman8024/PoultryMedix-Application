@@ -2215,7 +2215,7 @@
   "rxConfirmShowText": "Show the text the scan read",
   "rxConfirmEmpty": "No medicine lines. Add the medicines from the prescription.",
   "rxConfirmName": "Medicine name",
-  "rxConfirmStrength": "Strength (optional)",
+  "rxConfirmStrength": "Strength (e.g. 20%)",
   "rxConfirmAdd": "Add a medicine",
   "rxConfirmRemove": "Remove this line",
   "rxConfirmCancel": "Cancel",
