@@ -39,6 +39,7 @@ export function validateDataRequest(form = {}) {
   if (!DATA_PURPOSES.includes(purpose)) errors.purpose = 'dataReqErrPurpose'
   if (purposeDetails.length < 20 || purposeDetails.length > 2000) errors.purposeDetails = 'dataReqErrDetails'
   if (!DATA_PERIODS.includes(periodDays)) errors.periodDays = 'dataReqErrPeriod'
+  const ethicsApproval = String(form.ethicsApproval || '').trim().slice(0, 160)
   if (form.citationAcknowledged !== true) errors.citationAcknowledged = 'dataReqErrCitation'
   return {
     errors,
@@ -49,6 +50,8 @@ export function validateDataRequest(form = {}) {
       period_days: periodDays,
       districts: parseDistricts(form.districts),
       citation_acknowledged: form.citationAcknowledged === true,
+      // Left out when empty, so the request also works on an older database.
+      ...(ethicsApproval ? { ethics_approval: ethicsApproval } : {}),
     },
   }
 }
@@ -87,8 +90,14 @@ export function buildCitationFile({ config, request, rowCount, generatedAt = new
     '----------',
     '- Cite PoultryMedix as the data source in every output that uses these data.',
     '- Do not try to identify any farm, farmer or user, and do not link these data with other data for that purpose.',
-    '- Counts are AI-assisted suspected diagnoses, not laboratory-confirmed cases or prevalence estimates.',
+    '- Counts are suspected or clinical diagnoses, not laboratory-confirmed cases or prevalence estimates. The',
+    '  column "source" says where a row comes from: app = AI-assisted app result, vet = diagnosis in an approved',
+    '  prescription, contribute = report checked by a reviewer. Only people who agreed to research are counted.',
     '- Groups with fewer than 3 distinct reporters are left out.',
+    '- In the medicine-use file, app = the user said the medicine was given, vet = prescribed (giving it is not',
+    '  confirmed), contribute = reported use. It describes these people, not the use of medicines in the country.',
+    '- Research with these data needs the approval of an ethics committee where the institution or journal asks for it.',
+    '- One treatment can have several medicines, and then it is counted once in the row of each medicine.',
     '',
     'Request',
     '-------',
@@ -96,6 +105,7 @@ export function buildCitationFile({ config, request, rowCount, generatedAt = new
     `Requester role: ${request?.requester_role || '-'}`,
     `Organization / office: ${request?.organization || '-'}`,
     `Purpose: ${request?.purpose || '-'}`,
+    `Ethics approval: ${request?.ethics_approval || 'not given'}`,
     `Period: last ${request?.period_days || '-'} days`,
     `Districts: ${request?.districts?.length ? request.districts.join(', ') : 'all'}`,
     `Rows: ${rowCount ?? '-'}`,

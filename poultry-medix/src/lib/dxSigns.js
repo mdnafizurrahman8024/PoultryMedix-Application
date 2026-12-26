@@ -106,6 +106,15 @@ export function readSigns(lexicon, text) {
   return { present: [...present], absent: [...absent], mentioned: [...mentioned], duck }
 }
 
+/** Sign codes written in a prescription or contribution; "no diarrhoea" does not count. No free text is kept. */
+export function signCodesOf(lexicon, ...texts) {
+  const words = texts.flat().map((part) => String(part || '').trim()).filter(Boolean)
+  if (!lexicon || !words.length) return []
+  // A tapped sign is the label itself; the rest is read like a farmer's own words.
+  const tapped = lexicon.signs.filter((sign) => words.some((word) => fold(word) === fold(sign.en) || fold(word) === fold(sign.bn))).map((sign) => sign.code)
+  return [...new Set([...tapped, ...readSigns(lexicon, words.join('\n')).present])].sort()
+}
+
 const CHICKEN = new Set(['broiler', 'layer', 'layer_laying', 'layer_non_laying', 'breeder', 'sonali'])
 
 /** False when the reference says this species or age does not get the disease. */

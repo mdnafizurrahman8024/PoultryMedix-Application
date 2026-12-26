@@ -5,7 +5,7 @@ import { citationIsFinal, DATA_PERIODS, DATA_PURPOSES, ELIGIBLE_APP_ROLES } from
 import { getDataAccessMode, listMyDataRequests, submitDataRequest, withdrawDataRequest } from '../lib/dataAccessApi.js'
 
 const toBn = (text) => String(text).replace(/\d/g, (digit) => '০১২৩৪৫৬৭৮৯'[digit])
-const EMPTY = { organization: '', purpose: 'research', purposeDetails: '', periodDays: 90, districts: '', citationAcknowledged: false }
+const EMPTY = { organization: '', purpose: 'research', purposeDetails: '', periodDays: 90, districts: '', ethicsApproval: '', citationAcknowledged: false }
 
 /**
  * Request-based research data access. Eligible users ask the PoultryMedix team for the anonymized
@@ -128,6 +128,10 @@ export default function DataAccessRequest({ t, language, role, embedded = false 
             <textarea rows={4} value={form.purposeDetails} maxLength={2000} onChange={update('purposeDetails')} placeholder={t('dataReqDetailsHint')} />
             {fieldError('purposeDetails')}
           </label>
+          {form.purpose === 'research' && <label>
+            <span>{t('dataReqEthics')}</span>
+            <input type="text" value={form.ethicsApproval} maxLength={160} onChange={update('ethicsApproval')} placeholder={t('dataReqEthicsHint')} />
+          </label>}
           <div className="data-req-row">
             <label>
               <span>{t('dataReqPeriod')}</span>

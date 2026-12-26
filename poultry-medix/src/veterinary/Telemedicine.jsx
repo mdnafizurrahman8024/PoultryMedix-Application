@@ -209,6 +209,7 @@ import { DEV_GUEST_VET_ID, buildDevGuestVetRow, createLocalVetSlotsStore, should
 import HybridMedicationRow from './HybridMedicationRow.jsx'
 import RxReviewModal from './RxReviewModal.jsx'
 import { OptionalFold, StepHeader, StepNav } from '../components/StepFlow.jsx'
+import { signCodesOf } from '../lib/dxSigns.js'
 import './Telemedicine.css'
 
 const VET_DIRECTORY_REFRESH_EVENT = 'poultrymedix:vet-directory-refresh'
@@ -530,13 +531,16 @@ export default function Telemedicine() {
   // Quick fill for busy vets: own earlier prescriptions (server + this device), sign words, disease names.
   const [serverPrescriptions, setServerPrescriptions] = useState([])
   const [rxSigns, setRxSigns] = useState([])
+  const [signLexicon, setSignLexicon] = useState(null)
   const [rxDiseases, setRxDiseases] = useState(null)
   const [medicineIndex, setMedicineIndex] = useState(null)
   useEffect(() => {
     if (!canAccessRxBuilder) return undefined
     let active = true
     import('../data/dxSignLexicon.json').then((module) => {
-      const signs = (module.default || module).signs
+      const lexicon = module.default || module
+      const signs = lexicon.signs
+      if (active) setSignLexicon(lexicon)
       if (active) setRxSigns(RX_SIGN_CODES.map((code) => signs.find((sign) => sign.code === code)).filter(Boolean))
     }).catch(() => {})
     loadIndex().then((index) => { if (active) setMedicineIndex(index) }).catch(() => {})
@@ -2491,7 +2495,7 @@ export default function Telemedicine() {
                 contact: manualSupContact,
               }
             : null,
-          prescription,
+          prescription: { ...prescription, signCodes: signCodesOf(signLexicon, prescription.complaints, prescription.clinicalSigns) },
           medications,
         })
         setRxDeliveredRecord(pendingRecord)
@@ -2515,7 +2519,7 @@ export default function Telemedicine() {
           role,
           doctorSession,
           rxId: editingPendingInternRx.rxCode,
-          editedPrescription: prescription,
+          editedPrescription: { ...prescription, signCodes: signCodesOf(signLexicon, prescription.complaints, prescription.clinicalSigns) },
           editedMedications: medications,
           supervisorProfile: profile,
         })
@@ -2597,6 +2601,7 @@ export default function Telemedicine() {
         complaints: prescription.complaints || [],
         historyNotes: prescription.historyNotes || '',
         clinicalSigns: prescription.clinicalSigns || '',
+        signCodes: signCodesOf(signLexicon, prescription.complaints, prescription.clinicalSigns),
         medications: formattedMeds,
         tests: prescription.tests || '',
         advice: prescription.advice || '',

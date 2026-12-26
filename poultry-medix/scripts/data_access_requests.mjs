@@ -4,7 +4,7 @@
 //   node scripts/data_access_requests.mjs list [--status pending|approved|all]
 //   node scripts/data_access_requests.mjs approve <request-id> [--note "text"]
 //   node scripts/data_access_requests.mjs reject  <request-id> --note "reason shown to the requester"
-//   node scripts/data_access_requests.mjs export  <request-id> [--note "text"]
+//   node scripts/data_access_requests.mjs export  <request-id> [--ethics "approval no."] [--note "text"]
 //   node scripts/data_access_requests.mjs purge-tests [--yes]
 //
 // TEMPORARY LOCAL-TEST BYPASS (docs/LOCAL_TEST_BYPASS.md): requests filed by a local Dev Guest without
@@ -12,7 +12,8 @@
 // flagged test request and test diagnosis log (dry run without --yes).
 //
 // `export` needs an approved request. It calls the team-only dx_research_export (k >= 3, aggregated),
-// writes data-exports/<id>/ (CSV with formula neutralization + UTF-8 BOM, CITATION.txt, REQUEST.json)
+// and rx_use_export (medicines given or prescribed, consented people only), writes data-exports/<id>/
+// (two CSVs with formula neutralization + UTF-8 BOM, CITATION.txt, REQUEST.json)
 // and marks the request fulfilled. Send the folder to the requester's account email (printed) through
 // the team's usual channel. data-exports/ is gitignored.
 //
@@ -24,6 +25,7 @@ import dotenv from 'dotenv'
 import { createClient } from '@supabase/supabase-js'
 import { buildCitationFile, citationIsFinal } from '../src/lib/dataAccess.js'
 import { RESEARCH_COLUMNS, toCsv } from '../src/lib/outbreakReport.js'
+import { USE_EXPORT_COLUMNS } from '../src/lib/medicineUse.js'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 dotenv.config({ path: path.join(root, '.env'), quiet: true })
@@ -95,19 +97,31 @@ async function main() {
   if (command === 'export') {
     const request = await fetchRequest(id)
     if (request.status !== 'approved') throw new Error(`Approve the request first (status is ${request.status}).`)
-    const { data: rows, error } = await supabase.rpc('dx_research_export', { p_days: request.period_days, p_districts: request.districts.length ? request.districts : null })
+    // A research study needs its ethics approval on record before any data leave.
+    if (request.purpose === 'research' && !request.ethics_approval) {
+      const ethics = flag('ethics')?.trim().slice(0, 160)
+      if (!ethics) throw new Error('This is a research request without an ethics approval. Ask the requester, then add --ethics "committee and number" (or "not needed: reason").')
+      const { error: ethicsError } = await supabase.from('data_access_requests').update({ ethics_approval: ethics }).eq('id', request.id)
+      if (ethicsError) throw new Error(ethicsError.message)
+      request.ethics_approval = ethics
+    }
+    const scope = { p_days: request.period_days, p_districts: request.districts.length ? request.districts : null }
+    const { data: rows, error } = await supabase.rpc('dx_research_export', scope)
     if (error) throw new Error(error.message)
+    const { data: useRows, error: useError } = await supabase.rpc('rx_use_export', scope)
+    if (useError) throw new Error(`Medicine use: ${useError.message}`)
     const citation = JSON.parse(fs.readFileSync(path.join(root, 'src', 'data', 'dataCitation.json'), 'utf8'))
     const day = new Date().toISOString().slice(0, 10)
     const folder = path.join(root, '..', 'data-exports', request.id)
     fs.mkdirSync(folder, { recursive: true })
     const csvName = `poultrymedix-research-${request.period_days}d-${day}.csv`
     fs.writeFileSync(path.join(folder, csvName), `﻿${toCsv(rows || [], RESEARCH_COLUMNS)}`)
-    fs.writeFileSync(path.join(folder, 'CITATION.txt'), buildCitationFile({ config: citation, request, rowCount: rows?.length || 0 }))
+    fs.writeFileSync(path.join(folder, `poultrymedix-medicine-use-${request.period_days}d-${day}.csv`), `﻿${toCsv(useRows || [], USE_EXPORT_COLUMNS)}`)
+    fs.writeFileSync(path.join(folder, 'CITATION.txt'), buildCitationFile({ config: citation, request, rowCount: `${rows?.length || 0} suspected-disease rows, ${useRows?.length || 0} medicine-use rows` }))
     const { user_id: _omit, local_test_key: _key, ...publicRequest } = request
     fs.writeFileSync(path.join(folder, 'REQUEST.json'), `${JSON.stringify(publicRequest, null, 2)}\n`)
     await setStatus(request.id, 'fulfilled', flag('note'), ['approved'])
-    console.log(`Wrote ${rows?.length || 0} rows to ${folder}`)
+    console.log(`Wrote ${rows?.length || 0} disease rows and ${useRows?.length || 0} medicine-use rows to ${folder}`)
     console.log(`Send to: ${await emailOf(request.user_id)}`)
     if (!citationIsFinal(citation)) console.warn('Note: the citation is still a placeholder (src/data/dataCitation.json status "pending").')
     return

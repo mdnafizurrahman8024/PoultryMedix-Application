@@ -14,7 +14,6 @@ import { useLanguage } from '../context/useLanguage.js'
 import { useUser } from '../context/user-context.js'
 import {
   formatDistanceKm,
-  getProfileCoordinates,
   haversineKm,
   resolveAdminCentroid,
 } from '../lib/geoLocation.js'
@@ -24,13 +23,15 @@ import {
   SAMPLE_SUBMISSION_GUIDES,
   ULO_DIRECTORY_ENTRIES,
 } from '../lib/uloDirectory.js'
+import { currentCoordinates, useLiveLocation } from '../lib/liveLocation.js'
 import './EthicalCareBar.css'
 
 export default function UloDirectoryModal({ initialDistrict = '', onClose }) {
   const { language, t } = useLanguage()
   const isBn = language === 'bn'
   const { profile } = useUser()
-  const userCoords = useMemo(() => getProfileCoordinates(profile), [profile])
+  const live = useLiveLocation()
+  const userCoords = useMemo(() => currentCoordinates(profile, live), [profile, live])
 
   const [query, setQuery] = useState('')
   const [selectedDistrict, setSelectedDistrict] = useState(() => initialDistrict || 'all')

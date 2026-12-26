@@ -1114,6 +1114,7 @@ html[data-theme='dark'] .veterinary-page-heading h1,
 }
 
 .antimicrobial-data-fields {
+  margin-top: 16px;
   display: grid;
   gap: 9px;
   padding: 12px;

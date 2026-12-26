@@ -9,9 +9,9 @@ import { isLocalTestBypassActive } from './devAccess.js'
 import { postLocalTest } from './localTestApi.js'
 
 /** Community outbreak rows for the last `days` (works signed out; empty list when offline). */
-export async function fetchCommunityOutbreaks(days = 30) {
+export async function fetchCommunityOutbreaks(days = 30, source = 'all') {
   try {
-    const { data, error } = await supabase.rpc('dx_outbreak_summary', { p_days: days })
+    const { data, error } = await supabase.rpc('dx_outbreak_summary', { p_days: days, p_source: source })
     if (error) throw error
     return Array.isArray(data) ? data : []
   } catch (error) {

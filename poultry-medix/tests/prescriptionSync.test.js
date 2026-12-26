@@ -128,7 +128,7 @@ test('History: a received prescription opens as a document, a draft does not', (
 })
 
 test('flock data has the same keys in both apps', () => {
-  assert.deepEqual(Object.keys(buildPatientFlockData({})), ['farmerName', 'farmName', 'district', 'upazila', 'birdType', 'flockSize', 'averageWeight', 'age', 'complaints', 'historyNotes', 'clinicalSigns', 'advice', 'tests', 'followUpDate', 'preparedByName', 'vetName', 'vetDegrees', 'vetRegNo', 'clinicDetails'])
+  assert.deepEqual(Object.keys(buildPatientFlockData({})), ['farmerName', 'farmName', 'district', 'upazila', 'birdType', 'flockSize', 'averageWeight', 'age', 'complaints', 'historyNotes', 'clinicalSigns', 'signCodes', 'advice', 'tests', 'followUpDate', 'preparedByName', 'vetName', 'vetDegrees', 'vetRegNo', 'clinicDetails'])
 })
 
 test('an age in days reads in either language and is stored one way', () => {

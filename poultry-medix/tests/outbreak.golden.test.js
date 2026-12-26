@@ -72,14 +72,14 @@ test('community layer merges districts case-insensitively and keeps k-anonymity'
 
 test('research CSV: fixed anonymized columns, RFC 4180 quoting, no spreadsheet formulas', () => {
   const csv = toCsv([
-    { week_start: '2026-12-07', district: 'Cox\'s Bazar, Chattogram', species: 'broiler', age_band: '22-42 d', flock_band: '1000-4999', disease_slug: 'newcastle_disease', match_level: 'likely', cases: 4, reporters: 3, with_photo: 2, ai_used: 1, notifiable_alerts: 4, escalated: 1, user_id: 'secret' },
+    { week_start: '2026-12-07', district: 'Cox\'s Bazar, Chattogram', source: 'app', species: 'broiler', age_band: '22-42 d', flock_band: '1000-4999', disease_slug: 'newcastle_disease', match_level: 'likely', cases: 4, reporters: 3, with_photo: 2, ai_used: 1, notifiable_alerts: 4, escalated: 1, user_id: 'secret' },
     { week_start: '2026-12-07', district: '=HYPERLINK("http://x")', species: '-1+1', disease_slug: '@SUM(A1)', cases: -2 },
   ])
   const lines = csv.trimEnd().split('\r\n')
   assert.equal(lines[0], RESEARCH_COLUMNS.join(','))
   assert.ok(!lines[0].includes('user_id') && !csv.includes('secret'))
-  assert.match(lines[1], /^2026-12-07,"Cox's Bazar, Chattogram",broiler,22-42 d,/)
-  assert.match(lines[2], /,"'=HYPERLINK\(""http:\/\/x""\)",'-1\+1,/)
+  assert.match(lines[1], /^2026-12-07,"Cox's Bazar, Chattogram",app,broiler,22-42 d,/)
+  assert.match(lines[2], /,"'=HYPERLINK\(""http:\/\/x""\)",,'-1\+1,/)
   assert.match(lines[2], /,'@SUM\(A1\),/)
   assert.match(lines[2], /,-2,/) // real numbers are left alone
   assert.ok(csv.endsWith('\r\n'))

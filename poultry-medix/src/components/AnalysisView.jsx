@@ -22,10 +22,11 @@ export function ViewSwitch({ view, onChange, t }) {
 /**
  * Ranked horizontal bars, one hue, largest first, values printed at the bar end. A row with
  * tone 'alert' (zoonotic) is drawn in the critical status colour and carries an icon, never colour alone.
+ * keepOrder: rows are already in order (a last row "all others" stays last).
  * rows: [{ id, label, value, display?, tone?, onClick? }]
  */
-export function RankedBars({ rows, ariaLabel, emptyText }) {
-  const list = [...rows].sort((a, b) => b.value - a.value)
+export function RankedBars({ rows, ariaLabel, emptyText, keepOrder = false }) {
+  const list = keepOrder ? rows : [...rows].sort((a, b) => b.value - a.value)
   const max = Math.max(1, ...list.map((r) => r.value))
   const total = list.reduce((sum, r) => sum + r.value, 0)
   if (list.length === 0) return <p className="pm-chart-empty">{emptyText}</p>
@@ -54,6 +55,30 @@ export function RankedBars({ rows, ariaLabel, emptyText }) {
               </span>
               <span className="pm-ranked-bars__value">{row.display ?? row.value}</span>
             </Tag>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/**
+ * One column for each month in time order, one hue, the count printed above it. A month without a count
+ * (value null) was left out for privacy: it shows its mark but no column, so it is not read as zero.
+ * rows: [{ id, label, full, value, display }]
+ */
+export function MonthColumns({ rows, ariaLabel, emptyText, hiddenText }) {
+  const max = Math.max(1, ...rows.map((row) => row.value || 0))
+  if (rows.length === 0) return <p className="pm-chart-empty">{emptyText}</p>
+  return (
+    <ul className="pm-months" aria-label={ariaLabel}>
+      {rows.map((row) => {
+        const tip = `${row.full}: ${row.value === null ? hiddenText : row.display}`
+        return (
+          <li key={row.id} className="pm-months__month" tabIndex={0} title={tip} aria-label={tip}>
+            <span className="pm-months__value">{row.display}</span>
+            <span className="pm-months__column" style={{ height: `${row.value ? Math.max(3, (row.value / max) * 100) : 0}px` }} />
+            <span className="pm-months__label">{row.label}</span>
           </li>
         )
       })}

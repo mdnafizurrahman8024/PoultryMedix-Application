@@ -28,8 +28,8 @@ import { resolveDistrictRecord } from '../data/bangladeshLocations.js'
 import {
   formatDistanceKm,
   getCurrentGpsPosition,
-  getProfileCoordinates,
 } from '../lib/geoLocation.js'
+import { currentCoordinates, useLiveLocation } from '../lib/liveLocation.js'
 import { DLS_EMERGENCY_HELPLINE, requestTelemedicineReferral } from '../lib/uloDirectory.js'
 import {
   CATEGORY_COLORS,
@@ -87,7 +87,8 @@ export default function VetHospitalFinder() {
     return getPointsWalletState({ userId: profile?.id || '', role }).total
   }, [pointsRev, profile?.id, role])
 
-  const profileOrigin = useMemo(() => getProfileCoordinates(profile), [profile])
+  const live = useLiveLocation()
+  const profileOrigin = useMemo(() => currentCoordinates(profile, live), [profile, live])
   const [gpsOrigin, setGpsOrigin] = useState(null)
   const origin = gpsOrigin || profileOrigin
   const [gpsLoading, setGpsLoading] = useState(false)

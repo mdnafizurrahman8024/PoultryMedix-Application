@@ -33,6 +33,7 @@ import { RankedBars, SegmentedBar, ViewSwitch } from '../components/AnalysisView
 import { useAnalysisView } from '../components/useAnalysisView.js'
 import DivisionBrowser from './DivisionBrowser.jsx'
 import DataAccessRequest from './DataAccessRequest.jsx'
+import MedicineUsePanel from './MedicineUsePanel.jsx'
 import {
   REPORTER_ROLES,
   ZOONOTIC_HUMAN_PRECAUTIONS,
@@ -41,7 +42,8 @@ import {
 import { DLS_EMERGENCY_HELPLINE, requestUloDirectoryModal } from '../lib/uloDirectory.js'
 import { useLanguage } from '../context/useLanguage.js'
 import { useUser } from '../context/user-context.js'
-import { getProfileCoordinates, haversineKm } from '../lib/geoLocation.js'
+import { haversineKm } from '../lib/geoLocation.js'
+import { currentCoordinates, farmWhenAway, useLiveLocation } from '../lib/liveLocation.js'
 import SurveillanceReportModal from './SurveillanceReportModal.jsx'
 import CommunityOutbreakPanel from './CommunityOutbreakPanel.jsx'
 
@@ -262,8 +264,11 @@ export default function EpidemiologyMap() {
   const mapRef = useRef(null)
   const markersRef = useRef([])
   const farmLayerRef = useRef(null)
-  // The viewer's own saved location; only ever drawn on their own map view
-  const farmCoords = useMemo(() => getProfileCoordinates(profile), [profile])
+  // Where the viewer is now (live) or their saved place; only ever drawn on their own map view
+  const live = useLiveLocation()
+  const farmCoords = useMemo(() => currentCoordinates(profile, live), [profile, live])
+  const farmAway = useMemo(() => farmWhenAway(profile, live), [profile, live])
+  const placeKey = farmCoords?.source === 'live' ? 'outbreakLivePin' : farmCoords?.precise ? 'outbreakMyFarmPin' : 'outbreakMyFarmPinApprox'
 
   const [outbreakDistricts, setOutbreakDistricts] = useState(() => getLiveOutbreakDistricts())
   const [selectedDistrict, setSelectedDistrict] = useState('')
@@ -302,12 +307,13 @@ export default function EpidemiologyMap() {
       .map((d) => ({
         district: d,
         km: Array.isArray(d.coordinates)
-          ? haversineKm(farmCoords.lat, farmCoords.lng, d.coordinates[0], d.coordinates[1])
+          // Away from home, disease near the farm still matters: the nearer of the two places counts.
+          ? Math.min(...[farmCoords, farmAway].filter(Boolean).map((from) => haversineKm(from.lat, from.lng, d.coordinates[0], d.coordinates[1])))
           : Infinity,
       }))
       .filter((row) => row.km <= NEARBY_OUTBREAK_RADIUS_KM)
       .sort((a, b) => a.km - b.km)
-  }, [farmCoords, visibleDistricts])
+  }, [farmCoords, farmAway, visibleDistricts])
 
   useEffect(() => {
     const onSourceFilter = (event) => setSource(event.detail || 'all')
@@ -419,8 +425,10 @@ export default function EpidemiologyMap() {
     farmLayerRef.current = null
     if (!farmCoords) return undefined
 
-    const center = [farmCoords.lat, farmCoords.lng]
     const group = L.layerGroup().addTo(map)
+    const places = [[farmCoords, placeKey], ...(farmAway ? [[farmAway, 'outbreakMyFarmPin']] : [])]
+    for (const [place, label] of places) {
+    const center = [place.lat, place.lng]
     L.circle(center, {
       radius: NEARBY_OUTBREAK_RADIUS_KM * 1000,
       color: '#2563eb',
@@ -437,14 +445,15 @@ export default function EpidemiologyMap() {
       fillOpacity: 1,
       radius: 8,
     })
-      .bindPopup(escapeHtml(farmCoords.precise ? t('outbreakMyFarmPin') : t('outbreakMyFarmPinApprox')))
+      .bindPopup(escapeHtml(t(label)))
       .addTo(group)
+    }
     farmLayerRef.current = group
     return () => {
       group.remove()
       if (farmLayerRef.current === group) farmLayerRef.current = null
     }
-  }, [farmCoords, t])
+  }, [farmCoords, farmAway, placeKey, t])
 
   function centerOnFarm() {
     if (!farmCoords) return
@@ -623,7 +632,7 @@ export default function EpidemiologyMap() {
             {farmCoords && (
               <button className="map-locate-button" type="button" onClick={centerOnFarm}>
                 <MapPin size={13} aria-hidden="true" />
-                <span>{farmCoords.precise ? t('outbreakMyFarmPin') : t('outbreakMyFarmPinApprox')}</span>
+                <span>{t(placeKey)}</span>
               </button>
             )}
 
@@ -822,6 +831,7 @@ export default function EpidemiologyMap() {
         </FoldSection>
       )}
       <AntibioticHierarchy source={source} district={selectedDistrict} />
+      <MedicineUsePanel t={t} language={language} />
 
       {/* Nationwide Top Circulating Diseases & Multi-Source Live Surveillance Feed */}
       <FoldSection

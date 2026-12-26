@@ -7,6 +7,7 @@ import { loadReferenceBundle } from '../lib/diseaseReference.js'
 import { fetchCommunityOutbreaks } from '../lib/outbreakApi.js'
 import { DLS_HELPLINE, helplineHref, summarizeCommunityOutbreaks } from '../lib/outbreakReport.js'
 import { requestUloDirectoryModal } from '../lib/uloDirectory.js'
+import SourceFilter from '../components/SourceFilter.jsx'
 import FoldSection from '../components/FoldSection.jsx'
 import { RankedBars, ViewSwitch } from '../components/AnalysisView.jsx'
 import { useAnalysisView } from '../components/useAnalysisView.js'
@@ -24,14 +25,16 @@ function escapeHtml(value) {
 }
 
 /**
- * Phase 7 community layer: suspected diseases from PoultryMedix Smart Diagnosis, aggregated by
- * district on the server and shown only when at least 3 different users reported them. Folded to
+ * Phase 7 community layer: suspected diseases from Smart Diagnosis, vet prescriptions and verified
+ * contributions, aggregated by district on the server and shown only when at least 3 different people
+ * who agreed reported them. Folded to
  * one line on the map page; the research data request has its own fold (EpidemiologyMap).
  */
 export default function CommunityOutbreakPanel({ mapRef, t, language }) {
   const bn = language === 'bn'
   const num = (value) => (bn ? toBn(value) : String(value))
   const [days, setDays] = useState(30)
+  const [source, setSource] = useState('all')
   const [rows, setRows] = useState({ status: 'loading', data: [] })
   const [names, setNames] = useState({})
   const [showOnMap, setShowOnMap] = useState(true)
@@ -40,11 +43,11 @@ export default function CommunityOutbreakPanel({ mapRef, t, language }) {
 
   useEffect(() => {
     let active = true
-    fetchCommunityOutbreaks(days).then((data) => active && setRows({ status: 'ready', data }))
+    fetchCommunityOutbreaks(days, source).then((data) => active && setRows({ status: 'ready', data }))
     return () => {
       active = false
     }
-  }, [days])
+  }, [days, source])
 
   useEffect(() => {
     loadReferenceBundle().then((bundle) => setNames(bundle.diseases)).catch(() => {})
@@ -124,6 +127,7 @@ export default function CommunityOutbreakPanel({ mapRef, t, language }) {
         </div>
       </div>
 
+      <SourceFilter value={source} onChange={setSource} t={t} />
       {rows.status === 'loading' && <p className="rx-context-hint">{t('communityLoading')}</p>}
       {rows.status === 'ready' && districts.length === 0 && <p className="rx-context-hint">{t('communityEmpty')}</p>}
       {districts.length > 0 && <ViewSwitch view={view} onChange={setView} t={t} />}

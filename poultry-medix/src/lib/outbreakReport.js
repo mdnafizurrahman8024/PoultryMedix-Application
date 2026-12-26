@@ -94,6 +94,7 @@ export function summarizeCommunityOutbreaks(rows = [], { notifiable = [] } = {})
 export const RESEARCH_COLUMNS = [
   'week_start',
   'district',
+  'source',
   'species',
   'age_band',
   'flock_band',

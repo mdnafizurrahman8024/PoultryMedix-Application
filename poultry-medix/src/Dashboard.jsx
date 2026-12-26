@@ -11,6 +11,9 @@ import DiagnosisHub from './DiagnosisHub.jsx'
 import { supabase } from './lib/supabase.js'
 import { useLanguage } from './context/useLanguage.js'
 import RoleManual from './components/RoleManual.jsx'
+import ResearchChoice from './components/ResearchChoice.jsx'
+import LiveLocationChoice from './components/LiveLocationChoice.jsx'
+import { farmWhenAway, followLiveLocation, useLiveLocation } from './lib/liveLocation.js'
 import Icon from './components/Icon.jsx'
 import DataHub from './veterinary/DataHub.jsx'
 import TeamPage from './veterinary/TeamPage.jsx'
@@ -159,13 +162,20 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
   const headerRef = useRef(null)
   const pointsPopupRef = useRef(null)
   const notificationsPopupRef = useRef(null)
-  const hasGeolocation = typeof navigator !== 'undefined' && Boolean(navigator.geolocation)
-  // Saved farm pin / GPS point gives farm-level weather without asking for device location again
+  const live = useLiveLocation()
+  useEffect(followLiveLocation, [])
+  const livePlace = live.on ? live.point : null
+  const liveLat = livePlace?.lat ?? null
+  const liveLng = livePlace?.lng ?? null
+  const awayFromFarm = Boolean(farmWhenAway(profile, live))
+  const waitingForLive = live.status === 'waiting' && !profile?.district
+  // Weather follows the live place; without one, the saved farm pin and then the saved district
   const farmCoords = getProfileCoordinates(profile)
   const farmPinLat = farmCoords?.precise ? farmCoords.lat : null
   const farmPinLng = farmCoords?.precise ? farmCoords.lng : null
-  const canFetchWeather = Boolean(openWeatherApiKey && (farmPinLat !== null || hasGeolocation || profile?.district))
+  const canFetchWeather = Boolean(openWeatherApiKey && (liveLat !== null || farmPinLat !== null || live.on || profile?.district))
   const [weather, setWeather] = useState(null)
+  const [farmWeather, setFarmWeather] = useState(null) // the shed's own weather while the user is away from the farm
   const [weatherError, setWeatherError] = useState('')
   const [weatherLoadingState, setWeatherLoading] = useState(() => canFetchWeather)
   const [weatherRefresh, setWeatherRefresh] = useState(0)
@@ -173,7 +183,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
   const weatherLoading = Boolean(canFetchWeather && weatherLoadingState)
   const weatherErrorMessage = !openWeatherApiKey
       ? t('weatherKeyMissing')
-      : farmPinLat === null && !hasGeolocation && !profile?.district
+      : liveLat === null && farmPinLat === null && !live.on && !profile?.district
         ? t('geoUnavailable')
         : weatherError
           ? t(weatherError)
@@ -621,6 +631,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
     async function fetchWeatherByQueryParams(paramsObj) {
       const queryParams = { ...paramsObj }
       delete queryParams.fromFarmPin
+      delete queryParams.fromLive
       const query = new URLSearchParams({
         ...queryParams,
         appid: openWeatherApiKey,
@@ -644,7 +655,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
       const currentWeather = current.weather[0]
       if (active) {
         const at = Date.now()
-        saveLastWeather({ temperature: Math.round(current.main.temp), humidity: current.main.humidity, at })
+        if (!awayFromFarm) saveLastWeather({ temperature: Math.round(current.main.temp), humidity: current.main.humidity, at })
         setWeather({
           at,
           city: place?.local_names?.[language] || place?.name || savedLocationTitle || current.name || t('yourLocation'),
@@ -658,9 +669,20 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
           wind: Math.round((current.wind?.speed || 0) * 3.6),
           uv: Number.isFinite(uv?.value) ? uv.value : null,
           fromFarmPin: Boolean(paramsObj.fromFarmPin),
+          fromLive: Boolean(paramsObj.fromLive),
         })
         setWeatherError('')
       }
+    }
+
+    // The shed stays where the farm is: its weather must not follow the user to another district.
+    async function fetchFarmWeather() {
+      const query = new URLSearchParams({ lat: String(farmPinLat), lon: String(farmPinLng), appid: openWeatherApiKey, units: 'metric' })
+      const current = await fetch(`https://api.openweathermap.org/data/2.5/weather?${query.toString()}`).then((response) => (response.ok ? response.json() : null)).catch(() => null)
+      if (!active || !current?.main) return
+      const reading = { temperature: Math.round(current.main.temp), humidity: current.main.humidity, at: Date.now() }
+      saveLastWeather(reading)
+      setFarmWeather(reading)
     }
 
     async function fallbackToSavedDistrictWeather(errKey) {
@@ -692,8 +714,13 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
       if (active) setWeatherError(errKey)
     }
 
-    if (farmPinLat !== null && farmPinLng !== null) {
-      fetchWeatherByQueryParams({ lat: String(farmPinLat), lon: String(farmPinLng), fromFarmPin: true })
+    if (awayFromFarm) fetchFarmWeather()
+
+    const spot = liveLat !== null
+      ? { lat: String(liveLat), lon: String(liveLng), fromLive: true }
+      : farmPinLat !== null && farmPinLng !== null ? { lat: String(farmPinLat), lon: String(farmPinLng), fromFarmPin: true } : null
+    if (spot) {
+      fetchWeatherByQueryParams(spot)
         .catch(() => fallbackToSavedDistrictWeather('weatherFetchError'))
         .finally(() => {
           if (active) setWeatherLoading(false)
@@ -701,32 +728,13 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
       return () => { active = false }
     }
 
-    if (!hasGeolocation) {
-      fallbackToSavedDistrictWeather('geoUnavailable').finally(() => {
-        if (active) setWeatherLoading(false)
-      })
-      return () => { active = false }
-    }
-
-    navigator.geolocation.getCurrentPosition(async ({ coords }) => {
-      try {
-        await fetchWeatherByQueryParams({
-          lat: String(coords.latitude),
-          lon: String(coords.longitude),
-        })
-      } catch {
-        await fallbackToSavedDistrictWeather('weatherFetchError')
-      } finally {
-        if (active) setWeatherLoading(false)
-      }
-    }, () => {
-      fallbackToSavedDistrictWeather('geoPermissionError').finally(() => {
-        if (active) setWeatherLoading(false)
-      })
-    }, { enableHighAccuracy: false, timeout: 12000, maximumAge: 600000 })
-
+    // Nothing saved yet: the live place is still on its way.
+    if (waitingForLive) return () => { active = false }
+    fallbackToSavedDistrictWeather(live.status === 'denied' ? 'geoPermissionError' : 'geoUnavailable').finally(() => {
+      if (active) setWeatherLoading(false)
+    })
     return () => { active = false }
-  }, [farmPinLat, farmPinLng, hasGeolocation, language, savedDistrict, savedLocationTitle, savedUpazila, t, weatherRefresh])
+  }, [awayFromFarm, farmPinLat, farmPinLng, language, live.status, liveLat, liveLng, waitingForLive, savedDistrict, savedLocationTitle, savedUpazila, t, weatherRefresh])
 
   // Keep the weather live: every 15 minutes while the page is visible, and when it comes back.
   const weatherAt = weather?.at ?? null
@@ -1591,7 +1599,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
             {homeTool === 'diagnosis' && <DiagnosisHub weatherCity={weather?.city || ''} only="smart" smartOpen />}
             {homeTool === 'rxscan' && <DiagnosisHub weatherCity={weather?.city || ''} only="prescription" prescriptionOpen />}
             {HOME_TOOL_TARGETS[homeTool]?.tool === 'dosecalc' && <DoseWithdrawalCalculator />}
-            {homeTool === 'sheds' && <ShedFlockManager weather={weather} isOpen onToggle={() => setHomeTool(null)} />}
+            {homeTool === 'sheds' && <ShedFlockManager weather={(awayFromFarm && farmWeather) || weather} isOpen onToggle={() => setHomeTool(null)} />}
             {homeTool === 'vaccines' && <VaccineScheduleTracker isOpen onToggle={() => setHomeTool(null)} />}
           </section>
         ) : <>
@@ -1606,7 +1614,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
           <div className="weather-card-top">
             <div className="weather-location">
               <span className="weather-location-icon"><Icon name="pin" size={15} /></span>
-              <div><p>{t('localWeather')}</p><h2 id="weather-heading">{weather ? `${weather.city}${weather.country ? `, ${weather.country}` : ''}` : (savedLocationTitle || t('yourLocation'))}</h2>{weather?.fromFarmPin && <small className="weather-farm-pin-note">{t('weatherUsingFarmPin')}</small>}</div>
+              <div><p>{t(weather?.fromLive ? 'weatherUsingLive' : 'localWeather')}</p><h2 id="weather-heading">{weather ? `${weather.city}${weather.country ? `, ${weather.country}` : ''}` : (savedLocationTitle || t('yourLocation'))}</h2>{weather?.fromFarmPin && <small className="weather-farm-pin-note">{t('weatherUsingFarmPin')}</small>}</div>
             </div>
             <span className="live-chip"><span />{t('liveWeather')}</span>
           </div>
@@ -1813,7 +1821,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
           </>
         ) : activeView === 'blueprint' ? (
           <Suspense fallback={<div className="p-4 text-center">{t('pleaseWait')}</div>}>
-            <FarmBlueprint liveWeather={weather ?? lastWeather} onRefreshWeather={openWeatherApiKey ? retryWeather : undefined} />
+            <FarmBlueprint liveWeather={awayFromFarm ? farmWeather ?? lastWeather : weather ?? lastWeather} onRefreshWeather={openWeatherApiKey ? retryWeather : undefined} />
           </Suspense>
         ) : activeView === 'seminars' ? (
           <Suspense fallback={<div className="p-4 text-center">{t('pleaseWait')}</div>}>
@@ -1965,6 +1973,8 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
                       <div className="toggle-row"><span>{t('noticeNotifications')}</span><button type="button" role="switch" aria-checked={noticesEnabled} aria-label={t('noticeNotifications')} className={`toggle-switch${noticesEnabled ? ' is-on' : ''}`} onClick={() => saveNotification('notices', !noticesEnabled)}><span /></button></div>
                     </div>
                   </details>
+                  <LiveLocationChoice />
+                  {(isDevGuest || !isGuestPreview) && <ResearchChoice on={Boolean(profile?.research_consent)} isDevGuest={isDevGuest} onChanged={(on) => updateAuthenticatedProfile({ research_consent: on })} />}
                   <details className="settings-fold">
                     <summary className="settings-row"><Icon name="book" size={18} /><span>{t('pmTextSize')}</span><small>{fontSize}px</small><Icon name="chevron" size={16} /></summary>
                     <div className="settings-fold-body">

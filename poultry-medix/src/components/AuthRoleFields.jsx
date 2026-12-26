@@ -1,4 +1,4 @@
-import { Suspense, lazy, useMemo, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, Crosshair, FileCheck2, ImagePlus, Loader2, MapPin, Upload, X } from 'lucide-react'
 import Icon from './Icon.jsx'
 import SearchableSelect from './SearchableSelect.jsx'
@@ -20,6 +20,7 @@ import {
   resolveAdminCentroid,
   reverseGeocode,
 } from '../lib/geoLocation.js'
+import { getLiveLocation } from '../lib/liveLocation.js'
 import './MapPinPicker.css'
 
 const MapPinPicker = lazy(() => import('./MapPinPicker.jsx'))
@@ -198,6 +199,19 @@ export default function AuthRoleFields({
       { enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }
     )
   }
+
+  // An empty form starts with the place where the user is now; every field can still be changed.
+  const autoTried = useRef(false)
+  useEffect(() => {
+    if (autoTried.current || values.district || hasPin || !getLiveLocation().on) return undefined
+    const timer = window.setTimeout(() => {
+      autoTried.current = true
+      handleAutoDetectLocation()
+    }, 400)
+    return () => window.clearTimeout(timer)
+    // Only once, when the form opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   function setPinFields(lat, lng, source) {
     onFieldChange('latitude', Math.round(Number(lat) * 1e6) / 1e6)

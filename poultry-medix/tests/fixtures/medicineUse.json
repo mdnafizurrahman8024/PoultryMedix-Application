@@ -1,0 +1,28 @@
+{
+  "note": "Made-up numbers for tests and for the dev server's test mode. Not real use.",
+  "reply": {
+    "antibiotic": [{"key": "Doxycycline", "count": 21}, {"key": "Enrofloxacin", "count": 18}, {"key": "Amoxicillin", "count": 12}, {"key": "Tylosin", "count": 9}, {"key": "Colistin", "count": 6}, {"key": "Oxytetracycline", "count": 5}, {"key": "Neomycin", "count": 4}, {"key": "Florfenicol", "count": 4}, {"key": "Tiamulin", "count": 3}, {"key": "Sulfadiazine + Trimethoprim", "count": 3}],
+    "banned": [{"key": "Colistin", "count": 6}],
+    "district": [{"key": "Gazipur", "count": 22}, {"key": "Bogura", "count": 17}, {"key": "Rajshahi", "count": 14}, {"key": "Mymensingh", "count": 8}],
+    "month": [{"key": "2026-12", "count": 31}, {"key": "2026-10", "count": 14}, {"key": "2026-11", "count": 25}, {"key": "2026-08", "count": 5}],
+    "disease": [{"key": "chronic_respiratory_disease", "count": 24}, {"key": "not_said", "count": 16}, {"key": "colibacillosis", "count": 13}, {"key": "newcastle_disease", "count": 9}, {"key": "other", "count": 7}, {"key": "fowl_cholera", "count": 4}],
+    "sign": [{"key": "rales", "count": 19}, {"key": "gasping", "count": 15}, {"key": "watery_diarrhoea", "count": 11}, {"key": "egg_drop", "count": 6}],
+    "source": [{"key": "app", "count": 41}, {"key": "vet", "count": 27}, {"key": "contribute", "count": 9}],
+    "prescriber": [{"key": "registered_vet", "count": 33}, {"key": "pharmacy_feed_dealer", "count": 21}, {"key": "self_medicated", "count": 12}, {"key": "quack_village_practitioner", "count": 7}, {"key": "unknown", "count": 2}],
+    "bird": [{"key": "broiler", "count": 40}, {"key": "sonali", "count": 18}, {"key": "layer_laying", "count": 14}],
+    "kind": [{"key": "antibiotic", "count": 77}, {"key": "vitamin_mineral_gut_health", "count": 19}, {"key": "antipyretic_anti_inflammatory", "count": 11}, {"key": "not_in_database", "count": 5}],
+    "total": [{"key": "all", "count": 96}, {"key": "antibiotic", "count": 77}],
+    "answer": [{"key": "given", "count": 96}, {"key": "not_answered", "count": 40}, {"key": "not_given", "count": 11}]
+  },
+  "expected": {
+    "antibiotics": 77,
+    "medicines": 96,
+    "withoutVet": {"count": 40, "percentage": 53, "atLeast": true, "known": true},
+    "banned": 6,
+    "tiers": {"HPCIA": 24, "CIA": 13, "HIA": 45, "IA": 3, "none": 0},
+    "tierPercent": {"HPCIA": 28, "CIA": 15, "HIA": 53, "IA": 4, "none": 0},
+    "topAntibiotics": ["Doxycycline", "Enrofloxacin", "Amoxicillin", "Tylosin", "Colistin", "Oxytetracycline", "Florfenicol", "Neomycin", "rest"],
+    "rest": 6,
+    "months": [["2026-08", 5], ["2026-09", null], ["2026-10", 14], ["2026-11", 25], ["2026-12", 31]]
+  }
+}

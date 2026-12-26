@@ -152,6 +152,15 @@ function soundWords(text) {
 const FORM_KEYS = new Set(FORM_WORDS.flatMap(soundWords))
 
 /** Written in Bangla only (a name that also has English letters is matched in English). */
+/** A known medicine typed in Bangla also gets its English name, so it can be counted: "ডক্সিসাইক্লিন (doxycycline)". */
+export function withEnglishMedicineName(text) {
+  const typed = String(text || '').trim()
+  if (!isBanglaName(typed)) return typed
+  const same = (value) => value.normalize('NFC').replace(/\s+/g, ' ')
+  const known = Object.entries(MEDICINE_NAMES_BN).find(([, spellings]) => spellings.some((name) => same(name) === same(typed)))
+  return known ? `${typed} (${known[0]})` : typed
+}
+
 export function isBanglaName(text) {
   return /[\u0980-\u09FF]/.test(String(text || '')) && !/[a-z]{3}/i.test(String(text || ''))
 }

@@ -47,6 +47,8 @@ export function buildPatientFlockData(rx = {}) {
     complaints,
     historyNotes: text(rx.historyNotes),
     clinicalSigns: text(rx.clinicalSigns),
+    // The signs above as codes (lib/dxSigns.js signCodesOf): the only form that is ever counted.
+    signCodes: Array.isArray(rx.signCodes) ? rx.signCodes.map(text).filter(Boolean) : [],
     advice: text(rx.advice),
     tests: text(rx.tests),
     followUpDate: text(rx.followUpDate),

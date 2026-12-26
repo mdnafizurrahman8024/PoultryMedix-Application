@@ -574,6 +574,13 @@ html[data-theme="dark"] .bird-information-fields .veterinary-field textarea {
   background-color: #211e19;
 }
 
+/* Inputs without a type stayed white: the light rule of .veterinary-page is stronger. */
+html[data-theme="dark"] .veterinary-page .veterinary-field input:not([type="file"]):not([type="checkbox"]):not([type="radio"]) {
+  border-color: #3a4f40;
+  color: #dce6dc;
+  background-color: #18211b;
+}
+
 html[data-theme="dark"] .withdrawal-guidelines article.withdrawal-local {
   border-color: #3d6443;
   background: #243b29;

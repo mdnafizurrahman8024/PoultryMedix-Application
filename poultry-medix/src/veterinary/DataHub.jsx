@@ -28,6 +28,10 @@ import {
   shedToFlockFields,
   summarizeContributionMedia,
 } from '../lib/contributeForm.js'
+import { signCodesOf } from '../lib/dxSigns.js'
+import { getLiveLocation } from '../lib/liveLocation.js'
+import { loadReferenceBundle } from '../lib/diseaseReference.js'
+import { withEnglishMedicineName } from '../lib/medicineNamesBn.js'
 import ContributeLocationField from '../components/ContributeLocationField.jsx'
 import { dataHubTopics, supportedUploadTypes } from './dataHubTopics.js'
 
@@ -135,7 +139,14 @@ export default function DataHub() {
   const [sheds] = useState(() => getSheds())
   const [shedId, setShedId] = useState('')
   // Mandatory location (District + Upazila, or GPS / map pin); starts from the profile's area.
-  const initialLocation = () => ({
+  const initialLocation = () => (getLiveLocation().point?.district ? {
+    // Where the contributor is now; the fields can be changed before sending.
+    district: getLiveLocation().point.district,
+    upazila: getLiveLocation().point.upazila,
+    latitude: getLiveLocation().point.lat,
+    longitude: getLiveLocation().point.lng,
+    source: 'gps',
+  } : {
     district: profile?.district || '',
     upazila: profile?.upazila || '',
     latitude: null,
@@ -144,6 +155,11 @@ export default function DataHub() {
   })
   const [contribLocation, setContribLocation] = useState(initialLocation)
   const locationReady = hasContributionLocation(contribLocation)
+  const [disease, setDisease] = useState('')
+  const [diseaseNames, setDiseaseNames] = useState([])
+  useEffect(() => {
+    loadReferenceBundle().then((bundle) => setDiseaseNames(Object.values(bundle.diseases))).catch(() => {})
+  }, [])
   const [antibioticClass, setAntibioticClass] = useState('')
   const [antibioticName, setAntibioticName] = useState('')
   const [generation, setGeneration] = useState('Not recorded')
@@ -338,6 +354,7 @@ export default function DataHub() {
     setClipSeconds({})
     setPlayingKey('')
     setShedId('')
+    setDisease('')
     setAntibioticClass('')
     setAntibioticName('')
     setGeneration('Not recorded')
@@ -374,9 +391,13 @@ export default function DataHub() {
       outcome: outcome.trim(),
       veterinarianNotes: veterinarianNotes.trim(),
     } : null
+    const lexicon = await import('../data/dxSignLexicon.json').then((module) => module.default || module).catch(() => null)
     const submissionNotes = JSON.stringify({
       poultryBirdInformation: normalizedBirdInformation,
       clinicalObservation,
+      // What the research totals read once a reviewer has verified the report.
+      disease: disease.trim(),
+      signCodes: signCodesOf(lexicon, isClinicalSignsTopic ? clinicalSigns : '', notes),
       notes: notes.trim(),
       location: {
         district: contribLocation.district || '',
@@ -396,8 +417,9 @@ export default function DataHub() {
         ...normalizedBirdInformation,
         ...(clinicalObservation || {}),
         notes,
+        ...(disease.trim() ? { disease: disease.trim() } : {}),
         antibioticClass: showAntimicrobialFields ? antibioticClass : '',
-        antibioticName: showAntimicrobialFields ? antibioticName : '',
+        antibioticName,
         generation: showAntimicrobialFields ? generation : '',
       },
       location: contribLocation,
@@ -457,7 +479,7 @@ export default function DataHub() {
           notes: submissionNotes,
           attachment_paths: uploadedPaths,
           antibiotic_class: showAntimicrobialFields ? antibioticClass.trim() : null,
-          antibiotic_name: showAntimicrobialFields ? antibioticName.trim() : null,
+          antibiotic_name: withEnglishMedicineName(antibioticName) || null,
           antibiotic_generation: showAntimicrobialFields && generation !== 'Not recorded' ? generation : null,
           latitude: location?.latitude ?? null,
           longitude: location?.longitude ?? null,
@@ -716,6 +738,18 @@ export default function DataHub() {
                 </div>
               </section>
             )}
+            <section className="antimicrobial-data-fields" data-ctb="disease-medicine">
+              <h2>{t(showAntimicrobialFields ? 'ctbDiseaseHeading' : 'ctbDiseaseMedicineHeading')}</h2>
+              <p className="pm-ctb-hint">{t('ctbDiseaseMedicineHint')}</p>
+              <div className="data-hub-field-grid">
+                <label className="veterinary-field">
+                  <span>{t('ctbDisease')}</span>
+                  <input data-ctb="disease" list="ctb-diseases" maxLength={160} value={disease} onChange={(event) => setDisease(event.target.value)} placeholder={t('ctbDiseasePlaceholder')} />
+                  <datalist id="ctb-diseases">{diseaseNames.map((item) => <option key={item.name_en} value={(language === 'bn' ? item.name_bn : '') || item.name_en} />)}</datalist>
+                </label>
+                {!showAntimicrobialFields && <label className="veterinary-field"><span>{t('ctbMedicine')}</span><input data-ctb="medicine" maxLength={120} value={antibioticName} onChange={(event) => setAntibioticName(event.target.value)} placeholder={t('ctbMedicinePlaceholder')} /></label>}
+              </div>
+            </section>
             <OptionalFold title={t('contributeMoreOptional')} hint={t('contributeMoreHint2')} open={expandOptional}>
               <label className="veterinary-field"><span>{t('previousIllness')}</span><input maxLength={300} value={birdInformation.previousIllness} onChange={(event) => updateBirdInformation('previousIllness', event.target.value)} /></label>
               <div className="data-hub-field-grid">

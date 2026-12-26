@@ -182,3 +182,42 @@ button.pm-district-row { cursor: pointer; }
 .dark .pm-amr-scope { color: #a9bbb0; }
 .dark .pm-amr-sources button { background: #16211b; border-color: #34463b; color: #e3eee7; }
 .dark .pm-amr-sources button[aria-pressed='true'] { background: #15803d; border-color: #15803d; color: #fff; }
+
+/* Months in time order: thin columns on one baseline, count above, month below. */
+.pm-months { display: flex; align-items: flex-end; gap: 4px; max-width: 560px; margin: 0; padding: 0; list-style: none; }
+.pm-months__month { display: flex; flex: 1 1 0; flex-direction: column; align-items: center; justify-content: flex-end; min-width: 0; padding-top: 6px; border-radius: 8px; }
+.pm-months__month:hover, .pm-months__month:focus-visible { background: rgba(21, 128, 61, 0.07); outline: none; }
+.pm-months__column { width: min(24px, 70%); border-radius: 4px 4px 0 0; background: #15803d; }
+#root .pm-months__value { font-size: 13px !important; font-weight: 800; font-variant-numeric: tabular-nums; color: #1f2937; }
+#root .pm-months__label { width: 100%; padding: 4px 0; border-top: 1px solid #cfdcd3; font-size: 12px !important; text-align: center; white-space: nowrap; color: #4b5563; }
+.dark .pm-months__column { background: #4ade80; }
+#root .dark .pm-months__value, .dark #root .pm-months__value { color: #e3eee7; }
+#root .dark .pm-months__label, .dark #root .pm-months__label { border-color: #34463b; color: #a9bbb0; }
+
+/* Medicine-use research (Outbreak Map) */
+.pm-use-intro { margin: 0 0 12px; }
+.pm-use-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: 480px; margin-bottom: 12px; }
+.pm-use-filters label { display: grid; gap: 4px; min-width: 0; font-weight: 600; }
+.pm-use-filters select { width: 100%; min-height: 44px; padding: 8px 12px; border: 1px solid #cfdcd3; border-radius: 10px; background: #fff; color: #14261c; font: inherit; }
+.pm-use-sample { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; margin-bottom: 12px; padding: 8px 14px; border: 1px dashed #b45309; border-radius: 10px; background: transparent; color: #92400e; font: inherit; font-weight: 600; cursor: pointer; }
+.pm-use-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 12px 0 20px; }
+.pm-use-tiles > div { display: flex; flex-direction: column; justify-content: space-between; gap: 6px; padding: 12px; border: 1px solid #dfe8dc; border-radius: 12px; }
+.pm-use-tiles dt { font-size: 0.8rem; line-height: 1.3; color: #4b5563; }
+.pm-use-tiles dd { margin: 0; font-size: 1.25rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.pm-use-tiles .is-alert dd { color: #b91c1c; }
+.pm-use-note { margin: 6px 0 0; font-size: 0.85rem; color: #b91c1c; }
+#root .pm-use .pm-chart-heading { margin-top: 24px; }
+/* Long names (who gave it, diseases) are shown whole: on a narrow screen the name sits above its bar. */
+.pm-use .pm-ranked-bars__label > span { overflow: visible; white-space: normal; }
+@media (max-width: 640px) {
+  .pm-use .pm-ranked-bars__row { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 4px 0; }
+  .pm-use .pm-ranked-bars__label { grid-column: 1 / -1; }
+  .pm-use-tiles { grid-template-columns: 1fr; }
+  .pm-use-tiles > div { flex-direction: row; align-items: center; gap: 12px; padding: 10px 14px; }
+  .pm-use-tiles dd { text-align: right; }
+}
+.dark .pm-use-filters select { background: #16211b; border-color: #34463b; color: #e3eee7; }
+.dark .pm-use-sample { border-color: #fbbf24; color: #fcd34d; }
+.dark .pm-use-tiles > div { border-color: #34463b; }
+.dark .pm-use-tiles dt { color: #a9bbb0; }
+.dark .pm-use-tiles .is-alert dd, .dark .pm-use-note { color: #fca5a5; }
