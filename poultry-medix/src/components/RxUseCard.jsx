@@ -77,7 +77,7 @@ export default function RxUseCard({ medicines, recordId, t, onAnswer }) {
                 <li key={`${name}-${index}`}>
                   <label className="rx-sheet-check">
                     <input type="checkbox" checked={picked.has(index)} onChange={() => toggle(index)} />
-                    <span>{name}</span>
+                    <span>{drug.nameBn || name}</span>
                   </label>
                   {picked.has(index) && (
                     <label className="rx-use-number">

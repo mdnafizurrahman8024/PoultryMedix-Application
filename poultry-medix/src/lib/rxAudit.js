@@ -16,6 +16,7 @@
  * (exact trade name, exact generic / synonym, combination, or a single unambiguous near-spelling)
  * or it does not match at all.
  */
+import { MEDICINE_NAMES_BN, banglaSoundKeys, isBanglaName } from './medicineNamesBn.js'
 
 export const PRESCRIBER_TYPES = ['registered_vet', 'quack_village_practitioner', 'self_medicated', 'pharmacy_feed_dealer']
 export const PRODUCTION_TYPES = ['broiler', 'layer_laying', 'layer_non_laying', 'breeder', 'sonali', 'duck', 'quail']
@@ -92,7 +93,62 @@ export function buildIndex(kb) {
       }
     }
   }
-  return { kb, antimicrobialsBySlug, tradeIndex, tradeLabels, genericIndex }
+  const index = { kb, antimicrobialsBySlug, tradeIndex, tradeLabels, genericIndex }
+  index.banglaNames = buildBanglaNames(index)
+  return index
+}
+
+/** Every database name that has a Bangla spelling, with how each spelling sounds. */
+function buildBanglaNames({ antimicrobialsBySlug, tradeIndex, tradeLabels, genericIndex }) {
+  const list = []
+  const add = (name, entry) => {
+    const spellings = MEDICINE_NAMES_BN[name.toLowerCase()]
+    if (spellings) list.push({ sounds: spellings.map(banglaSoundKeys), entry: { name, nameBn: spellings[0], ...entry } })
+  }
+  for (const [key, product] of tradeIndex) {
+    const antimicrobial = product.antimicrobial_slug ? antimicrobialsBySlug.get(product.antimicrobial_slug) : null
+    const generic = antimicrobial?.generic_name || product.generic_label
+    add(tradeLabels.get(key), {
+      kind: 'brand',
+      genericNames: generic ? [generic] : [],
+      genericNamesBn: generic ? [MEDICINE_NAMES_BN[generic.toLowerCase()]?.[0] || generic] : [],
+      antimicrobial: Boolean(antimicrobial),
+      banned: antimicrobial?.bd_status === 'banned',
+    })
+  }
+  for (const item of new Set(genericIndex.values())) {
+    add(item.generic_name, { kind: 'generic', genericNames: [item.generic_name], genericNamesBn: [MEDICINE_NAMES_BN[item.generic_name.toLowerCase()]?.[0] || item.generic_name], antimicrobial: true, banned: item.bd_status === 'banned' })
+  }
+  return list
+}
+
+/** Slips between two sounds: longer names may differ by two, short ones not at all. Above 2 = different. */
+function soundDistance(a, b) {
+  const length = Math.min(a.length, b.length)
+  const limit = length >= 8 ? 2 : length >= 4 ? 1 : 0
+  const distance = levenshtein(a, b, limit)
+  return distance > limit ? 3 : distance
+}
+
+/** Names that sound like what was typed in Bangla, closest first. When one sounds the same, only those. */
+function suggestBangla(index, rawName, limit) {
+  const typed = banglaSoundKeys(rawName)
+  if (!typed.key || typed.full.length < 3) return []
+  const found = []
+  for (const { sounds, entry } of index.banglaNames) {
+    let distance = 3
+    for (const sound of sounds) {
+      let d = Math.min(soundDistance(typed.key, sound.key), soundDistance(typed.first, sound.key), soundDistance(typed.full, sound.full))
+      if (d > 2 && typed.first.length >= 3 && sound.key.startsWith(typed.first)) d = 2
+      if (d >= 2 && sound.key[0] !== typed.key[0]) continue
+      distance = Math.min(distance, d)
+    }
+    if (distance <= 2) found.push({ ...entry, distance })
+  }
+  const same = found.filter((item) => item.distance === 0)
+  return (same.length ? same : found)
+    .sort((a, b) => a.distance - b.distance || (a.kind === b.kind ? 0 : a.kind === 'brand' ? -1 : 1) || (a.name < b.name ? -1 : 1))
+    .slice(0, limit)
 }
 
 function productResult(index, product, method, confidence, tradeKey) {
@@ -113,6 +169,8 @@ function genericResult(item, method, confidence) {
  */
 export function matchMedicine(index, rawName) {
   const none = { method: 'none', confidence: 'none', product: null, antimicrobials: [], kind: null, matchedName: null }
+  // A name typed in Bangla is never matched by itself: the user picks from what sounds like it.
+  if (isBanglaName(rawName)) return none
   const key = normalizeName(rawName)
   if (key.length < 3) return none
 
@@ -172,6 +230,7 @@ export function matchMedicine(index, rawName) {
  * are suggestions the user accepts or edits, never an automatic match.
  */
 export function suggestMedicines(index, rawName, { limit = 3 } = {}) {
+  if (isBanglaName(rawName)) return suggestBangla(index, rawName, limit)
   const key = normalizeName(rawName)
   if (key.length < 3) return []
   const firstWord = key.split(' ')[0]
@@ -203,7 +262,8 @@ export function suggestMedicines(index, rawName, { limit = 3 } = {}) {
  * Same rules as the Android autocompleteMedicines (lib/features/rxscan/rx_audit.dart).
  */
 export function autocompleteMedicines(index, input, { limit = 8 } = {}) {
-  const key = normalizeName(input)
+  const bangla = isBanglaName(input)
+  const key = bangla ? banglaSoundKeys(input).key : normalizeName(input)
   if (key.length < 2) return []
   const compact = key.replace(/ /g, '')
   const rank = (candidate) => {
@@ -218,7 +278,9 @@ export function autocompleteMedicines(index, input, { limit = 8 } = {}) {
     const id = `${entry.kind}:${entry.name.toLowerCase()}`
     if (!found.has(id) || found.get(id).rank > r) found.set(id, { entry, rank: r })
   }
-  for (const [tradeKey, product] of index.tradeIndex) {
+  // Typed in Bangla: compared by sound; the entry also carries nameBn and genericNamesBn.
+  if (bangla) for (const { sounds, entry } of index.banglaNames) for (const sound of sounds) add(sound.key, entry)
+  else for (const [tradeKey, product] of index.tradeIndex) {
     const antimicrobial = product.antimicrobial_slug ? index.antimicrobialsBySlug.get(product.antimicrobial_slug) : null
     add(tradeKey, {
       name: index.tradeLabels?.get(tradeKey) || tradeKey,
@@ -228,7 +290,7 @@ export function autocompleteMedicines(index, input, { limit = 8 } = {}) {
       banned: antimicrobial?.bd_status === 'banned',
     })
   }
-  for (const [genericKey, item] of index.genericIndex) {
+  if (!bangla) for (const [genericKey, item] of index.genericIndex) {
     add(genericKey, { name: item.generic_name, kind: 'generic', genericNames: [item.generic_name], antimicrobial: true, banned: item.bd_status === 'banned' })
   }
   return [...found.values()]

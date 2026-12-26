@@ -70,7 +70,7 @@ export default function RxMedicineCard({ drug, t, language }) {
       <div className="prescription-item-top">
         <div>
           <h5 className="prescription-item-tradename dark:text-white">
-            {drug.inputName || drug.tradeName}{drug.strength ? ` · ${drug.strength}` : ''}
+            {drug.nameBn ? `${drug.nameBn} (${drug.inputName})` : (drug.inputName || drug.tradeName)}{drug.strength ? ` · ${drug.strength}` : ''}
           </h5>
           <p className="prescription-item-generic dark:text-gray-300">
             <strong>{t('rxGenericLabel')}:</strong>{' '}

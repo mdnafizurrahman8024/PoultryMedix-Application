@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { AlertTriangle, Info, MapPin, Stethoscope } from 'lucide-react'
 import { supabase } from './lib/supabase.js'
 import { runSmartDiagnosisPipeline, runOfflineDiagnosis, scanPrescription, confirmPrescriptionMedicines, searchMedicineWithdrawal } from './lib/ai.js'
-import { auditMedicineOffline, autocompleteMedicinesOffline, classifyMedicineOffline } from './lib/knowledgeBase.js'
+import { auditMedicineOffline, autocompleteMedicinesOffline, classifyMedicineOffline, previewMedicineOffline } from './lib/knowledgeBase.js'
 import { saveDiagnosisLog, savePrescriptionLog, updatePrescriptionUse } from './lib/clinicalLogsStore.js'
 import { recordActivity } from './lib/activityStore.js'
 import { isLocalDevGuestAllowed, requestSignIn } from './lib/devAccess.js'
@@ -60,6 +60,32 @@ function mergeSources(...sourceArrays) {
 }
 
 const RX_MISSING_KEY = 'poultrymedix:rx-missing-medicines'
+
+/**
+ * "Did you mean …?": the typed name is not in the database as written. Typed in Bangla, the names are
+ * shown in Bangla with the packet spelling beside them. Nothing is checked until the user picks.
+ */
+function RxDidYouMean({ query, items, t, onPick, onNone }) {
+  const label = (item) => (item.nameBn ? `${item.nameBn} (${item.name})` : item.name)
+  return (
+    <div className="rx-notfound rx-didyoumean" role="status">
+      <h5>{items.length === 1 ? t('rxDidYouMean', { name: items[0].nameBn || items[0].name }) : t('rxDidYouMeanMany')}</h5>
+      <p>{t('rxDidYouMeanHint', { name: query })}</p>
+      <div className="rx-didyoumean-list">
+        {items.map((item) => {
+          const generics = item.kind === 'brand' ? (item.genericNamesBn || item.genericNames || []).join(' + ') : ''
+          return (
+            <button key={`${item.kind}:${item.name}`} type="button" onClick={() => onPick(item)}>
+              <strong>{label(item)}</strong>
+              {generics && <small>{generics}</small>}
+            </button>
+          )
+        })}
+      </div>
+      <button type="button" className="rx-sheet-link" onClick={onNone}>{t('rxDidYouMeanNone')}</button>
+    </div>
+  )
+}
 
 /**
  * "Not in database": one concise card instead of stacked warnings — no withdrawal or ban status is
@@ -163,6 +189,8 @@ export default function DiagnosisHub({
   const [rxPurpose, setRxPurpose] = useState(null)
   const [drugInfoOnly, setDrugInfoOnly] = useState(false)
   const [drugSuggestions, setDrugSuggestions] = useState([])
+  const [drugDidYouMean, setDrugDidYouMean] = useState(null) // { query, items, method }
+  const drugNameBn = useRef('') // Bangla spelling of the picked name, when the search was typed in Bangla
   const suggestSeq = useRef(0)
   const [rxMode, setRxMode] = useState(initialRxMode === 'search' ? 'search' : 'scan')
   const [rxDraft, setRxDraft] = useState(null)
@@ -286,6 +314,7 @@ export default function DiagnosisHub({
   /** Search-box suggestions from the verified offline database only (latest keystroke wins). */
   function updateDrugQuery(value) {
     setDrugQuery(value)
+    setDrugDidYouMean(null)
     const seq = ++suggestSeq.current
     if (value.trim().length < 2) {
       setDrugSuggestions([])
@@ -300,6 +329,7 @@ export default function DiagnosisHub({
     suggestSeq.current += 1
     setDrugQuery('')
     setDrugSuggestions([])
+    setDrugDidYouMean(null)
     setDrugSearchResult(null)
     const input = document.querySelector('.rx-ui-search input')
     input?.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -322,17 +352,40 @@ export default function DiagnosisHub({
 
   /**
    * Search: ordinary medicines open at once with no questions; an antibiotic / antimicrobial (from
-   * the verified database) first asks "used on a flock" or "just viewing info".
+   * the verified database) first asks "used on a flock" or "just viewing info". A name that is not
+   * written as in the database first asks "did you mean …?". picked = a suggestion.
    */
   async function runDrugSearch(picked) {
-    const query = String(typeof picked === 'string' ? picked : drugQuery).trim()
+    const query = String(picked?.name || drugQuery).trim()
     if (query.length < 2 || drugSearchLoading) return
     suggestSeq.current += 1
     setDrugSuggestions([])
-    if (typeof picked === 'string') setDrugQuery(picked)
+    setDrugDidYouMean(null)
+    drugNameBn.current = picked?.nameBn || ''
+    if (picked?.name) {
+      setDrugQuery(picked.nameBn || picked.name)
+    } else {
+      const preview = await previewMedicineOffline(query).catch(() => null)
+      if (preview?.suggestions?.length) {
+        setRxMode('search')
+        setDrugSearchResult(null)
+        setDrugSearchError('')
+        setDrugDidYouMean({ query, items: preview.suggestions, method: preview.method })
+        return
+      }
+    }
     const kind = await classifyMedicineOffline(query).catch(() => 'unknown')
     if (kind === 'antimicrobial') setRxPurpose({ query })
     else runSearch(query, false)
+  }
+
+  /** None of the offered names: a near-spelling is not checked as that medicine after all. */
+  function declineDidYouMean() {
+    const { query, method } = drugDidYouMean
+    setDrugDidYouMean(null)
+    if (method !== 'fuzzy' && !/[\u0980-\u09FF]/.test(query)) return runSearch(query, false)
+    setDrugInfoOnly(true)
+    setDrugSearchResult({ inputName: query, withdrawalStatus: 'unknown_drug' })
   }
 
   function chooseSearchPurpose(query, flock) {
@@ -354,14 +407,14 @@ export default function DiagnosisHub({
       const response = await searchMedicineWithdrawal(query, flockUse
         ? { context: toRxContextPayload(context, language) }
         : { infoOnly: true, context: { platform: 'web', appLanguage: language === 'bn' ? 'bn' : 'en' } })
-      setDrugSearchResult({ ...response.result, recordId: response.recordId || null })
+      setDrugSearchResult({ ...response.result, recordId: response.recordId || null, nameBn: drugNameBn.current })
       if (flockUse) recordDrugCheck(query, response.result)
     } catch (searchError) {
       // No connection, or an older server without info-only lookups: the same verified offline
       // database answers instead (no online references, nothing logged).
       if (searchError instanceof TypeError || (!flockUse && searchError?.status === 400)) {
         const offline = await auditMedicineOffline(query, { productionType })
-        setDrugSearchResult(offline)
+        setDrugSearchResult({ ...offline, nameBn: drugNameBn.current })
         if (flockUse) recordDrugCheck(query, offline)
       } else {
         setDrugSearchError(searchError?.message || t('rxSearchFailed'))
@@ -1276,11 +1329,12 @@ export default function DiagnosisHub({
                 {drugSuggestions.map((item) => (
                   <li key={`${item.kind}:${item.name}`} role="option" aria-selected="false">
                     {/* mousedown (not click) so the input's blur does not close the list first */}
-                    <button type="button" onMouseDown={(event) => { event.preventDefault(); runDrugSearch(item.name) }}>
+                    <button type="button" onMouseDown={(event) => { event.preventDefault(); runDrugSearch(item) }}>
                       <Icon name={item.kind === 'brand' ? 'pill' : 'search'} size={15} />
                       <span className="rx-suggest__name">
-                        {item.name}
-                        {item.kind === 'brand' && item.genericNames?.length > 0 && <small>{item.genericNames.join(' + ')}</small>}
+                        {item.nameBn || item.name}
+                        {item.nameBn && <small>{item.name}</small>}
+                        {item.kind === 'brand' && item.genericNames?.length > 0 && <small>{(item.genericNamesBn || item.genericNames).join(' + ')}</small>}
                       </span>
                       {item.banned
                         ? <span className="rx-suggest__tag is-banned">{t('rxSuggestBanned')}</span>
@@ -1348,6 +1402,9 @@ export default function DiagnosisHub({
         </div>
 
         {rxMode === 'search' && drugSearchError && <p className="diagnosis-error" role="alert">{drugSearchError}</p>}
+        {rxMode === 'search' && drugDidYouMean && (
+          <RxDidYouMean query={drugDidYouMean.query} items={drugDidYouMean.items} t={t} onPick={runDrugSearch} onNone={declineDidYouMean} />
+        )}
         {rxMode === 'search' && drugSearchResult && (
           <div className="prescription-inline-card dark:bg-gray-900/90 dark:border-gray-700">
             <div className="prescription-inline-header">

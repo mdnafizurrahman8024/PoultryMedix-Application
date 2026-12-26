@@ -91,7 +91,7 @@ export default function HybridMedicationRow({
       key: `index:${item.kind}:${item.name}`,
       label: item.name,
       generic: item.genericNames.join(' + '),
-      sub: [item.kind === 'brand' ? item.genericNames.join(' + ') : '', item.banned ? t('rxSuggestBanned') : ''].filter(Boolean).join(' · '),
+      sub: [item.nameBn || '', item.kind === 'brand' ? item.genericNames.join(' + ') : '', item.banned ? t('rxSuggestBanned') : ''].filter(Boolean).join(' · '),
     }))].slice(0, 8)
   }
   const match = medicineIndex && medication.name.trim() ? matchMedicine(medicineIndex, medication.name) : null

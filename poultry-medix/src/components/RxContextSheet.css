@@ -189,6 +189,15 @@ html[data-theme='dark'] .rx-sheet-help,
 .rx-notfound { padding: 12px; border: 1px solid #f1d9a7; border-radius: 12px; background: #fffaf0; }
 .rx-notfound h5 { margin: 0 0 4px; font-size: 0.92rem; }
 .rx-notfound p { margin: 0 0 8px; font-size: 0.84rem; }
+.rx-didyoumean-list { display: grid; gap: 8px; margin: 0 0 8px; }
+.rx-didyoumean-list button { display: grid; gap: 2px; min-height: 48px; padding: 8px 12px; border: 1px solid #2f7d4f; border-radius: 10px; background: #fff; color: #14261c; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.rx-didyoumean-list button:hover { background: #eef7f0; }
+.rx-didyoumean-list strong { font-size: 0.95rem; font-weight: 700; }
+.rx-didyoumean-list small { font-size: 0.8rem; color: #51635a; }
+html[data-theme='dark'] .rx-didyoumean-list button,
+.dark .rx-didyoumean-list button { background: #16201b; border-color: #4c8a65; color: #e4eee7; }
+html[data-theme='dark'] .rx-didyoumean-list small,
+.dark .rx-didyoumean-list small { color: #a9bcb0; }
 .rx-info-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; padding: 8px 10px; border-radius: 10px; background: #eef7f0; font-size: 0.82rem; }
 .rx-info-note span { flex: 1; min-width: 180px; }
 .rx-session-flock { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 0.82rem; color: #5f6f66; }

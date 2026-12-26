@@ -41,9 +41,10 @@ function SuggestionChips({ line, onAccept, t }) {
   const online = preview.onlineSuggestions || []
   if (!local.length && !online.length) return null
   const chip = (item, isOnline) => {
+    const name = item.nameBn ? `${item.nameBn} · ${item.name}` : item.name // read or typed in Bangla
     const label = item.kind === 'brand' && item.genericNames?.length
-      ? t('rxSuggestBrand', { brand: item.name, generic: genericText(item.genericNames) })
-      : t('rxSuggestGeneric', { generic: item.name })
+      ? t('rxSuggestBrand', { brand: name, generic: genericText(item.genericNamesBn || item.genericNames) })
+      : t('rxSuggestGeneric', { generic: name })
     return (
       <button key={`${isOnline ? 'o' : 'l'}-${item.kind}-${item.name}`} type="button" className={`rx-suggest-chip${isOnline ? ' is-online' : ''}`} onClick={() => onAccept(item, isOnline)} title={t('rxSuggestUse')}>
         <Icon name="check" size={13} />
