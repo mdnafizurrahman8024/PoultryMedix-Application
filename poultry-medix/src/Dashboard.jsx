@@ -1,5 +1,5 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Brain, CalendarCheck, Calculator, Camera, ChevronDown, ChevronLeft, ClipboardList, DraftingCompass, ExternalLink, FilePen, FlaskConical, Flame, Globe, GraduationCap, HeartHandshake, Megaphone, Menu, Trophy, UserRoundPen, Microscope, Pill, ScanLine, Share2, ShieldAlert, Syringe, Users, Warehouse, X } from 'lucide-react'
+import { Brain, CalendarCheck, Calculator, Camera, ChevronDown, ChevronLeft, ClipboardList, DraftingCompass, ExternalLink, FilePen, FlaskConical, Flame, Globe, GraduationCap, HeartHandshake, Megaphone, Trophy, UserRoundPen, Microscope, Pill, ScanLine, Share2, ShieldAlert, Syringe, Users, Warehouse, X } from 'lucide-react'
 import ToolGrid from './components/ToolGrid.jsx'
 import { HOME_TOOL_TARGETS, TOOL_PILLS, TOOL_TITLES, getActiveFooterIndex, getFooterTabs, getHomeToolOrder, getRoleViews, showsHeaderVetCircle, showsMenuHistory } from './lib/homeTools.js'
 import BottomDock from './components/BottomDock.jsx'
@@ -88,6 +88,8 @@ import PointsWalletModal from './veterinary/PointsWalletModal.jsx'
 import PublicCreditForm from './veterinary/PublicCreditForm.jsx'
 import { OPEN_PUBLIC_CREDIT_EVENT } from './lib/contributorCreditStore.js'
 import AuthRoleFields from './components/AuthRoleFields.jsx'
+import AvatarCropper from './components/AvatarCropper.jsx'
+import { MAX_SOURCE_BYTES } from './lib/avatarCrop.js'
 import { PraniFooter, PraniSettings, VerifyChip } from './components/PraniMedixBrand.jsx'
 import { AccountReviewsPanel, AccountRolesPanel } from './components/AccountRoles.jsx'
 import { devAccountRoles, serverAccountRoles } from './lib/accountRoles.js'
@@ -98,6 +100,8 @@ import {
   resolveProfileAvatarDisplayUrl,
   fetchAuthenticatedProfile,
   saveEditedProfile,
+  saveProfileAvatar,
+  toAppUserRole,
 } from './lib/roleAccessControl.js'
 import { getProfileCoordinates, resolveAdminCentroid } from './lib/geoLocation.js'
 import './Dashboard.css'
@@ -137,7 +141,7 @@ const TOOL_ICONS = {
 
 function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) {
   const { t, language, setLanguage } = useLanguage()
-  const { role, setRole, profile, updateAuthenticatedProfile, applyAuthenticatedProfile, canSwitchDevRole, isDevGuest, isGuestPreview } = useUser()
+  const { role, setRole, profile, updateAuthenticatedProfile, applyAuthenticatedProfile, canSwitchDevRole, isDevGuest, isGuestPreview, authEmail } = useUser()
   const [signInPromptOpen, setSignInPromptOpen] = useState(false)
 
   // Guest Preview: any clinical / AI / prescription action dispatches SIGN_IN_REQUIRED_EVENT.
@@ -301,7 +305,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
   const [name, setName] = useState(() => profile?.full_name || localStorage.getItem('poultry-profile-name') || initialName || '')
   const [profileLocation, setProfileLocation] = useState(() => profile?.farm_location || localStorage.getItem('poultry-profile-location') || initialLocation || '')
   const [avatar, setAvatar] = useState(() => localStorage.getItem('poultry-profile-avatar') || '')
-  const [pendingAvatarFile, setPendingAvatarFile] = useState(null)
+  const [avatarSource, setAvatarSource] = useState(null)
   const [profileSaving, setProfileSaving] = useState(false)
   const [supSearchQuery, setSupSearchQuery] = useState('')
   const [supSearchState, setSupSearchState] = useState({ queryKey: '', supervisors: [] })
@@ -965,11 +969,12 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
   }
 
   useEffect(() => {
-    if (!profile?.avatar_url) return undefined
+    const path = profile?.avatar_url
+    if (typeof path !== 'string') return undefined
     let active = true
-    resolveProfileAvatarDisplayUrl(supabase, profile.avatar_url).then((resolved) => {
-      if (!active || !resolved) return
-      setAvatar(resolved)
+    resolveProfileAvatarDisplayUrl(supabase, path).then((resolved) => {
+      if (!active || (path && !resolved)) return
+      setAvatar(resolved) // an empty path: the photo was removed, maybe on the phone
       try {
         localStorage.setItem('poultry-profile-avatar', resolved)
       } catch {
@@ -977,7 +982,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
       }
     })
     return () => { active = false }
-  }, [profile?.avatar_url])
+  }, [profile?.id, profile?.avatar_url])
 
   const shouldLoadProfileSupervisors = Boolean(settingsOpen && role === 'INTERN_VET')
   const supQueryKey = `${shouldLoadProfileSupervisors}:${supSearchQuery}`
@@ -1018,7 +1023,6 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
         role,
         fullName: displayName,
         farmLocation: profileLocation,
-        avatarFile: pendingAvatarFile,
         enforceExtendedRequired: false,
       })
       if (!res.ok) {
@@ -1038,7 +1042,6 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
       localStorage.setItem('poultry-profile-name', displayName)
       localStorage.setItem('poultry-profile-location', resolvedLocation)
       if (avatar) localStorage.setItem('poultry-profile-avatar', avatar)
-      setPendingAvatarFile(null)
       setSettingsMessage(t('profileSaved'))
     } catch {
       setSettingsMessage(t('profileSaveError'))
@@ -1078,25 +1081,39 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
 
   function handleAvatarChange(event) {
     const file = event.target.files?.[0]
+    event.target.value = '' // the same file can be chosen again
     if (!file) return
     if (!file.type.startsWith('image/')) {
       setSettingsMessage(t('imageOnlyError'))
       return
     }
-    if (file.size > 2 * 1024 * 1024) {
-      setSettingsMessage(t('imageTooLarge'))
+    if (file.size > MAX_SOURCE_BYTES) {
+      setSettingsMessage(t('avTooLarge'))
       return
     }
-    setPendingAvatarFile(file)
-    const reader = new FileReader()
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setAvatar(reader.result)
-        setSettingsMessage('')
-      }
+    setSettingsMessage('')
+    setAvatarSource(file)
+  }
+
+  /** The finished photo is saved at once; `photo` null takes the photo away. */
+  async function saveAvatar(photo) {
+    setProfileSaving(true)
+    const res = isDevGuest ? { ok: true } : await saveProfileAvatar(supabase, profile?.id, photo?.file || null)
+    setProfileSaving(false)
+    setAvatarSource(null)
+    if (!res.ok) {
+      setSettingsMessage(t('avFailed'))
+      return
     }
-    reader.onerror = () => setSettingsMessage(t('imageReadError'))
-    reader.readAsDataURL(file)
+    setAvatar(photo?.dataUrl || '')
+    try {
+      if (photo) localStorage.setItem('poultry-profile-avatar', photo.dataUrl)
+      else localStorage.removeItem('poultry-profile-avatar')
+    } catch {
+      // ignore storage quota
+    }
+    if (!isDevGuest) updateAuthenticatedProfile({ avatar_url: res.avatarUrl })
+    setSettingsMessage(t(photo ? 'avSaved' : 'avRemoved'))
   }
 
   function saveNotification(key, value) {
@@ -1526,12 +1543,12 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
             aria-controls="dashboard-mobile-menu"
             onClick={() => { setShowPointsPopup(false); setShowNotificationsPopup(false); setIsMobileMenuOpen((current) => !current) }}
           >
-            {isMobileMenuOpen ? <X size={19} aria-hidden="true" /> : <Menu size={19} aria-hidden="true" />}
+            {isMobileMenuOpen ? <X size={19} aria-hidden="true" /> : avatar ? <img src={avatar} alt="" onError={() => setAvatar('')} /> : <Icon name="user" size={19} />}
           </button>
           <div className="hidden md:flex items-center gap-x-4 dashboard-desktop-header-controls">
           <div className="desktop-profile-menu-wrap">
             <button className="profile-button" type="button" onClick={() => setDesktopProfileMenuOpen((current) => !current)} aria-label={t('profileSettings')} aria-expanded={desktopProfileMenuOpen}>
-              {avatar ? <img src={avatar} alt="" /> : <Icon name="user" size={19} />}
+              {avatar ? <img src={avatar} alt="" onError={() => setAvatar('')} /> : <Icon name="user" size={19} />}
             </button>
             {desktopProfileMenuOpen && (
               <div className="desktop-profile-menu" role="menu">
@@ -1570,14 +1587,18 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
         {(isDevGuest || isGuestPreview || canSwitchDevRole) && (
           <div className={`guest-mode-banner${canSwitchDevRole ? ' guest-mode-banner--dev' : ''}`}>
             {(isDevGuest || isGuestPreview) && <span>{isDevGuest ? t('devGuestBanner') : t('guestPreviewBanner')}</span>}
+            {!isDevGuest && !isGuestPreview && authEmail && (
+              <span className="guest-mode-banner__account">{t('accSignedInAs', { email: authEmail, role: t(`pmRole_${toAppUserRole(profile?.role || 'farmer')}`) })}</span>
+            )}
             {renderDevRoleBar()}
-            {isGuestPreview && (
+            {(isDevGuest || isGuestPreview) && (
               <button type="button" className="guest-mode-banner__action" onClick={() => onRequestSignIn?.()}>
                 {t('guestSignInAction')}
               </button>
             )}
           </div>
         )}
+        {avatarSource && <AvatarCropper file={avatarSource} t={t} onCancel={() => setAvatarSource(null)} onDone={saveAvatar} />}
         {signInPromptOpen && (
           <div className="guest-signin-backdrop" role="presentation" onClick={() => setSignInPromptOpen(false)}>
             <div className="guest-signin-dialog" role="dialog" aria-modal="true" aria-labelledby="guest-signin-title" onClick={(event) => event.stopPropagation()}>
@@ -1616,7 +1637,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
               <span className="weather-location-icon"><Icon name="pin" size={15} /></span>
               <div><p>{t(weather?.fromLive ? 'weatherUsingLive' : 'localWeather')}</p><h2 id="weather-heading">{weather ? `${weather.city}${weather.country ? `, ${weather.country}` : ''}` : (savedLocationTitle || t('yourLocation'))}</h2>{weather?.fromFarmPin && <small className="weather-farm-pin-note">{t('weatherUsingFarmPin')}</small>}</div>
             </div>
-            <span className="live-chip"><span />{t('liveWeather')}</span>
+            <span className={`live-chip${weather?.fromLive ? '' : ' live-chip--saved'}`}><span />{t(weather?.fromLive ? 'liveWeather' : 'weatherFromProfile')}</span>
           </div>
           {weatherLoading ? (
             <div className="weather-loading"><span className="loading-dot" />{t('weatherLoading')}</div>
@@ -1892,7 +1913,8 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
                 <div className="settings-block-heading"><span className="settings-icon settings-logo-icon"><img src="/images/logo.png" alt="" /></span><div><h3>{t('profileSettings')}</h3><p>{t('profileDescription')}</p></div></div>
                 <div className="profile-photo-row">
                   {avatar ? <img className="profile-avatar-large" src={avatar} alt={t('profilePhoto')} /> : <span className="profile-avatar-large profile-avatar-placeholder"><Icon name="user" size={22} /></span>}
-                  <label className="settings-action upload-avatar"><Icon name="upload" size={15} /> {t('uploadPhoto')}<input type="file" accept="image/*" onChange={handleAvatarChange} /></label>
+                  <label className="settings-action upload-avatar"><Icon name="upload" size={15} /> {t('uploadPhoto')}<input type="file" accept="image/*" onChange={handleAvatarChange} disabled={profileSaving} /></label>
+                  {avatar && <button className="settings-action" type="button" data-avatar="remove" disabled={profileSaving} onClick={() => saveAvatar(null)}>{t('avRemove')}</button>}
                 </div>
                 <div className="pmx-profile-points-row">
                   <span>{t('finderContributionPoints', { points: formatPointsValue(points) })}</span>
@@ -1931,12 +1953,16 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
                 <span>
                   <strong>{(!isDevGuest && !isGuestPreview && String(name || '').trim()) || t('pmProfile')}</strong>
                   <small>{isGuestPreview && !isDevGuest ? t('pmAccount') : `${t(`pmRole_${role}`)} · ${t('pmAccount')}`}</small>
+                  {!isDevGuest && !isGuestPreview && authEmail && <small className="settings-profile-email">{authEmail}</small>}
                   {(isDevGuest || !isGuestPreview) && <VerifyChip role={role} profile={isDevGuest ? { is_verified: true } : profile} />}
                   {!isDevGuest && !isGuestPreview && verifyProofMissing(role, profile) && <small>{t('pmProofMissing')}</small>}
                   {!isDevGuest && !isGuestPreview && verifyStateOf(role, profile) === 'rejected' && <small>{t('pmRejectedHelp')}</small>}
                 </span>
                 <Icon name="arrow" size={16} />
               </button>
+              {(isDevGuest || isGuestPreview) && (
+                <button className="guest-mode-banner__action" type="button" data-settings="sign-in" onClick={() => onRequestSignIn?.()}>{t('guestSignInAction')}</button>
+              )}
               {settingsMessage && <p className="settings-feedback" role="status">{settingsMessage}</p>}
 
               {canUseRoles && (

@@ -777,6 +777,19 @@ export async function savePostLoginOnboardingProfile(supabaseClient, user, paylo
   }
 }
 
+/** Saves only the profile photo (or removes it with file = null). Returns { ok, avatarUrl }. */
+export async function saveProfileAvatar(supabaseClient, userId, file) {
+  if (!supabaseClient || !userId) return { ok: false }
+  try {
+    const avatarUrl = file ? await uploadProfileMediaAsset(supabaseClient, userId, 'avatar', file) : ''
+    if (file && !avatarUrl) return { ok: false }
+    const { data, error } = await supabaseClient.from('profiles').update({ avatar_url: avatarUrl }).eq('id', userId).select('id').maybeSingle()
+    return error || !data ? { ok: false } : { ok: true, avatarUrl }
+  } catch {
+    return { ok: false }
+  }
+}
+
 export async function saveEditedProfile(supabaseClient, existingProfile, payload = {}) {
   const userId = existingProfile?.id || ''
   const role = existingProfile?.appRole || existingProfile?.role || payload.role || 'FARMER'

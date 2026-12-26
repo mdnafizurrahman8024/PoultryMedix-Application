@@ -21,6 +21,8 @@ import {
   reverseGeocode,
 } from '../lib/geoLocation.js'
 import { getLiveLocation } from '../lib/liveLocation.js'
+import AvatarCropper from './AvatarCropper.jsx'
+import { MAX_SOURCE_BYTES } from '../lib/avatarCrop.js'
 import './MapPinPicker.css'
 
 const MapPinPicker = lazy(() => import('./MapPinPicker.jsx'))
@@ -32,14 +34,21 @@ function VerifyNote({ role, show, t }) {
   return show ? <p className={role === 'FARMER' ? 'pmx-farmer-open-note' : 'pmx-vet-pending-banner'} data-verify-note={role}>{t(`pmVerify_${role}`)}</p> : null
 }
 
-function OptionalFilePicker({ id, label, hint, file, onChange, accept = 'image/*,.pdf', required = false, t }) {
+function OptionalFilePicker({ id, label, hint, file, onChange, accept = 'image/*,.pdf', required = false, crop = false, t }) {
   const [sizeError, setSizeError] = useState(false)
+  const [cropSource, setCropSource] = useState(null)
 
   function handleFilePick(event) {
     const picked = event.target.files?.[0] || null
     if (!picked) {
       setSizeError(false)
       onChange(null)
+      return
+    }
+    if (crop && picked.size <= MAX_SOURCE_BYTES) {
+      setSizeError(false)
+      event.target.value = ''
+      setCropSource(picked) // the finished photo is small, so the original may be big
       return
     }
     if (picked.size > MAX_UPLOAD_BYTES) {
@@ -53,6 +62,7 @@ function OptionalFilePicker({ id, label, hint, file, onChange, accept = 'image/*
 
   return (
     <div className="pmx-upload-field">
+      {cropSource && <AvatarCropper file={cropSource} t={t} onCancel={() => setCropSource(null)} onDone={({ file: done }) => { setCropSource(null); onChange(done) }} />}
       <div className="pmx-upload-head">
         <label className="field-label field-label--spaced" htmlFor={id} style={{ margin: 0 }}>
           {label}
@@ -553,6 +563,7 @@ export default function AuthRoleFields({
           file={values.avatarFile}
           onChange={(f) => onFileChange('avatarFile', f)}
           accept="image/png,image/jpeg,image/webp"
+          crop
           t={t}
         />
       )}

@@ -1,0 +1,27 @@
+.avatar-crop-backdrop { position: fixed; inset: 0; z-index: 10040; /* over the settings window (10020) */ display: grid; place-items: center; overflow: auto; padding: 16px; background: rgba(10, 20, 12, 0.6); }
+.avatar-crop { box-sizing: border-box; width: min(340px, 100%); padding: 20px; border-radius: 14px; background: #fff; color: #17251a; }
+.avatar-crop h2 { margin: 0 0 4px; font-size: 20px; }
+.avatar-crop p { margin: 0 0 16px; line-height: 1.5; }
+.avatar-crop-stage { position: relative; width: 264px; height: 264px; margin: 0 auto; overflow: hidden; border-radius: 12px; background: #e6ece4; cursor: grab; touch-action: none; user-select: none; }
+.avatar-crop-stage:active { cursor: grabbing; }
+.avatar-crop-stage:focus-visible { outline: 3px solid #1f7a3a; outline-offset: 2px; }
+.avatar-crop-stage canvas { display: block; width: 100%; height: 100%; }
+/* everything outside the circle is dimmed: that part is not shown in the app */
+.avatar-crop-stage::after { position: absolute; inset: 0; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 200px rgba(10, 20, 12, 0.55); content: ''; pointer-events: none; }
+.avatar-crop-zoom { display: flex; align-items: center; gap: 10px; margin: 16px 0; }
+.avatar-crop-zoom input { flex: 1; min-width: 0; height: 32px; accent-color: #1f7a3a; }
+.avatar-crop-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; }
+.avatar-crop-actions button { min-height: 44px; }
+.avatar-crop-actions button:disabled { opacity: 0.6; }
+html[data-theme="dark"] .avatar-crop { background: #16261a; color: #e3efe4; }
+html[data-theme="dark"] .avatar-crop-stage { background: #0e1a11; }
+
+/* A photo always fills its circle, whatever shape the file has. */
+.profile-button, .mobile-header-menu-trigger, .mobile-profile-avatar, .settings-profile-avatar { position: relative; overflow: hidden; }
+.dashboard-shell button.profile-button.profile-button { border-radius: 50%; }
+.profile-button img, .mobile-header-menu-trigger img, .mobile-profile-avatar img, .settings-profile-avatar img { position: absolute; inset: 0; display: block; width: 100%; max-width: none; height: 100%; object-fit: cover; }
+/* Long labels made this form wider than a phone. */
+.pmx-settings-role-fields .pmx-auth-field-group { grid-template-columns: minmax(0, 1fr); }
+.pmx-settings-role-fields .pmx-upload-head { flex-wrap: wrap; }
+.profile-photo-row { flex-wrap: wrap; }
+.profile-photo-row .profile-avatar-large { width: 72px; height: 72px; flex: 0 0 72px; }

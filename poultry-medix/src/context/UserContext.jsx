@@ -130,6 +130,11 @@ export function UserProvider({ children }) {
 
   const clearAuthSession = useCallback(() => {
     rememberDevGuest(false)
+    setDevRoleOverride(null) // the next account opens in its own role
+    try {
+      localStorage.removeItem(roleStorageKey)
+      localStorage.removeItem('poultry-profile-avatar') // the next person must not see this photo
+    } catch { /* nothing was kept */ }
     setUserContext({
       isLoggedIn: false,
       role: null,
@@ -159,6 +164,7 @@ export function UserProvider({ children }) {
     // True only on the Vite dev server for the admin account or a local Dev Guest (see lib/devAccess.js).
     isDevMode: canSwitchDevRole,
     canSwitchDevRole,
+    authEmail,
     setRole,
     setLoggedIn,
     enterGuest,
@@ -166,7 +172,7 @@ export function UserProvider({ children }) {
     applyAuthenticatedProfile,
     updateAuthenticatedProfile,
     clearAuthSession,
-  }), [applyAuthenticatedProfile, canSwitchDevRole, clearAuthSession, effectiveRole, enterGuest, resumeDevGuest, setLoggedIn, setRole, updateAuthenticatedProfile, userContext])
+  }), [applyAuthenticatedProfile, authEmail, canSwitchDevRole, clearAuthSession, effectiveRole, enterGuest, resumeDevGuest, setLoggedIn, setRole, updateAuthenticatedProfile, userContext])
 
   return <UserContext.Provider value={value}>{children}</UserContext.Provider>
 }

@@ -7389,6 +7389,12 @@ html[data-theme="dark"] .pmx-care-tabs button.is-active {
   color: #5a4210;
 }
 
+.guest-mode-banner__account, .settings-profile-email { overflow-wrap: anywhere; }
+.live-chip { white-space: nowrap; }
+.live-chip--saved > span { background: #9aa39b; box-shadow: none; }
+/* the phone-wide 16px text rule must not shrink the temperature */
+#root .weather-temperature strong { font-size: 47px !important; }
+
 .dev-role-bar { display: flex; flex: 1 1 100%; flex-wrap: wrap; gap: 8px; }
 .dev-role-bar button { min-height: 40px; padding: 0 14px; border: 1px solid #dcc27f; border-radius: 8px; background: #fffdf6; color: #5a4210; font: inherit; font-weight: 600; cursor: pointer; }
 .dev-role-bar button[aria-pressed="true"] { border-color: #166534; background: #166534; color: #fff; }
