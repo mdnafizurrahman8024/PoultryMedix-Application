@@ -5,7 +5,7 @@
 --   * nobody can write to the table directly: only submit_site_review() can, with daily limits
 -- Safe to re-run.
 
-create extension if not exists pg_net;
+create extension if not exists pg_net with schema extensions;
 
 create table if not exists public.site_reviews (
   id uuid primary key default gen_random_uuid(),
