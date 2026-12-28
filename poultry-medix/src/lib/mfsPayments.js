@@ -1,10 +1,11 @@
 /**
  * Personal MFS (bKash / Nagad / Rocket) and bank-transfer payments, client side.
  *
- * Contract: docs/MFS_PAYMENTS.md. The payer sends money from their own app to the number the server
- * lists, then enters their sender number and the TrxID; the server matches it with the payment SMS
- * forwarded from the receiving phone. Nothing here holds an account number: methods come from
- * GET /api/payments/methods.
+ * Contract: docs/MFS_PAYMENTS.md. The payer sends money from their own app to the number listed, then
+ * enters their sender number and the TrxID; the PraniMedix owner compares it with the real SMS or
+ * statement and approves or refuses in the admin panel. Signed-in people talk to the database
+ * (`rpc`: list_payment_methods, submit_payment, my_payment); the local Dev Guest uses the development
+ * server, which answers in the same shape. Nothing here holds an account number.
  *
  * UI-free and unit-testable: createMfsClient({ fetchImpl, getAccessToken, isDevGuestAllowed,
  * canSimulateSms, baseUrl }). The app wires its Supabase session and Dev Guest checks once through
@@ -73,6 +74,7 @@ export function parsePaymentMethods(json) {
     currency: cleanText(source.currency, 8) || 'BDT',
     autoVerify: source.autoVerify !== false,
     accountName: cleanText(source.accountName, 120),
+    consultationFeeBdt: toWholeTaka(source.consultationFeeBdt),
     methods,
   }
 }
@@ -194,6 +196,7 @@ function normalizePayment(raw) {
     status: String(raw.status || 'pending').toLowerCase(),
     verifiedAt: raw.verifiedAt || null,
     createdAt: raw.createdAt || null,
+    note: cleanText(raw.note, 300),
   }
 }
 
@@ -218,7 +221,7 @@ export function interpretVerifyResponse(status, json) {
   if (status >= 200 && status < 300) {
     const code = String(body.code || '').toLowerCase()
     if (code === 'verified' || payment?.status === 'verified') return { state: 'verified', code: 'verified', payment }
-    if (code === 'amount_mismatch' || code === 'sender_mismatch') return { state: 'failed', code, payment }
+    if (['amount_mismatch', 'sender_mismatch', 'rejected'].includes(code)) return { state: 'failed', code, payment }
     if (payment?.status === 'failed') return { state: 'failed', code: code || 'payment_failed', payment }
     if (payment) return { state: 'pending', code: 'pending_sms', payment }
     return { state: 'error', code: 'bad_response', payment: null }
@@ -261,6 +264,7 @@ export function createMfsClient({
   getAccessToken = async () => '',
   isDevGuestAllowed = () => false,
   canSimulateSms = () => false,
+  rpc = null,
   baseUrl = '',
 } = {}) {
   const base = String(baseUrl || '').replace(/\/$/, '')
@@ -293,7 +297,23 @@ export function createMfsClient({
     }
   }
 
+  /** The database's answer for a signed-in person as { status, json }, or null: use the server. */
+  async function viaDatabase(name, args) {
+    if (!rpc) return null
+    const headers = await authHeaders()
+    if (!headers?.authorization) return null
+    try {
+      const { data, error } = await rpc(name, args)
+      if (error || !data) return { status: error?.code ? 500 : 0, json: {} }
+      return { status: data.error ? 400 : 200, json: data }
+    } catch {
+      return { status: 0, json: {} }
+    }
+  }
+
   async function fetchPaymentMethods() {
+    const own = await viaDatabase('list_payment_methods')
+    if (own) return own.status === 200 ? { ok: true, ...parsePaymentMethods(own.json) } : { ok: false, code: own.status ? 'server_error' : 'network', methods: [] }
     const { status, json } = await requestJson('/api/payments/methods')
     if (status === 503) return { ok: false, code: 'not_configured', methods: [] }
     if (status < 200 || status >= 300) return { ok: false, code: status ? 'server_error' : 'network', methods: [] }
@@ -301,6 +321,8 @@ export function createMfsClient({
   }
 
   async function postVerify(body) {
+    const own = await (body.paymentId ? viaDatabase('my_payment', { p_id: body.paymentId }) : viaDatabase('submit_payment', { p: body }))
+    if (own) return interpretVerifyResponse(own.status, own.json)
     const headers = await authHeaders()
     if (!headers) return { state: 'error', code: 'auth_required', payment: null }
     const { status, json } = await requestJson('/api/payments/verify-mfs', { method: 'POST', headers, body })
@@ -323,6 +345,8 @@ export function createMfsClient({
   async function getMfsPayment(paymentId) {
     const id = String(paymentId || '').trim()
     if (!id) return { state: 'error', code: 'not_found', payment: null }
+    const own = await viaDatabase('my_payment', { p_id: id })
+    if (own) return interpretVerifyResponse(own.status, own.json)
     const headers = await authHeaders()
     if (!headers) return { state: 'error', code: 'auth_required', payment: null }
     const { status, json } = await requestJson(`/api/payments/mfs/${encodeURIComponent(id)}`, { headers })
@@ -402,6 +426,7 @@ export function mfsCheckoutReducer(state, action) {
         methodId,
         accountName: action.accountName || '',
         autoVerify: action.autoVerify !== false,
+        amountBdt: toWholeTaka(action.amountBdt) || state.amountBdt,
       }
     }
     case 'methods_failed':
@@ -476,6 +501,7 @@ export function mfsErrorKey(code) {
     sender_mismatch: 'mfsErrSenderMismatch',
     trx_already_used: 'mfsErrTrxUsed',
     payment_failed: 'mfsErrPaymentFailed',
+    rejected: 'mfsErrRejected',
     invalid_input: 'mfsErrInvalidInput',
     amount_invalid: 'mfsErrAmountInvalid',
     auth_required: 'mfsErrAuthRequired',

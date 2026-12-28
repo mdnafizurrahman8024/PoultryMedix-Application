@@ -40,9 +40,9 @@ const FIELD_ERROR_KEYS = {
 
 /**
  * Personal MFS / bank checkout panel (docs/MFS_PAYMENTS.md). The payer picks a method the server
- * lists, sends the money from their own app, then enters their sender number and TrxID; the server
- * verifies it against the forwarded payment SMS. Calls onPending(payment) once when the payment is
- * waiting for its SMS, and onVerified(payment, { wasPending }) once when it is verified.
+ * lists, sends the money from their own app, then enters their sender number and TrxID; the owner
+ * approves it in the admin panel. Calls onPending(payment) once when the payment waits for that, and
+ * onVerified(payment, { wasPending }) once when it is verified.
  */
 export default function MfsCheckout({
   purpose = 'telemedicine',
@@ -85,7 +85,7 @@ export default function MfsCheckout({
     fetchPaymentMethods().then((res) => {
       if (cancelled) return
       if (!res.ok) dispatch({ type: 'methods_failed', code: res.code })
-      else dispatch({ type: 'methods_loaded', methods: res.methods, accountName: res.accountName, autoVerify: res.autoVerify })
+      else dispatch({ type: 'methods_loaded', methods: res.methods, accountName: res.accountName, autoVerify: res.autoVerify, amountBdt: purpose === 'telemedicine' ? res.consultationFeeBdt : 0 })
     })
     canShowMfsSimulator().then((allowed) => {
       if (!cancelled) setSimulatorAllowed(Boolean(allowed))
@@ -93,7 +93,7 @@ export default function MfsCheckout({
     return () => {
       cancelled = true
     }
-  }, [loadNonce])
+  }, [loadNonce, purpose])
 
   // Tell the parent once per payment: held as pending, then verified.
   useEffect(() => {
@@ -172,7 +172,7 @@ export default function MfsCheckout({
   }
 
   const errorText = state.code && ['error', 'failed', 'load_error'].includes(state.phase)
-    ? t(mfsErrorKey(state.code), { amount: digits(state.amountBdt) })
+    ? t(mfsErrorKey(state.code), { amount: digits(state.amountBdt), note: state.payment?.note || '' })
     : ''
   const trxPreview = normalizeTransactionId(state.transactionId)
   const canSimulateFromForm = simulatorAllowed && trxPreview.length >= 6 && ['form', 'error', 'failed'].includes(state.phase)
@@ -370,7 +370,6 @@ export default function MfsCheckout({
                   </>
                 )}
             </p>
-            {!state.autoVerify && <p className="pmx-mfs-muted">{t('mfsAutoVerifyOff')}</p>}
             {state.note && <p className="pmx-mfs-field-error">{t(mfsErrorKey(state.note))}</p>}
             <div className="pmx-checkout-actions" style={{ justifyContent: 'flex-start' }}>
               <button type="button" className="pmx-primary-submit-btn" onClick={runRecheck} disabled={state.rechecking}>

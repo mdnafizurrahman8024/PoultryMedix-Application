@@ -61,7 +61,6 @@ import {
   mapFormulationToRxSelect,
 } from '../lib/poultryMedicinesStore.js'
 import {
-  CONSULTATION_FEE_BDT,
   PAYMENT_METHODS,
   PAYMENT_MODE,
   VETERINARY_DOCTORS,
@@ -154,6 +153,7 @@ import {
   paymentStatusKey,
   recheckMfsPayment,
   syncPendingMfsPayments,
+  useConsultationFee,
   toMfsMethodId,
   verifiedRecordPatch,
 } from '../lib/mfsPaymentsApp.js'
@@ -822,12 +822,13 @@ export default function Telemedicine() {
     return getPointsWalletState({ userId: profile?.id || '', role }).total
   }, [pointsRev, profile?.id, role])
 
+  const consultationFee = useConsultationFee()
   const pointDiscountQuote = useMemo(() => calculatePointDiscountForConsultation({
     pointsBalance: farmerPointsBalance,
-    feeBdt: CONSULTATION_FEE_BDT,
+    feeBdt: consultationFee,
     // The MFS checkout charges the fee the server expects, so the points discount is off for now.
     enabled: false,
-  }), [farmerPointsBalance])
+  }), [farmerPointsBalance, consultationFee])
   // A user never starts a call: the booked doctor calls (call room / Patient Queue, 202612260001).
 
   useEffect(() => {
@@ -1643,7 +1644,7 @@ export default function Telemedicine() {
     if (!devMarkPaidAllowed || !localSlotsStore || !ref) return
     const nowIso = new Date().toISOString()
     if (hold?.bookingRef === ref && hold.bookingStatus === 'held') {
-      await handleMfsVerified({ id: '', bookingId: ref, method: 'bkash', amountBdt: CONSULTATION_FEE_BDT, createdAt: nowIso, verifiedAt: nowIso })
+      await handleMfsVerified({ id: '', bookingId: ref, method: 'bkash', amountBdt: consultationFee, createdAt: nowIso, verifiedAt: nowIso })
     } else {
       localSlotsStore.confirmBooking(ref)
     }
@@ -1673,7 +1674,7 @@ export default function Telemedicine() {
       senderNumber: payment?.senderNumber || '',
       mfsTransactionId: payment?.transactionId || '',
       paymentId: payment?.id || '',
-      amount: payment?.amountBdt || CONSULTATION_FEE_BDT,
+      amount: payment?.amountBdt || consultationFee,
       currency: 'BDT',
       doctorId: selectedVet.id,
       doctorName: selectedVet.name,
@@ -2929,7 +2930,7 @@ export default function Telemedicine() {
               <span className="pmx-points-discount-badge">
                 {pointDiscountQuote.applied
                   ? `-৳ ${pointDiscountQuote.discountBdt} (${pointDiscountQuote.pointsToRedeem} pts)`
-                  : (pointDiscountQuote.canApply ? `৳ ${CONSULTATION_FEE_BDT} → ৳ ${CONSULTATION_FEE_BDT - 50}+` : t('pointsDiscountMinHint'))}
+                  : (pointDiscountQuote.canApply ? `৳ ${consultationFee} → ৳ ${consultationFee - 50}+` : t('pointsDiscountMinHint'))}
               </span>
             </div>
             <div className="telemedicine-payment-grid">

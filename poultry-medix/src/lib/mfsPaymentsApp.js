@@ -3,21 +3,41 @@
  * signed-in users, `x-pm-dev-guest: 1` for a local Dev Guest, and the payment API base URL used by
  * the other /api/payments calls. Also keeps stored "Payment pending" records in step with the server.
  */
-import { configureMfsPayments, getMfsPayment, PAYMENT_STATUS_FAILED, PAYMENT_STATUS_VERIFIED } from './mfsPayments.js'
+import { useEffect, useState } from 'react'
+import { configureMfsPayments, fetchPaymentMethods, getMfsPayment, PAYMENT_STATUS_FAILED, PAYMENT_STATUS_VERIFIED } from './mfsPayments.js'
 import { getAiAccessToken } from './aiServiceAdapter.js'
 import { isLocalDevGuestAllowed, isLocalTestBypassActive } from './devAccess.js'
 import { getPendingMfsPaymentRecords, updatePaymentRecordsByPaymentId } from './clinicalLogsStore.js'
-import { PAYMENT_API_BASE_URL } from './paymentAdapter.js'
+import { CONSULTATION_FEE_BDT, PAYMENT_API_BASE_URL } from './paymentAdapter.js'
+import { supabase } from './supabase.js'
 
 configureMfsPayments({
   getAccessToken: getAiAccessToken,
   isDevGuestAllowed: () => isLocalDevGuestAllowed(),
   // import.meta.env.DEV is the literal false in production builds, so the simulator is stripped there.
   canSimulateSms: () => Boolean(import.meta.env.DEV) && isLocalTestBypassActive(),
+  rpc: (name, args) => supabase.rpc(name, args),
   baseUrl: PAYMENT_API_BASE_URL,
 })
 
 export * from './mfsPayments.js'
+
+let knownFee = CONSULTATION_FEE_BDT
+
+/** The consultation fee set in the admin panel; the usual fee until it is known. */
+export function useConsultationFee() {
+  const [fee, setFee] = useState(knownFee)
+  useEffect(() => {
+    let live = true
+    fetchPaymentMethods().then((res) => {
+      if (!res.ok || !res.consultationFeeBdt) return
+      knownFee = res.consultationFeeBdt
+      if (live) setFee(knownFee)
+    })
+    return () => { live = false }
+  }, [])
+  return fee
+}
 
 /** Patch for stored booking / receipt records once the server says the payment is verified. */
 export function verifiedRecordPatch(payment) {

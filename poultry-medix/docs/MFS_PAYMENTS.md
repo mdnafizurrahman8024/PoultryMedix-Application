@@ -8,6 +8,24 @@ the server matches it with the TrxID the payer entered. No one approves payments
 External gateways (bKash tokenized checkout, SSLCommerz) stay out of the checkout for now; the
 server adapter keeps one place to plug them in later (`server/services/paymentAdapter.js`).
 
+## Approval by hand (what signed-in people use, migration 202701050001)
+
+The owner approves payments in the PraniMedix admin panel (`pranimedix.app/admin/`, "পেমেন্ট"); neither the
+SMS forwarder nor this server is needed.
+
+1. The receiving numbers, the bank line and the consultation fee are in `payment_settings`, edited in the
+   panel ("নম্বর ও ফি"). An empty number hides that method. Every change is emailed to the owner.
+2. The apps call `list_payment_methods()`, `submit_payment(p)` and `my_payment(id)`. The answers have the
+   shape described below, or `{error, code}`. The fee is decided in the database.
+3. A new payment is `pending`, keeps its slot until the consultation begins, and is emailed to the owner
+   with a link to it (`send_payment_alert` → the academy's `/api/review-alert`, one-time token).
+4. `decide_payment(id, approve, note)`: approving confirms the booking (or opens the course); refusing
+   needs a reason, which the payer reads in the app, and frees the slot. If the slot was taken in the
+   meantime, approving is refused so that the money can be returned.
+
+The local Dev Guest still uses the server flow below. If the SMS forwarder is ever set up, a payment whose
+SMS has already arrived is verified at once, without the owner.
+
 ## Flow
 
 1. Checkout loads `GET /api/payments/methods` and shows the configured methods only.

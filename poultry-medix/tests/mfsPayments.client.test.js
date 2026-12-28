@@ -185,6 +185,31 @@ test('client: methods are fetched without auth and with no-store', async () => {
   assert.equal((await offline.fetchPaymentMethods()).code, 'network')
 })
 
+test('client: a signed-in person uses the database, a Dev Guest the development server', async () => {
+  const calls = []
+  const answers = {
+    list_payment_methods: { currency: 'BDT', autoVerify: false, accountName: 'PraniMedix', consultationFeeBdt: 300, methods: [{ id: 'bkash', label: 'bKash', kind: 'mfs', account: '01700000001' }] },
+    submit_payment: { payment: payment('pending'), code: 'pending_sms' },
+    my_payment: { payment: { ...payment('failed'), note: 'TrxID মেলেনি' }, code: 'rejected' },
+  }
+  const rpc = async (name, args) => { calls.push([name, args]); return answers[name] ? { data: answers[name], error: null } : { data: null, error: { code: 'x' } } }
+  const web = mockFetch({})
+  const client = createMfsClient({ fetchImpl: web.fetchImpl, rpc, getAccessToken: async () => 'tok' })
+  const methods = await client.fetchPaymentMethods()
+  assert.deepEqual([methods.ok, methods.consultationFeeBdt, methods.methods[0].account], [true, 300, '01700000001'])
+  assert.equal((await client.submitMfsPayment(validInput)).state, 'pending')
+  const refused = await client.recheckMfsPayment('p-1')
+  assert.deepEqual([refused.state, refused.code, refused.payment.note, mfsErrorKey(refused.code)], ['failed', 'rejected', 'TrxID মেলেনি', 'mfsErrRejected'])
+  assert.deepEqual(calls.map((c) => c[0]), ['list_payment_methods', 'submit_payment', 'my_payment'])
+  assert.equal(web.calls.length, 0)
+  answers.submit_payment = { error: 'The fee has changed.', code: 'amount_invalid', expectedAmountBdt: 300 }
+  assert.deepEqual(await client.submitMfsPayment(validInput), { state: 'error', code: 'amount_invalid', payment: null, expectedAmountBdt: 300 })
+  delete answers.submit_payment
+  assert.equal((await client.submitMfsPayment(validInput)).code, 'server_error')
+  const guest = createMfsClient({ fetchImpl: mockFetch({ '/api/payments/methods': { json: { methods: [] } } }).fetchImpl, rpc: async () => assert.fail('no database call'), isDevGuestAllowed: () => true })
+  assert.equal((await guest.fetchPaymentMethods()).ok, true)
+})
+
 test('client: signed-in users send the bearer token, a local Dev Guest the dev header, others nothing', async () => {
   const routes = { 'POST /api/payments/verify-mfs': { json: { payment: payment('verified'), code: 'verified', matched: true } } }
 
