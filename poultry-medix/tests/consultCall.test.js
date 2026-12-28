@@ -220,12 +220,12 @@ test('reminders: 15 then 5 minutes; both past → only the 5-minute one shows, b
   assert.deepEqual(remindersForNotifications(reminderRows(), st - 10 * MIN).map((r) => r.key), [`${REF}:15`])
 })
 
-test('reminders in Notifications: one item per booking and interval, tap opens the call room', () => {
+test('reminders in Notifications: one item per booking, the latest; tap opens the call room', () => {
   const st = Date.parse(SLOT)
   const rows = remindersForNotifications([...reminderRows(), ...reminderRows()], st - 2 * MIN)
   const items = buildAppNotifications({ language: 'en', consultReminders: rows, freeSeminars: [], govtNotices: [] })
     .filter((n) => String(n.id).startsWith('consult-reminder-'))
-  assert.deepEqual(items.map((n) => n.id).sort(), [`consult-reminder-${REF}:15`, `consult-reminder-${REF}:5`])
+  assert.deepEqual(items.map((n) => n.id).sort(), [`consult-reminder-${REF}:5`])
   for (const item of items) {
     assert.equal(item.callRoomRef, REF)
     assert.equal(item.targetView, 'telemedicine')
@@ -233,7 +233,7 @@ test('reminders in Notifications: one item per booking and interval, tap opens t
   }
   const bnItems = buildAppNotifications({ language: 'bn', consultReminders: rows, freeSeminars: [], govtNotices: [] })
     .filter((n) => String(n.id).startsWith('consult-reminder-'))
-  assert.match(bnItems[0].title, /মিনিট পর পরামর্শ/)
+  assert.match(bnItems[0].title, /পরামর্শের রিমাইন্ডার/)
 })
 
 /* ------------------------------------------------------------------ RPC adapter (mocked Supabase) */
@@ -330,7 +330,7 @@ test('Dev Guest: vet-only calls, window, ring expiry, answer / decline / end, Rx
   const [slot] = local.listVetSlots(DEV_GUEST_VET_ID, { from: '2026-12-18', days: 1 })
   const intake = buildIntakePayload({
     ...createInitialIntake(), callerName: 'Rahim Uddin', species: 'Broiler', district: 'Rajshahi', upazila: 'Bagha',
-    division: 'Rajshahi', locationSource: 'manual', concern: 'Birds are coughing since two days',
+    division: 'Rajshahi', locationSource: 'manual', concern: 'Birds are coughing since two days', flockSize: '800',
   })
   const held = local.bookVetSlot(slot.slot_id, intake)
   const ref = held.booking_ref

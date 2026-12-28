@@ -12,6 +12,8 @@
  * configureMfsPayments() (see mfsPaymentsApp.js); the named helpers below use that default client.
  */
 
+import { readConsultFees } from './consultFees.js'
+
 export const MFS_METHOD_IDS = ['bkash', 'nagad', 'rocket', 'bank']
 // telemedicine: bookingId = booking reference · course: poultry_workshops.id ·
 // workshop: Farm Blueprint workshop seat, bookingId = '<workshop id>:<booking ref>'.
@@ -74,7 +76,8 @@ export function parsePaymentMethods(json) {
     currency: cleanText(source.currency, 8) || 'BDT',
     autoVerify: source.autoVerify !== false,
     accountName: cleanText(source.accountName, 120),
-    consultationFeeBdt: toWholeTaka(source.consultationFeeBdt),
+    consultationFees: readConsultFees(source.consultationFees),
+    amountBdt: toWholeTaka(source.amountBdt),
     methods,
   }
 }
@@ -151,6 +154,9 @@ export function validateMfsSubmission(input = {}) {
   const doctorId = String(input.doctorId || '').trim()
   // Only real profile ids go to the server; local directory ids (doc-…) mean "use the default fee".
   if (purpose === 'telemedicine' && UUID_RE.test(doctorId)) body.doctorId = doctorId
+  // The Dev Guest's fee; for signed-in people the database reads the birds from the booking.
+  const birds = Number(input.birds)
+  if (purpose === 'telemedicine' && Number.isInteger(birds) && birds > 0) body.birds = birds
   return { ok: Object.keys(errors).length === 0, errors, body }
 }
 
@@ -311,9 +317,10 @@ export function createMfsClient({
     }
   }
 
-  async function fetchPaymentMethods() {
-    const own = await viaDatabase('list_payment_methods')
-    if (own) return own.status === 200 ? { ok: true, ...parsePaymentMethods(own.json) } : { ok: false, code: own.status ? 'server_error' : 'network', methods: [] }
+  /** With a booking, `amountBdt` is what that booking costs. */
+  async function fetchPaymentMethods({ bookingId = '' } = {}) {
+    const own = await viaDatabase('list_payment_methods', bookingId ? { p_booking: bookingId } : undefined)
+    if (own) return own.status === 200 ? { ok: true, ...parsePaymentMethods(own.json) } : { ok: false, code: own.json?.code || (own.status ? 'server_error' : 'network'), methods: [] }
     const { status, json } = await requestJson('/api/payments/methods')
     if (status === 503) return { ok: false, code: 'not_configured', methods: [] }
     if (status < 200 || status >= 300) return { ok: false, code: status ? 'server_error' : 'network', methods: [] }
@@ -383,7 +390,7 @@ export function configureMfsPayments(deps = {}) {
   return defaultClient
 }
 
-export const fetchPaymentMethods = () => defaultClient.fetchPaymentMethods()
+export const fetchPaymentMethods = (options) => defaultClient.fetchPaymentMethods(options)
 export const submitMfsPayment = (body) => defaultClient.submitMfsPayment(body)
 export const recheckMfsPayment = (paymentId) => defaultClient.recheckMfsPayment(paymentId)
 export const getMfsPayment = (paymentId) => defaultClient.getMfsPayment(paymentId)

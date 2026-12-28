@@ -49,6 +49,7 @@ export default function MfsCheckout({
   bookingId,
   doctorId = '',
   amountBdt,
+  birds = 0,
   preferredMethod = '',
   onPending,
   onVerified,
@@ -82,10 +83,10 @@ export default function MfsCheckout({
   // Load the configured methods (the server lists only those with an account).
   useEffect(() => {
     let cancelled = false
-    fetchPaymentMethods().then((res) => {
+    fetchPaymentMethods(purpose === 'telemedicine' ? { bookingId } : {}).then((res) => {
       if (cancelled) return
       if (!res.ok) dispatch({ type: 'methods_failed', code: res.code })
-      else dispatch({ type: 'methods_loaded', methods: res.methods, accountName: res.accountName, autoVerify: res.autoVerify, amountBdt: purpose === 'telemedicine' ? res.consultationFeeBdt : 0 })
+      else dispatch({ type: 'methods_loaded', methods: res.methods, accountName: res.accountName, autoVerify: res.autoVerify, amountBdt: purpose === 'telemedicine' ? res.amountBdt : 0 })
     })
     canShowMfsSimulator().then((allowed) => {
       if (!cancelled) setSimulatorAllowed(Boolean(allowed))
@@ -93,7 +94,7 @@ export default function MfsCheckout({
     return () => {
       cancelled = true
     }
-  }, [loadNonce, purpose])
+  }, [loadNonce, purpose, bookingId])
 
   // Tell the parent once per payment: held as pending, then verified.
   useEffect(() => {
@@ -139,6 +140,7 @@ export default function MfsCheckout({
       bookingId,
       doctorId,
       amountBdt: state.amountBdt,
+      birds,
       method: method.id,
       senderNumber: state.senderNumber,
       transactionId: state.transactionId,

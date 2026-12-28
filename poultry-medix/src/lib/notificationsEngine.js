@@ -263,13 +263,13 @@ export function buildAppNotifications({
   }
 
   // 0c. Consultation reminders 15 and 5 minutes before a paid slot (list_my_consult_reminders, kept by
-  // the call center). One item per booking and interval; tapping opens the call room.
-  const seenReminders = new Set()
+  // the call center). One item per booking: the 5-minute one takes the place of the 15-minute one.
+  const latestReminder = new Map()
   for (const r of Array.isArray(consultReminders) ? consultReminders : []) {
-    if (!r?.bookingRef || !r.minutesBefore) continue
+    if (r?.bookingRef && r.minutesBefore && !(latestReminder.get(r.bookingRef)?.minutesBefore <= r.minutesBefore)) latestReminder.set(r.bookingRef, r)
+  }
+  for (const r of latestReminder.values()) {
     const key = `${r.bookingRef}:${r.minutesBefore}`
-    if (seenReminders.has(key)) continue
-    seenReminders.add(key)
     const other = isBn ? (r.otherNameBn || r.otherName) : r.otherName
     const slot = formatDhakaSlot(r.startsAt)
     pushItem({
@@ -278,8 +278,8 @@ export function buildAppNotifications({
       severity: r.minutesBefore === 5 ? 'urgent' : 'action',
       priority: r.minutesBefore === 5 ? 0 : 1,
       title: isBn
-        ? `${toBnDigits(r.minutesBefore)} মিনিট পর পরামর্শ (${r.bookingRef})`
-        : `Consultation in ${r.minutesBefore} minutes (${r.bookingRef})`,
+        ? `পরামর্শের রিমাইন্ডার (${r.bookingRef})`
+        : `Consultation reminder (${r.bookingRef})`,
       body: isBn
         ? `${other || 'পরামর্শ'} · ${toBnDigits(slot)} (ঢাকা সময়)। কল রুম খুলতে ট্যাপ করুন।`
         : `${other || 'Consultation'} · ${slot} (Dhaka time). Tap to open the call room.`,

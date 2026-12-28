@@ -188,20 +188,23 @@ test('client: methods are fetched without auth and with no-store', async () => {
 test('client: a signed-in person uses the database, a Dev Guest the development server', async () => {
   const calls = []
   const answers = {
-    list_payment_methods: { currency: 'BDT', autoVerify: false, accountName: 'PraniMedix', consultationFeeBdt: 300, methods: [{ id: 'bkash', label: 'bKash', kind: 'mfs', account: '01700000001' }] },
+    list_payment_methods: { currency: 'BDT', autoVerify: false, accountName: 'PraniMedix', amountBdt: 400, consultationFees: [{ upTo: 500, fee: 300 }, { upTo: null, fee: 400 }], methods: [{ id: 'bkash', label: 'bKash', kind: 'mfs', account: '01700000001' }] },
     submit_payment: { payment: payment('pending'), code: 'pending_sms' },
     my_payment: { payment: { ...payment('failed'), note: 'TrxID মেলেনি' }, code: 'rejected' },
   }
   const rpc = async (name, args) => { calls.push([name, args]); return answers[name] ? { data: answers[name], error: null } : { data: null, error: { code: 'x' } } }
   const web = mockFetch({})
   const client = createMfsClient({ fetchImpl: web.fetchImpl, rpc, getAccessToken: async () => 'tok' })
-  const methods = await client.fetchPaymentMethods()
-  assert.deepEqual([methods.ok, methods.consultationFeeBdt, methods.methods[0].account], [true, 300, '01700000001'])
+  const methods = await client.fetchPaymentMethods({ bookingId: 'PMX-BK-AAAAA1' })
+  assert.deepEqual([methods.ok, methods.amountBdt, methods.consultationFees.length, methods.methods[0].account], [true, 400, 2, '01700000001'])
+  assert.deepEqual(calls[0][1], { p_booking: 'PMX-BK-AAAAA1' })
   assert.equal((await client.submitMfsPayment(validInput)).state, 'pending')
   const refused = await client.recheckMfsPayment('p-1')
   assert.deepEqual([refused.state, refused.code, refused.payment.note, mfsErrorKey(refused.code)], ['failed', 'rejected', 'TrxID মেলেনি', 'mfsErrRejected'])
   assert.deepEqual(calls.map((c) => c[0]), ['list_payment_methods', 'submit_payment', 'my_payment'])
   assert.equal(web.calls.length, 0)
+  answers.list_payment_methods = { error: 'Booking not found.', code: 'not_found' }
+  assert.equal((await client.fetchPaymentMethods({ bookingId: 'PMX-BK-OLD001' })).code, 'not_found')
   answers.submit_payment = { error: 'The fee has changed.', code: 'amount_invalid', expectedAmountBdt: 300 }
   assert.deepEqual(await client.submitMfsPayment(validInput), { state: 'error', code: 'amount_invalid', payment: null, expectedAmountBdt: 300 })
   delete answers.submit_payment

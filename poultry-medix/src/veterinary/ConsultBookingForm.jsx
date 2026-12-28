@@ -1,4 +1,5 @@
 import { lazy, Suspense, useMemo, useRef, useState } from 'react'
+import { birdCount, consultFeeRange, consultFeeTier } from '../lib/consultFees.js'
 import { CalendarCheck, CircleSlash, Clock, Lock, MapPin, Mic, Navigation, Trash2, Upload, UserCheck } from 'lucide-react'
 import SearchableSelect from '../components/SearchableSelect.jsx'
 import VoiceRecorder from '../components/VoiceRecorder.jsx'
@@ -148,6 +149,28 @@ export function BookingDoctorSummary({ doctor, language, t, onOpenDetails }) {
   )
 }
 
+/** What a consultation costs by the number of birds; the row of this flock is marked. */
+export function ConsultFeeTable({ birds, fees, language, t }) {
+  const digits = (n) => toLocaleDigits(Number(n).toLocaleString('en-IN'), language)
+  const mine = birdCount(birds) ? consultFeeTier(birds, fees) : -1
+  return (
+    <div className="pmx-fee-table">
+      <strong>{t('bkFeeTitle')}</strong>
+      <ul>
+        {fees.map((tier, i) => {
+          const [from, to] = consultFeeRange(i, fees)
+          return (
+            <li key={tier.upTo ?? 'more'} className={i === mine ? 'is-mine' : undefined} aria-current={i === mine ? 'true' : undefined}>
+              <span>{to === null ? t('bkFeeMore', { from: digits(from - 1) }) : t('bkFeeRange', { from: digits(from), to: digits(to) })}</span>
+              <b>৳ {digits(tier.fee)}</b>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
 /** 2–4. Saved shed, caller, owner, species, flock size, age, weight. */
 export function BookingFlockFields({ intake, sheds, errors = {}, language, t, onShedChange, onFieldChange }) {
   const isBn = language === 'bn'
@@ -209,8 +232,8 @@ export function BookingFlockFields({ intake, sheds, errors = {}, language, t, on
       </div>
 
       <div className="telemedicine-field">
-        <label htmlFor="bk-flock-size">{t('bkFlockSizeLabel')}</label>
-        <input {...input('flockSize', 'flock-size', { type: 'number', min: 1, max: 1000000, step: 1, inputMode: 'numeric' })} />
+        <label htmlFor="bk-flock-size">{t('bkFlockSizeLabel')} <span aria-hidden="true">*</span></label>
+        <input {...input('flockSize', 'flock-size', { required: true, type: 'number', min: 1, max: 1000000, step: 1, inputMode: 'numeric' })} />
         <FieldError id="bk-flock-size-error" messageKey={errors.flockSize} t={t} />
       </div>
 

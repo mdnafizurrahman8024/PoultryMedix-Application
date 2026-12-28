@@ -14,6 +14,7 @@
  * numbers, TrxIDs and the webhook secret are never logged.
  */
 import crypto from 'node:crypto'
+import { consultFee } from '../../src/lib/consultFees.js'
 
 export const MFS_PROVIDERS = Object.freeze(['bkash', 'nagad', 'rocket', 'bank'])
 export const PAYMENT_PURPOSES = Object.freeze(['telemedicine', 'course', 'workshop'])
@@ -368,7 +369,8 @@ export function validateVerifyInput(body) {
   if (!TRANSACTION_ID.test(transactionId)) errors.transactionId = 'Enter the TrxID (6–30 letters and digits).'
 
   if (Object.keys(errors).length) throw invalid('Check the payment details.', errors)
-  return { purpose, bookingId, doctorId, amountBdt, method, senderNumber, transactionId }
+  const birds = Number.isSafeInteger(input.birds) && input.birds > 0 ? input.birds : null
+  return { purpose, bookingId, doctorId, amountBdt, method, senderNumber, transactionId, birds }
 }
 
 export const isPaymentId = (value) => typeof value === 'string' && UUID.test(value)
@@ -568,7 +570,7 @@ export function createMemoryPaymentRepository({ lookups = null, now = () => new 
 // ------------------------------------------------------------------------------------------------
 
 /** The amount the server expects for this payment (never the client's word). */
-export async function expectedAmount(repo, config, { purpose, bookingId, doctorId }) {
+export async function expectedAmount(repo, config, { purpose, bookingId, doctorId, birds = null }) {
   if (purpose === 'workshop') {
     const seat = blueprintSeatId(bookingId)
     if (!seat) throw new PaymentError(404, 'not_found', 'This workshop was not found.')
@@ -582,6 +584,7 @@ export async function expectedAmount(repo, config, { purpose, bookingId, doctorI
     }
     return workshop.feeBdt
   }
+  if (birds) return consultFee(birds)
   if (doctorId && UUID.test(doctorId)) {
     const fee = await repo.getVetFee(doctorId)
     if (fee) return fee

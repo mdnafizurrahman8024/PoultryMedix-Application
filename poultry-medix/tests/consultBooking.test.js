@@ -76,6 +76,7 @@ function validIntake(extra = {}) {
     division: 'Rajshahi',
     locationSource: 'manual',
     concern: 'Birds are coughing since two days',
+    flockSize: '800',
     ...extra,
   }
 }
@@ -260,7 +261,7 @@ test('location cascade: union manual fallback and GPS / map match fill the casca
   assert.equal(pin.intake.locationSource, 'map_pin')
   const noMatch = applyGeoPoint(emptyIntake(), { lat: 24.37, lng: 88.6, source: 'gps', match: { ok: false } })
   assert.equal(noMatch.matched, false)
-  const check = validateIntake({ ...validIntake({ district: '', upazila: '', division: '' }), ...noMatch.intake, callerName: 'Rahim', species: 'Broiler', concern: 'Coughing birds since Monday' })
+  const check = validateIntake({ ...validIntake({ district: '', upazila: '', division: '' }), ...noMatch.intake, callerName: 'Rahim', flockSize: '800', species: 'Broiler', concern: 'Coughing birds since Monday' })
   assert.equal(check.ok, true)
   assert.equal(buildIntakePayload(noMatch.intake).location_source, 'gps')
 })
@@ -279,6 +280,7 @@ test('intake validation mirrors the server limits', () => {
   bad({ ownerName: 'x'.repeat(81) }, 'ownerName', 'bkErrOwnerName')
   bad({ species: 'B' }, 'species', 'bkErrSpecies')
   bad({ species: 'x'.repeat(41) }, 'species', 'bkErrSpecies')
+  bad({ flockSize: '' }, 'flockSize', 'bkErrFlockSize') // the fee depends on it
   bad({ flockSize: '0' }, 'flockSize', 'bkErrFlockSize')
   bad({ flockSize: '1000001' }, 'flockSize', 'bkErrFlockSize')
   bad({ flockSize: '12.5' }, 'flockSize', 'bkErrFlockSize')

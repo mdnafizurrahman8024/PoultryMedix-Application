@@ -16,6 +16,7 @@ export default function MfsCheckoutModal({
   bookingId,
   doctorId,
   amountBdt,
+  birds,
   preferredMethod,
   onClose,
   onPending,
@@ -93,6 +94,7 @@ export default function MfsCheckoutModal({
             bookingId={bookingId}
             doctorId={doctorId}
             amountBdt={amountBdt}
+            birds={birds}
             preferredMethod={preferredMethod}
             onBusyChange={setBusy}
             onPending={onPending}

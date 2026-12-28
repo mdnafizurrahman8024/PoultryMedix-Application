@@ -153,10 +153,11 @@ import {
   paymentStatusKey,
   recheckMfsPayment,
   syncPendingMfsPayments,
-  useConsultationFee,
+  useConsultFees,
   toMfsMethodId,
   verifiedRecordPatch,
 } from '../lib/mfsPaymentsApp.js'
+import { birdCount, consultFee } from '../lib/consultFees.js'
 import { isLocalTestBypassActive, requestSignIn } from '../lib/devAccess.js'
 import DigitalReceiptModal from './DigitalReceiptModal.jsx'
 import ConsultationCallRoom from './ConsultationCallRoom.jsx'
@@ -169,6 +170,7 @@ import {
   BookingConcernField,
   BookingDoctorSummary,
   BookingFlockFields,
+  ConsultFeeTable,
   SlotPicker,
 } from './ConsultBookingForm.jsx'
 import { useSlotActivityRefresh } from './useSlotActivityRefresh.js'
@@ -822,7 +824,8 @@ export default function Telemedicine() {
     return getPointsWalletState({ userId: profile?.id || '', role }).total
   }, [pointsRev, profile?.id, role])
 
-  const consultationFee = useConsultationFee()
+  const consultFees = useConsultFees()
+  const consultationFee = consultFee(intake.flockSize, consultFees)
   const pointDiscountQuote = useMemo(() => calculatePointDiscountForConsultation({
     pointsBalance: farmerPointsBalance,
     feeBdt: consultationFee,
@@ -2910,7 +2913,8 @@ export default function Telemedicine() {
           </div>
 
           <fieldset className="telemedicine-payment-options dark:border-gray-700 dark:text-gray-100">
-            <legend>{t('selectPaymentMethod')} (৳ {pointDiscountQuote.finalFeeBdt}{pointDiscountQuote.applied ? ` · -৳${pointDiscountQuote.discountBdt}` : ''})</legend>
+            <legend>{t('selectPaymentMethod')} (৳ {toLocaleDigits(pointDiscountQuote.finalFeeBdt, language)}{pointDiscountQuote.applied ? ` · -৳${pointDiscountQuote.discountBdt}` : ''})</legend>
+            <ConsultFeeTable birds={intake.flockSize} fees={consultFees} language={language} t={t} />
             <div className="pmx-points-discount-box dark:bg-gray-800 dark:border-gray-700">
               <label className="pmx-points-discount-toggle">
                 <input
@@ -3990,6 +3994,7 @@ export default function Telemedicine() {
             bookingId={checkoutBookingRef}
             doctorId={selectedVet.id}
             amountBdt={pointDiscountQuote.finalFeeBdt}
+            birds={birdCount(intake.flockSize)}
             preferredMethod={toMfsMethodId(checkoutTarget.payment)}
             summaryRows={[
               { label: t('checkoutDoctorLabel'), value: selectedVet.name },

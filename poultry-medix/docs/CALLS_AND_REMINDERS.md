@@ -94,3 +94,9 @@ scheduled local notifications.
 `data-vet-avatar="female-default"`, `data-intern-cases`, `data-intern-case="<ref>"`,
 `data-case-state`, `data-case-intern`, `give-to-intern`, `review-intern-draft`, `return-draft`,
 `write-draft`, `correct-draft`, `intern-join-call`.
+
+## Reminders one at a time, and the phone's own ringtone (2026-12-28)
+
+- Android: each reminder is set with `exactAllowWhileIdle` when "Alarms & reminders" is allowed (asked together with the notification permission); without it Android may gather both and bring them together. The 15-minute one leaves the tray after 10 minutes. Lists show only the latest reminder of a booking.
+- An incoming call plays the ringtone chosen on the phone (`MainActivity.kt`, channel `poultrymedix/ringtone`), follows silent and vibrate mode, and stops after 65 seconds. In the background the notification channel `consult_calls_ring` rings with the same ringtone, full screen.
+- An app that Android has closed cannot ring: that needs Firebase Cloud Messaging (free), see above.

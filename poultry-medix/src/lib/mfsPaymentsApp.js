@@ -8,7 +8,8 @@ import { configureMfsPayments, fetchPaymentMethods, getMfsPayment, PAYMENT_STATU
 import { getAiAccessToken } from './aiServiceAdapter.js'
 import { isLocalDevGuestAllowed, isLocalTestBypassActive } from './devAccess.js'
 import { getPendingMfsPaymentRecords, updatePaymentRecordsByPaymentId } from './clinicalLogsStore.js'
-import { CONSULTATION_FEE_BDT, PAYMENT_API_BASE_URL } from './paymentAdapter.js'
+import { DEFAULT_CONSULT_FEES } from './consultFees.js'
+import { PAYMENT_API_BASE_URL } from './paymentAdapter.js'
 import { supabase } from './supabase.js'
 
 configureMfsPayments({
@@ -22,21 +23,21 @@ configureMfsPayments({
 
 export * from './mfsPayments.js'
 
-let knownFee = CONSULTATION_FEE_BDT
+let knownFees = DEFAULT_CONSULT_FEES
 
-/** The consultation fee set in the admin panel; the usual fee until it is known. */
-export function useConsultationFee() {
-  const [fee, setFee] = useState(knownFee)
+/** The fees set in the admin panel; the starting ones until they are known. */
+export function useConsultFees() {
+  const [fees, setFees] = useState(knownFees)
   useEffect(() => {
     let live = true
     fetchPaymentMethods().then((res) => {
-      if (!res.ok || !res.consultationFeeBdt) return
-      knownFee = res.consultationFeeBdt
-      if (live) setFee(knownFee)
+      if (!res.ok || !res.consultationFees) return
+      knownFees = res.consultationFees
+      if (live) setFees(knownFees)
     })
     return () => { live = false }
   }, [])
-  return fee
+  return fees
 }
 
 /** Patch for stored booking / receipt records once the server says the payment is verified. */

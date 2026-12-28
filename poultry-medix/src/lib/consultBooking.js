@@ -435,7 +435,8 @@ export function validateIntake(intake, { attachmentCount = 0 } = {}) {
   if (species.length < L.species.min || species.length > L.species.max) errors.species = 'bkErrSpecies'
 
   const flock = optionalInt(v.flockSize)
-  if (!flock.valid || (!flock.empty && (flock.value < L.flockSize.min || flock.value > L.flockSize.max))) errors.flockSize = 'bkErrFlockSize'
+  // The fee depends on it.
+  if (!flock.valid || flock.empty || ((flock.value < L.flockSize.min || flock.value > L.flockSize.max))) errors.flockSize = 'bkErrFlockSize'
   const age = optionalInt(v.flockAgeDays)
   if (!age.valid || (!age.empty && (age.value < L.flockAgeDays.min || age.value > L.flockAgeDays.max))) errors.flockAgeDays = 'bkErrFlockAge'
   const weight = optionalInt(v.avgWeightG)

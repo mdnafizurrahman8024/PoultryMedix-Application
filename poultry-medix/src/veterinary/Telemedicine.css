@@ -6522,3 +6522,11 @@ html[data-theme="dark"] .pmx-rx-actions > .telemedicine-print-button { border-co
 }
 /* Opened from Home or by a step change: the title stops below the sticky header. */
 #prescription-builder-heading, #pmx-cosign-queue { scroll-margin-top: 88px; }
+
+.pmx-fee-table { margin: 0 0 14px; }
+.pmx-fee-table ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.pmx-fee-table li { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 13px; }
+.pmx-fee-table li b { font-size: 16px; }
+.pmx-fee-table li.is-mine { border-color: #047857; background: #ecfdf5; box-shadow: inset 0 0 0 1px #047857; }
+html[data-theme="dark"] .pmx-fee-table li { border-color: #475569; }
+html[data-theme="dark"] .pmx-fee-table li.is-mine { border-color: #34d399; background: #0c2a1c; box-shadow: inset 0 0 0 1px #34d399; }
