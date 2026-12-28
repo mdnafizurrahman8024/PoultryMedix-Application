@@ -12,6 +12,8 @@ import {
   Video,
   X,
 } from 'lucide-react'
+import BookingChange, { RefundLine } from './BookingChange.jsx'
+import ConsultChat from './ConsultChat.jsx'
 import LiveMediaStage from './LiveMediaStage.jsx'
 import { VetPhoto } from './VetDirectoryCard.jsx'
 import {
@@ -73,6 +75,7 @@ export function EnableRemindersButton({ t, compact = false }) {
  */
 export default function CallRoomPanel({
   callApi,
+  slotsApi = null,
   bookingRef,
   t,
   language,
@@ -90,6 +93,8 @@ export default function CallRoomPanel({
   const [nowMs, setNowMs] = useState(() => Date.now())
   const [media, setMedia] = useState({ on: false, type: 'video' })
   const [brief, setBrief] = useState(null)
+  const [changed, setChanged] = useState('')
+  const [refund, setRefund] = useState(null)
   const [pendingAutoJoin, setPendingAutoJoin] = useState(autoJoin)
   const mountedRef = useRef(true)
 
@@ -160,6 +165,12 @@ export default function CallRoomPanel({
   useEffect(() => {
     if (isVet || isIntern) loadBrief().catch(() => {})
   }, [isVet, isIntern, loadBrief])
+
+  const cancelled = view?.status === 'cancelled'
+  useEffect(() => {
+    if (!cancelled || role !== 'user' || !slotsApi) return
+    slotsApi.listMyRefunds().then((all) => { if (mountedRef.current) setRefund(all[bookingRef] || null) }).catch(() => {})
+  }, [cancelled, role, slotsApi, bookingRef])
 
   const live = useMemo(() => viewAt(view, nowMs), [view, nowMs])
   const room = live?.room || ''
@@ -383,6 +394,12 @@ export default function CallRoomPanel({
           {actionCode && <p className="pmx-call-note is-error" role="alert" data-call-error={actionCode}>{t(callErrorKey(actionCode))}</p>}
           {live.rxSentAt && <p className="pmx-call-note is-ok">{t('callRxSentNote')}</p>}
 
+          {changed && <p className="pmx-call-note is-ok" role="status">{changed}</p>}
+          <RefundLine refund={refund} t={t} language={language} />
+          {role === 'user' && slotsApi && (
+            <BookingChange booking={live} vetId={live.vetDirectoryId} slotsApi={slotsApi} t={t} language={language} nowMs={nowMs} onDone={(text) => { setChanged(text); load().catch(() => {}) }} />
+          )}
+
           {showReminders && (
             <div className="pmx-call-reminders">
               <ul data-call-reminders>
@@ -424,6 +441,8 @@ export default function CallRoomPanel({
           )}
         </aside>
       </div>
+
+      {!isIntern && !minimized && <ConsultChat callApi={callApi} bookingRef={live.bookingRef} otherName={otherName} t={t} language={language} onNews={load} />}
 
       {media.on && room && (
         <div className="pmx-call-media">

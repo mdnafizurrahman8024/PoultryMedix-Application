@@ -31,6 +31,8 @@ import {
   RING_TTL_MS,
   effectiveCallState,
 } from './consultCall.js'
+import { consultFee } from './consultFees.js'
+import { MAX_MOVES, MESSAGE_MAX, workingDaysFrom } from './consultMessages.js'
 import { REAL_VETS } from './vetDirectory.js'
 
 export const LOCAL_VET_SLOTS_KEY = 'poultrymedix_dev_vet_slots_v1'
@@ -229,6 +231,18 @@ export function createLocalVetSlotsStore({
     return slot
   }
 
+  /** The booking, when this side of the Dev Guest is one of its two parties. */
+  function myParty(state, ref, asVet) {
+    return state.bookings.find((b) => b.ref === ref && (asVet ? b.vetId === DEV_GUEST_VET_ID : b.userId === USER_ID)) || null
+  }
+
+  const chatOpen = (b) => ['confirmed', 'completed'].includes(b.status) && Date.parse(b.startsAt) > now() - 3 * 86_400_000
+
+  function say(b, fromVet, kind, body) {
+    const list = b.messages || []
+    b.messages = [...list, { id: (list.at(-1)?.id || 0) + 1, from_vet: fromVet, kind, body, created_at: new Date(now()).toISOString(), read_at: null }].slice(-200)
+  }
+
   return {
     /** list_vet_slots */
     listVetSlots(vetId, { from, days = 7 } = {}) {
@@ -355,6 +369,82 @@ export function createLocalVetSlotsStore({
       b.heldUntil = null
       write(state)
       return { status: 'cancelled', code: 'cancelled', booking_ref: ref }
+    },
+
+    /** send_consult_message */
+    sendMessage(ref, body, { asVet = false } = {}) {
+      const state = load()
+      const b = myParty(state, ref, asVet)
+      if (!b) return { ok: false, code: 'not_found' }
+      if (!chatOpen(b)) return { ok: false, code: 'closed' }
+      const clean = String(body ?? '').trim()
+      if (!clean || clean.length > MESSAGE_MAX) return { ok: false, code: 'length' }
+      say(b, asVet, 'text', clean)
+      write(state)
+      return { ok: true }
+    },
+
+    /** read_consult_messages */
+    readMessages(ref, { asVet = false } = {}) {
+      const state = load()
+      const b = myParty(state, ref, asVet)
+      if (!b) return { ok: false, code: 'not_found' }
+      const unread = (b.messages || []).filter((m) => m.from_vet !== asVet && !m.read_at)
+      for (const m of unread) m.read_at = new Date(now()).toISOString()
+      if (unread.length) write(state)
+      return { ok: true, role: asVet ? 'vet' : 'user', open: chatOpen(b), messages: b.messages || [] }
+    },
+
+    /** my_unread_consult_messages */
+    unreadMessages({ asVet = false } = {}) {
+      return load().bookings.filter((b) => (asVet ? b.vetId === DEV_GUEST_VET_ID : b.userId === USER_ID)).map((b) => {
+        const rows = (b.messages || []).filter((m) => m.from_vet !== asVet && !m.read_at)
+        const last = rows.at(-1)
+        const doctor = vetNames(b.vetId)
+        return { ref: b.ref, role: asVet ? 'vet' : 'user', count: rows.length, kind: last?.kind, body: last?.body, at: last?.created_at, name: asVet ? b.intake?.caller_name : doctor.name, name_bn: asVet ? b.intake?.caller_name : doctor.nameBn }
+      }).filter((r) => r.count > 0)
+    },
+
+    /** move_my_booking */
+    moveMyBooking(ref, slotId) {
+      const state = load()
+      const nowMs = now()
+      const b = state.bookings.find((x) => x.ref === ref && x.userId === USER_ID)
+      if (!b) return { ok: false, code: 'not_found' }
+      if (b.status !== 'confirmed' || b.callAnsweredAt || b.rxSentAt || nowMs > Date.parse(b.startsAt) + b.durationMins * 60_000 + CALL_WINDOW_AFTER_END_MS) return { ok: false, code: 'not_movable' }
+      if ((b.moved || 0) >= MAX_MOVES) return { ok: false, code: 'moved_often' }
+      const slot = state.slots.find((s) => s.id === slotId && s.vetId === b.vetId && s.id !== b.slotId)
+      if (!slot) return { ok: false, code: 'slot_not_found' }
+      if (Date.parse(slot.startsAt) <= nowMs) return { ok: false, code: 'slot_past' }
+      if (liveBookingFor(state, slot.id, nowMs)) return { ok: false, code: 'slot_taken' }
+      if (!slot.isAvailable || isVetAvailable(slot.vetId) === false) return { ok: false, code: 'slot_unavailable' }
+      Object.assign(b, { slotId: slot.id, startsAt: slot.startsAt, durationMins: slot.durationMins, moved: (b.moved || 0) + 1, callState: 'none', callType: null, callRoom: null, ringExpiresAt: null, callEndedAt: null })
+      for (const key of Object.keys(state.reminderFired)) if (key.includes(`:${ref}:`)) delete state.reminderFired[key]
+      say(b, false, 'moved', slot.startsAt)
+      write(state)
+      return { ok: true, starts_at: slot.startsAt }
+    },
+
+    /** cancel_booking_with_refund */
+    cancelWithRefund(ref, reason = '', refundTo = '') {
+      const state = load()
+      const nowMs = now()
+      const b = state.bookings.find((x) => x.ref === ref && x.userId === USER_ID)
+      if (!b) return { ok: false, code: 'not_found' }
+      if (!['held', 'confirmed'].includes(b.status)) return { ok: false, code: 'not_cancellable' }
+      const missed = nowMs > Date.parse(b.startsAt) + b.durationMins * 60_000 + CALL_WINDOW_AFTER_END_MS && !b.callAnsweredAt && !b.rxSentAt && nowMs < Date.parse(b.startsAt) + 7 * 86_400_000
+      if (Date.parse(b.startsAt) <= nowMs && !missed) return { ok: false, code: 'slot_started' }
+      if (b.status === 'confirmed') b.refund = { state: 'due', dueOn: workingDaysFrom(dhakaDateStr(nowMs)), to: String(refundTo).trim() }
+      b.status = 'cancelled'
+      b.heldUntil = null
+      say(b, false, 'cancelled', String(reason).trim().slice(0, 300))
+      write(state)
+      return { ok: true, refund: b.refund?.state || '', due_on: b.refund?.dueOn || null }
+    },
+
+    /** my_refunds */
+    myRefunds() {
+      return load().bookings.filter((b) => b.userId === USER_ID && b.refund).map((b) => ({ ref: b.ref, amount: consultFee(b.intake?.flock_size), refund: b.refund.state, due_on: b.refund.dueOn, to: b.refund.to, trx: '' }))
     },
 
     /** list_my_bookings */

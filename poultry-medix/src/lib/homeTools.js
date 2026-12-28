@@ -3,12 +3,17 @@
 // step (docs/ROLE_NAVIGATION_SPEC.md). Every tool lives in exactly one place: header, footer or Home.
 // The footer tabs per role are here too (FOOTER_TABS), so the no-duplicate rule is tested in one file.
 
-/** Card order per role. Guests use the farmer order. */
+/**
+ * Card order per role; guests use the farmer order. The tools are the same for everyone and only their
+ * order differs: farm tools first for farmers, clinical ones first for vets. Bound to a role are its own
+ * work queues (cases, cosign), the vets' case quiz and the sponsorship a registered vet gives.
+ * 'withdrawal' and 'dosecalc' are one calculator; 'contribute' is a footer tab for everyone but farmers.
+ */
 export const HOME_TOOL_ORDER = Object.freeze({
-  FARMER: ['diagnosis', 'rxscan', 'vaccines', 'sheds', 'withdrawal', 'planner', 'contribute', 'seminars'],
-  VET_STUDENT: ['diagnosis', 'rxscan', 'quiz', 'formulary', 'errata', 'seminars'],
-  INTERN_VET: ['diagnosis', 'rxscan', 'cases', 'cosign', 'quiz', 'formulary', 'errata', 'seminars'],
-  REGISTERED_VET: ['diagnosis', 'rxscan', 'cosign', 'dosecalc', 'sponsor', 'seminars'],
+  FARMER: ['diagnosis', 'rxscan', 'vaccines', 'sheds', 'withdrawal', 'planner', 'contribute', 'seminars', 'formulary', 'errata'],
+  VET_STUDENT: ['diagnosis', 'rxscan', 'quiz', 'formulary', 'dosecalc', 'errata', 'seminars', 'vaccines', 'sheds', 'planner'],
+  INTERN_VET: ['diagnosis', 'rxscan', 'cases', 'cosign', 'dosecalc', 'formulary', 'quiz', 'errata', 'seminars', 'vaccines', 'sheds', 'planner'],
+  REGISTERED_VET: ['diagnosis', 'rxscan', 'cosign', 'dosecalc', 'formulary', 'vaccines', 'sheds', 'planner', 'seminars', 'quiz', 'sponsor', 'errata'],
 })
 
 /** Translation key of each card's title; the subtitle key is the same key + 'Sub'. */
@@ -57,10 +62,10 @@ export const TOOL_BADGE_COLORS = Object.freeze({
   quiz: '#A0527A', // muted mulberry
   formulary: '#2D6F8F', // steel teal-blue
   errata: '#9A7428', // muted ochre
-  cases: '#C2642D', // muted terracotta
+  cases: '#5A6B2F', // olive
   cosign: '#8A4F3A', // cedar
   dosecalc: '#2F7D3E', // forest sage (same calculator as withdrawal)
-  sponsor: '#B44C62', // muted clinical rose
+  sponsor: '#4A5A66', // slate grey
   consult: '#1E6F8E', // clinical blue
   queue: '#34507A', // slate navy
 })

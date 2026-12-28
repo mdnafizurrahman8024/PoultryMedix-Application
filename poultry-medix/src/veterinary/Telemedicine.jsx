@@ -193,7 +193,6 @@ import {
   dhakaTimeHHMM,
   fillIntakeFromProfile,
   holdRemaining,
-  isBookingCancellable,
   normalizeSlotRows,
   pickInitialSlotDay,
   recordingFileName,
@@ -206,6 +205,7 @@ import { RX_FOR_BOOKING_EVENT, consumeRxForBooking, notifyConsultRxSent, openCal
 import VetConsultQueue from './VetConsultQueue.jsx'
 import InternCases from './InternCases.jsx'
 import { ReturnDraftForm } from './CaseInternPanel.jsx'
+import BookingChange, { RefundLine } from './BookingChange.jsx'
 import { EnableRemindersButton } from './CallRoomPanel.jsx'
 import { DEV_GUEST_VET_ID, buildDevGuestVetRow, createLocalVetSlotsStore, shouldShowDevGuestVet } from '../lib/localVetSlots.js'
 import HybridMedicationRow from './HybridMedicationRow.jsx'
@@ -426,6 +426,7 @@ export default function Telemedicine() {
   const [holdBusy, setHoldBusy] = useState(false)
   const [bookingErrorState, setBookingErrorState] = useState({ key: '', detail: '' })
   const [myBookings, setMyBookings] = useState([])
+  const [myRefunds, setMyRefunds] = useState({})
   const [cancellingRef, setCancellingRef] = useState('')
   const [allDiagnosisLogs, setAllDiagnosisLogs] = useState(() => getClinicalLogs('diagnosis'))
   const [allPrescriptionLogs, setAllPrescriptionLogs] = useState(() => getClinicalLogs('prescription'))
@@ -880,7 +881,9 @@ export default function Telemedicine() {
   async function refreshMyBookings() {
     if (isGuestPreview && !isDevGuest) return
     const res = await slotsApi.listMyBookings()
-    if (res.ok) setMyBookings(res.rows)
+    if (!res.ok) return
+    setMyBookings(res.rows)
+    if (res.rows.some((b) => b.status === 'cancelled')) setMyRefunds(await slotsApi.listMyRefunds())
   }
   useSlotActivityRefresh(slotsApi, () => {
     setSlotsNonce((n) => n + 1)
@@ -1617,7 +1620,7 @@ export default function Telemedicine() {
     openCheckoutForHold(nextHold)
   }
 
-  /** Releases a held / confirmed slot booking (cancel_my_booking) and its local record. */
+  /** Releases a time that is held but not paid (cancel_my_booking) and its local record. */
   async function handleCancelSlotBooking(ref) {
     if (!ref || cancellingRef) return
     if (!window.confirm(t('bkCancelConfirm'))) return
@@ -1635,6 +1638,22 @@ export default function Telemedicine() {
     if (hold?.bookingRef === ref) setHold(null)
     if (verifiedReceipt?.trxId === ref) setVerifiedReceipt(null)
     setBookingMessage(t('bkCancelledNote', { ref }))
+    setSlotsNonce((n) => n + 1)
+    refreshMyBookings().catch(() => {})
+  }
+
+  /** A booking was moved or cancelled (BookingChange): the local record, the slots and the list follow. */
+  function handleBookingChanged(ref, text) {
+    slotsApi.listMyBookings().then((res) => {
+      const now = res.rows.find((b) => b.bookingRef === ref)
+      if (now?.status !== 'cancelled') return
+      const localRecord = recentBookings.find((item) => item.trxId === ref)
+      if (localRecord) cancelConsultationBookingRecord(localRecord.id)
+      setRecentBookings(loadConsultationBookings())
+      if (hold?.bookingRef === ref) setHold(null)
+      if (verifiedReceipt?.trxId === ref) setVerifiedReceipt(null)
+    }).catch(() => {})
+    setBookingMessage(text)
     setSlotsNonce((n) => n + 1)
     refreshMyBookings().catch(() => {})
   }
@@ -3061,7 +3080,6 @@ export default function Telemedicine() {
               {myBookings.slice(0, 10).map((item) => {
                 const doc = bookingDoctorPool.find((d) => d.id === item.vetId)
                 const docName = doc ? (language === 'bn' ? (doc.nameBn || doc.name) : doc.name) : formatDoctorName(item.vetId)
-                const cancellable = isBookingCancellable(item, clockMs)
                 const paid = item.status === 'confirmed' || item.status === 'completed'
                 const banner = callBanner({ ...item, now: clockMs })
                 const countdown = slotCountdown(item.startsAt, clockMs)
@@ -3089,6 +3107,9 @@ export default function Telemedicine() {
                         </button>
                       </div>
                     )}
+                    {item.status === 'held' && (
+                      <button type="button" className="pmx-call-btn is-ghost pmx-bk-touch" data-action="open-call-room" onClick={() => openCallRoom(item.bookingRef)}>{t('callRoomOpenBtn')}</button>
+                    )}
                     {devMarkPaidAllowed && item.status === 'held' && (
                       <button
                         type="button"
@@ -3099,17 +3120,8 @@ export default function Telemedicine() {
                         {t('callDevMarkPaidBtn')}
                       </button>
                     )}
-                    {cancellable && (
-                      <button
-                        type="button"
-                        className="pmx-cancel-booking-btn pmx-bk-touch"
-                        data-action="cancel-booking"
-                        disabled={cancellingRef === item.bookingRef}
-                        onClick={() => handleCancelSlotBooking(item.bookingRef)}
-                      >
-                        {t('cancelBookingReleaseBtn')}
-                      </button>
-                    )}
+                    <RefundLine refund={myRefunds[item.bookingRef]} t={t} language={language} />
+                    <BookingChange booking={item} vetId={item.vetId} slotsApi={slotsApi} t={t} language={language} nowMs={clockMs} onDone={(text) => handleBookingChanged(item.bookingRef, text)} />
                   </li>
                 )
               })}
@@ -3180,7 +3192,7 @@ export default function Telemedicine() {
                           {t('callRoomOpenBtn')}
                         </button>
                       )}
-                      {!sessionActiveOrDone && (
+                      {!sessionActiveOrDone && !myBookings.some((b) => b.bookingRef === item.trxId && b.status !== 'held') && (
                         <button
                           type="button"
                           className="pmx-cancel-booking-btn"

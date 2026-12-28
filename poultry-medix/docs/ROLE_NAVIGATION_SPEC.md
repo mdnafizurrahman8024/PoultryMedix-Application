@@ -53,10 +53,14 @@ Light/Dark · Notifications · Menu.
 
 | Role | Order |
 |---|---|
-| Farmer / guest | `diagnosis`, `rxscan`, `vaccines`, `sheds`, `withdrawal`, `planner`, `contribute`, `seminars` |
-| Vet Student | `diagnosis`, `rxscan`, `quiz`, `formulary`, `errata`, `seminars` |
-| Intern Vet | `diagnosis`, `rxscan`, `cases`, `cosign`, `quiz`, `formulary`, `errata`, `seminars` |
-| Registered Vet | `diagnosis`, `rxscan`, `cosign`, `dosecalc`, `sponsor`, `seminars` |
+| Farmer / guest | `diagnosis`, `rxscan`, `vaccines`, `sheds`, `withdrawal`, `planner`, `contribute`, `seminars`, `formulary`, `errata` |
+| Vet Student | `diagnosis`, `rxscan`, `quiz`, `formulary`, `dosecalc`, `errata`, `seminars`, `vaccines`, `sheds`, `planner` |
+| Intern Vet | `diagnosis`, `rxscan`, `cases`, `cosign`, `dosecalc`, `formulary`, `quiz`, `errata`, `seminars`, `vaccines`, `sheds`, `planner` |
+| Registered Vet | `diagnosis`, `rxscan`, `cosign`, `dosecalc`, `formulary`, `vaccines`, `sheds`, `planner`, `seminars`, `quiz`, `sponsor`, `errata` |
+
+The tools are the same for every role and only their order differs (owner's decision, 2026-12-28). Bound to a
+role: `cases` and `cosign` (their own work queues), `quiz` (vet roles) and `sponsor` (registered vets).
+`withdrawal` and `dosecalc` are one calculator; `contribute` is a footer tab for every role but the farmer.
 
 New card: `contribute` — "Contribute Data" / "তথ্য দিন", sub "Flock, photos, sound, location" /
 "ফ্লক, ছবি, শব্দ, অবস্থান". Opens the Contribute screen.
@@ -70,7 +74,7 @@ New card: `contribute` — "Contribute Data" / "তথ্য দিন", sub "Fl
   semantic fill (web `TOOL_BADGE_COLORS`, Android `ToolAccents`): `diagnosis` `#137A5A`, `rxscan`
   `#3B5B92`, `vaccines` `#B44C62`, `sheds` `#C2642D`, `withdrawal` / `dosecalc` `#2F7D3E`, `planner`
   `#7A5B3E`, `contribute` `#1A7585`, `seminars` `#634B8A`, `quiz` `#A0527A`, `formulary` `#2D6F8F`,
-  `errata` `#9A7428`, `cosign` `#8A4F3A`, `sponsor` `#B44C62`. No two cards of one role share a colour.
+  `errata` `#9A7428`, `cosign` `#8A4F3A`, `cases` `#5A6B2F`, `sponsor` `#4A5A66`. No two cards of one role share a colour.
   Dark mode lifts the fill slightly. A ~10 px gap separates the subtitle from the `→` arrow.
 - Pills: `AI` and `AMR Safe` in emerald/teal tint. **Warm amber (`#B45309` on `#FEF3C7`) only for
   alerts**: vaccines due/overdue, a heat-stress level, `Live` (live weather / a seminar that is live

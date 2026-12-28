@@ -23,14 +23,16 @@ const read = (file) => fs.readFileSync(new URL(file, import.meta.url), 'utf8')
 
 test('each role sees exactly its cards, in this order', () => {
   assert.deepEqual(HOME_TOOL_ORDER, {
-    FARMER: ['diagnosis', 'rxscan', 'vaccines', 'sheds', 'withdrawal', 'planner', 'contribute', 'seminars'],
-    VET_STUDENT: ['diagnosis', 'rxscan', 'quiz', 'formulary', 'errata', 'seminars'],
-    INTERN_VET: ['diagnosis', 'rxscan', 'cases', 'cosign', 'quiz', 'formulary', 'errata', 'seminars'],
-    REGISTERED_VET: ['diagnosis', 'rxscan', 'cosign', 'dosecalc', 'sponsor', 'seminars'],
+    FARMER: ['diagnosis', 'rxscan', 'vaccines', 'sheds', 'withdrawal', 'planner', 'contribute', 'seminars', 'formulary', 'errata'],
+    VET_STUDENT: ['diagnosis', 'rxscan', 'quiz', 'formulary', 'dosecalc', 'errata', 'seminars', 'vaccines', 'sheds', 'planner'],
+    INTERN_VET: ['diagnosis', 'rxscan', 'cases', 'cosign', 'dosecalc', 'formulary', 'quiz', 'errata', 'seminars', 'vaccines', 'sheds', 'planner'],
+    REGISTERED_VET: ['diagnosis', 'rxscan', 'cosign', 'dosecalc', 'formulary', 'vaccines', 'sheds', 'planner', 'seminars', 'quiz', 'sponsor', 'errata'],
   })
   for (const ids of Object.values(HOME_TOOL_ORDER)) {
     assert.ok(ids.includes('seminars'), 'Free Seminars is a Home card for every role')
     assert.deepEqual(ids.slice(0, 2), ['diagnosis', 'rxscan'], 'Disease Check and Prescription Check come first')
+    for (const id of ['vaccines', 'sheds', 'planner', 'seminars', 'formulary', 'errata']) assert.ok(ids.includes(id), `${id} is in every role`)
+    assert.ok(ids.includes('withdrawal') !== ids.includes('dosecalc'), 'the calculator is there once')
   }
 })
 
@@ -81,7 +83,7 @@ test('zero duplicates between header, footer and Home cards (per role)', () => {
 
 test('role switching keeps only views the new role can reach', () => {
   assert.ok(getRoleViews('FARMER').has('blueprint'), 'farmer: Farm Planner card')
-  assert.ok(!getRoleViews('VET_STUDENT').has('blueprint'))
+  for (const role of ['VET_STUDENT', 'INTERN_VET', 'REGISTERED_VET']) assert.ok(getRoleViews(role).has('blueprint'), `${role}: Farm Planner is for everyone`)
   assert.ok(!getRoleViews('VET_STUDENT').has('telemedicine'))
   assert.ok(getRoleViews('REGISTERED_VET').has('telemedicine'))
   assert.ok(getRoleViews('REGISTERED_VET').has('hospitals'))

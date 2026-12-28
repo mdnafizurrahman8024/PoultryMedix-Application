@@ -11,6 +11,7 @@ import {
   BOOKING_ERROR_CODES,
   VET_SLOT_ERROR_CODES,
 } from './consultBooking.js'
+import { normalizeRefunds } from './consultMessages.js'
 import { LOCAL_VET_SLOTS_EVENT, LOCAL_VET_SLOTS_KEY } from './localVetSlots.js'
 import { isServerNotReadyError } from './vetDirectory.js'
 
@@ -78,6 +79,31 @@ export function createConsultSlotsApi({ client = null, isDevGuest = false, local
       if (!res.ok) return { ok: false, code: res.code }
       const ok = res.data?.status === 'cancelled'
       return { ok, code: ok ? 'cancelled' : String(res.data?.code || 'network') }
+    },
+
+    /** move_my_booking: another free time of the same vet, the payment stays. */
+    async moveMyBooking(ref, slotId) {
+      const res = useLocal
+        ? runLocal(() => local.moveMyBooking(ref, slotId), BOOKING_ERROR_CODES)
+        : await rpc('move_my_booking', { p_ref: ref, p_slot: slotId }, BOOKING_ERROR_CODES)
+      const ok = res.ok && res.data?.ok === true
+      return { ok, code: ok ? 'moved' : res.code || String(res.data?.code || 'network') }
+    },
+
+    /** cancel_booking_with_refund → { ok, code, refund: '' | 'checking' | 'due', dueOn } */
+    async cancelWithRefund(ref, reason = '', refundTo = '') {
+      const res = useLocal
+        ? runLocal(() => local.cancelWithRefund(ref, reason, refundTo), BOOKING_ERROR_CODES)
+        : await rpc('cancel_booking_with_refund', { p_ref: ref, p_reason: reason, p_refund_to: refundTo }, BOOKING_ERROR_CODES)
+      if (res.code === 'server_not_ready') return { ...(await this.cancelMyBooking(ref)), refund: '', dueOn: '' }
+      const ok = res.ok && res.data?.ok === true
+      return { ok, code: ok ? 'cancelled' : res.code || String(res.data?.code || 'network'), refund: String(res.data?.refund || ''), dueOn: String(res.data?.due_on || '') }
+    },
+
+    /** my_refunds → { [bookingRef]: { state, amount, dueOn, to, trx } } */
+    async listMyRefunds() {
+      const res = useLocal ? runLocal(() => local.myRefunds(), BOOKING_ERROR_CODES) : await rpc('my_refunds', {}, BOOKING_ERROR_CODES)
+      return res.ok ? normalizeRefunds(res.data) : {}
     },
 
     async listMyBookings() {

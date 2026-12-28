@@ -11,6 +11,7 @@ export const RX_FOR_BOOKING_EVENT = 'poultrymedix:rx-for-booking'
 export const CONSULT_RX_SENT_EVENT = 'poultrymedix:consult-rx-sent'
 export const CONSULT_REMINDERS_EVENT = 'poultrymedix:consult-reminders'
 export const RX_FOR_BOOKING_KEY = 'poultrymedix_rx_for_booking_v1'
+export const CONSULT_MESSAGES_KEY = 'poultrymedix_consult_messages_v1'
 export const CONSULT_REMINDERS_KEY = 'poultrymedix_consult_reminders_v1'
 export const INTERN_CASES_EVENT = 'poultrymedix:intern-cases'
 export const INTERN_CASES_KEY = 'poultrymedix_intern_cases_v1'
@@ -122,6 +123,28 @@ export function saveInternCaseSummaries(rows, scope = '') {
 export function getStoredInternCases(scope = '') {
   try {
     const parsed = JSON.parse(storage()?.getItem(INTERN_CASES_KEY) || 'null')
+    return parsed && parsed.scope === String(scope || '') && Array.isArray(parsed.rows) ? parsed.rows : []
+  } catch {
+    return []
+  }
+}
+
+/** Unread messages per booking for the Notifications list of this account (who, how many, the last line). */
+export function saveUnreadMessages(rows, scope = '') {
+  const s = storage()
+  const value = JSON.stringify({ scope: String(scope || ''), rows: (Array.isArray(rows) ? rows : []).slice(0, 20) })
+  try {
+    if (s?.getItem(CONSULT_MESSAGES_KEY) === value) return
+    s?.setItem(CONSULT_MESSAGES_KEY, value)
+  } catch {
+    // optional
+  }
+  dispatch(CONSULT_REMINDERS_EVENT, {})
+}
+
+export function getStoredUnreadMessages(scope = '') {
+  try {
+    const parsed = JSON.parse(storage()?.getItem(CONSULT_MESSAGES_KEY) || 'null')
     return parsed && parsed.scope === String(scope || '') && Array.isArray(parsed.rows) ? parsed.rows : []
   } catch {
     return []

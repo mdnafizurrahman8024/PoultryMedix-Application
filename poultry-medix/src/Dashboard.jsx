@@ -22,7 +22,7 @@ import PrivacyPolicy from './veterinary/PrivacyPolicy.jsx'
 import ActivityHistory from './veterinary/ActivityHistory.jsx'
 import Telemedicine from './veterinary/Telemedicine.jsx'
 import CallCenter from './veterinary/CallCenter.jsx'
-import { CONSULT_REMINDERS_EVENT, INTERN_CASES_EVENT, RX_FOR_BOOKING_EVENT, getStoredConsultReminders, getStoredInternCases, openCallRoom } from './lib/consultCallEvents.js'
+import { CONSULT_REMINDERS_EVENT, INTERN_CASES_EVENT, RX_FOR_BOOKING_EVENT, getStoredConsultReminders, getStoredInternCases, getStoredUnreadMessages, openCallRoom } from './lib/consultCallEvents.js'
 import { openCaseCount } from './lib/internCases.js'
 import ShedFlockManager from './veterinary/ShedFlockManager.jsx'
 import VaccineScheduleTracker from './veterinary/VaccineScheduleTracker.jsx'
@@ -860,6 +860,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
       dailyTips,
       contributionUpdates,
       consultReminders: getStoredConsultReminders(isDevGuest ? 'dev-guest' : (profile?.id || '')),
+      consultMessages: getStoredUnreadMessages(isDevGuest ? 'dev-guest' : (profile?.id || '')),
       internCases,
       trainings,
       t,

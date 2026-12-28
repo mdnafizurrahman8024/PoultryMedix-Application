@@ -17,11 +17,13 @@ import {
   normalizeVetConsults,
 } from './consultCall.js'
 import { extractRpcErrorCode } from './consultBooking.js'
+import { normalizeMessages, normalizeUnread } from './consultMessages.js'
 import { CASE_ERROR_CODES, normalizeCaseAssignments, normalizeInternCases, normalizeInterns } from './internCases.js'
 import { LOCAL_VET_SLOTS_CHANNEL, LOCAL_VET_SLOTS_EVENT, LOCAL_VET_SLOTS_KEY } from './localVetSlots.js'
 import { isServerNotReadyError } from './vetDirectory.js'
 
 export const CONSULT_CALL_SIGNALS_TABLE = 'consult_call_signals'
+export const CONSULT_MESSAGES_TABLE = 'consult_messages'
 
 function errorCode(error) {
   if (!error) return ''
@@ -150,6 +152,28 @@ export function createConsultCallApi({ client = null, isDevGuest = false, local 
       return { ok: res.ok, first: res.ok && res.data === true }
     },
 
+    /** read_consult_messages → { ok, code, role, open, messages }; marks the other side's as read. */
+    async readMessages(ref) {
+      const clean = normalizeBookingRef(ref)
+      if (!clean) return { ok: false, code: 'not_found', messages: [] }
+      const res = useLocal ? runLocal(() => local.readMessages(clean, { asVet: asVet() })) : await rpc('read_consult_messages', { p_ref: clean })
+      const ok = res.ok && res.data?.ok === true
+      return { ok, code: ok ? 'ok' : res.code || text(res.data?.code) || 'network', role: res.data?.role === 'vet' ? 'vet' : 'user', open: res.data?.open === true, messages: normalizeMessages(res.data?.messages) }
+    },
+
+    /** send_consult_message → { ok, code } */
+    sendMessage(ref, body) {
+      const clean = normalizeBookingRef(ref)
+      if (!clean) return Promise.resolve({ ok: false, code: 'not_found' })
+      return caseRpc('send_consult_message', { p_ref: clean, p_body: body }, () => local.sendMessage(clean, body, { asVet: asVet() })).then((r) => (r.ok ? { ok: true, code: 'ok' } : r))
+    },
+
+    /** my_unread_consult_messages → { ok, rows } */
+    async unreadMessages() {
+      const res = useLocal ? runLocal(() => local.unreadMessages({ asVet: asVet() })) : await rpc('my_unread_consult_messages', {})
+      return { ok: res.ok && Array.isArray(res.data), rows: normalizeUnread(res.data) }
+    },
+
     /** vet_list_my_interns → { ok, code, rows } */
     async vetListMyInterns() {
       const res = useLocal ? runLocal(() => local.vetListMyInterns()) : await rpc('vet_list_my_interns', {})
@@ -272,6 +296,21 @@ export function createConsultCallApi({ client = null, isDevGuest = false, local 
           // already gone
         }
         channel = null
+      }
+    },
+
+    /** New messages of mine; its own channel, so that calls never depend on it (RLS: the two parties). */
+    subscribeMessages(onChange) {
+      if (useLocal) return this.subscribe(onChange)
+      if (typeof client?.channel !== 'function' || !userId) return () => {}
+      try {
+        const channel = client
+          .channel(`consult-messages-${Math.random().toString(36).slice(2, 10)}`)
+          .on('postgres_changes', { event: 'INSERT', schema: 'public', table: CONSULT_MESSAGES_TABLE }, (payload) => onChange(text(payload?.new?.booking_ref)))
+          .subscribe()
+        return () => { client.removeChannel?.(channel) }
+      } catch {
+        return () => {}
       }
     },
   }

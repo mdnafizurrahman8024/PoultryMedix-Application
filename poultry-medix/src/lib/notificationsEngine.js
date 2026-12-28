@@ -109,6 +109,7 @@ export function buildAppNotifications({
   dailyTips = null,
   contributionUpdates = null,
   consultReminders = null,
+  consultMessages = null,
   internCases = null,
   internDrafts = null,
   trainings = [],
@@ -287,6 +288,22 @@ export function buildAppNotifications({
       targetView: 'telemedicine',
       callRoomRef: r.bookingRef,
       reminderKey: key,
+    })
+  }
+
+  // 0d. Unread messages about a booking (kept by the call center); gone once they are read in the room.
+  for (const m of Array.isArray(consultMessages) ? consultMessages : []) {
+    if (!m?.bookingRef) continue
+    pushItem({
+      id: `consult-message-${m.bookingRef}-${m.at}`,
+      category: 'telemedicine',
+      severity: 'action',
+      priority: 0,
+      title: t('cmFrom', { name: (isBn ? m.nameBn : m.name) || '—' }),
+      body: m.kind === 'moved' ? t('cmMoved', { slot: isBn ? toBnDigits(formatDhakaSlot(m.body)) : formatDhakaSlot(m.body) }) : m.kind === 'cancelled' ? t('cmCancelled') : m.body,
+      meta: t('cmUnread', { count: isBn ? toBnDigits(m.count) : m.count }),
+      targetView: 'telemedicine',
+      callRoomRef: m.bookingRef,
     })
   }
 

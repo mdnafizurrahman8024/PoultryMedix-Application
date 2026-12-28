@@ -44,7 +44,7 @@ the web repo (`poultry-medix/docs/CALLS_AND_REMINDERS.md`) and the Android repo
 | --- | --- | --- |
 | App open, in front | Full-screen ringing screen (Answer / Decline), Web Audio ring + `navigator.vibrate`, stops at `ring_expires_at` → "Missed call" note. Reminders as an in-app toast. | Full-screen ringing screen, looping ring sound + vibration pulses. Reminders as an in-app banner. |
 | App open, in the background | Tab still rings (if the browser lets audio play) and shows a system notification "Dr. X is calling" when notification permission was granted. Reminders as system notifications when permitted. | High-priority local notification "Dr. X is calling" that opens the ringing screen. Reminders are scheduled local notifications (inexact, allowed while idle). |
-| App closed / killed | **No ringing.** Missed rings show in the call room the next time the app opens. Reminders appear in Notifications when the app next opens. | **No ringing.** Scheduled 15 / 5-minute reminders still fire (local notifications). |
+| App closed / killed | **No ringing.** Missed rings show in the call room the next time the app opens. Reminders appear in Notifications when the app next opens. | Rings through Firebase once it is set up (below); until then **no ringing**. Scheduled 15 / 5-minute reminders fire either way. |
 
 How the apps notice a change while open:
 
@@ -60,30 +60,37 @@ How the apps notice a change while open:
 Until the migration is live, every call RPC answers "server not ready": the apps keep working
 (bookings, payments, prescriptions) and simply show no call controls that need the server.
 
-## What production needs for ringing when the app is closed
+## Ringing when the app is closed (Firebase Cloud Messaging)
 
-Ringing a phone whose app is killed cannot be done from the app itself; it needs a push from the
-server and native call UI:
+The database stays Supabase. Firebase is only the free messenger that can wake a closed Android app.
 
-1. **Server push.** A trigger (or a Supabase Database Webhook calling an Edge Function) on
-   `public.consult_call_signals` when `call_state` turns `ringing`: look up the user's device tokens
-   and send the push. Payload: `booking_ref`, `call_type`, doctor name, `ring_expires_at` — never
-   the intake or the room name (the app fetches the room with `get_consult_call` after answering).
-   Device tokens need a small table (`user_id`, `platform`, `token`, `updated_at`) with RLS so each
-   user writes only their own rows. Secrets (FCM service account, APNs key) stay in the Edge
-   Function's environment, never in the apps.
-2. **Android:** Firebase Cloud Messaging **high-priority data messages** (not notification
-   messages) so the app's messaging service runs even when killed; then either a
-   `ConnectionService` / self-managed `Telecom` call or a notification with a **full-screen intent**
-   (`USE_FULL_SCREEN_INTENT`, Android 14 asks the user to allow it) and the `CATEGORY_CALL` style.
-   Stop ringing at `ring_expires_at` or when a second push says the call was answered / ended.
-3. **iOS:** APNs **VoIP pushes** (PushKit) that must be reported to **CallKit** immediately; normal
-   alert pushes cannot ring.
-4. **Web:** a service worker with Web Push (VAPID) can show a notification when the browser is
-   running, but a browser cannot ring like a phone call; the web app keeps the in-tab ringing.
+    call / message / confirmed booking (Supabase tables, triggers of 202701080001)
+      -> one-time token -> Edge Function `push` (supabase/functions/push)
+      -> Firebase -> the phone: lib/features/care/push_news.dart shows it or rings
 
-Reminders for a killed app on the web would also need Web Push; on Android they already work as
-scheduled local notifications.
+- A push carries the kind, the booking number, the other person's name and a time. Never the words of a
+  message, the form or the room of a call; the app reads those from Supabase after it is opened.
+- `call` rings with the phone's ringtone for at most 60 seconds, `call_end` stops it. `booked` and `times`
+  also set, move or clear the 15- and 5-minute alarms, so they are right even when nobody has opened the app.
+- A phone is saved in `push_devices` at sign-in and removed at sign-out. The plugin's registration token is
+  used (still its default on Android), and the function sends to `token`.
+- Without `android/app/google-services.json` the app builds and works as before; without a saved phone the
+  database sends nothing; without the secret the function answers 503.
+
+Set up once, by the owner (a secret is never sent in a chat and never committed):
+
+1. console.firebase.google.com: Create a project (Analytics is not needed). Add an Android app with the package
+   name `com.poultrymedix.app` and download `google-services.json` into `android/app/` of the phone repository
+   (git-ignored).
+2. Project settings > Service accounts > Generate new private key. Open the file, copy all of it.
+3. Supabase > Edge Functions > Secrets: name `FIREBASE_SERVICE_ACCOUNT`, value: the copied text. Then delete
+   the downloaded file.
+4. Run migrations 202701070001 and 202701080001, deploy `supabase/functions/push/index.ts` as `push` with
+   "Verify JWT" on, put the app's public key in the closed table `push_settings` (`app_key`), build and install the app.
+
+What it cannot do: an app stopped with "Force stop", or put in Samsung's "Deep sleeping apps", gets nothing
+until it is opened. Without internet the call does not arrive. Android 7 or newer is needed. A browser cannot
+ring like a phone: the web app rings only in an open tab. iPhone would need Apple's own push (PushKit, CallKit).
 
 ## Stable selectors (web)
 
@@ -99,4 +106,12 @@ scheduled local notifications.
 
 - Android: each reminder is set with `exactAllowWhileIdle` when "Alarms & reminders" is allowed (asked together with the notification permission); without it Android may gather both and bring them together. The 15-minute one leaves the tray after 10 minutes. Lists show only the latest reminder of a booking.
 - An incoming call plays the ringtone chosen on the phone (`MainActivity.kt`, channel `poultrymedix/ringtone`), follows silent and vibrate mode, and stops after 65 seconds. In the background the notification channel `consult_calls_ring` rings with the same ringtone, full screen.
-- An app that Android has closed cannot ring: that needs Firebase Cloud Messaging (free), see above.
+- An app that Android has closed rings through Firebase Cloud Messaging once it is set up, see above.
+
+## Messages, another time, money back (2026-12-28)
+
+Migration 202701070001. The person who booked and the booked vet can write to each other from the moment the
+payment is sent until three days after the consultation; nobody else can read it. The person can move the
+booking to another free time of the same vet (three times at most, the payment stays), or cancel it: money
+that was paid is then due back within seven working days (Friday and Saturday do not count). The owner gets an
+email and the row waits in the admin panel under "Refunds" until a TrxID is entered.

@@ -6,7 +6,7 @@ import { useLanguage } from '../context/useLanguage.js'
 import CallRoomPanel from './CallRoomPanel.jsx'
 import { VetPhoto } from './VetDirectoryCard.jsx'
 import { useConsultCallApi } from './useConsultCallApi.js'
-import { doctorForCall, showSystemNotification, slotLabel } from './callRoomHelpers.js'
+import { doctorForCall, messageText, showSystemNotification, slotLabel } from './callRoomHelpers.js'
 import {
   CALL_POLL_MS,
   REMINDER_POLL_MS,
@@ -26,6 +26,7 @@ import {
   requestRxForBooking,
   saveInternCaseSummaries,
   saveNotifiableReminders,
+  saveUnreadMessages,
 } from '../lib/consultCallEvents.js'
 import { caseSummaries, withQueueDrafts } from '../lib/internCases.js'
 import { POULTRYMEDIX_SUPERVISED_RX_UPDATED_EVENT, getSupervisedRxQueue } from '../lib/supervisedRxStore.js'
@@ -66,6 +67,8 @@ export default function CallCenter() {
   const incomingRef = useRef(null)
   const declinedRef = useRef(new Set())
   const bookingsRef = useRef([])
+  const roomRef = useRef('')
+  const toldRef = useRef('')
 
   useEffect(() => {
     incomingRef.current = incoming
@@ -215,6 +218,39 @@ export default function CallCenter() {
     }
   }, [enabled, callApi, checkReminders])
 
+  useEffect(() => { roomRef.current = room && !minimized ? room.ref : '' }, [room, minimized])
+
+  // Messages from the other side of a booking: a note on this device once, and the Notifications list.
+  useEffect(() => {
+    if (!enabled || !callApi) return undefined
+    let active = true
+    const run = async () => {
+      const res = await callApi.unreadMessages()
+      if (!active || !res.ok) return
+      const rows = res.rows.filter((r) => r.bookingRef !== roomRef.current)
+      saveUnreadMessages(rows, scope)
+      const newest = rows[0]
+      const key = newest ? `${newest.bookingRef}:${newest.at}` : ''
+      if (!key || Date.parse(newest.at) <= Date.parse(toldRef.current || 0)) return
+      toldRef.current = newest.at
+      const title = t('cmFrom', { name: (language === 'bn' ? newest.nameBn : newest.name) || '—' })
+      const body = messageText(newest, t, language)
+      setToast({ key, ref: newest.bookingRef, title, body })
+      showSystemNotification(title, body, { tag: `pmx-message-${newest.bookingRef}`, onClick: () => openCallRoom(newest.bookingRef) })
+    }
+    const quietly = () => { run().catch(() => {}) }
+    quietly()
+    const stop = callApi.subscribeMessages(quietly)
+    const timer = window.setInterval(quietly, REMINDER_POLL_MS)
+    window.addEventListener('focus', quietly)
+    return () => {
+      active = false
+      stop()
+      window.clearInterval(timer)
+      window.removeEventListener('focus', quietly)
+    }
+  }, [enabled, callApi, scope, t, language, room])
+
   // Intern Doctor: the cases the supervising doctor gave them, for Notifications and the Home card.
   const isIntern = role === 'INTERN_VET'
   useEffect(() => {
@@ -331,6 +367,7 @@ export default function CallCenter() {
           <CallRoomPanel
             key={room.ref}
             callApi={callApi}
+            slotsApi={slotsApi}
             bookingRef={room.ref}
             t={t}
             language={language}

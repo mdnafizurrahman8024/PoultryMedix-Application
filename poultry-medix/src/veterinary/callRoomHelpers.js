@@ -19,6 +19,13 @@ export function slotLabel(startsAt, language) {
   return `${toLocaleDigits(dhakaDateStr(startsAt), language)} · ${formatSlotTimeDisplay(dhakaTimeHHMM(startsAt), language)}`
 }
 
+/** What a line says; "moved" and "cancelled" lines are written by the app itself. */
+export function messageText(m, t, language) {
+  if (m.kind === 'moved') return t('cmMoved', { slot: slotLabel(m.body, language) })
+  if (m.kind === 'cancelled') return m.body ? t('cmCancelledWhy', { reason: m.body }) : t('cmCancelled')
+  return m.body
+}
+
 export function notificationPermission() {
   if (typeof window === 'undefined' || typeof window.Notification === 'undefined') return 'unsupported'
   return window.Notification.permission
