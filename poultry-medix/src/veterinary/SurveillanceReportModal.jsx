@@ -16,14 +16,14 @@ import { saveSurveillanceLog } from '../lib/clinicalLogsStore.js'
 import { notifyAnalyticsUpdated } from '../lib/analyticsEngine.js'
 import { awardContributionPoints } from '../lib/pointsStore.js'
 import {
-  DISTRICT_UPAZILAS,
   REPORTER_ROLES,
   SURVEILLANCE_ANTIBIOTICS,
   SURVEILLANCE_DISEASES,
-  SURVEILLANCE_DISTRICTS,
   SURVEILLANCE_SPECIES,
   getZoonoticInfo,
 } from '../lib/oneHealthSurveillance.js'
+import { DistrictSelect, UpazilaSelect } from '../components/BdPlaceSelects.jsx'
+import { resolveDistrictRecord } from '../data/bangladeshLocations.js'
 import './EthicalCareBar.css'
 
 const ROLE_ICONS = {
@@ -33,7 +33,7 @@ const ROLE_ICONS = {
 }
 
 export default function SurveillanceReportModal({
-  defaultDistrict = 'Rajshahi',
+  defaultDistrict = '',
   defaultRole = 'ulo_hospital',
   onSubmitted,
   onClose,
@@ -43,9 +43,8 @@ export default function SurveillanceReportModal({
   const isBn = language === 'bn'
 
   const [reporterRole, setReporterRole] = useState(defaultRole || 'ulo_hospital')
-  const [district, setDistrict] = useState(() => (
-    SURVEILLANCE_DISTRICTS.includes(defaultDistrict) ? defaultDistrict : 'Rajshahi'
-  ))
+  // The district picked on the map, else the reporter's own; never a guess.
+  const [district, setDistrict] = useState(() => resolveDistrictRecord(defaultDistrict || profile?.district)?.id || '')
   const [upazila, setUpazila] = useState('')
   const [species, setSpecies] = useState('Broiler')
   const [disease, setDisease] = useState('Avian Influenza')
@@ -70,17 +69,12 @@ export default function SurveillanceReportModal({
 
   const zoonoticInfo = getZoonoticInfo(disease)
   const selectedAntibiotic = SURVEILLANCE_ANTIBIOTICS.find((a) => a.name === antibioticPrescribed)
-  const upazilaSuggestions = DISTRICT_UPAZILAS[district] || []
 
   function handleSubmit(event) {
     event.preventDefault()
     const cleanUpazila = upazila.trim()
-    if (!cleanUpazila) {
-      setError(
-        isBn
-          ? 'অনুগ্রহ করে উপজেলার নাম লিখুন (যেমন: পবা, সাভার, শেরপুর)।'
-          : 'Please enter the Upazila name (e.g., Paba, Savar, Sherpur).'
-      )
+    if (!district || !cleanUpazila) {
+      setError(t('placeRequired'))
       return
     }
 
@@ -191,46 +185,36 @@ export default function SurveillanceReportModal({
 
           <div className="surveillance-form-grid">
             {/* District */}
-            <label className="surveillance-field">
-              <span>{t('rxDistrict')}</span>
-              <select
+            <div className="surveillance-field">
+              <span>{t('rxDistrict')} *</span>
+              <DistrictSelect
+                id="surveillance-district"
                 value={district}
-                onChange={(event) => {
-                  setDistrict(event.target.value)
+                language={language}
+                t={t}
+                onChange={(value) => {
+                  setDistrict(value)
                   setUpazila('')
+                  setError('')
                 }}
-              >
-                {SURVEILLANCE_DISTRICTS.map((dist) => (
-                  <option key={dist} value={dist}>
-                    {t(`districts.${dist}`, dist)}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            {/* Upazila */}
-            <label className="surveillance-field">
-              <span>{t('upazilaLabel')} *</span>
-              <input
-                type="text"
-                list="surveillance-upazila-list"
-                value={upazila}
-                onChange={(event) => {
-                  setUpazila(event.target.value)
-                  if (error) setError('')
-                }}
-                placeholder={
-                  upazilaSuggestions.length
-                    ? (isBn ? `যেমন: ${upazilaSuggestions[0]}` : `e.g., ${upazilaSuggestions.join(', ')}`)
-                    : (isBn ? 'উপজেলার নাম লিখুন' : 'Enter Upazila name')
-                }
               />
-              <datalist id="surveillance-upazila-list">
-                {upazilaSuggestions.map((u) => (
-                  <option key={u} value={u} />
-                ))}
-              </datalist>
-            </label>
+            </div>
+
+            {/* Upazila / city thana */}
+            <div className="surveillance-field">
+              <span>{t('upazilaLabel')} *</span>
+              <UpazilaSelect
+                id="surveillance-upazila"
+                district={district}
+                value={upazila}
+                language={language}
+                t={t}
+                onChange={(value) => {
+                  setUpazila(value)
+                  setError('')
+                }}
+              />
+            </div>
 
             {/* Bird Species */}
             <label className="surveillance-field">
@@ -351,6 +335,8 @@ export default function SurveillanceReportModal({
               />
             </label>
           </div>
+
+          <p className="surveillance-stewardship-hint">{t('reportKeptNote')}</p>
 
           {error && (
             <p className="surveillance-form-error" role="alert">

@@ -1,3 +1,5 @@
+import i18next from 'i18next'
+import { aiErrorKey, fetchWhenAwake } from './aiServer.js'
 import { supabase } from './supabase.js'
 import { isLocalDevGuestAllowed, requestSignIn } from './devAccess.js'
 
@@ -64,7 +66,19 @@ export async function getAiAccessToken() {
   }
 }
 
-/** POSTs JSON to the AI gateway with the bearer token and normalises errors. */
+// A gateway on this PC does not sleep: when it is not running, waiting for it does not help.
+const WAKE_OPTIONS = import.meta.env?.DEV ? { limitMs: 4000, pauseMs: 1000 } : {}
+
+/** The error the user sees, in the app language. */
+function gatewayError({ status = 0, code = '', message = '' }) {
+  const key = aiErrorKey({ status, code, message })
+  return new AiGatewayError((key && i18next.t(key)) || message || code, { status, code })
+}
+
+/**
+ * POSTs JSON to the AI gateway with the bearer token and normalises errors. A sleeping server is woken
+ * and asked once more.
+ */
 export async function postToAiGateway(path, body, { accessToken } = {}) {
   const token = accessToken || await getAiAccessToken()
   const headers = { 'content-type': 'application/json' }
@@ -74,17 +88,24 @@ export async function postToAiGateway(path, body, { accessToken } = {}) {
     headers['x-pm-dev-guest'] = '1' // local dev server only; stripped from production builds
   } else {
     requestSignIn('ai')
-    throw new AiGatewayError('Sign in to use the AI tools.', { status: 401, code: 'auth_required' })
+    throw gatewayError({ status: 401, code: 'auth_required' })
   }
-  const response = await fetch(path, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify(body),
-  })
-  const result = await response.json().catch(() => ({}))
+  let response
+  try {
+    response = await fetchWhenAwake(path, { method: 'POST', headers, body: JSON.stringify(body) }, WAKE_OPTIONS)
+  } catch (error) {
+    console.warn('[ai-client] The AI server could not be reached.', error)
+    throw gatewayError({ code: 'network' })
+  }
+  let result = {}
+  try {
+    result = JSON.parse(response.body) || {}
+  } catch {
+    // not an answer of our server
+  }
   if (!response.ok) {
     if (response.status === 401) requestSignIn('ai')
-    throw new AiGatewayError(result.error || 'The AI service could not complete this request.', { status: response.status, code: result.code || '' })
+    throw gatewayError({ status: response.status, code: result.code || '', message: result.error || '' })
   }
   return result
 }

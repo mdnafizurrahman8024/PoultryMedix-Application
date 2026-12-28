@@ -539,3 +539,9 @@ html[data-theme="dark"] .ulo-distance-tag {
 html[data-theme="dark"] .ulo-distance-note {
   color: #6ee7b7;
 }
+
+html[data-theme="dark"] .surveillance-stewardship-hint {
+  border-color: #a16207;
+  background: #2b2110;
+  color: #fde68a;
+}

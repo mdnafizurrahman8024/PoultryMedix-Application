@@ -6,6 +6,7 @@
  * to power dynamic Outbreak Maps, Zoonotic Alerts, and antibiotic use by WHO importance class.
  */
 
+import { BD_64_DISTRICTS } from '../data/bangladeshLocations.js'
 import { getClinicalLogs } from './clinicalLogsStore.js'
 import {
   getZoonoticInfo,
@@ -22,8 +23,10 @@ export const prescriptionStorageKeys = {
   consult: 'poultrymedix_vet_prescriptions',
 }
 
-// Bangladesh District Geolocation Coordinates [Latitude, Longitude]
+// Bangladesh District Geolocation Coordinates [Latitude, Longitude]: all 64 districts, with the city
+// centres and older spellings below.
 export const BANGLADESH_DISTRICT_COORDINATES = {
+  ...Object.fromEntries(BD_64_DISTRICTS.map((row) => [row.id, [row.lat, row.lon]])),
   Rajshahi: [24.3745, 88.6042],
   Bogura: [24.8481, 89.372],
   Bogra: [24.8481, 89.372],
@@ -59,7 +62,7 @@ export const BANGLADESH_DISTRICT_COORDINATES = {
 export const defaultPrescriptionSeeds = Object.freeze({ home: [], consult: [], ulo: [] })
 
 function resolveCoordinates(rawDistrict) {
-  const cleaned = String(rawDistrict || 'Rajshahi').trim()
+  const cleaned = String(rawDistrict || '').trim()
   return BANGLADESH_DISTRICT_COORDINATES[cleaned]
     || Object.entries(BANGLADESH_DISTRICT_COORDINATES).find(([k]) => k.toLowerCase() === cleaned.toLowerCase())?.[1]
     || [23.685, 90.3563]

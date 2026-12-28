@@ -144,7 +144,7 @@ export default function AuthRoleFields({
       value: upz.nameEn,
       label: language === 'bn' ? upz.nameBn : upz.nameEn,
       sublabel: language === 'bn' ? upz.nameEn : upz.nameBn,
-      searchText: `${upz.nameEn} ${upz.nameBn}`,
+      searchText: upz.searchText,
     }))
   ), [values.district, language])
 
@@ -655,7 +655,7 @@ export default function AuthRoleFields({
                   type="number"
                   min={0}
                   max={2000000}
-                  placeholder="e.g. 1200"
+                  placeholder={t('exampleValue', { value: language === 'bn' ? '১২০০' : '1200' })}
                   value={values.approxFlockSize}
                   onChange={(event) => onFieldChange('approxFlockSize', event.target.value)}
                 />

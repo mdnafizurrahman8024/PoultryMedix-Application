@@ -4,15 +4,14 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
-  GraduationCap,
   MessageSquarePlus,
-  PlusCircle,
   Radio,
   Users,
   Video,
   X,
 } from 'lucide-react'
 import './Telemedicine.css'
+import TrainingBoard from '../components/TrainingBoard.jsx'
 import LiveMediaStage from './LiveMediaStage.jsx'
 import LiveQaHandRaisePanel from './LiveQaHandRaisePanel.jsx'
 import {
@@ -25,12 +24,10 @@ import {
   POULTRYMEDIX_SEMINARS_CHANNEL,
   POULTRYMEDIX_SEMINARS_UPDATED_EVENT,
   SEMINAR_CATEGORIES,
-  createFreeSeminar,
   getFreeSeminars,
   setSeminarStatus,
   toggleSeminarRegistration,
 } from '../lib/seminarStore.js'
-import { getLocalTodayDateStr, getSuggestedSlotTime } from '../lib/telehealthNotifier.js'
 import { useLanguage } from '../context/useLanguage.js'
 import { useUser } from '../context/user-context.js'
 
@@ -42,7 +39,7 @@ function readSavedProfileName() {
   }
 }
 
-export default function FreeSeminarHub({ preselectedSeminarId = '' }) {
+export default function FreeSeminarHub({ preselectedSeminarId = '', preselectedTrainingId = '', onTrainingOpened }) {
   const { language, t } = useLanguage()
   const { role } = useUser()
   const isBn = language === 'bn'
@@ -65,17 +62,6 @@ export default function FreeSeminarHub({ preselectedSeminarId = '' }) {
   })
   const [expandedQaId, setExpandedQaId] = useState('')
   const [interactionTick, setInteractionTick] = useState(0)
-
-  const [hostComposerOpen, setHostComposerOpen] = useState(false)
-  const [newTitle, setNewTitle] = useState('')
-  const [newCategory, setNewCategory] = useState('basic_guidelines')
-  const [newHostName, setNewHostName] = useState('')
-  const [newDate, setNewDate] = useState(() => getLocalTodayDateStr())
-  const [newTime, setNewTime] = useState(() => getSuggestedSlotTime(30))
-  const [newDuration, setNewDuration] = useState('45')
-  const [newAgenda, setNewAgenda] = useState('')
-  const [startNow, setStartNow] = useState(false)
-  const [hostNotice, setHostNotice] = useState('')
 
   useEffect(() => {
     function syncSeminars() {
@@ -131,36 +117,6 @@ export default function FreeSeminarHub({ preselectedSeminarId = '' }) {
     setSeminars(res.seminars)
   }
 
-  function handleCreateSeminar(event) {
-    event.preventDefault()
-    const res = createFreeSeminar({
-      titleEn: newTitle,
-      titleBn: newTitle,
-      category: newCategory,
-      hostName: newHostName,
-      date: newDate,
-      time: newTime,
-      durationMinutes: Number(newDuration) || 45,
-      agendaEn: newAgenda,
-      agendaBn: newAgenda,
-      startImmediately: startNow,
-    })
-    if (!res.ok) return
-    setSeminars(res.seminars)
-    setHostComposerOpen(false)
-    setNewTitle('')
-    setNewAgenda('')
-    setHostNotice(
-      isBn
-        ? `ফ্রি সেমিনার "${res.seminar.titleBn}" প্রকাশিত হয়েছে ও নোটিফিকেশনে পাঠানো হয়েছে!`
-        : `Free seminar "${res.seminar.titleEn}" published and alerted in notifications!`
-    )
-    if (res.seminar.status === 'live') {
-      setActiveLiveSeminarId(res.seminar.id)
-    }
-    window.setTimeout(() => setHostNotice(''), 4000)
-  }
-
   return (
     <main className="veterinary-page seminar-hub-page w-full min-w-0 max-w-full bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-white">
       <section className="veterinary-page-heading">
@@ -169,7 +125,10 @@ export default function FreeSeminarHub({ preselectedSeminarId = '' }) {
         <p>{t('seminarHubSubtitle')}</p>
       </section>
 
-      {/* Top KPI + Host CTA Strip */}
+      <TrainingBoard openId={preselectedTrainingId} onOpened={onTrainingOpened} />
+
+      <h2 className="tr-older-title">{t('trOlderSessions')}</h2>
+      {/* Counts of the older in-app sessions */}
       <section className="seminar-overview-strip dark:bg-gray-800 dark:border-gray-700">
         <div className="seminar-stats-row">
           <div className="seminar-stat-pill is-live">
@@ -186,125 +145,10 @@ export default function FreeSeminarHub({ preselectedSeminarId = '' }) {
           </div>
         </div>
 
-        {isRoomHost ? (
-          <button
-            type="button"
-            className="pmx-primary-submit-btn"
-            onClick={() => setHostComposerOpen((prev) => !prev)}
-          >
-            <PlusCircle size={15} aria-hidden="true" />
-            <span>{hostComposerOpen ? t('close') : t('seminarHostNewBtn')}</span>
-          </button>
-        ) : (
-          <span className="pmx-live-role-badge is-participant">
-            {t('liveRoleParticipantBadge')} · {t(roleGroup.roleLabelKey)}
-          </span>
-        )}
+        <span className="pmx-live-role-badge is-participant">
+          {t(isRoomHost ? 'liveRoleHostBadge' : 'liveRoleParticipantBadge')} · {t(roleGroup.roleLabelKey)}
+        </span>
       </section>
-
-      {hostNotice && (
-        <div className="pmx-checkout-success" role="status">
-          <CheckCircle2 size={16} aria-hidden="true" />
-          <span>{hostNotice}</span>
-        </div>
-      )}
-
-      {/* Organizer / Registered Veterinarian Create Free Seminar Form */}
-      {hostComposerOpen && isRoomHost && (
-        <form className="seminar-host-form dark:bg-gray-800 dark:border-gray-700" onSubmit={handleCreateSeminar}>
-          <div className="seminar-host-form-head">
-            <div>
-              <strong>{t('seminarCreateHeading')}</strong>
-              <small>{t('seminarCreateSub')}</small>
-            </div>
-            <span className="seminar-free-badge">{isBn ? '১০০% ফ্রি সেশন' : '100% FREE · ৳ 0'}</span>
-          </div>
-
-          <div className="seminar-host-grid">
-            <label className="surveillance-field" style={{ gridColumn: '1 / -1' }}>
-              <span>{t('seminarFieldTitle')}</span>
-              <input
-                type="text"
-                required
-                maxLength={160}
-                value={newTitle}
-                onChange={(e) => setNewTitle(e.target.value)}
-                placeholder={isBn
-                  ? 'যেমন: ব্রয়লার খামারে অ্যান্টিবায়োটিক রেজিস্ট্যান্স প্রতিরোধ ও জৈব-নিরাপত্তা গাইডলাইন'
-                  : 'e.g. AMR Stewardship & Biosecurity Basics for Marginal Poultry Farmers'}
-              />
-            </label>
-
-            <label className="surveillance-field">
-              <span>{t('seminarFieldCategory')}</span>
-              <select value={newCategory} onChange={(e) => setNewCategory(e.target.value)}>
-                {SEMINAR_CATEGORIES.filter((c) => c.id !== 'all').map((cat) => (
-                  <option key={cat.id} value={cat.id}>
-                    {isBn ? cat.labelBn : cat.labelEn}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            <label className="surveillance-field">
-              <span>{t('seminarFieldHost')}</span>
-              <input
-                type="text"
-                maxLength={100}
-                value={newHostName}
-                onChange={(e) => setNewHostName(e.target.value)}
-              />
-            </label>
-
-            <label className="surveillance-field">
-              <span>{t('preferredDate')}</span>
-              <input type="date" min={getLocalTodayDateStr()} value={newDate} onChange={(e) => setNewDate(e.target.value)} />
-            </label>
-
-            <label className="surveillance-field">
-              <span>{t('preferredTime')}</span>
-              <input type="time" value={newTime} onChange={(e) => setNewTime(e.target.value)} />
-            </label>
-
-            <label className="surveillance-field">
-              <span>{t('seminarFieldDuration')}</span>
-              <input type="number" min="15" max="180" value={newDuration} onChange={(e) => setNewDuration(e.target.value)} />
-            </label>
-
-            <label className="surveillance-field" style={{ gridColumn: '1 / -1' }}>
-              <span>{t('seminarFieldAgenda')}</span>
-              <input
-                type="text"
-                maxLength={350}
-                value={newAgenda}
-                onChange={(e) => setNewAgenda(e.target.value)}
-                placeholder={isBn
-                  ? 'আলোচ্য বিষয়: খামার পরিচালনা, টিকা কোল্ড-চেইন, উইথড্রয়াল ও সরাসরি প্রশ্নোত্তর'
-                  : 'Key points: Shed ventilation, cold-chain vaccines, AMR withdrawal rules & open farmer Q&A'}
-              />
-            </label>
-          </div>
-
-          <label className="pmx-telehealth-consent-box dark:bg-gray-900 dark:border-gray-700 dark:text-gray-200">
-            <input
-              type="checkbox"
-              checked={startNow}
-              onChange={(e) => setStartNow(e.target.checked)}
-            />
-            <span>{t('seminarStartImmediatelyLabel')}</span>
-          </label>
-
-          <div className="pmx-checkout-actions">
-            <button type="button" className="pmx-secondary-btn dark:bg-gray-900 dark:border-gray-700 dark:text-gray-200" onClick={() => setHostComposerOpen(false)}>
-              {t('cancel')}
-            </button>
-            <button type="submit" className="pmx-primary-submit-btn">
-              <GraduationCap size={16} aria-hidden="true" />
-              <span>{startNow ? t('seminarPublishGoLiveBtn') : t('seminarPublishBtn')}</span>
-            </button>
-          </div>
-        </form>
-      )}
 
       {/* Embedded Live In-App Seminar Auditorium Room */}
       {liveSeminar && (

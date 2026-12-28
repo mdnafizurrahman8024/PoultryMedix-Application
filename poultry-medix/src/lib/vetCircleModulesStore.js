@@ -867,7 +867,7 @@ export function createFieldShadowingVisit({
   doctorId = '',
   doctorName = '',
   doctorRegNo = '',
-  district = 'Rajshahi',
+  district = '',
   upazila = '',
   farmType = '',
   visitDate = '',
@@ -878,8 +878,8 @@ export function createFieldShadowingVisit({
     throw new Error('Only Registered Veterinarians may post poultry farm field shadowing visits.')
   }
   const slots = Math.max(1, Math.min(12, Math.floor(Number(totalSlots) || 2)))
-  if (!String(upazila || '').trim() || !String(farmType || '').trim() || !visitDate) {
-    throw new Error('Upazila, farm type, and visit date are required.')
+  if (!String(district || '').trim() || !String(upazila || '').trim() || !String(farmType || '').trim() || !visitDate) {
+    throw new Error('District, upazila, farm type, and visit date are required.')
   }
 
   const visit = {

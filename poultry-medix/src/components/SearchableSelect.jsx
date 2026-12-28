@@ -64,7 +64,10 @@ export default function SearchableSelect({
 
   const filteredOptions = useMemo(() => {
     if (!normQuery) return normalizedOptions
-    return normalizedOptions.filter((opt) => opt.normSearch.includes(normQuery))
+    const found = normalizedOptions.filter((opt) => opt.normSearch.includes(normQuery))
+    // Names that match come before matches by another spelling or a nearby place.
+    const byName = (opt) => opt.normLabel.includes(normQuery) || opt.normSublabel.includes(normQuery)
+    return [...found.filter(byName), ...found.filter((opt) => !byName(opt))]
   }, [normalizedOptions, normQuery])
 
   const hasExactMatch = useMemo(() => {

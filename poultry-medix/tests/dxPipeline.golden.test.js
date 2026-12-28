@@ -283,6 +283,7 @@ test('offline: same shape, written signs only, a photo alone is refused', () => 
   assert.deepEqual([result.differentials[0].slug, result.differentials[0].level, result.photoIgnored], ['coccidiosis', 'possible', 'unverified'])
   assert.ok(result.differentials.every((item) => item.level !== 'likely'))
   assert.equal(run({ hasPhoto: true }).reason, 'unverified')
+  assert.deepEqual([run({ text: 'আমার ছেলের জ্বর আর কাশি' }).reason, run({ text: 'who won the match' }).reason], ['off_topic', 'off_topic'])
   assert.deepEqual([run({ text: 'my bird is not healthy' }).determined, run({ text: 'my bird is not healthy' }).questions.length > 0], [false, true])
 })
 
@@ -308,6 +309,13 @@ test('route: text that is not about birds is refused; vague text asks questions'
   await withServer({ guard: { ...GUARD, about_poultry_health: false } }, async (post, calls) => {
     const { body } = await post({ text: 'who won the cricket match' })
     assert.deepEqual([body.status, body.reason, calls.reason.length], ['rejected', 'off_topic', 0])
+    // A sign is written, but of a child, not of a bird.
+    const child = await post({ text: 'my son has fever and cough' })
+    assert.deepEqual([child.body.status, child.body.reason, calls.reason.length], ['rejected', 'off_topic', 0])
+  })
+  await withServer({ configured: false }, async (post) => {
+    const { body } = await post({ text: 'আমার ছেলের জ্বর আর কাশি', appLanguage: 'bn' })
+    assert.deepEqual([body.status, body.reason], ['rejected', 'off_topic'])
   })
   await withServer({}, async (post, calls) => {
     const { body } = await post({ text: 'my bird is not healthy' })

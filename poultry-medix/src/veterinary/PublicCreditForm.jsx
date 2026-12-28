@@ -67,7 +67,7 @@ export default function PublicCreditForm({ onClose }) {
     value: language === 'bn' ? upz.nameBn : upz.nameEn,
     label: language === 'bn' ? upz.nameBn : upz.nameEn,
     sublabel: language === 'bn' ? upz.nameEn : upz.nameBn,
-    searchText: `${upz.nameEn} ${upz.nameBn}`,
+    searchText: upz.searchText,
   })), [language, form.district])
 
   const preview = buildPublicCredit(form, role)

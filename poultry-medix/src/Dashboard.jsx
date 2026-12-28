@@ -7,6 +7,7 @@ import DoseWithdrawalCalculator from './veterinary/DoseWithdrawalCalculator.jsx'
 import AIChat from './AIChat.jsx'
 import { ENABLE_AI_DIAGNOSTIC } from './config/features.js'
 import { SIGN_IN_REQUIRED_EVENT } from './lib/devAccess.js'
+import { useTrainings } from './lib/useTrainings.js'
 import DiagnosisHub from './DiagnosisHub.jsx'
 import { supabase } from './lib/supabase.js'
 import { useLanguage } from './context/useLanguage.js'
@@ -160,6 +161,8 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
   const [showNotificationsPopup, setShowNotificationsPopup] = useState(false)
   const [notificationFilter, setNotificationFilter] = useState('all')
   const [selectedSeminarId, setSelectedSeminarId] = useState('')
+  const { rows: trainings, refresh: refreshTrainingNews } = useTrainings()
+  const [selectedTrainingId, setSelectedTrainingId] = useState('')
   const [freeSeminars, setFreeSeminars] = useState(() => getFreeSeminars())
   const [notifRevision, setNotifRevision] = useState(0)
   const [notifNowMs, setNotifNowMs] = useState(() => Date.now())
@@ -825,6 +828,18 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
     ...homeToolExtras[id],
   }))
 
+  const clearSelectedTraining = useCallback(() => setSelectedTrainingId(''), [])
+  // Training news: read again every ten minutes and when the person comes back to the page.
+  useEffect(() => {
+    const again = () => { if (document.visibilityState === 'visible') refreshTrainingNews() }
+    const timer = window.setInterval(again, 600_000)
+    document.addEventListener('visibilitychange', again)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', again)
+    }
+  }, [refreshTrainingNews])
+
   const appNotifications = useMemo(() => {
     void notifRevision
     return buildAppNotifications({
@@ -846,8 +861,10 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
       contributionUpdates,
       consultReminders: getStoredConsultReminders(isDevGuest ? 'dev-guest' : (profile?.id || '')),
       internCases,
+      trainings,
+      t,
     })
-  }, [isDevGuest, internCases, notifRevision, weather, heatStress, shedThermalSummary, sheds, dailyTipsEnabled, noticesEnabled, freeSeminars, language, notifNowMs, role, profile?.id, profile?.bvc_reg_no, govtNotices, dailyTips, contributionUpdates])
+  }, [trainings, t, isDevGuest, internCases, notifRevision, weather, heatStress, shedThermalSummary, sheds, dailyTipsEnabled, noticesEnabled, freeSeminars, language, notifNowMs, role, profile?.id, profile?.bvc_reg_no, govtNotices, dailyTips, contributionUpdates])
 
   const tipOfTheDayResult = useMemo(
     () => selectTipOfTheDay({
@@ -872,7 +889,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
     if (notificationFilter === 'telemedicine') {
       return appNotifications.filter((n) => n.category === 'telemedicine' || n.category === 'mentorship')
     }
-    return appNotifications.filter((n) => n.category === 'seminar' || n.category === 'daily_tip' || n.category === 'contribution' || n.category === 'mentorship')
+    return appNotifications.filter((n) => n.category === 'seminar' || n.category === 'training' || n.category === 'daily_tip' || n.category === 'contribution' || n.category === 'mentorship')
   }, [appNotifications, notificationFilter])
 
   async function handleQuickReviewSponsorship(item, decision) {
@@ -903,6 +920,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
     }
     if (item.targetView === 'seminars') {
       setSelectedSeminarId(item.seminarId || '')
+      setSelectedTrainingId(item.trainingId || '')
       setActiveView('seminars')
       return
     }
@@ -1846,7 +1864,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
           </Suspense>
         ) : activeView === 'seminars' ? (
           <Suspense fallback={<div className="p-4 text-center">{t('pleaseWait')}</div>}>
-            <FreeSeminarHub preselectedSeminarId={selectedSeminarId} />
+            <FreeSeminarHub preselectedSeminarId={selectedSeminarId} preselectedTrainingId={selectedTrainingId} onTrainingOpened={clearSelectedTraining} />
           </Suspense>
         ) : activeView === 'vet-circle' ? (
           <Suspense fallback={<div className="p-4 text-center">{t('pleaseWait')}</div>}>

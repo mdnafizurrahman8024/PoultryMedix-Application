@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { fitsFlock, followUpQuestions, readSigns, scoreSigns } from '../src/lib/dxSigns.js'
+import { fitsFlock, followUpQuestions, offTopicReason, readSigns, scoreSigns } from '../src/lib/dxSigns.js'
 
 const root = path.resolve(import.meta.dirname, '..')
 const read = (file) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'))
@@ -20,6 +20,10 @@ for (const item of read('tests/fixtures/dxSignCases.json')) {
     for (const slug of item.among || []) assert.ok(scoreSigns(lexicon, signs).slice(0, 2).some((d) => d.slug === slug), slug)
     if (!item.anyTop) assert.equal(scoreSigns(lexicon, signs)[0]?.slug ?? null, item.top)
   })
+}
+
+for (const item of read('tests/fixtures/dxTopicCases.json')) {
+  test(`topic: ${item.text || '(empty)'}`, () => assert.equal(offTopicReason(lexicon, item.text), item.reason))
 }
 
 test('the lexicon covers every reference disease and uses only defined codes and groups', () => {

@@ -255,52 +255,6 @@ export function toggleSeminarQuestionAnswered(seminarId, questionId) {
   return next
 }
 
-export function createFreeSeminar({
-  titleEn,
-  titleBn,
-  category = 'basic_guidelines',
-  hostName = 'PoultryMedix Veterinary Team',
-  hostRoleEn = 'Free Community Session · BVC Stewards',
-  hostRoleBn = 'ফ্রি খামারি প্রশিক্ষণ · BVC বিশেষজ্ঞ দল',
-  date,
-  time = '20:00',
-  durationMinutes = 45,
-  agendaEn = '',
-  agendaBn = '',
-  startImmediately = false,
-} = {}) {
-  const cleanTitleEn = sanitizeText(titleEn || titleBn, 160)
-  const cleanTitleBn = sanitizeText(titleBn || titleEn, 160)
-  if (!cleanTitleEn) return { ok: false, error: 'Seminar title is required.' }
-
-  const suffix = Math.random().toString(36).slice(2, 8).toUpperCase()
-  const newSeminar = {
-    id: `sem-${Date.now()}-${suffix.toLowerCase()}`,
-    roomCode: `PMX-SEM-${suffix}`,
-    category: SEMINAR_CATEGORIES.some((c) => c.id === category && c.id !== 'all') ? category : 'basic_guidelines',
-    isFree: true,
-    feeBdt: 0,
-    status: startImmediately ? 'live' : 'upcoming',
-    titleEn: cleanTitleEn,
-    titleBn: cleanTitleBn,
-    hostName: sanitizeText(hostName, 100) || 'PoultryMedix Veterinary Team',
-    hostRoleEn: sanitizeText(hostRoleEn, 120) || 'Free Community Session',
-    hostRoleBn: sanitizeText(hostRoleBn, 120) || 'ফ্রি খামারি সেমিনার',
-    date: sanitizeText(date || new Date().toISOString().slice(0, 10), 20),
-    time: sanitizeText(time, 10) || '20:00',
-    durationMinutes: Math.max(15, Math.min(180, Number(durationMinutes) || 45)),
-    agendaEn: sanitizeText(agendaEn || cleanTitleEn, 400),
-    agendaBn: sanitizeText(agendaBn || cleanTitleBn, 400),
-    registeredCount: 0,
-    isRegistered: true,
-    questions: [],
-  }
-
-  const next = [newSeminar, ...getFreeSeminars()]
-  saveFreeSeminars(next)
-  return { ok: true, seminar: newSeminar, seminars: next }
-}
-
 export function setSeminarStatus(seminarId, nextStatus) {
   if (!['live', 'upcoming', 'ended'].includes(nextStatus)) return getFreeSeminars()
   const next = getFreeSeminars().map((sem) => (

@@ -36,6 +36,9 @@ function compile(lexicon) {
     join: new Set(lexicon.negation.join.map(fold)),
     vaccine: lexicon.vaccine.map(fold),
     duck: lexicon.duckWords.map(fold),
+    poultry: lexicon.poultryWords.map(pattern),
+    health: lexicon.healthWords.map(pattern),
+    other: lexicon.otherSubjects.map(pattern),
   }
   compiled.set(lexicon, result)
   return result
@@ -104,6 +107,25 @@ export function readSigns(lexicon, text) {
   }
   for (const code of present) absent.delete(code)
   return { present: [...present], absent: [...absent], mentioned: [...mentioned], duck }
+}
+
+const FOREIGN_LETTER = /[^\P{L}\p{Script=Latin}\p{Script=Bengali}]/u
+
+/**
+ * Why a written text is not about birds: 'other_subject' (a person, another animal or a plant is named
+ * and no bird: "my son has fever"), 'no_health' (no sign, bird or health word at all: "who won the
+ * match"), or '' when it may be about birds. Signs without a bird word ("রক্ত পায়খানা") are fine, and
+ * a script this reader does not know is never judged.
+ */
+export function offTopicReason(lexicon, text, read = readSigns(lexicon, text)) {
+  const lex = compile(lexicon)
+  const clauses = tokenizeClauses(text)
+  if (!clauses.length) return ''
+  const names = (patterns) => clauses.some((tokens) => patterns.some((sides) => patternSpans(sides, tokens, lex.join).length))
+  if (names(lex.poultry)) return ''
+  if (names(lex.other)) return 'other_subject'
+  if (read.present.length || read.absent.length || read.mentioned.length || FOREIGN_LETTER.test(text)) return ''
+  return names(lex.health) ? '' : 'no_health'
 }
 
 /** Sign codes written in a prescription or contribution; "no diarrhoea" does not count. No free text is kept. */

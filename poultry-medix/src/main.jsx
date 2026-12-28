@@ -5,6 +5,7 @@ import { ThemeProvider } from './context/ThemeContext.jsx'
 import { UserProvider } from './context/UserContext.jsx'
 import './index.css'
 import App from './App.jsx'
+import ServerWaitingNotice from './components/ServerWaitingNotice.jsx'
 import './theme.css'
 import ErrorBoundary from './ErrorBoundary.jsx'
 import { dismissLaunchSplash } from './lib/launchSplash.js'
@@ -16,6 +17,7 @@ createRoot(document.getElementById('root')).render(
         <UserProvider>
           <LanguageProvider>
             <App />
+            <ServerWaitingNotice />
           </LanguageProvider>
         </UserProvider>
       </ThemeProvider>

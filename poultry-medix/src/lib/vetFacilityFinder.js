@@ -61,6 +61,7 @@ function findUpazilaInText(districtId, text) {
   const hay = normalizeAdminToken(text)
   if (!hay) return null
   return getUpazilaOptions(districtId).find((u) => {
+    if (u.metro) return false // the offices are named after upazilas
     const key = normalizeAdminToken(u.nameEn)
     return key && key.length > 2 && hay.includes(key)
   }) || null

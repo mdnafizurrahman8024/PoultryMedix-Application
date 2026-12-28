@@ -26,7 +26,7 @@ import {
   imageModelSignal,
   shouldEscalate,
 } from '../src/lib/dxPipeline.js'
-import { followUpQuestions, readSigns, scoreSigns, signLabel } from '../src/lib/dxSigns.js'
+import { followUpQuestions, offTopicReason, readSigns, scoreSigns, signLabel } from '../src/lib/dxSigns.js'
 import { buildEvidence } from '../src/lib/dxEvidence.js'
 import { buildDatabaseEvidence, compactEvidence, externalPrompt, guardPrompt, readExternal, readGuard, readReasoning, reasonPrompt } from './dxReason.js'
 
@@ -258,9 +258,11 @@ export function registerDxRoutes(app, deps) {
       logResearch(request, researchRow(input, { guardrail: guard ? 'rejected_ai' : 'rejected_unverified', rejectReason: reason, imageCheck, aiUsed: Boolean(guard) }))
       return response.json(rejected(reason, guard ? 'ai' : 'device', imageCheck ? { imageCheck: { subject: imageCheck.subject, quality: imageCheck.quality } } : {}))
     }
-    if (!photo && guard && !guard.aboutPoultry && !usableText) {
-      logResearch(request, researchRow(input, { guardrail: 'rejected_ai', rejectReason: 'not_poultry', aiUsed: true }))
-      return response.json(rejected('off_topic', 'ai'))
+    // "My son has fever": a sign is written, but not of a bird. Without the AI the word list decides.
+    const offTopic = !photoOk && offTopicReason(lexicon, symptoms, offline)
+    if (guard ? !photo && !guard.aboutPoultry && (!usableText || offTopic === 'other_subject') : offTopic) {
+      logResearch(request, researchRow(input, { guardrail: guard ? 'rejected_ai' : 'rejected_unverified', rejectReason: 'not_poultry', aiUsed: Boolean(guard) }))
+      return response.json(rejected('off_topic', guard ? 'ai' : 'device'))
     }
 
     // 2. Machine learning, only on an accepted photo.

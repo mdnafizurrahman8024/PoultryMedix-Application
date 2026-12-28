@@ -45,7 +45,7 @@ export function RxLocationFields({ location, onChange, t, language, profile }) {
     value: upz.nameEn,
     label: language === 'bn' ? upz.nameBn : upz.nameEn,
     sublabel: language === 'bn' ? upz.nameEn : upz.nameBn,
-    searchText: `${upz.nameEn} ${upz.nameBn}`,
+    searchText: upz.searchText,
   })), [language, current.district])
   const unionOptions = useMemo(() => getUnionOptions(current.district, current.upazila).map((item) => ({
     value: item.nameEn,

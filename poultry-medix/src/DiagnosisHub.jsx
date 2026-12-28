@@ -1,3 +1,4 @@
+import { toLocaleDigits } from './lib/doctorsStore.js'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { AlertTriangle, Info, MapPin, Stethoscope } from 'lucide-react'
@@ -649,7 +650,7 @@ export default function DiagnosisHub({
       const localName = (item) => (language === 'bn' ? item.name_bn : item.name_en)
       const rankedPredictions = (dx?.differentials || []).map((item) => {
         const level = t(`dxLevel_${item.level}`)
-        return { slug: item.slug, disease: item.name_en, name: localName(item), level: item.level, percentage: level, confidencePercent: level, matchedSigns: item.matchedSigns }
+        return { slug: item.slug, disease: item.name_en, nameBn: item.name_bn || '', name: localName(item), level: item.level, percentage: level, confidencePercent: level, matchedSigns: item.matchedSigns }
       })
       let topDisease = 'Clinical Symptom Evaluation'
       let topName = t('dxUndeterminedTitle')
@@ -726,9 +727,11 @@ export default function DiagnosisHub({
         shedId: taggedShed?.id || '',
         shedName: taggedShed?.name || '',
         primaryDisease: topDisease,
+        primaryDiseaseBn: best?.name_bn || dx?.external?.name_bn || '',
+        level: best?.level || '',
         confidencePercent: topConfidence,
         inputModalities: [image && 'image', audio && 'audio', symptomText && 'text'].filter(Boolean),
-        guidanceSummary: `Screened condition: ${topDisease} (${topConfidence})`,
+        guidanceSummary: `${topName} (${topConfidence})`,
         breakdown: rankedPredictions,
         district: taggedShed?.district || profile?.farm_location || '',
       })
@@ -806,6 +809,8 @@ export default function DiagnosisHub({
             shedId: taggedShed?.id || '',
             shedName: taggedShed?.name || '',
             primaryDisease: topDisease,
+            primaryDiseaseBn: best?.name_bn || dx?.external?.name_bn || '',
+            level: best?.level || '',
             confidencePercent: topConfidence,
             inputModalities: [image && 'image', audio && 'audio', symptomText && 'text'].filter(Boolean),
             guidanceSummary: explanationText,
@@ -1081,7 +1086,7 @@ export default function DiagnosisHub({
                       style={{ padding: '7px 9px', fontSize: '12px' }}
                       value={quickFlockCount}
                       onChange={(e) => setQuickFlockCount(e.target.value)}
-                      placeholder="e.g. 500"
+                      placeholder={t('exampleValue', { value: toLocaleDigits(500, language) })}
                     />
                   </label>
                   <label className="diagnosis-symptom-label dark:text-gray-100">
@@ -1093,7 +1098,7 @@ export default function DiagnosisHub({
                       style={{ padding: '7px 9px', fontSize: '12px' }}
                       value={quickAgeDays}
                       onChange={(e) => setQuickAgeDays(e.target.value)}
-                      placeholder="e.g. 21"
+                      placeholder={t('exampleValue', { value: toLocaleDigits(21, language) })}
                     />
                   </label>
                 </div>

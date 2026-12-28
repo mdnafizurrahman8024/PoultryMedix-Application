@@ -119,50 +119,6 @@ export const ZOONOTIC_HUMAN_PRECAUTIONS = [
   },
 ]
 
-export const SURVEILLANCE_DISTRICTS = [
-  'Rajshahi',
-  'Pabna',
-  'Bogura',
-  'Gazipur',
-  'Chattogram',
-  'Mymensingh',
-  'Cumilla',
-  'Rangpur',
-  'Dhaka',
-  'Sylhet',
-  'Khulna',
-  'Barishal',
-  'Dinajpur',
-  'Jashore',
-  'Sirajganj',
-  'Tangail',
-  'Kishoreganj',
-  'Faridpur',
-  'Narayanganj',
-  'Brahmanbaria',
-  'Noakhali',
-  'Natore',
-  'Kushtia',
-  "Cox's Bazar",
-]
-
-export const DISTRICT_UPAZILAS = {
-  Rajshahi: ['Paba', 'Mohonpur', 'Charghat', 'Bagha', 'Godagari', 'Tanore'],
-  Pabna: ['Ishwardi', 'Santhia', 'Atghoria', 'Pabna Sadar', 'Bera'],
-  Bogura: ['Sherpur', 'Shajahanpur', 'Bogura Sadar', 'Nandigram', 'Gabtali'],
-  Gazipur: ['Sreepur', 'Kapasia', 'Kaliakoir', 'Gazipur Sadar', 'Kaliganj'],
-  Chattogram: ['Sitakunda', 'Hathazari', 'Mirsharai', 'Patiya', 'Raozan'],
-  Mymensingh: ['Trishal', 'Bhaluka', 'Fulbaria', 'Muktagachha', 'Mymensingh Sadar'],
-  Cumilla: ['Daudkandi', 'Chandina', 'Laksam', 'Chauddagram', 'Burichang'],
-  Rangpur: ['Rangpur Sadar', 'Pirganj', 'Mithapukur', 'Badarganj', 'Taraganj'],
-  Dhaka: ['Savar', 'Dhamrai', 'Keraniganj', 'Nawabganj', 'Dohar'],
-  Sylhet: ['Sylhet Sadar', 'Golapganj', 'Beanibazar', 'South Surma'],
-  Khulna: ['Dumuria', 'Batiaghata', 'Phultala', 'Rupsha'],
-  Barishal: ['Barishal Sadar', 'Babuganj', 'Bakerganj', 'Uzirpur'],
-  Dinajpur: ['Dinajpur Sadar', 'Birganj', 'Chirirbandar', 'Parbatipur'],
-  Jashore: ['Jashore Sadar', 'Jhikargachha', 'Abhaynagar', 'Manirampur'],
-}
-
 export const SURVEILLANCE_SPECIES = [
   { id: 'Broiler', labelEn: 'Broiler', labelBn: 'ব্রয়লার' },
   { id: 'Layer', labelEn: 'Layer', labelBn: 'লেয়ার' },
@@ -269,6 +225,19 @@ export const SURVEILLANCE_ANTIBIOTICS = [
 
 // No seeded / baseline surveillance cases: the outbreak map and summaries use real reports only.
 export const BASELINE_SURVEILLANCE_RECORDS = Object.freeze([])
+
+// Results without a disease are saved under these English titles.
+const NO_DISEASE_KEYS = {
+  'Clinical Symptom Evaluation': 'dxUndeterminedTitle',
+  'No disease signs detected': 'dxNoSignsPhoto',
+  'Flock Respiratory Audio Observation': 'dxAudioOnly',
+}
+
+/** Title of a saved Smart Diagnosis in the reader's language; older rows have no Bangla name of their own. */
+export function getDiagnosisDisplayTitle(name, nameBn, language, t) {
+  if (NO_DISEASE_KEYS[name]) return t(NO_DISEASE_KEYS[name])
+  return (language === 'bn' && nameBn) || getDiseaseDisplayLabel(name, language, t)
+}
 
 export function getDiseaseDisplayLabel(diseaseName, language, t) {
   if (!diseaseName) return ''

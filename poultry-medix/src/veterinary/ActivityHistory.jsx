@@ -19,6 +19,8 @@ import {
   X,
 } from 'lucide-react'
 import { useLanguage } from '../context/useLanguage.js'
+import { getDiagnosisDisplayTitle, getDiseaseDisplayLabel } from '../lib/oneHealthSurveillance.js'
+import { bdPlaceLabel } from '../data/bangladeshLocations.js'
 import { useUser } from '../context/user-context.js'
 import { supabase } from '../lib/supabase.js'
 import { requestSignIn } from '../lib/devAccess.js'
@@ -222,6 +224,8 @@ export default function ActivityHistory() {
 
   function rowTitle(row) {
     if ((row.kind === 'points' || row.kind === 'voucher') && row.data?.reason) return getReasonDisplayLabel(row.data.reason, language)
+    if (row.kind === 'diagnosis' && row.title) return getDiagnosisDisplayTitle(row.title, row.data?.titleBn, language, t)
+    if (row.data?.surveillance) return getDiseaseDisplayLabel(row.title, language, t)
     if (language === 'bn' && row.data?.titleBn) return row.data.titleBn
     return row.title || t(`historyKind_${row.kind}`)
   }
@@ -242,6 +246,10 @@ export default function ActivityHistory() {
     if (row.kind === 'points') return t('historyPointsEarnedDetail', { count: num(Math.abs(d.amount || 0)) })
     if (row.kind === 'voucher') return [t('historyVoucherDetail', { count: num(Math.abs(d.amount || 0)) }), d.voucherCode].filter(Boolean).join(' · ')
     if (row.kind === 'rxscan' && d.mode === 'search' && language === 'bn' && d.detailBn) return d.detailBn
+    if (d.surveillance && row.detail) {
+      const [district, upazila] = row.detail.split(', ')
+      return bdPlaceLabel(district, upazila, language)
+    }
     return row.detail
   }
 

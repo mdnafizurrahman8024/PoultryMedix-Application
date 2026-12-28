@@ -30,7 +30,7 @@ export default function ContributeLocationField({ value, onChange, t, language }
     value: upz.nameEn,
     label: language === 'bn' ? upz.nameBn : upz.nameEn,
     sublabel: language === 'bn' ? upz.nameEn : upz.nameBn,
-    searchText: `${upz.nameEn} ${upz.nameBn}`,
+    searchText: upz.searchText,
   })), [language, value.district])
 
   async function applyPoint(lat, lng, source, geocode) {

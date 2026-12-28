@@ -44,7 +44,9 @@ import {
   updatePaymentRecordsByPaymentId,
 } from '../lib/clinicalLogsStore.js'
 import { saveHistoryEntry } from './historyStore.js'
-import { SURVEILLANCE_DISTRICTS, getDiseaseDisplayLabel } from '../lib/oneHealthSurveillance.js'
+import { DistrictSelect } from '../components/BdPlaceSelects.jsx'
+import { resolveDistrictRecord } from '../data/bangladeshLocations.js'
+import { getDiseaseDisplayLabel } from '../lib/oneHealthSurveillance.js'
 import { DLS_PORTAL_URL, requestTelemedicineReferral, requestUloDirectoryModal } from '../lib/uloDirectory.js'
 import { createCallRoomCode } from '../lib/paymentAdapter.js'
 import {
@@ -76,6 +78,7 @@ import { PlannerChecklist, ViewModeToggle } from './planner/PlannerUi.jsx'
 import { usePlannerViewMode } from './planner/usePlannerViewMode.js'
 import ToolGrid from '../components/ToolGrid.jsx'
 // Workshop seats are paid with the personal MFS / bank checkout (docs/MFS_PAYMENTS.md, purpose 'workshop').
+import TrainingBoard from '../components/TrainingBoard.jsx'
 import MfsCheckoutModal from './MfsCheckoutModal.jsx'
 import DigitalReceiptModal from './DigitalReceiptModal.jsx'
 import LiveMediaStage from './LiveMediaStage.jsx'
@@ -143,7 +146,11 @@ export default function FarmBlueprint({ liveWeather = null, onRefreshWeather }) 
   }, [flockSize, farmType, shedMode, systemChoice, ownPond])
 
   // Section 2 Live Neighborhood Risk Check state
-  const [selectedDistrict, setSelectedDistrict] = useState('Rajshahi')
+  // The owner's own district until another is picked; never a guess.
+  const { role, profile } = useUser()
+  const ownDistrict = resolveDistrictRecord(profile?.district)?.id || ''
+  const [pickedDistrict, setSelectedDistrict] = useState(null)
+  const selectedDistrict = pickedDistrict ?? ownDistrict
   const [outbreakDistricts, setOutbreakDistricts] = useState(() => getLiveOutbreakDistricts())
 
   useEffect(() => {
@@ -159,11 +166,6 @@ export default function FarmBlueprint({ liveWeather = null, onRefreshWeather }) 
       window.removeEventListener('storage', syncOutbreaks)
     }
   }, [])
-
-  const availableDistricts = useMemo(() => {
-    const names = new Set([...SURVEILLANCE_DISTRICTS, ...outbreakDistricts.map((d) => d.name)])
-    return Array.from(names)
-  }, [outbreakDistricts])
 
   const districtRisk = useMemo(
     () => outbreakDistricts.find((d) => d.name.toLowerCase() === selectedDistrict.toLowerCase()) || null,
@@ -240,7 +242,7 @@ export default function FarmBlueprint({ liveWeather = null, onRefreshWeather }) 
   const [bookingForm, setBookingForm] = useState({
     name: '',
     contact: '',
-    district: 'Rajshahi',
+    district: '',
     question: '',
     payment: 'bkash',
   })
@@ -252,7 +254,6 @@ export default function FarmBlueprint({ liveWeather = null, onRefreshWeather }) 
   const [workshopReceipt, setWorkshopReceipt] = useState(null)
   const [workshopReceiptOpen, setWorkshopReceiptOpen] = useState(false)
   const [liveWorkshopId, setLiveWorkshopId] = useState('')
-  const { role } = useUser()
 
   const activeLiveWorkshop = useMemo(
     () => workshops.find((ws) => ws.id === liveWorkshopId) || null,
@@ -300,7 +301,7 @@ export default function FarmBlueprint({ liveWeather = null, onRefreshWeather }) 
       clinicDetails: `${workshopObj.clinicDetails} — Pro Mentorship Workshop`,
       farmerName: bookingForm.name.trim() || (isBn ? 'নবীন উদ্যোক্তা' : 'New Entrepreneur'),
       farmName: `${farmType} (${flockSize} ${isBn ? 'টি' : 'birds'})`,
-      district: bookingForm.district || selectedDistrict || 'Rajshahi',
+      district: bookingForm.district || selectedDistrict,
       bookingDate: workshopObj.scheduleDate,
       bookingTime: workshopObj.scheduleTime,
       concern: `[Workshop Seat] ${isBn ? workshopObj.titleBn : workshopObj.titleEn}`,
@@ -339,7 +340,7 @@ export default function FarmBlueprint({ liveWeather = null, onRefreshWeather }) 
       clinicDetails: `${workshopObj.clinicDetails} — Pro Mentorship Workshop`,
       farmerName: receipt.farmerName,
       farmName: `${farmType} (${flockSize} ${isBn ? 'টি' : 'birds'})`,
-      district: receipt.district || 'Rajshahi',
+      district: receipt.district || '',
       bookingDate: workshopObj.scheduleDate,
       bookingTime: workshopObj.scheduleTime,
       concern: receipt.concern,
@@ -367,7 +368,7 @@ export default function FarmBlueprint({ liveWeather = null, onRefreshWeather }) 
       clinicDetails: `${workshopObj.clinicDetails} — Pro Workshop`,
       farmerName: receipt.farmerName,
       farmName: `${farmType} (${flockSize} birds)`,
-      district: receipt.district || 'Rajshahi',
+      district: receipt.district || '',
       concern: receipt.concern,
       amount: receipt.amount,
       currency: 'BDT',
@@ -580,16 +581,10 @@ export default function FarmBlueprint({ liveWeather = null, onRefreshWeather }) 
             {/* Live Neighborhood Risk Scanner */}
             <div className="blueprint-risk-scanner dark:bg-gray-900/70 dark:border-gray-700">
               <div className="blueprint-risk-scanner-head">
-                <label className="surveillance-field" style={{ flex: '1 1 200px' }}>
+                <div className="surveillance-field" style={{ flex: '1 1 200px' }}>
                   <span>{isBn ? 'আপনার প্রস্তাবিত খামারের জেলা নির্বাচন করুন' : 'Select Your Proposed Farm District'}</span>
-                  <select value={selectedDistrict} onChange={(e) => setSelectedDistrict(e.target.value)}>
-                    {availableDistricts.map((dist) => (
-                      <option key={dist} value={dist}>
-                        {t(`districts.${dist}`, dist)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                  <DistrictSelect id="bp-risk-district" value={selectedDistrict} language={language} t={t} onChange={setSelectedDistrict} />
+                </div>
               </div>
 
               {districtRisk ? (
@@ -636,7 +631,7 @@ export default function FarmBlueprint({ liveWeather = null, onRefreshWeather }) 
                     <span>{isBn ? 'জেলা সরকারি ULO অফিস দেখুন' : 'Check Govt. ULO Office'}</span>
                   </button>
                 </div>
-              ) : (
+              ) : selectedDistrict && (
                 <div className="blueprint-risk-result is-clear dark:bg-gray-800">
                   <strong>
                     <ShieldCheck size={16} aria-hidden="true" />
@@ -954,23 +949,7 @@ export default function FarmBlueprint({ liveWeather = null, onRefreshWeather }) 
 
       {/* SECTION 4: Paid "Live Expert Q&A & Farm Setup Workshop (Pro)" Booking Card */}
       {view === 'workshop' && (
-      <section className="blueprint-card blueprint-workshop-section dark:bg-gray-800 dark:border-gray-700" aria-labelledby="pro-workshop-heading">
-        <div className="blueprint-section-head">
-          <div>
-            <span className="veterinary-kicker">
-              {isBn ? '৪ · পোল্ট্রিমেডিক্স ভেট টিম লাইভ মেন্টরশিপ' : '4 · POULTRYMEDIX VET TEAM MENTORSHIP'}
-            </span>
-            <h2 id="pro-workshop-heading">
-              {t('proWorkshopTitle')}
-            </h2>
-            <p>{t('proWorkshopSubtitle')}</p>
-          </div>
-          <span className="blueprint-pro-badge">
-            <Users size={14} aria-hidden="true" />
-            <span>{isBn ? 'BVC নিবন্ধিত পশুচিকিৎসক' : 'BVC Verified Vets'}</span>
-          </span>
-        </div>
-
+      <section className="blueprint-card blueprint-workshop-section dark:bg-gray-800 dark:border-gray-700" aria-label={t('bpWorkshop')}>
         {bookingConfirmation && (
           <div className="onehealth-toast" role="status">
             <span>{bookingConfirmation}</span>
@@ -987,7 +966,7 @@ export default function FarmBlueprint({ liveWeather = null, onRefreshWeather }) 
           </div>
         )}
 
-        {workshops.length === 0 && <p className="pm-empty-state">{t('emptyBlueprintWorkshops')}</p>}
+        <TrainingBoard />
         <div className="blueprint-workshop-grid">
           {workshops.map((ws) => {
             const seat = seatPayments[ws.id]
@@ -1140,17 +1119,16 @@ export default function FarmBlueprint({ liveWeather = null, onRefreshWeather }) 
                 />
               </label>
 
-              <label className="surveillance-field">
+              <div className="surveillance-field">
                 <span>{t('rxDistrict')}</span>
-                <select
-                  value={bookingForm.district}
-                  onChange={(e) => setBookingForm((p) => ({ ...p, district: e.target.value }))}
-                >
-                  {availableDistricts.map((dist) => (
-                    <option key={dist} value={dist}>{t(`districts.${dist}`, dist)}</option>
-                  ))}
-                </select>
-              </label>
+                <DistrictSelect
+                  id="bp-seat-district"
+                  value={bookingForm.district || selectedDistrict}
+                  language={language}
+                  t={t}
+                  onChange={(district) => setBookingForm((p) => ({ ...p, district }))}
+                />
+              </div>
 
               <label className="surveillance-field">
                 <span>{t('mockPaymentMethod')}</span>

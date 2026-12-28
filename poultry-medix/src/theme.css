@@ -995,3 +995,29 @@ html[data-theme="dark"] .weather-card:not(.weather-card--night) .heat-alert--hig
     font-size: clamp(18px, 5.5vw, 28px) !important;
   }
 }
+
+/* An AI request is waiting for the sleeping server to start (ServerWaitingNotice). */
+.pmx-server-waiting {
+  position: fixed;
+  z-index: 10030;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #064e3b;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+  transform: translateX(-50%);
+}
+
+.pmx-server-waiting svg {
+  flex: none;
+}

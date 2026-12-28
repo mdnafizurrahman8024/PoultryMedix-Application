@@ -67,7 +67,7 @@ export function resolveFarmUpazilaDistrict({
   shedUpazila = '',
   weatherCity = '',
   geoCity = '',
-  fallback = 'Rajshahi',
+  fallback = '',
 } = {}) {
   const clean = (val) => String(val || '').replace(/\s+/g, ' ').trim()
   if (clean(shedUpazila) && clean(shedDistrict)) {
@@ -80,12 +80,13 @@ export function resolveFarmUpazilaDistrict({
   return fallback
 }
 
-export function buildUrgentUloAdvisoryText(detectedLocation = 'Rajshahi', language = 'en') {
-  const loc = String(detectedLocation || 'Rajshahi').trim() || 'Rajshahi'
+/** Names the place only when it is known: a guessed district would send the farmer to the wrong office. */
+export function buildUrgentUloAdvisoryText(detectedLocation = '', language = 'en') {
+  const loc = String(detectedLocation || '').trim()
   if (language === 'bn') {
-    return `জরুরি সতর্কতা: রোগের তীব্রতা বেশি হওয়ায় দ্রুত সরেজমিন পরীক্ষা প্রয়োজন। অনুগ্রহ করে অবিলম্বে ${loc}-এর উপজেলা প্রাণিসম্পদ কর্মকর্তা (ULO) বা উপজেলা ভেটেরিনারি হাসপাতালে যোগাযোগ করুন।`
+    return `জরুরি সতর্কতা: রোগের তীব্রতা বেশি হওয়ায় দ্রুত সরেজমিন পরীক্ষা প্রয়োজন। অনুগ্রহ করে অবিলম্বে ${loc ? `${loc}-এর` : 'আপনার'} উপজেলা প্রাণিসম্পদ কর্মকর্তা (ULO) বা উপজেলা ভেটেরিনারি হাসপাতালে যোগাযোগ করুন।`
   }
-  return `High-Risk Alert: Immediate physical inspection recommended. Please contact your nearest Upazila Livestock Officer (ULO) / Upazila Veterinary Hospital in ${loc} immediately.`
+  return `High-Risk Alert: Immediate physical inspection recommended. Please contact your nearest Upazila Livestock Officer (ULO) / Upazila Veterinary Hospital${loc ? ` in ${loc}` : ''} immediately.`
 }
 
 export function buildUloGoogleMapsSearchUrl(detectedLocation = 'Bangladesh') {

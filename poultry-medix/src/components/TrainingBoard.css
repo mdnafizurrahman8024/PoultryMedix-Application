@@ -1,0 +1,47 @@
+.tr-board { display: grid; gap: 12px; margin: 0 0 20px; }
+.tr-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.tr-head h2, .tr-older-title { margin: 0; font-size: 18px; font-weight: 800; color: #14532d; }
+.tr-older-title { margin: 8px 0; font-size: 15px; }
+.tr-head p, .tr-note { margin: 2px 0 0; font-size: 13px; line-height: 1.5; color: #4b5563; }
+.tr-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tr-chip { width: auto; min-height: 36px; padding: 0 14px; border: 1px solid #cbd5e1; border-radius: 999px; background: #fff; color: #334155; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.tr-chip[aria-pressed="true"] { border-color: #15803d; background: #15803d; color: #fff; }
+.tr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); gap: 12px; }
+.tr-card { display: flex; flex-direction: column; gap: 7px; min-width: 0; padding: 14px; border: 1px solid #cfe5d7; border-radius: 14px; background: #fff; color: #334155; }
+.tr-card.is-over { opacity: 0.75; }
+.tr-card h3 { margin: 0; font-size: 15px; line-height: 1.35; color: #14532d; overflow-wrap: anywhere; }
+.tr-card p { margin: 0; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.tr-card p svg, .tr-facts svg { vertical-align: -2px; }
+.tr-card > button { width: 100%; margin-top: auto; }
+.tr-badge { padding: 2px 9px; border-radius: 999px; background: #dff1e7; color: #135c3c; font-size: 11.5px; font-weight: 800; }
+.tr-badge.is-running { background: #dbeafe; color: #1e40af; }
+.tr-badge.is-ended { background: #e2e8f0; color: #334155; }
+.tr-badge.is-cancelled { background: #fee2e2; color: #991b1b; }
+.tr-badge.is-confirmed { background: #15803d; color: #fff; }
+.tr-dialog { display: grid; gap: 14px; }
+.tr-dialog p { margin: 0; line-height: 1.55; }
+.tr-details { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
+.tr-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; margin: 0; font-size: 13.5px; }
+.tr-facts dt { font-weight: 700; color: #4b5563; }
+.tr-facts dd { margin: 0; overflow-wrap: anywhere; }
+.tr-box { display: grid; gap: 10px; padding: 14px; border: 1px solid #cfe5d7; border-radius: 12px; background: #f6faf7; font-size: 13.5px; }
+.tr-box.is-confirmed { border-color: #15803d; background: #ecfdf3; }
+.tr-code { font-size: 17px; letter-spacing: 0.04em; }
+.tr-link-btn { width: auto; justify-self: start; padding: 6px 0; border: 0; background: none; color: #b91c1c; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.tr-dialog .surveillance-field { align-content: start; }
+.tr-wide { grid-column: 1 / -1; }
+.tr-error { font-size: 12.5px; font-weight: 700; color: #b91c1c; }
+.surveillance-field textarea { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 9px; background: #fff; color: #0f172a; font: inherit; font-size: 13px; font-weight: 500; resize: vertical; }
+.tr-attendees { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.tr-attendees li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; padding: 8px 0; border-top: 1px solid #dbe7df; }
+.tr-attendees small { display: block; font-size: 12px; }
+html[data-theme="dark"] .tr-head h2, html[data-theme="dark"] .tr-older-title, html[data-theme="dark"] .tr-card h3 { color: #d1fae5; }
+html[data-theme="dark"] .tr-head p, html[data-theme="dark"] .tr-note, html[data-theme="dark"] .tr-facts dt { color: #b6c2cf; }
+html[data-theme="dark"] .tr-chip, html[data-theme="dark"] .tr-card, html[data-theme="dark"] .surveillance-field textarea { border-color: #374151; background: #1f2937; color: #e5e7eb; }
+html[data-theme="dark"] .tr-chip[aria-pressed="true"] { border-color: #22a06b; background: #15803d; color: #fff; }
+html[data-theme="dark"] .tr-box { border-color: #374151; background: #111827; color: #e5e7eb; }
+html[data-theme="dark"] .tr-box.is-confirmed { border-color: #22a06b; background: #0c2a1c; }
+html[data-theme="dark"] .tr-error, html[data-theme="dark"] .tr-link-btn { color: #fca5a5; }
+html[data-theme="dark"] .tr-attendees li { border-color: #374151; }
+html[data-theme="dark"] .tr-dialog a:not([class]) { color: #6ee7b7; }
+html[data-theme="dark"] .tr-dialog .pmx-secondary-btn { border-color: #475569; background: #1e293b; color: #f1f5f9; }

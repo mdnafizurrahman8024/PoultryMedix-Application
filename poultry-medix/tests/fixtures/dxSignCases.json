@@ -15,5 +15,7 @@
  {"text": "scabs on the comb and yellow patches in the mouth", "present": ["skin_scabs", "mouth_plaques"], "top": "fowlpox"},
  {"text": "swollen foot pad and limping", "present": ["footpad_swelling", "lameness"], "top": "bumblefoot"},
  {"text": "মুখ ফোলা, নাক দিয়ে দুর্গন্ধ পানি পড়ছে", "present": ["swollen_face", "foul_nasal_discharge"], "top": "infectious_coryza"},
- {"text": "birds are not eating and egg production dropped", "present": ["low_feed", "egg_drop"], "anyTop": true}
+ {"text": "birds are not eating and egg production dropped", "present": ["low_feed", "egg_drop"], "anyTop": true},
+  {"text": "রক্ত মেশানো পায়খানা, পালক ফোলা, ঝিমাচ্ছে, খাবার কম খাচ্ছে", "present": ["bloody_droppings", "ruffled_feathers", "dullness", "low_feed"], "top": "coccidiosis"},
+  {"text": "palok fola, jhimay", "present": ["ruffled_feathers", "dullness"], "anyTop": true}
 ]

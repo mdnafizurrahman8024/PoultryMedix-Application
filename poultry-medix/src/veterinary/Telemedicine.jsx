@@ -3134,7 +3134,7 @@ export default function Telemedicine() {
                     </div>
                     <p className="mt-1.5 text-gray-600 dark:text-gray-300">
                       <strong>{item.farmerName || t('farmer')}</strong>
-                      {item.farmName ? ` · ${item.farmName}` : ''} ({[item.upazila, t(`districts.${item.district || 'Rajshahi'}`, item.district || 'Rajshahi')].filter(Boolean).join(', ')}) — {item.concern}
+                      {item.farmName ? ` · ${item.farmName}` : ''} ({[item.upazila, item.district && t(`districts.${item.district}`, item.district)].filter(Boolean).join(', ') || t('placeNotGiven')}) — {item.concern}
                     </p>
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
@@ -3318,7 +3318,7 @@ export default function Telemedicine() {
                     </div>
                     <div className="pmx-booking-header-row pmx-queue-doc-row">
                       <span className="pmx-booking-doc-name">
-                        {[appt.upazila, t(`districts.${appt.district || 'Rajshahi'}`, appt.district || 'Rajshahi')].filter(Boolean).join(', ')}
+                        {[appt.upazila, appt.district && t(`districts.${appt.district}`, appt.district)].filter(Boolean).join(', ') || t('placeNotGiven')}
                         {appt.farmName ? ` · ${appt.farmName}` : ''}
                       </span>
                       <span className="pmx-booking-slot-pill">
@@ -3563,7 +3563,7 @@ export default function Telemedicine() {
                     shedName: targetAppt.shedName || '',
                     farmerName: prescription.farmerName || targetAppt.farmerName || t('farmer'),
                     farmName: prescription.farmName || targetAppt.farmName || '',
-                    district: t(`districts.${prescription.district || targetAppt.district || 'Rajshahi'}`, prescription.district || targetAppt.district || 'Rajshahi'),
+                    district: prescription.district || targetAppt.district ? t(`districts.${prescription.district || targetAppt.district}`, prescription.district || targetAppt.district) : '',
                     upazila: prescription.upazila || targetAppt.upazila || '',
                     birdType: prescription.birdType || targetAppt.birdType || '',
                     flockSize: prescription.flockSize || targetAppt.flockSize || '',

@@ -37,6 +37,7 @@ import MedicineUsePanel from './MedicineUsePanel.jsx'
 import {
   REPORTER_ROLES,
   ZOONOTIC_HUMAN_PRECAUTIONS,
+  SURVEILLANCE_SPECIES,
   getDiseaseDisplayLabel,
 } from '../lib/oneHealthSurveillance.js'
 import { DLS_EMERGENCY_HELPLINE, requestUloDirectoryModal } from '../lib/uloDirectory.js'
@@ -44,11 +45,20 @@ import { useLanguage } from '../context/useLanguage.js'
 import { useUser } from '../context/user-context.js'
 import { haversineKm } from '../lib/geoLocation.js'
 import { currentCoordinates, farmWhenAway, useLiveLocation } from '../lib/liveLocation.js'
+import { bdPlaceLabel, resolveUpazilaRecord } from '../data/bangladeshLocations.js'
 import SurveillanceReportModal from './SurveillanceReportModal.jsx'
 import CommunityOutbreakPanel from './CommunityOutbreakPanel.jsx'
 
 const bangladeshCenter = [23.685, 90.3563]
 const NEARBY_OUTBREAK_RADIUS_KM = 50
+const upazilaLabel = (district, name, bn) => {
+  const row = resolveUpazilaRecord(district, name)
+  return row ? (bn ? row.nameBn : row.nameEn) : name
+}
+const speciesLabel = (id, bn) => {
+  const row = SURVEILLANCE_SPECIES.find((s) => s.id === id)
+  return row ? (bn ? row.labelBn : row.labelEn) : (id || (bn ? 'পোল্ট্রি' : 'Poultry'))
+}
 const themeStyles = {
   emerald: { background: 'rgba(16, 185, 129, .13)', border: '#6ee7b7', accent: '#047857' },
   indigo: { background: 'rgba(79, 70, 229, .13)', border: '#a5b4fc', accent: '#3730a3' },
@@ -389,7 +399,7 @@ export default function EpidemiologyMap() {
       const riskLabel = escapeHtml(t(`risks.${district.risk}`, district.risk))
       const severityLabel = escapeHtml(t(`severity.${district.severity}`, district.severity))
       const upazilaLine = district.upazilas?.length
-        ? `<div style="font-size:11px; color:#64748b; margin-top:2px;">Upazila: ${escapeHtml(district.upazilas.slice(0, 3).join(', '))}</div>`
+        ? `<div style="font-size:11px; color:#64748b; margin-top:2px;">${isBn ? 'উপজেলা' : 'Upazila'}: ${escapeHtml(district.upazilas.slice(0, 3).map((name) => upazilaLabel(district.name, name, isBn)).join(', '))}</div>`
         : ''
       const zoonoticHtml = district.isZoonotic
         ? `<div style="margin-top:5px; padding:3px 7px; border-radius:6px; background:#fef2f2; border:1px solid #fecaca; color:#b91c1c; font-size:10px; font-weight:800;">⚠️ ${escapeHtml(t('zoonoticRiskBadge'))}</div>`
@@ -496,7 +506,7 @@ export default function EpidemiologyMap() {
     setSubmissionFeedback(saved)
   }
 
-  const defaultReporterRole = role === 'REGISTERED_VET' ? 'bvc_vet' : 'ulo_hospital'
+  const defaultReporterRole = role === 'REGISTERED_VET' ? 'bvc_vet' : role === 'FARMER' ? 'farmer_ai' : 'ulo_hospital'
   const showBiosecurityPanel = Boolean(
     zoonoticOnly
     || activeSelectedDistrictObj?.isZoonotic
@@ -529,8 +539,7 @@ export default function EpidemiologyMap() {
             <strong>{t('surveillanceSavedTitle')}</strong>
             <span>
               {' — '}
-              {t(`districts.${submissionFeedback.district}`, submissionFeedback.district)}
-              {submissionFeedback.upazila ? ` (${submissionFeedback.upazila})` : ''} ·{' '}
+              {bdPlaceLabel(submissionFeedback.district, submissionFeedback.upazila, language)} ·{' '}
               {getDiseaseDisplayLabel(submissionFeedback.disease, language, t)}
               {submissionFeedback.isZoonotic ? ` · ⚠️ ${t('zoonoticRiskShort')}` : ''}
             </span>
@@ -716,7 +725,7 @@ export default function EpidemiologyMap() {
                     <strong className="district-card-title">{t(`districts.${district.name}`, district.name)}</strong>
                     {district.upazilas?.length > 0 && (
                       <span className="district-upazilas">
-                        {district.upazilas.slice(0, 3).join(', ')}
+                        {district.upazilas.slice(0, 3).map((name) => upazilaLabel(district.name, name, isBn)).join(', ')}
                       </span>
                     )}
                   </div>
@@ -963,8 +972,7 @@ export default function EpidemiologyMap() {
                     <strong>{getDiseaseDisplayLabel(item.disease, language, t)}</strong>
                     <span>
                       {' — '}
-                      {t(`districts.${item.district}`, item.district)}
-                      {item.upazila ? `, ${item.upazila}` : ''} · {item.species || 'Poultry'}
+                      {bdPlaceLabel(item.district, item.upazila, language)} · {speciesLabel(item.species, isBn)}
                     </span>
                   </div>
 
@@ -994,7 +1002,7 @@ export default function EpidemiologyMap() {
 
       {reportModalOpen && (
         <SurveillanceReportModal
-          defaultDistrict={selectedDistrict || 'Rajshahi'}
+          defaultDistrict={selectedDistrict}
           defaultRole={defaultReporterRole}
           onSubmitted={handleSurveillanceSubmitted}
           onClose={() => setReportModalOpen(false)}

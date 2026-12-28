@@ -26,7 +26,7 @@ import './MfsCheckout.css'
 import {
   REPORTER_ROLES,
   ZOONOTIC_HUMAN_PRECAUTIONS,
-  getDiseaseDisplayLabel,
+  getDiagnosisDisplayTitle,
   getZoonoticInfo,
   normalizeReporterSource,
 } from '../lib/oneHealthSurveillance.js'
@@ -156,7 +156,7 @@ function prescriptionMarkup(prescription) {
 
     <div class="doc-grid doc-grid-4">
       <div class="doc-cell"><span>Farmer Name</span><strong>${escapeHtml(prescription.farmerName || 'Registered Farmer')}</strong></div>
-      <div class="doc-cell"><span>District</span><strong>${escapeHtml(prescription.district || 'Rajshahi')}</strong></div>
+      <div class="doc-cell"><span>District</span><strong>${escapeHtml(prescription.district || 'Not given')}</strong></div>
       <div class="doc-cell"><span>Flock Type</span><strong>${escapeHtml(prescription.flockType || prescription.birdType || 'Broiler')} (${escapeHtml(prescription.flockSize || '—')} birds${prescription.age ? ` · ${escapeHtml(storedAge(prescription.age))}` : ''})</strong></div>
       <div class="doc-cell"><span>Date &amp; Time</span><strong>${escapeHtml(dateStr)}</strong></div>
     </div>
@@ -240,7 +240,7 @@ function diagnosisMarkup(record) {
       </div>
       <div class="doc-meta-right">
         <div style="font-size:12px;font-weight:700;">Date: ${escapeHtml(dateStr)}</div>
-        <div style="font-size:11px;color:#047857;">District: ${escapeHtml(record.district || 'Rajshahi')}</div>
+        <div style="font-size:11px;color:#047857;">District: ${escapeHtml(record.district || 'Not given')}</div>
       </div>
     </div>
 
@@ -281,7 +281,7 @@ function surveillanceMarkup(record) {
       </div>
       <div class="doc-meta-right">
         <div style="font-size:12px;font-weight:700;">Date: ${escapeHtml(dateStr)}</div>
-        <div style="font-size:11px;color:#047857;">${escapeHtml(record.district || 'Rajshahi')}${record.upazila ? ` · ${escapeHtml(record.upazila)}` : ''}</div>
+        <div style="font-size:11px;color:#047857;">${escapeHtml(record.district || 'Not given')}${record.upazila ? ` · ${escapeHtml(record.upazila)}` : ''}</div>
       </div>
     </div>
 
@@ -311,7 +311,7 @@ function buildSurveillanceShareText(record) {
   const roleMeta = REPORTER_ROLES[normalizeReporterSource(record.reporterRole || record.source)]
   return `🛡️ *PoultryMedix One-Health Surveillance Report*
 📅 ${record.formattedDate || new Date(record.timestamp || Date.now()).toLocaleString()}
-📍 ${record.district || 'Rajshahi'}${record.upazila ? `, ${record.upazila}` : ''}
+📍 ${record.district || 'Not given'}${record.upazila ? `, ${record.upazila}` : ''}
 🏛️ Source: ${roleMeta.labelEn} (${record.reporterName || ''})
 🐓 Species: ${record.species || 'Poultry'} | Mortality: ${Number(record.mortalityCount) || 0}
 🩺 Disease: ${disease}${zoonotic.isZoonotic ? ' [⚠️ ZOONOTIC RISK]' : ''}
@@ -339,7 +339,7 @@ function consultationMarkup(record) {
       <div class="doc-cell"><span>Scheduled Date &amp; Time</span><strong>${escapeHtml(bookingDate)} at ${escapeHtml(bookingTime)}</strong></div>
       <div class="doc-cell"><span>Clinic / Center</span><strong>${escapeHtml(record.clinicDetails || 'PoultryMedix Vet Care')}</strong></div>
       <div class="doc-cell"><span>Farmer Name</span><strong>${escapeHtml(record.farmerName || 'Registered Farmer')}</strong></div>
-      <div class="doc-cell"><span>Farm &amp; District</span><strong>${escapeHtml([record.farmName, record.district || 'Rajshahi'].filter(Boolean).join(' · '))}</strong></div>
+      <div class="doc-cell"><span>Farm &amp; District</span><strong>${escapeHtml([record.farmName, record.district].filter(Boolean).join(' · '))}</strong></div>
       <div class="doc-cell"><span>Payment Method</span><strong>${escapeHtml(record.paymentMethodLabel || record.paymentMethod || 'bKash')}</strong></div>
       <div class="doc-cell"><span>Consultation Fee</span><strong>৳ ${escapeHtml(Number(record.amount) || 500)} (${escapeHtml(record.paymentStatus || 'Completed')})</strong></div>
     </div>
@@ -373,7 +373,7 @@ function callSessionMarkup(record) {
     </div>
 
     <div class="doc-box">
-      <h3>Farmer &amp; Flock Concern (${escapeHtml(record.farmerName || 'Registered Farmer')} · ${escapeHtml(record.district || 'Rajshahi')})</h3>
+      <h3>Farmer &amp; Flock Concern (${escapeHtml(record.farmerName || 'Registered Farmer')} · ${escapeHtml(record.district || 'Not given')})</h3>
       <p style="margin:0;font-size:12px;">${escapeHtml(record.concern || 'Telemedicine clinical consultation')}</p>
     </div>
   `)
@@ -409,7 +409,7 @@ function buildPrescriptionShareText(record) {
 
   return `📋 *PoultryMedix Veterinary Prescription*
 📅 Date & Time: ${record.formattedDate || new Date(record.timestamp || Date.now()).toLocaleString()}
-📍 District: ${record.district || 'Rajshahi'}
+📍 District: ${record.district || 'Not given'}
 👨‍⚕️ Veterinarian: ${record.vetName || 'Registered Veterinarian'} (${record.bvcRegNo || 'BVC Registered'})
 👤 Farmer: ${record.farmerName || 'Flock Owner'} | ${record.flockType || 'Poultry'}
 🩺 Diagnosis: ${record.diagnosis || 'Clinical Diagnosis'}
@@ -505,7 +505,7 @@ export function RecordDetailModal({ record, locale, language, labels, t, onClose
   const modalDisease = record.disease || record.primaryDisease || ''
   const zoonotic = (isDiagnosis || isSurveillance) ? getZoonoticInfo(modalDisease) : { isZoonotic: false }
 
-  const dateDisplay = record.formattedDate || formattedDate(record.timestamp || record.updatedAt || record.createdAt, locale)
+  const dateDisplay = formattedDate(record.timestamp || record.updatedAt || record.createdAt, locale) || record.formattedDate
 
   return createPortal(
     <div
@@ -543,7 +543,7 @@ export function RecordDetailModal({ record, locale, language, labels, t, onClose
                 ? safeText(record.summary, t('historyChatTopic'))
                 : (isConsultation || isPayment || isCallSession)
                 ? safeText(record.doctorName || record.vetName, t('historyVetNotAssigned'))
-                : record.diagnosis || getDiseaseDisplayLabel(modalDisease, language, t) || 'Clinical Details'}
+                : record.diagnosis || getDiagnosisDisplayTitle(modalDisease, record.primaryDiseaseBn, language, t) || t('historyKind_diagnosis')}
             </h2>
             <small style={{ color: '#64748b', display: 'inline-flex', alignItems: 'center', gap: '6px', marginTop: '4px', flexWrap: 'wrap' }}>
               <Clock size={12} /> {dateDisplay}
@@ -631,7 +631,7 @@ export function RecordDetailModal({ record, locale, language, labels, t, onClose
                 <div>
                   <small style={{ color: '#64748b', display: 'block', fontSize: '10px', fontWeight: 700 }}>{t('historyFarmerFlockUpper')}</small>
                   <strong className="dark:text-white">{record.farmerName || t('farmer')}</strong>
-                  <div style={{ fontSize: '11px', color: '#64748b' }}>📍 {t(`districts.${record.district || 'Rajshahi'}`, record.district || 'Rajshahi')} · {t(`birdTypes.${record.flockType || 'Broiler'}`, record.flockType || 'Broiler')}{record.flockSize ? ` (${record.flockSize})` : ''}</div>
+                  <div style={{ fontSize: '11px', color: '#64748b' }}>📍 {record.district ? t(`districts.${record.district}`, record.district) : t('placeNotGiven')} · {t(`birdTypes.${record.flockType || 'Broiler'}`, record.flockType || 'Broiler')}{record.flockSize ? ` (${record.flockSize})` : ''}</div>
                 </div>
               </div>
 
@@ -683,7 +683,7 @@ export function RecordDetailModal({ record, locale, language, labels, t, onClose
           {isDiagnosis && (
             <>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
-                <span className="history-metric-pill confidence">{t('historyConfidenceLabel')}: {record.confidencePercent || '—'}</span>
+                <span className="history-metric-pill confidence">{t('historyConfidenceLabel')}: {record.level ? t(`dxLevel_${record.level}`) : record.confidencePercent || '—'}</span>
                 {(record.inputModalities || []).map((mod) => (
                   <span key={mod} className="history-modality-pill dark:bg-gray-800 dark:border-gray-700 dark:text-gray-300">
                     {mod === 'image' ? `🖼️ ${t('historyModalityImage')}` : mod === 'audio' ? `🎤 ${t('historyModalityAudio')}` : `📝 ${t('historyModalitySymptoms')}`}
@@ -697,8 +697,8 @@ export function RecordDetailModal({ record, locale, language, labels, t, onClose
                   <div style={{ display: 'grid', gap: '6px', marginTop: '6px' }}>
                     {record.breakdown.slice(0, 6).map((b, idx) => (
                       <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 10px', borderRadius: '8px', background: '#f8fafc', border: '1px solid #e2e8f0' }} className="dark:bg-gray-800 dark:border-gray-700">
-                        <span>{b.disease || b.label}</span>
-                        <strong>{b.confidencePercent || `${Number(b.probability || 0).toFixed(1)}%`}</strong>
+                        <span>{getDiagnosisDisplayTitle(b.disease || b.label, b.nameBn || b.name, language, t)}</span>
+                        <strong>{b.level ? t(`dxLevel_${b.level}`) : b.confidencePercent || '—'}</strong>
                       </div>
                     ))}
                   </div>
@@ -748,7 +748,7 @@ export function RecordDetailModal({ record, locale, language, labels, t, onClose
                 <div>
                   <small style={{ color: '#64748b', display: 'block', fontSize: '10px', fontWeight: 700 }}>{t('historyFarmerFarmUpper')}</small>
                   <strong className="dark:text-white">{record.farmerName || t('farmer')}</strong>
-                  <div style={{ fontSize: '11px', color: '#64748b' }}>{record.farmName || t('farmName')} · {t(`districts.${record.district || 'Rajshahi'}`, record.district || 'Rajshahi')}</div>
+                  <div style={{ fontSize: '11px', color: '#64748b' }}>{record.farmName || t('farmName')} · {record.district ? t(`districts.${record.district}`, record.district) : t('placeNotGiven')}</div>
                 </div>
                 {!isCallSession && (
                   <div>
@@ -863,7 +863,7 @@ export function RecordDetailModal({ record, locale, language, labels, t, onClose
                       : isDiagnosis
                       ? {
                           title: `PoultryMedix Triage - ${record.primaryDisease}`,
-                          text: `🔬 *PoultryMedix Smart Diagnosis*\n📅 ${dateDisplay} | 📍 ${record.district || 'Rajshahi'}\n🩺 Screened Condition: ${record.primaryDisease} (${record.confidencePercent})\n\n${record.guidanceSummary || ''}`,
+                          text: `🔬 *PoultryMedix Smart Diagnosis*\n📅 ${dateDisplay} | 📍 ${record.district || 'Not given'}\n🩺 Screened Condition: ${record.primaryDisease} (${record.confidencePercent})\n\n${record.guidanceSummary || ''}`,
                         }
                       : isCallSession
                       ? {

@@ -11,6 +11,8 @@ import {
 } from 'lucide-react'
 import { useLanguage } from '../context/useLanguage.js'
 import { useUser } from '../context/user-context.js'
+import { DistrictSelect, UpazilaSelect } from '../components/BdPlaceSelects.jsx'
+import { resolveDistrictRecord, resolveUpazilaRecord } from '../data/bangladeshLocations.js'
 import { findDoctorProfile, getDoctorsDirectory, resolveSelfDoctor } from '../lib/doctorsStore.js'
 import { toDbUserRole } from '../lib/roleAccessControl.js'
 import {
@@ -35,8 +37,11 @@ export default function VetCircleMentorship({ flashToast }) {
   const [rev, setRev] = useState(0)
   const [districtFilter, setDistrictFilter] = useState('')
   const [visitModalOpen, setVisitModalOpen] = useState(false)
-  const [district, setDistrict] = useState('Rajshahi')
-  const [upazila, setUpazila] = useState('')
+  // The vet's own place until another is picked; never a guess.
+  const ownDistrict = resolveDistrictRecord(profile?.district)?.id || ''
+  const [place, setPlace] = useState(null)
+  const district = place?.district ?? ownDistrict
+  const upazila = place?.upazila ?? (resolveUpazilaRecord(ownDistrict, profile?.upazila)?.nameEn || '')
   const [farmType, setFarmType] = useState('Commercial Layer Farm')
   const [visitDate, setVisitDate] = useState('2026-12-03')
   const [slots, setSlots] = useState('2')
@@ -77,6 +82,10 @@ export default function VetCircleMentorship({ flashToast }) {
   function handlePostVisit(event) {
     event.preventDefault()
     setModalError('')
+    if (!district || !upazila) {
+      setModalError(t('placeRequired'))
+      return
+    }
     const doc = findDoctorProfile(
       { name: profile?.full_name, regNo: profile?.bvc_reg_no },
       getDoctorsDirectory()
@@ -97,7 +106,7 @@ export default function VetCircleMentorship({ flashToast }) {
       if (res.ok) {
         setRev((r) => r + 1)
         setVisitModalOpen(false)
-        setUpazila('')
+        setPlace(null)
         setNotes('')
         flashToast?.(t('vcVisitPostedToast'))
       }
@@ -274,14 +283,14 @@ export default function VetCircleMentorship({ flashToast }) {
               </button>
             </header>
             <form className="pmx-vc-composer-form" onSubmit={handlePostVisit}>
-              <label className="pmx-field-stack">
+              <div className="pmx-field-stack">
                 <span>{t('rxDistrict')}</span>
-                <input type="text" required value={district} onChange={(e) => setDistrict(e.target.value)} />
-              </label>
-              <label className="pmx-field-stack">
-                <span>{t('bookingUpazilaLabel')}</span>
-                <input type="text" required value={upazila} onChange={(e) => setUpazila(e.target.value)} placeholder="e.g. Paba / Charghat" />
-              </label>
+                <DistrictSelect id="vc-visit-district" value={district} language={language} t={t} onChange={(value) => setPlace({ district: value, upazila: '' })} />
+              </div>
+              <div className="pmx-field-stack">
+                <span>{t('upazilaLabel')}</span>
+                <UpazilaSelect id="vc-visit-upazila" district={district} value={upazila} language={language} t={t} onChange={(value) => setPlace({ district, upazila: value })} />
+              </div>
               <label className="pmx-field-stack">
                 <span>{t('vcFarmTypeLabel')}</span>
                 <input type="text" required value={farmType} onChange={(e) => setFarmType(e.target.value)} />

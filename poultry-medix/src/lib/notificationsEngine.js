@@ -2,6 +2,8 @@ import { getClinicalLogs } from './clinicalLogsStore.js'
 import { evaluateConsultationScheduleWindow, getActiveRoomCalls } from './telehealthNotifier.js'
 import { getConsolidatedVaccineAlarms } from './vaccineManager.js'
 import { getFreeSeminars } from './seminarStore.js'
+import { trainingAlerts, trainingText, trainingWhen } from './trainingEvents.js'
+import { toDbUserRole } from './roleAccessControl.js'
 import { getPendingSupervisorRxList, getSupervisedRxQueue } from './supervisedRxStore.js'
 import { getLocalUserContributions } from './bookContributionsStore.js'
 import { getMergedGovtNotices, selectTipOfTheDay } from './noticesAndTipsStore.js'
@@ -109,6 +111,8 @@ export function buildAppNotifications({
   consultReminders = null,
   internCases = null,
   internDrafts = null,
+  trainings = [],
+  t = (key) => key,
 } = {}) {
   const isBn = language === 'bn'
   const readSet = getReadNotificationIds()
@@ -411,6 +415,21 @@ export function buildAppNotifications({
       meta: isLive ? 'LIVE' : sem.date,
       targetView: 'seminars',
       seminarId: sem.id,
+    })
+  })
+
+  // Trainings with registration: a new one for this role, my own seat, a seat tomorrow, cancelled.
+  trainingAlerts(trainings, toDbUserRole(userRole), nowMs).forEach(({ id, kind, event }) => {
+    pushItem({
+      id,
+      category: 'training',
+      severity: kind === 'soon' || kind === 'cancelled' ? 'urgent' : 'info',
+      priority: { cancelled: 1, soon: 1, confirmed: 3, new: 3 }[kind],
+      title: `${t(`trAlert_${kind}`)}: ${trainingText(event, 'title', isBn)}`,
+      body: `${trainingWhen(event.starts_at, isBn)} · ${event.organizer}`,
+      meta: t(`trKind_${event.kind}`),
+      targetView: 'seminars',
+      trainingId: event.id,
     })
   })
 

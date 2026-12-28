@@ -56,7 +56,7 @@ export default function AddFacilityModal({ language, t, initialDistrict = '', in
     value: u.nameEn,
     label: language === 'bn' ? u.nameBn : u.nameEn,
     sublabel: language === 'bn' ? u.nameEn : u.nameBn,
-    searchText: `${u.nameEn} ${u.nameBn}`,
+    searchText: u.searchText,
   })), [values.district, language])
   const unionOptions = useMemo(() => getUnionOptions(values.district, values.upazila).map((u) => ({
     value: u.nameEn,

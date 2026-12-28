@@ -242,7 +242,7 @@ export default function ConsultationCallRoom({
           remoteTitle={roleGroup.isHost ? (bookingContext?.farmerName || t('farmer')) : doctor.name}
           remoteSubtitle={
             roleGroup.isHost
-              ? `${[bookingContext?.upazila, bookingContext?.district].filter(Boolean).join(', ') || 'Rajshahi'} · ${roomCode}`
+              ? [[bookingContext?.upazila, bookingContext?.district].filter(Boolean).join(', '), roomCode].filter(Boolean).join(' · ')
               : `${doctor.regNo} · ${doctor.clinic}`
           }
           initialAudioOnly={!isVideoMode}

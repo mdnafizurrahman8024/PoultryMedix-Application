@@ -4,11 +4,12 @@
  * is never judged, because nothing has checked what it shows. Same shape as /api/dx/analyze.
  */
 import { biosecurityAlerts, decideDifferentials, shouldEscalate } from './dxPipeline.js'
-import { followUpQuestions, readSigns, scoreSigns, signLabel } from './dxSigns.js'
+import { followUpQuestions, offTopicReason, readSigns, scoreSigns, signLabel } from './dxSigns.js'
 
 export function offlineDiagnosis({ lexicon, diseaseIndex, text = '', context = {}, language = 'en', hasPhoto = false }) {
   const read = readSigns(lexicon, text)
   if (hasPhoto && !read.present.length && !read.mentioned.length) return { status: 'rejected', reason: 'unverified', stage: 'device' }
+  if (offTopicReason(lexicon, text, read)) return { status: 'rejected', reason: 'off_topic', stage: 'device' }
   const clinical = scoreSigns(lexicon, read, { ...context, duck: read.duck })
   const labels = (codes) => codes.map((code) => ({ code, en: signLabel(lexicon, code, 'en'), bn: signLabel(lexicon, code, 'bn') }))
   const differentials = decideDifferentials({ diseaseIndex, clinical }).map((item) => {

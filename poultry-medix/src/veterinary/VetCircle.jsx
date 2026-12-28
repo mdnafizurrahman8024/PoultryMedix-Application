@@ -40,6 +40,7 @@ import {
 } from '../lib/vetCircleStore.js'
 import { useLanguage } from '../context/useLanguage.js'
 import { useUser } from '../context/user-context.js'
+import TrainingBoard from '../components/TrainingBoard.jsx'
 import VetCircleWorkshops from './VetCircleWorkshops.jsx'
 import VetCircleGrandRounds from './VetCircleGrandRounds.jsx'
 import VetCircleMentorship from './VetCircleMentorship.jsx'
@@ -361,7 +362,10 @@ export default function VetCircle({ onOpenHandbookChapter, onOpenSeminars, initi
       </nav>
 
       {activeTab === 'workshops' ? (
-        <VetCircleWorkshops flashToast={flashToast} />
+        <>
+          <TrainingBoard />
+          <VetCircleWorkshops flashToast={flashToast} />
+        </>
       ) : activeTab === 'rounds' ? (
         <VetCircleGrandRounds flashToast={flashToast} />
       ) : activeTab === 'mentorship' ? (

@@ -1,0 +1,29 @@
+{
+  "now": "2027-01-10T06:00:00Z",
+  "phones": [["01712345678", "01712345678"], ["+880 1712-345678", "01712345678"], ["০১৮১২৩৪৫৬৭৮", "01812345678"], ["008801912345678", "01912345678"], ["01212345678", ""], ["0171234567", ""], ["", ""]],
+  "links": [["forms.gle/abc", "https://forms.gle/abc"], ["https://meet.google.com/abc", "https://meet.google.com/abc"], ["HTTPS://a.b/c", "https://a.b/c"], ["http://a.b", ""], ["javascript:alert(1)", ""], ["https://nodot", ""], ["two words.com", ""], ["", ""]],
+  "when": [["2027-01-05T13:00:00Z", "৫ জানুয়ারি ২০২৭, সন্ধ্যা ৭:০০", "5 January 2027, 7:00 PM"], ["2026-12-31T18:30:00Z", "১ জানুয়ারি ২০২৭, রাত ১২:৩০", "1 January 2027, 12:30 AM"], ["2027-08-15T06:05:00Z", "১৫ আগস্ট ২০২৭, দুপুর ১২:০৫", "15 August 2027, 12:05 PM"], ["", "", ""]],
+  "states": [
+    { "name": "open", "event": {}, "role": "farmer", "phase": "upcoming", "state": "open", "alert": "new" },
+    { "name": "other role", "event": {}, "role": "vet_student", "phase": "upcoming", "state": "not_for_you", "alert": "" },
+    { "name": "deadline over", "event": { "register_by": "2027-01-10T05:59:00Z" }, "role": "farmer", "phase": "upcoming", "state": "closed", "alert": "" },
+    { "name": "own seat", "event": { "my_status": "confirmed", "registered": 1 }, "role": "farmer", "phase": "upcoming", "state": "confirmed", "alert": "confirmed" },
+    { "name": "seat tomorrow", "event": { "my_status": "confirmed", "starts_at": "2027-01-11T05:00:00Z" }, "role": "farmer", "phase": "upcoming", "state": "confirmed", "alert": "soon" },
+    { "name": "withdrawn, open again", "event": { "my_status": "cancelled" }, "role": "farmer", "phase": "upcoming", "state": "open", "alert": "new" },
+    { "name": "running without a seat", "event": { "starts_at": "2027-01-10T05:30:00Z" }, "role": "farmer", "phase": "running", "state": "closed", "alert": "" },
+    { "name": "running with a seat", "event": { "starts_at": "2027-01-10T05:30:00Z", "my_status": "confirmed" }, "role": "farmer", "phase": "running", "state": "confirmed", "alert": "soon" },
+    { "name": "over", "event": { "starts_at": "2027-01-10T04:00:00Z", "my_status": "confirmed" }, "role": "farmer", "phase": "ended", "state": "closed", "alert": "" },
+    { "name": "cancelled with a seat", "event": { "status": "cancelled", "my_status": "confirmed" }, "role": "farmer", "phase": "cancelled", "state": "closed", "alert": "cancelled" },
+    { "name": "cancelled, not mine", "event": { "status": "cancelled" }, "role": "farmer", "phase": "cancelled", "state": "closed", "alert": "" },
+    { "name": "own post", "event": { "can_manage": true }, "role": "farmer", "phase": "upcoming", "state": "open", "alert": "" }
+  ],
+  "base": { "id": "e1", "status": "published", "audience": ["farmer"], "starts_at": "2027-01-20T13:00:00Z", "duration_minutes": 90, "registered": 0, "register_by": null, "my_status": "", "can_manage": false },
+  "form": { "kind": "workshop", "audience": ["reg_vet", "farmer"], "title_bn": " শীতে ব্রুডিং ", "title_en": "", "details_bn": "শীতে বাচ্চার যত্ন ও তাপ ব্যবস্থাপনা", "details_en": "", "organizer": "PoultryMedix", "contact_phone": "+8801712345678", "mode": "online", "venue": "", "district": "", "upazila": "", "join_url": "meet.google.com/abc", "registration_url": "", "date": "2027-01-20", "time": "19:00", "hours": "১.৫", "register_date": "2027-01-20", "fee_bdt": "" },
+  "formEvent": { "kind": "workshop", "audience": ["farmer", "reg_vet"], "title_bn": "শীতে ব্রুডিং", "title_en": "", "details_bn": "শীতে বাচ্চার যত্ন ও তাপ ব্যবস্থাপনা", "details_en": "", "organizer": "PoultryMedix", "contact_phone": "01712345678", "mode": "online", "venue": "", "district": "", "upazila": "", "join_url": "https://meet.google.com/abc", "registration_url": "", "fee_bdt": 0, "starts_at": "2027-01-20T13:00:00.000Z", "duration_minutes": 90, "register_by": "2027-01-20T13:00:00.000Z" },
+  "badForms": [
+    [{ "kind": "party" }, ["kind"]], [{ "audience": [] }, ["audience"]], [{ "title_bn": "a" }, ["title_bn"]], [{ "details_bn": "" }, ["details_bn"]], [{ "organizer": " " }, ["organizer"]],
+    [{ "contact_phone": "123" }, ["contact_phone"]], [{ "mode": "offline" }, ["venue", "place"]], [{ "join_url": "http://x.y" }, ["join_url"]], [{ "registration_url": "javascript:x" }, ["registration_url"]],
+    [{ "date": "2027-01-10", "time": "11:59", "register_date": "" }, ["date"]], [{ "date": "", "register_date": "" }, ["date"]], [{ "hours": "0" }, ["hours"]], [{ "hours": "abc" }, ["hours"]], [{ "register_date": "2027-01-21" }, ["register_date"]],
+    [{ "fee_bdt": "-5" }, ["fee_bdt"]]
+  ]
+}

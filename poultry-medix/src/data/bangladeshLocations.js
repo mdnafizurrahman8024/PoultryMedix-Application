@@ -1,4 +1,7 @@
 /**
+ * City thanas of the eight metropolitan police areas (metro_thanas.json) follow the upazilas of their
+ * district: the 495 upazilas do not cover the big cities. They have no centroid of their own, so a
+ * place there is shown at its district.
  * Official Bangladesh 64-District -> 495-Upazila/Thana -> 4,567 Real Union/Pourashava Hierarchy
  * Powered by local bundled bangladesh-geocode JSON data (EN & BN) + OSM Nominatim reverse-geocode matcher
  * & Official 16 Bangladeshi Veterinary Universities / Colleges
@@ -7,6 +10,7 @@
 import rawDivisions from './bd-geocode/divisions.json' with { type: 'json' }
 import rawDistricts from './bd-geocode/districts.json' with { type: 'json' }
 import rawUpazilas from './bd-geocode/upazilas.json' with { type: 'json' }
+import rawMetroThanas from './bd-geocode/metro_thanas.json' with { type: 'json' }
 import rawUnions from './bd-geocode/unions.json' with { type: 'json' }
 
 export const BD_VET_UNIVERSITIES = [
@@ -158,7 +162,8 @@ for (const dist of BD_64_DISTRICTS) {
   BD_UPAZILAS_BY_DISTRICT[dist.id] = []
 }
 
-for (const upz of rawUpazilas) {
+const metroRows = rawMetroThanas.map((row) => ({ ...row, metro: true }))
+for (const upz of [...rawUpazilas, ...metroRows]) {
   const dist = districtByGeoId.get(String(upz.district_id || ''))
   if (!dist) continue
   const nameEn = String(upz.name || '').trim()
@@ -169,6 +174,9 @@ for (const upz of rawUpazilas) {
     value: nameEn,
     nameEn,
     nameBn,
+    metro: Boolean(upz.metro),
+    // Every spelling a search may use.
+    searchText: [nameEn, nameBn, upz.also].filter(Boolean).join(' '),
     lat: Number.isFinite(Number(upz.lat)) ? Number(upz.lat) : null,
     lon: Number.isFinite(Number(upz.lon)) ? Number(upz.lon) : null,
   }
@@ -184,8 +192,9 @@ for (const upz of rawUpazilas) {
 }
 
 for (const dist of BD_64_DISTRICTS) {
-  upazilaItemsByDistrictId[dist.id].sort((a, b) => a.nameEn.localeCompare(b.nameEn))
-  BD_UPAZILAS_BY_DISTRICT[dist.id].sort((a, b) => a.localeCompare(b))
+  // Upazilas first, then the city thanas.
+  upazilaItemsByDistrictId[dist.id].sort((a, b) => a.metro - b.metro || a.nameEn.localeCompare(b.nameEn))
+  BD_UPAZILAS_BY_DISTRICT[dist.id] = upazilaItemsByDistrictId[dist.id].map((item) => item.nameEn)
 }
 
 export function resolveDistrictRecord(district = '') {
@@ -253,20 +262,23 @@ export function searchBdPlaces(query = '', limit = 8) {
       nameEn: upz ? `${upz.nameEn}, ${dist.nameEn}` : dist.nameEn,
       nameBn: upz ? `${upz.nameBn}, ${dist.nameBn}` : dist.nameBn,
       score,
+      metro: Boolean(upz?.metro),
     })
     if (wholeDistrict) place(null, exactDistrict?.id === dist.id ? 0 : 1)
     for (const upz of upazilaItemsByDistrictId[dist.id]) {
-      const uWords = placeWords(upz.nameEn, upz.nameBn)
+      const uWords = placeWords(upz.searchText)
       const own = tokens.filter((token) => starts(uWords, token))
       const rest = tokens.filter((token) => !own.includes(token))
       if (own.length && rest.every((token) => starts(dWords, token))) {
         const whole = [upz.nameEn, upz.nameBn].some((name) => normalizeBilingualSearchText(name) === clean)
-        place(upz, whole ? 1 : rest.length ? 1 : 2)
+        // A match by another spelling or a nearby name comes after the places with that name.
+        const byName = own.every((token) => starts(placeWords(upz.nameEn, upz.nameBn), token))
+        place(upz, (whole || rest.length ? 1 : 2) + (byName ? 0 : 1))
       } else if (wholeDistrict) place(upz, 3)
       else if (tokens.every((token) => token.length > 2 && (holds(uWords, token) || holds(dWords, token)))) place(upz, 4)
     }
   }
-  return found.sort((a, b) => a.score - b.score || a.nameEn.localeCompare(b.nameEn)).slice(0, limit)
+  return found.sort((a, b) => a.score - b.score || a.metro - b.metro || a.nameEn.localeCompare(b.nameEn)).slice(0, limit)
 }
 
 /** "Sherpur, Bogura" in the reader's language; a place typed by hand stays as it was typed. */
@@ -368,6 +380,7 @@ export function matchBangladeshLocationFromGeocode({ address = {}, displayName =
     if (matchedUpazila) break
     // Try secondary token containment (e.g., "Cumilla Adarsha Sadar" matching "Adarsha Sadar")
     const fuzzy = upazilas.find((u) => {
+      if (u.metro && !/\b(thana|police station|model)\b|থানা/i.test(cand)) return false // "Airport Road" is not Airport thana
       const en = normalizeAdminToken(u.nameEn)
       const bn = normalizeAdminToken(u.nameBn)
       return (en.length >= 4 && cleanCand.includes(en)) || (bn.length >= 3 && cleanCand.includes(bn))

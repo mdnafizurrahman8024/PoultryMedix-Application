@@ -497,7 +497,7 @@ export async function approveAndCoSignInternRx({
     digitalSignature: finalRxData.digitalSignature,
     farmerName: finalRxData.farmerName || 'Registered Farmer',
     farmName: finalRxData.farmName || '',
-    district: finalRxData.district || 'Rajshahi',
+    district: finalRxData.district || '',
     upazila: finalRxData.upazila || '',
     flockType: finalRxData.birdType || finalRxData.flockType || 'Broiler',
     birdType: finalRxData.birdType || 'Broiler',
