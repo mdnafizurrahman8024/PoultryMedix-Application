@@ -40,6 +40,7 @@ export function validateDataRequest(form = {}) {
   if (purposeDetails.length < 20 || purposeDetails.length > 2000) errors.purposeDetails = 'dataReqErrDetails'
   if (!DATA_PERIODS.includes(periodDays)) errors.periodDays = 'dataReqErrPeriod'
   const ethicsApproval = String(form.ethicsApproval || '').trim().slice(0, 160)
+  if (ethicsApproval.length < 3) errors.ethicsApproval = 'dataReqErrEthics' // the number, or why none is needed
   if (form.citationAcknowledged !== true) errors.citationAcknowledged = 'dataReqErrCitation'
   return {
     errors,

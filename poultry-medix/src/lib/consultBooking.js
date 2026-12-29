@@ -638,6 +638,7 @@ export function normalizeMyBookings(rows) {
       callState: CALL_STATE_VALUES.includes(row.call_state) ? row.call_state : 'none',
       callType: row.call_type === 'audio' || row.call_type === 'video' ? row.call_type : null,
       rxSentAt: row.rx_sent_at ? String(row.rx_sent_at) : '',
+      followupOf: String(row.followup_of || ''),
     }))
 }
 

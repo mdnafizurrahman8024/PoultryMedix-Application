@@ -134,6 +134,7 @@ export default function VetConsultQueue({ callApi, internDrafts, t, language, on
                   {[row.shedName, row.species, row.flockSize ? toLocaleDigits(row.flockSize, language) : '', [row.upazila, row.district].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}
                 </p>
                 {row.concern && <p className="pmx-vet-consult-concern">{row.concern}</p>}
+                {row.followupOf && <span className="pmx-call-chip">{t('cvFreeCall')}</span>}
                 <span className={`pmx-call-chip is-${banner}`}>{t(callBannerKey(banner, 'vet'))}</span>
                 <div className="pmx-call-actions is-compact">
                   <button type="button" className="pmx-call-btn is-ghost" data-action="open-call-room" onClick={() => openCallRoom(row.bookingRef)}>

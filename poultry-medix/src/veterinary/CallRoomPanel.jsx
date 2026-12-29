@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react'
 import BookingChange, { RefundLine } from './BookingChange.jsx'
+import { RateInRoom } from './CareFollowup.jsx'
 import ConsultChat from './ConsultChat.jsx'
 import LiveMediaStage from './LiveMediaStage.jsx'
 import PeerCallStage from './PeerCallStage.jsx'
@@ -31,7 +32,7 @@ import {
   vetCallBlockReason,
   viewAt,
 } from '../lib/consultCall.js'
-import { CONSULT_RX_SENT_EVENT } from '../lib/consultCallEvents.js'
+import { CONSULT_RX_SENT_EVENT, openCallRoom } from '../lib/consultCallEvents.js'
 import { internCaseState, internCaseToRxBooking } from '../lib/internCases.js'
 import { dhakaTimeHHMM } from '../lib/consultBooking.js'
 import { formatSlotTimeDisplay, toLocaleDigits } from '../lib/doctorsStore.js'
@@ -86,6 +87,7 @@ export default function CallRoomPanel({
   onToggleMinimize,
   onClose,
   onSendPrescription,
+  userId = '',
 }) {
   const [view, setView] = useState(null)
   const [loadCode, setLoadCode] = useState('')
@@ -96,6 +98,7 @@ export default function CallRoomPanel({
   const [brief, setBrief] = useState(null)
   const [changed, setChanged] = useState('')
   const [refund, setRefund] = useState(null)
+  const [cared, setCared] = useState(false)
   const [pendingAutoJoin, setPendingAutoJoin] = useState(autoJoin)
   const mountedRef = useRef(true)
 
@@ -167,6 +170,15 @@ export default function CallRoomPanel({
     if (isVet || isIntern) loadBrief().catch(() => {})
   }, [isVet, isIntern, loadBrief])
 
+  // The paid time is over but the vet still looks after the birds: they may call again without a fee.
+  const paidOver = isVet && ['completed', 'too_late'].includes(vetCallBlockReason(view, nowMs))
+  useEffect(() => {
+    if (!paidOver) return
+    const own = view.followupOf || bookingRef
+    callApi.myCarePatients().then((res) => { if (mountedRef.current) setCared(res.rows.some((r) => r.ref === own)) }).catch(() => {})
+  }, [paidOver, view?.followupOf, callApi, bookingRef])
+  const canCallFree = paidOver && cared
+
   const cancelled = view?.status === 'cancelled'
   useEffect(() => {
     if (!cancelled || role !== 'user' || !slotsApi) return
@@ -199,6 +211,17 @@ export default function CallRoomPanel({
     }
     if (join && res.view?.room) setMedia({ on: true, type: type || res.view.callType || 'video' })
     if (name === 'end' || name === 'decline') setMedia((m) => ({ ...m, on: false }))
+  }
+
+  async function freeCall() {
+    setBusy('free')
+    setActionCode('')
+    const res = await callApi.vetFollowupCall(bookingRef, 'video')
+    if (!mountedRef.current) return
+    setBusy('')
+    if (!res.ok) setActionCode(res.code || 'network')
+    else if (res.view.bookingRef === bookingRef) setView(res.view)
+    else openCallRoom(res.view.bookingRef, { join: true })
   }
 
   const doctor = useMemo(() => doctorForCall(live), [live])
@@ -252,14 +275,16 @@ export default function CallRoomPanel({
     >
       <header className="pmx-call-room-head">
         <div>
-          <span className="telemedicine-eyebrow">{t('callRoomTitle')} · {live.bookingRef}</span>
+          <span className="telemedicine-eyebrow">{live.followupOf ? t('cvFreeCall') : `${t('callRoomTitle')} · ${live.bookingRef}`}</span>
           <h2 id={`pmx-call-room-title-${live.bookingRef}`}>
             {isVet || isIntern ? t('callWithUser', { name: otherName }) : t('callWithDoctor', { doctor: otherName })}
           </h2>
-          <p className="pmx-call-slot">
-            <CalendarClock size={14} aria-hidden="true" />
-            <span>{t('callRoomSlotLine', { slot: slotLabel(live.startsAt, language) })}</span>
-          </p>
+          {!live.followupOf && (
+            <p className="pmx-call-slot">
+              <CalendarClock size={14} aria-hidden="true" />
+              <span>{t('callRoomSlotLine', { slot: slotLabel(live.startsAt, language) })}</span>
+            </p>
+          )}
         </div>
         <div className="pmx-call-head-actions">
           {onToggleMinimize && (media.on || minimized) && (
@@ -281,15 +306,18 @@ export default function CallRoomPanel({
 
       <div className="pmx-call-room-grid">
         <div className="pmx-call-room-main">
-          <div className={`pmx-call-countdown is-${countdown.phase}`} data-call-countdown={countdown.text}>
-            <span>{finished ? t('callSlotWasAt') : (countdown.phase === 'before' ? t('callCountdownLabel') : t('callCountdownStartedLabel'))}</span>
-            <strong aria-live="off">
-              {!finished
-                ? toLocaleDigits(countdown.text, language)
-                : formatSlotTimeDisplay(dhakaTimeHHMM(live.startsAt), language)}
-            </strong>
-            {countdown.phase === 'started' && !finished && <small>{t('callCountdownStarted', { time: toLocaleDigits(countdown.text, language) })}</small>}
-          </div>
+          {/* A free call has no booked time to count to. */}
+          {!live.followupOf && (
+            <div className={`pmx-call-countdown is-${countdown.phase}`} data-call-countdown={countdown.text}>
+              <span>{finished ? t('callSlotWasAt') : (countdown.phase === 'before' ? t('callCountdownLabel') : t('callCountdownStartedLabel'))}</span>
+              <strong aria-live="off">
+                {!finished
+                  ? toLocaleDigits(countdown.text, language)
+                  : formatSlotTimeDisplay(dhakaTimeHHMM(live.startsAt), language)}
+              </strong>
+              {countdown.phase === 'started' && !finished && <small>{t('callCountdownStarted', { time: toLocaleDigits(countdown.text, language) })}</small>}
+            </div>
+          )}
 
           <div className={`pmx-call-banner is-${banner}`} data-call-banner={banner} role="status">
             {banner === 'ringing' ? <PhoneIncoming size={17} aria-hidden="true" /> : <ShieldCheck size={17} aria-hidden="true" />}
@@ -389,6 +417,11 @@ export default function CallRoomPanel({
                   <FileSignature size={16} aria-hidden="true" />{t('vetSendRxBtn')}
                 </button>
               )}
+              {canCallFree && (
+                <button type="button" className="pmx-call-btn is-answer" data-action="vet-free-call" disabled={Boolean(busy)} onClick={freeCall}>
+                  <Video size={16} aria-hidden="true" />{t('cpCall')}
+                </button>
+              )}
               {blockReason && !finished && <p className="pmx-call-note" data-call-block={blockReason}>{t(callErrorKey(blockReason))}</p>}
             </div>
           )}
@@ -398,6 +431,7 @@ export default function CallRoomPanel({
 
           {changed && <p className="pmx-call-note is-ok" role="status">{changed}</p>}
           <RefundLine refund={refund} t={t} language={language} />
+          {role === 'user' && !media.on && !minimized && (live.callState === 'ended' || live.rxSentAt) && !live.followupOf && <RateInRoom bookingRef={live.bookingRef} isDevGuest={callApi.isLocal} userId={userId} t={t} language={language} />}
           {role === 'user' && slotsApi && (
             <BookingChange booking={live} vetId={live.vetDirectoryId} slotsApi={slotsApi} t={t} language={language} nowMs={nowMs} onDone={(text) => { setChanged(text); load().catch(() => {}) }} />
           )}
@@ -444,7 +478,7 @@ export default function CallRoomPanel({
         </aside>
       </div>
 
-      {!isIntern && !minimized && <ConsultChat callApi={callApi} bookingRef={live.bookingRef} otherName={otherName} t={t} language={language} onNews={load} />}
+      {!isIntern && !minimized && <ConsultChat callApi={callApi} bookingRef={live.followupOf || live.bookingRef} otherName={otherName} t={t} language={language} onNews={load} />}
 
       {media.on && room && (
         <div className="pmx-call-media">

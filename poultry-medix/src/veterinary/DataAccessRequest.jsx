@@ -128,10 +128,11 @@ export default function DataAccessRequest({ t, language, role, embedded = false 
             <textarea rows={4} value={form.purposeDetails} maxLength={2000} onChange={update('purposeDetails')} placeholder={t('dataReqDetailsHint')} />
             {fieldError('purposeDetails')}
           </label>
-          {form.purpose === 'research' && <label>
+          <label>
             <span>{t('dataReqEthics')}</span>
             <input type="text" value={form.ethicsApproval} maxLength={160} onChange={update('ethicsApproval')} placeholder={t('dataReqEthicsHint')} />
-          </label>}
+            {fieldError('ethicsApproval')}
+          </label>
           <div className="data-req-row">
             <label>
               <span>{t('dataReqPeriod')}</span>

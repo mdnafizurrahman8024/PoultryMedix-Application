@@ -10,7 +10,7 @@ export const MAX_MOVES = 3
 export const REFUND_WORKING_DAYS = 7
 export const CHAT_POLL_MS = 15_000
 
-const KINDS = ['text', 'moved', 'cancelled']
+const KINDS = ['text', 'moved', 'cancelled', 'followup']
 const ms = (v) => (typeof v === 'number' ? v : Date.parse(v))
 
 export function normalizeMessages(rows) {
@@ -39,12 +39,12 @@ const windowEnd = (b) => ms(b.startsAt) + (Number(b.durationMins) || 0) * 60_000
 
 /** Another time can be chosen until 45 minutes after the end, as long as the vet has not talked to them. */
 export function canMoveBooking(b, now = Date.now()) {
-  return Boolean(b && b.status === 'confirmed' && !b.rxSentAt && !b.callAnsweredAt && b.callState !== 'in_call' && ms(now) <= windowEnd(b))
+  return Boolean(b && !b.followupOf && b.status === 'confirmed' && !b.rxSentAt && !b.callAnsweredAt && b.callState !== 'in_call' && ms(now) <= windowEnd(b))
 }
 
 /** Before the start; or, up to a week later, when the vet never called. */
 export function canCancelWithRefund(b, now = Date.now()) {
-  if (!b || !['held', 'confirmed'].includes(b.status) || b.rxSentAt) return false
+  if (!b || b.followupOf || !['held', 'confirmed'].includes(b.status) || b.rxSentAt) return false
   if (ms(b.startsAt) > ms(now)) return !(b.status === 'held' && b.heldUntil && ms(b.heldUntil) <= ms(now))
   return b.status === 'confirmed' && !b.callAnsweredAt && !['in_call', 'ended'].includes(b.callState) && ms(now) > windowEnd(b) && ms(now) < ms(b.startsAt) + 7 * 86_400_000
 }

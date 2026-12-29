@@ -322,7 +322,7 @@ export default function CallCenter() {
             </span>
             <span className="telemedicine-eyebrow">{t(incoming.callType === 'audio' ? 'callAudio' : 'callVideo')}</span>
             <h2 id="pmx-incoming-title">{t('incomingCallTitle', { doctor: incomingName })}</h2>
-            <p>{t('incomingCallBooking', { ref: incoming.bookingRef, slot: slotLabel(incoming.startsAt, language) })}</p>
+            <p>{incoming.followupOf ? t('cvFreeCall') : t('incomingCallBooking', { ref: incoming.bookingRef, slot: slotLabel(incoming.startsAt, language) })}</p>
             <small>{t('incomingCallSecondsLeft', { count: toLocaleDigits(ringSecondsLeft(incoming.ringExpiresAt, nowMs), language) })}</small>
             <div className="pmx-incoming-actions">
               <button type="button" className="pmx-call-btn is-decline is-round" data-action="decline-call" onClick={handleDecline}>
@@ -372,6 +372,7 @@ export default function CallCenter() {
             t={t}
             language={language}
             displayName={displayName}
+            userId={userId}
             autoJoin={room.join}
             minimized={minimized}
             onToggleMinimize={() => setMinimized((m) => !m)}

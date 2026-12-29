@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
   Award,
@@ -17,6 +17,8 @@ import {
   Ticket,
   Upload,
   X,
+  Trash2,
+  Undo2,
 } from 'lucide-react'
 import { useLanguage } from '../context/useLanguage.js'
 import { getDiagnosisDisplayTitle, getDiseaseDisplayLabel } from '../lib/oneHealthSurveillance.js'
@@ -33,6 +35,8 @@ import { getSheds, SHED_SPECIES } from '../lib/shedManager.js'
 import { POULTRYMEDIX_POINTS_UPDATED_EVENT, getPointsWalletState, getReasonDisplayLabel, refreshPointsFromServer } from '../lib/pointsStore.js'
 import { contributionStatusInfo, SUGGEST_EDIT_REWARD_POINTS } from '../lib/suggestEditDraft.js'
 import { ACTIVITY_UPDATED_EVENT, importExistingActivityOnce, readActivity, recordActivity } from '../lib/activityStore.js'
+import { HISTORY_UNDO_EVENT, clearPlan, hiddenOnDevice, isHidden, isWaiting, openUndo, startUndo, syncHidden, takeBack, waitingRemovals } from '../lib/historyRemoval.js'
+import { useConsultCallApi } from './useConsultCallApi.js'
 import {
   HISTORY_CHIPS,
   HISTORY_CHIP_LABEL_KEYS,
@@ -159,6 +163,13 @@ export default function ActivityHistory() {
   const [selected, setSelected] = useState(null)
   const [flockFormOpen, setFlockFormOpen] = useState(false)
   const [notice, setNotice] = useState('')
+  const { slotsApi } = useConsultCallApi({ profileId: profile?.id || '', isDevGuest })
+  const [bookings, setBookings] = useState([])
+  const [hidden, setHidden] = useState(() => hiddenOnDevice(userId))
+  const [removing, setRemoving] = useState(null) // { plan, single }
+  // Taken out in this visit or waiting for their minute; stays out until the next visit reads the lists afresh.
+  const [removed, setRemoved] = useState(() => waitingRemovals({ userId }))
+  const [undo, setUndo] = useState(() => openUndo({ userId }))
 
   useEffect(() => {
     const refresh = () => {
@@ -178,6 +189,16 @@ export default function ActivityHistory() {
     return () => document.removeEventListener('keydown', closeOnEscape)
   }, [selected])
 
+  useEffect(() => {
+    const read = () => {
+      setUndo(openUndo({ userId }))
+      setRemoved((all) => new Set([...all, ...waitingRemovals({ userId })]))
+    }
+    read()
+    window.addEventListener(HISTORY_UNDO_EVENT, read)
+    return () => window.removeEventListener(HISTORY_UNDO_EVENT, read)
+  }, [userId])
+
   const loadServer = useCallback(async () => {
     if (!userId) return
     setServer((current) => ({ ...current, loading: true }))
@@ -192,7 +213,15 @@ export default function ActivityHistory() {
     return () => { active = false }
   }, [userId])
 
-  const rows = useMemo(() => {
+  // What this person hid before, and which consultations are not over yet.
+  useEffect(() => {
+    let active = true
+    if (userId) syncHidden(supabase, userId).then((keys) => { if (active) setHidden(keys) })
+    slotsApi?.listMyBookings().then((res) => { if (active && res.ok) setBookings(res.rows) }).catch(() => {})
+    return () => { active = false }
+  }, [userId, slotsApi])
+
+  const allRows = useMemo(() => {
     const walletRows = [
       ...(mode === 'sandbox' ? rowsFromPointTransactions(wallet.transactions, { source: 'sandbox' }) : []),
       ...(mode === 'device' ? [] : rowsFromVouchers(wallet.unlockedRewards)),
@@ -203,6 +232,7 @@ export default function ActivityHistory() {
       wallet: walletRows,
     })
   }, [localItems, clinicalLogs, wallet, server.rows, mode])
+  const rows = useMemo(() => allRows.filter((row) => !isHidden(row, hidden) && !isWaiting(row, removed)), [allRows, hidden, removed])
 
   const counts = useMemo(() => countByChip(rows), [rows])
   const visible = useMemo(() => filterActivity(rows, chip), [rows, chip])
@@ -279,6 +309,24 @@ export default function ActivityHistory() {
     }
   }
 
+  function askRemove(list, single) {
+    setNotice('')
+    setRemoving({ plan: clearPlan(list, { bookings }), single })
+  }
+
+  function removeNow(plan) {
+    startUndo(plan, { userId })
+    setRemoving(null)
+  }
+
+  function undoRemoval() {
+    const before = waitingRemovals({ userId })
+    takeBack({ userId })
+    const still = waitingRemovals({ userId })
+    setRemoved((all) => new Set([...all].filter((k) => still.has(k) || !before.has(k))))
+    setNotice(t('hdUndone'))
+  }
+
   function openRow(row) {
     // A final prescription opens as the full document (PDF, share); a draft only shows its details.
     if (row.kind === 'prescription' && row.data?.record) {
@@ -348,6 +396,7 @@ export default function ActivityHistory() {
           </button>
         </div>
       )}
+      {undo && <UndoBar key={undo.until} undo={undo} num={num} t={t} onUndo={undoRemoval} onOver={() => { setUndo(null); setNotice(t('hdDone')) }} />}
       {notice && <p className="pm-history-note" role="status">{notice}</p>}
       {server.loading && <p className="pm-history-note" role="status">{t('historySyncLoading')}</p>}
 
@@ -393,12 +442,22 @@ export default function ActivityHistory() {
                     {t('callRoomOpenBtn')}
                   </button>
                 )}
+                <button type="button" className="pm-history-remove" data-action="remove-record" aria-label={t('hdRemoveItem', { title: rowTitle(row) })} onClick={() => askRemove([row], true)}>
+                  <Trash2 size={15} aria-hidden="true" /> {t('hdRemove')}
+                </button>
               </li>
             )
           })}
         </ul>
       )}
       />
+
+      {visible.length > 0 && (
+        <div className="pm-history-foot">
+          <button type="button" className="pm-history-remove" data-action="clear-list" onClick={() => askRemove(visible, false)}><Trash2 size={15} aria-hidden="true" /> {t('hdClear')}</button>
+        </div>
+      )}
+      {removing && <RemoveDialog {...removing} num={num} t={t} onCancel={() => setRemoving(null)} onConfirm={() => removeNow(removing.plan)} />}
 
       {selected?.record && (
         <RecordDetailModal
@@ -440,6 +499,53 @@ export default function ActivityHistory() {
         />
       )}
     </div>
+  )
+}
+
+/** The minute in which a deletion can be undone. */
+function UndoBar({ undo, num, t, onUndo, onOver }) {
+  const [now, setNow] = useState(() => Date.now())
+  const left = Math.max(0, Math.ceil((undo.until - now) / 1000))
+  const overRef = useRef(onOver)
+  useEffect(() => { overRef.current = onOver })
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 500)
+    return () => window.clearInterval(timer)
+  }, [])
+  useEffect(() => { if (left === 0) overRef.current() }, [left])
+  return createPortal(
+    <div className="pm-history-undo" data-history-undo={left}>
+      <span id="pm-undo-text">{t('hdUndoBar', { count: num(undo.count), secs: num(left) })}</span>
+      <button type="button" autoFocus aria-describedby="pm-undo-text" data-action="undo-remove" onClick={onUndo}><Undo2 size={16} aria-hidden="true" /> {t('hdUndo')}</button>
+    </div>,
+    document.body
+  )
+}
+
+function RemoveDialog({ plan, single, num, t, onCancel, onConfirm }) {
+  const { gone, hidden, kept } = plan
+  const nothing = !gone.length && !hidden.length
+  const count = num(gone.length + hidden.length)
+  let text = ''
+  if (single) text = t(nothing ? `hdBlock_${kept[0].reason}` : gone.length ? 'hdAskDelete' : 'hdAskHide')
+  else if (!nothing) text = t(hidden.length ? 'hdAskClear' : 'hdAskClearGone', { count })
+  useEffect(() => {
+    const onKey = (event) => { if (event.key === 'Escape') onCancel() }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onCancel])
+  return createPortal(
+    <div className="history-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onCancel() }}>
+      <section className="pm-history-sheet" role="alertdialog" aria-modal="true" aria-labelledby="pm-remove-title" aria-describedby="pm-remove-text">
+        <h2 id="pm-remove-title">{t(single ? 'hdRemove' : 'hdClear')}</h2>
+        <p id="pm-remove-text">{[text, kept.length && !single ? t('hdKept', { count: num(kept.length) }) : ''].filter(Boolean).join(' ')}</p>
+        <div className="pm-history-form__actions">
+          <button type="button" className="pm-history-btn-secondary" autoFocus onClick={onCancel}>{t(nothing ? 'close' : 'hdNo')}</button>
+          {!nothing && <button type="button" className="pm-history-btn-danger" data-action="confirm-remove" onClick={onConfirm}>{t('hdYes')}</button>}
+        </div>
+      </section>
+    </div>,
+    document.body
   )
 }
 

@@ -729,6 +729,8 @@ export default function DiagnosisHub({
         primaryDisease: topDisease,
         primaryDiseaseBn: best?.name_bn || dx?.external?.name_bn || '',
         level: best?.level || '',
+        diseaseSlug: best?.slug || '',
+        checkId: dx?.logId || '',
         confidencePercent: topConfidence,
         inputModalities: [image && 'image', audio && 'audio', symptomText && 'text'].filter(Boolean),
         guidanceSummary: `${topName} (${topConfidence})`,
@@ -811,6 +813,8 @@ export default function DiagnosisHub({
             primaryDisease: topDisease,
             primaryDiseaseBn: best?.name_bn || dx?.external?.name_bn || '',
             level: best?.level || '',
+            diseaseSlug: best?.slug || '',
+            checkId: dx?.logId || '',
             confidencePercent: topConfidence,
             inputModalities: [image && 'image', audio && 'audio', symptomText && 'text'].filter(Boolean),
             guidanceSummary: explanationText,
@@ -825,7 +829,7 @@ export default function DiagnosisHub({
             predictions: fullAnswer.predictions,
             differential_diagnosis: explanationText,
             files: files.map(({ name }) => name),
-          })
+          }, reportId)
 
           try {
             saveHistoryEntry('diagnosis', {

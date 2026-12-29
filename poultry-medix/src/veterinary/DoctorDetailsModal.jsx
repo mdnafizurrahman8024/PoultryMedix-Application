@@ -4,6 +4,7 @@ import { CalendarCheck, X } from 'lucide-react'
 import { formatSlotTimeDisplay, toLocaleDigits } from '../lib/doctorsStore.js'
 import { dhakaDateStr, dhakaTimeHHMM } from '../lib/consultBooking.js'
 import { useLanguage } from '../context/useLanguage.js'
+import { VetRatingShares } from './CareFollowup.jsx'
 import { VetBadge, VetFacts, VetPhoto } from './VetDirectoryCard.jsx'
 
 /**
@@ -12,6 +13,7 @@ import { VetBadge, VetFacts, VetPhoto } from './VetDirectoryCard.jsx'
  */
 export default function DoctorDetailsModal({
   doctor,
+  rating = null,
   badgeStatus = 'unavailable',
   onBookWithDoctor,
   onClose,
@@ -58,7 +60,7 @@ export default function DoctorDetailsModal({
             <div className="pmx-modal-doc-copy">
               <h2 id="pmx-doc-modal-title">{displayName}</h2>
               <div className="pmx-vet-card-facts">
-                <VetFacts doctor={doctor} language={language} t={t} />
+                <VetFacts doctor={doctor} rating={rating} language={language} t={t} />
               </div>
             </div>
           </div>
@@ -86,6 +88,7 @@ export default function DoctorDetailsModal({
           </div>
           {bookingClosed && <p className="pmx-empty-slots-note" role="status">{t('vetNotTakingBookingsNote')}</p>}
           {!bookingClosed && openSlots === 0 && <p className="pmx-empty-slots-note" role="status">{t('bkSlotsEmpty')}</p>}
+          <VetRatingShares rating={rating} t={t} language={language} />
           <p className="pmx-bk-hint">{t('bkModalPickInForm')}</p>
 
           <div className="pmx-checkout-actions">

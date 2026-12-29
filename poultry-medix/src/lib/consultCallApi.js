@@ -17,6 +17,7 @@ import {
   normalizeVetConsults,
 } from './consultCall.js'
 import { extractRpcErrorCode } from './consultBooking.js'
+import { normalizeCarePatients } from './careFollowup.js'
 import { normalizeMessages, normalizeUnread } from './consultMessages.js'
 import { CASE_ERROR_CODES, normalizeCaseAssignments, normalizeInternCases, normalizeInterns } from './internCases.js'
 import { LOCAL_VET_SLOTS_CHANNEL, LOCAL_VET_SLOTS_EVENT, LOCAL_VET_SLOTS_KEY } from './localVetSlots.js'
@@ -119,6 +120,18 @@ export function createConsultCallApi({ client = null, isDevGuest = false, local 
     vetCallUser(ref, callType = 'video') {
       const type = callType === 'audio' ? 'audio' : 'video'
       return callRpc('vet_call_user', ref, { p_call_type: type }, (r) => local.vetCallUser(r, type))
+    },
+
+    /** my_care_patients → { ok, code, rows }: everybody the vet looks after now */
+    async myCarePatients() {
+      const res = useLocal ? runLocal(() => local.myCarePatients()) : await rpc('my_care_patients', {})
+      return { ok: res.ok && Array.isArray(res.data), code: res.code, rows: normalizeCarePatients(res.data) }
+    },
+
+    /** vet_followup_call: a free call in the days of care. Go on with the bookingRef of the answer. */
+    vetFollowupCall(ref, callType = 'video') {
+      const type = callType === 'audio' ? 'audio' : 'video'
+      return callRpc('vet_followup_call', ref, { p_call_type: type }, (r) => local.vetFollowupCall(r, type))
     },
 
     /** user_answer_call */

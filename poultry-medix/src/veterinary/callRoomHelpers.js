@@ -1,3 +1,4 @@
+import { followupLineText } from '../lib/careFollowup.js'
 import { dhakaDateStr, dhakaTimeHHMM } from '../lib/consultBooking.js'
 import { formatSlotTimeDisplay, toLocaleDigits } from '../lib/doctorsStore.js'
 import { DEV_GUEST_VET_ID, buildDevGuestVetRow } from '../lib/localVetSlots.js'
@@ -19,10 +20,11 @@ export function slotLabel(startsAt, language) {
   return `${toLocaleDigits(dhakaDateStr(startsAt), language)} · ${formatSlotTimeDisplay(dhakaTimeHHMM(startsAt), language)}`
 }
 
-/** What a line says; "moved" and "cancelled" lines are written by the app itself. */
+/** What a line says; all but "text" lines are written by the app itself. */
 export function messageText(m, t, language) {
   if (m.kind === 'moved') return t('cmMoved', { slot: slotLabel(m.body, language) })
   if (m.kind === 'cancelled') return m.body ? t('cmCancelledWhy', { reason: m.body }) : t('cmCancelled')
+  if (m.kind === 'followup') return followupLineText(m.body, t, (n) => toLocaleDigits(n, language))
   return m.body
 }
 

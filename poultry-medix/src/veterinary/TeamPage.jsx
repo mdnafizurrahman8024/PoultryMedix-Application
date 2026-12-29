@@ -1,5 +1,6 @@
 import Icon from '../components/Icon.jsx'
 import { useLanguage } from '../context/useLanguage.js'
+import { CareResults } from './CareFollowup.jsx'
 
 const leadContactLinks = [
   { id: 'email', labelKey: 'teamEmail', href: 'mailto:mdnafizurrahman8024@gmail.com', icon: 'mail' },
@@ -64,7 +65,7 @@ function MemberPhoto({ member }) {
 }
 
 export default function TeamPage() {
-  const { t } = useLanguage()
+  const { t, language } = useLanguage()
 
   return (
     <div className="veterinary-page team-page bg-gray-50 dark:bg-gray-900 text-gray-900 dark:text-white">
@@ -144,6 +145,8 @@ export default function TeamPage() {
           ))}
         </div>
       </section>
+
+      <CareResults t={t} language={language} />
 
       <section className="team-acknowledgements">
         <span className="team-acknowledgements-icon"><Icon name="graduationCap" size={21} /></span>

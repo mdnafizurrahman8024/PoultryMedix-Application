@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { BadgeCheck, Briefcase, CalendarCheck, CheckCircle2, CircleSlash, ClipboardCheck } from 'lucide-react'
 import { toLocaleDigits } from '../lib/doctorsStore.js'
+import { VetRatingLine } from './CareFollowup.jsx'
 import { VET_BADGE, normalizeVetGender, vetImageCandidates, vetInitials } from '../lib/vetDirectory.js'
 
 const BADGE_ICONS = { free: CheckCircle2, booked: CalendarCheck, unavailable: CircleSlash }
@@ -67,12 +68,13 @@ export function VetBadge({ status, t }) {
 }
 
 /** The lines every doctor card and the details modal share: BVC, qualification, experience, cases. */
-export function VetFacts({ doctor, language, t }) {
+export function VetFacts({ doctor, rating, language, t }) {
   const isBn = language === 'bn'
   const qualification = isBn ? (doctor.degreesBn || doctor.degrees) : doctor.degrees
   const experience = isBn ? (doctor.fieldExperienceBn || doctor.fieldExperience) : doctor.fieldExperience
   return (
     <>
+      <VetRatingLine rating={rating} t={t} language={language} />
       <span className="pmx-vet-line is-bvc" data-vet-bvc>
         <BadgeCheck size={12} aria-hidden="true" />
         <span>{t('vetBvcRegLine', { no: toLocaleDigits(doctor.regNo, language) })}</span>
@@ -93,7 +95,7 @@ export function VetFacts({ doctor, language, t }) {
 }
 
 /** One card of the doctor grid. Same design for every doctor. */
-export default function VetDirectoryCard({ doctor, badgeStatus, isSelected = false, language, t, onOpen }) {
+export default function VetDirectoryCard({ doctor, rating = null, badgeStatus, isSelected = false, language, t, onOpen }) {
   const displayName = language === 'bn' ? (doctor.nameBn || doctor.name) : doctor.name
   return (
     <button
@@ -111,7 +113,7 @@ export default function VetDirectoryCard({ doctor, badgeStatus, isSelected = fal
       <strong className="pmx-vet-card-name" data-vet-name>{displayName}</strong>
       {doctor.isTest && <span className="pmx-vet-test-chip" data-vet-test>{t('vetTestOnlyChip')}</span>}
       <span className="pmx-vet-card-facts">
-        <VetFacts doctor={doctor} language={language} t={t} />
+        <VetFacts doctor={doctor} rating={rating} language={language} t={t} />
       </span>
       <span className="pmx-vet-card-foot">
         <VetBadge status={badgeStatus} t={t} />

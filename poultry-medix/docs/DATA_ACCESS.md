@@ -42,6 +42,20 @@ What it never contains:
 Text cells that a spreadsheet could run as a formula (`= + - @`) are prefixed with `'`. The CSV
 is UTF-8 with a BOM so Bangla shows correctly in Excel.
 
+## From the website, and in the admin panel
+
+Anybody can also ask on pranimedix.app/results/ with a name and an email address (`submit_data_request`, source `site`). The
+owner answers every request in pranimedix.app/admin, tab "Data requests", and downloads the anonymous files of an approved
+one there. See `supabase/migrations/202701090002_data_requests_in_panel.sql`. The script below still works.
+
+Every request, in the apps and on the website, needs the ethics committee and approval number, or the reason why none
+is needed. The website asks for it in the database too; the apps check it in the form (`ethicsApproval`).
+
+The same page shows the app's own analysis (diseases, medicines, care afterwards). It reads the same functions as the
+apps (`dx_outbreak_summary`, `rx_use_summary`, `care_results`), so it changes by itself and hides groups of fewer than
+three people in the same way. The names come from the app: after changing them here, run `node app-names.mjs <path to
+poultry-medix>` in the website folder.
+
 ## Team workflow (PoultryMedix team only)
 
 Run these from `poultry-medix/`. They need `SUPABASE_SERVICE_ROLE_KEY` in `.env`.

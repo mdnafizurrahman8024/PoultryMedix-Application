@@ -175,6 +175,8 @@ export function normalizeCallView(raw) {
     callerName: String(raw.caller_name || ''),
     // Only for the Intern Doctor of the case: the booked doctor allowed them to join the call.
     canJoinCall: raw.can_join_call === true,
+    // A free call within the days of care: the consultation it belongs to.
+    followupOf: normalizeBookingRef(raw.followup_of),
   }
 }
 
@@ -303,6 +305,7 @@ export function normalizeVetConsults(rows) {
         longitude: num(row.longitude),
         concern: String(row.concern || ''),
         attachmentCount: Math.max(0, Math.floor(Number(row.attachment_count) || 0)),
+        followupOf: normalizeBookingRef(row.followup_of),
       }
     })
 }

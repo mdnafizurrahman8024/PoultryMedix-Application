@@ -203,6 +203,8 @@ import { createConsultCallApi } from '../lib/consultCallApi.js'
 import { callBanner, callBannerKey, isBookingRef, slotCountdown } from '../lib/consultCall.js'
 import { RX_FOR_BOOKING_EVENT, consumeRxForBooking, notifyConsultRxSent, openCallRoom } from '../lib/consultCallEvents.js'
 import VetConsultQueue from './VetConsultQueue.jsx'
+import { CareResults, MyPatients, MyVetRatings } from './CareFollowup.jsx'
+import { useVetRatings } from './useCare.js'
 import InternCases from './InternCases.jsx'
 import { ReturnDraftForm } from './CaseInternPanel.jsx'
 import BookingChange, { RefundLine } from './BookingChange.jsx'
@@ -483,6 +485,7 @@ export default function Telemedicine() {
   // offline / for the Dev Guest. doctorsList above stays for the vet's own profile and supervisors.
   const [vetDirectoryRows, setVetDirectoryRows] = useState(() => mergeVetDirectory(showDevGuestVet ? [devGuestDirectoryRow()] : (isDevGuest ? [] : readCachedVetDirectory())))
   const directoryDoctors = useMemo(() => vetDirectoryRows.map(vetRowToDoctor).filter(Boolean), [vetDirectoryRows])
+  const vetRatings = useVetRatings({ isDevGuest })
   const myDirectoryEntry = useMemo(() => directoryDoctors.find((doc) => doc.isMe) || null, [directoryDoctors])
   const [availabilityBusy, setAvailabilityBusy] = useState(false)
   const [availabilityError, setAvailabilityError] = useState('')
@@ -2723,6 +2726,7 @@ export default function Telemedicine() {
               <VetDirectoryCard
                 key={doc.id}
                 doctor={doc}
+                rating={vetRatings[doc.id]}
                 badgeStatus={vetBadgeById[doc.id] || 'unavailable'}
                 isSelected={doc.id === selectedVet.id}
                 language={language}
@@ -3088,7 +3092,7 @@ export default function Telemedicine() {
                     <div>
                       <strong>{docName}</strong>
                       <span>{toLocaleDigits(item.day, language)} · {formatSlotTimeDisplay(item.time, language)}</span>
-                      <small>{item.bookingRef}</small>
+                      <small>{item.followupOf ? t('cvFreeCall') : item.bookingRef}</small>
                     </div>
                     <span className={`pmx-bk-status is-${item.status}`}>{t(`bkStatus_${item.status}`)}</span>
                     {paid && (
@@ -3212,6 +3216,7 @@ export default function Telemedicine() {
         <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
           {t('rxDoctorOnlyNote')}
         </p>
+        <CareResults t={t} language={language} />
       </section>}
 
       {isRegisteredVet && myDoctorProfile && <section className="telemedicine-booking-card bg-white dark:bg-gray-800 text-gray-900 dark:text-white dark:border-gray-700" aria-labelledby="vet-consultation-room-heading">
@@ -3242,6 +3247,21 @@ export default function Telemedicine() {
             </header>
           )
         })()}
+
+        {(myDirectoryEntry || isDevGuest) && callApi && <MyPatients callApi={callApi} t={t} language={language} />}
+
+        {/* Paid consultations: the only place (with the call room) where a call starts. Before the times: a vet
+            with hundreds of open times must not have to scroll past them to call. */}
+        <VetConsultQueue
+          callApi={callApi}
+          internDrafts={internDrafts}
+          t={t}
+          language={language}
+          onSendPrescription={(appt) => appt && loadBookingIntoPrescription(appt)}
+          onReviewDraft={openInternDraftForReview}
+        />
+
+        {(myDirectoryEntry || isDevGuest) && <MyVetRatings rating={vetRatings[myDirectoryEntry?.id || DEV_GUEST_VET_ID]} t={t} language={language} />}
 
         {/* My Availability / Time Slots (vet_* slot RPCs; Dev Guest: local store) */}
         <VetAvailabilityManager
@@ -3294,16 +3314,6 @@ export default function Telemedicine() {
             </div>
           </section>
         )}
-
-        {/* Paid consultations: the only place (with the call room) where a call starts. */}
-        <VetConsultQueue
-          callApi={callApi}
-          internDrafts={internDrafts}
-          t={t}
-          language={language}
-          onSendPrescription={(appt) => appt && loadBookingIntoPrescription(appt)}
-          onReviewDraft={openInternDraftForReview}
-        />
 
         <div style={{ marginBottom: '10px' }}>
           <h3 style={{ margin: '0 0 4px', fontSize: '15px', fontWeight: 800 }}>{t('activePatientQueueTitle')}</h3>
@@ -3986,6 +3996,7 @@ export default function Telemedicine() {
         <DoctorDetailsModal
           key={detailsModalDoctor.id}
           doctor={detailsModalDoctor}
+          rating={vetRatings[detailsModalDoctor.id]}
           badgeStatus={vetBadgeById[detailsModalDoctor.id] || 'unavailable'}
           onBookWithDoctor={(doctorId) => {
             selectBookingVet(doctorId)

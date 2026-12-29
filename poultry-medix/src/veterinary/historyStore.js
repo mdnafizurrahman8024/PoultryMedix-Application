@@ -71,6 +71,36 @@ export function saveHistoryEntry(type, record) {
   }
 }
 
+/** Every other copy of a check or scan on this device: the older lists, the unified log and its photo. */
+export function removeDeviceCopies(id, { type = '', at = '' } = {}) {
+  const drop = (key, matches) => {
+    try {
+      const list = JSON.parse(localStorage.getItem(key) || '[]')
+      if (!Array.isArray(list)) return []
+      const gone = list.filter(matches)
+      if (gone.length) localStorage.setItem(key, JSON.stringify(list.filter((item) => !matches(item))))
+      return gone
+    } catch {
+      return []
+    }
+  }
+  const same = (item) => String(item?.id) === String(id)
+  drop(storageKeys.diagnosis, same)
+  drop('poultry-telemedicine-prescriptions', same)
+  // Checks saved before 2026-12-29 carry the moment they were written instead of the record's id.
+  const near = (item) => type === 'diagnosis' && item?.type === 'SMART_DIAGNOSIS' && typeof item.id === 'number' && Math.abs(item.id - Date.parse(at)) < 180_000
+  const photos = drop(unifiedLogKey, (item) => same(item) || near(item)).map((item) => String(item.payload?.imageUrl || '')).filter(Boolean)
+  if (globalThis.indexedDB && photos.some((p) => p.startsWith('indexeddb://prescriptions/'))) {
+    const request = indexedDB.open('poultrymedix-clinical-attachments', 1)
+    request.onsuccess = () => {
+      const database = request.result
+      if (database.objectStoreNames.contains('prescriptions')) database.transaction('prescriptions', 'readwrite').objectStore('prescriptions').delete(String(id))
+      database.close()
+    }
+  }
+  return photos.filter((p) => !p.includes('://'))
+}
+
 export function readPrescriptionHistory() {
   const raw = localStorage.getItem('poultry-telemedicine-prescriptions')
   if (!raw) return []

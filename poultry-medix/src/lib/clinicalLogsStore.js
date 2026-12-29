@@ -185,6 +185,15 @@ export function getClinicalLogs(filterType = 'all') {
   return all.filter((log) => log.type === filterType)
 }
 
+/** Deletes one record from this device (History > Remove). */
+export function removeClinicalLog(id) {
+  const all = getInitialLogs()
+  const next = all.filter((item) => String(item.id) !== String(id))
+  if (next.length === all.length) return
+  localStorage.setItem(CLINICAL_LOGS_STORAGE_KEY, JSON.stringify(next))
+  window.dispatchEvent(new CustomEvent(CLINICAL_LOGS_UPDATED_EVENT, { detail: { removedId: String(id) } }))
+}
+
 /**
  * Appends a new structured log entry and notifies listeners.
  */
@@ -266,6 +275,8 @@ export function saveDiagnosisLog({
   breakdown = [],
   district = '',
   source = 'farmer_ai',
+  diseaseSlug = '',
+  checkId = '',
 }) {
   const zoonotic = getZoonoticInfo(primaryDisease)
   return saveClinicalLog({
@@ -278,6 +289,8 @@ export function saveDiagnosisLog({
     district: district || '',
     primaryDisease,
     primaryDiseaseBn,
+    diseaseSlug,
+    checkId, // smart_diagnosis_logs.id on the server
     level,
     confidencePercent,
     inputModalities,

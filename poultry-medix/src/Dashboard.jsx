@@ -22,6 +22,9 @@ import PrivacyPolicy from './veterinary/PrivacyPolicy.jsx'
 import ActivityHistory from './veterinary/ActivityHistory.jsx'
 import Telemedicine from './veterinary/Telemedicine.jsx'
 import CallCenter from './veterinary/CallCenter.jsx'
+import { CareCard, CareDays, FollowupSwitch } from './veterinary/CareFollowup.jsx'
+import { useCareApi, useCarePrompt } from './veterinary/useCare.js'
+import { useFinishRemovals } from './veterinary/useFinishRemovals.js'
 import { CONSULT_REMINDERS_EVENT, INTERN_CASES_EVENT, RX_FOR_BOOKING_EVENT, getStoredConsultReminders, getStoredInternCases, getStoredUnreadMessages, openCallRoom } from './lib/consultCallEvents.js'
 import { openCaseCount } from './lib/internCases.js'
 import ShedFlockManager from './veterinary/ShedFlockManager.jsx'
@@ -840,6 +843,10 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
     }
   }, [refreshTrainingNews])
 
+  const careApi = useCareApi({ userId: isGuestPreview ? '' : (profile?.id || ''), isDevGuest })
+  const care = useCarePrompt({ api: careApi, t, language })
+  useFinishRemovals(isGuestPreview || isDevGuest ? '' : (profile?.id || ''))
+
   const appNotifications = useMemo(() => {
     void notifRevision
     return buildAppNotifications({
@@ -861,11 +868,12 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
       contributionUpdates,
       consultReminders: getStoredConsultReminders(isDevGuest ? 'dev-guest' : (profile?.id || '')),
       consultMessages: getStoredUnreadMessages(isDevGuest ? 'dev-guest' : (profile?.id || '')),
+      carePrompt: care.notify,
       internCases,
       trainings,
       t,
     })
-  }, [trainings, t, isDevGuest, internCases, notifRevision, weather, heatStress, shedThermalSummary, sheds, dailyTipsEnabled, noticesEnabled, freeSeminars, language, notifNowMs, role, profile?.id, profile?.bvc_reg_no, govtNotices, dailyTips, contributionUpdates])
+  }, [care.notify, trainings, t, isDevGuest, internCases, notifRevision, weather, heatStress, shedThermalSummary, sheds, dailyTipsEnabled, noticesEnabled, freeSeminars, language, notifNowMs, role, profile?.id, profile?.bvc_reg_no, govtNotices, dailyTips, contributionUpdates])
 
   const tipOfTheDayResult = useMemo(
     () => selectTipOfTheDay({
@@ -1745,6 +1753,9 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
           )}
         </section>
 
+        {careApi && <CareDays api={careApi} cards={care.cards} asking={care.asking} t={t} language={language} onHospitals={() => navigateToView('hospitals')} />}
+        <CareCard api={careApi} prompt={care.prompt} nowMs={care.at} t={t} language={language} onBookVet={() => navigateToView('telemedicine')} />
+
         <h2 className="pm-home-section-title" id="home-tools-heading">{t('homeToolsTitle')}</h2>
         <ToolGrid label={t('homeToolsTitle')} tiles={homeTools} />
 
@@ -2019,6 +2030,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
                     </div>
                   </details>
                   <LiveLocationChoice />
+                  <FollowupSwitch t={t} />
                   {(isDevGuest || !isGuestPreview) && <ResearchChoice on={Boolean(profile?.research_consent)} isDevGuest={isDevGuest} onChanged={(on) => updateAuthenticatedProfile({ research_consent: on })} />}
                   <details className="settings-fold">
                     <summary className="settings-row"><Icon name="book" size={18} /><span>{t('pmTextSize')}</span><small>{fontSize}px</small><Icon name="chevron" size={16} /></summary>

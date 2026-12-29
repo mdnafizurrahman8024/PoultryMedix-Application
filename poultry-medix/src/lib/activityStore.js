@@ -139,7 +139,7 @@ export function activityFromClinicalLog(record) {
         title: record.primaryDisease || 'Disease Check',
         detail: [record.confidencePercent, record.shedName].filter(Boolean).join(' · '),
         status: 'saved',
-        data: { ...base.data, ...(record.primaryDiseaseBn ? { titleBn: record.primaryDiseaseBn } : {}) },
+        data: { ...base.data, ...(record.primaryDiseaseBn ? { titleBn: record.primaryDiseaseBn } : {}), ...(record.diseaseSlug ? { slug: record.diseaseSlug } : {}), ...(record.checkId ? { checkId: record.checkId } : {}) },
       }
     case 'prescription': {
       const meds = (Array.isArray(record.medications) ? record.medications : [])

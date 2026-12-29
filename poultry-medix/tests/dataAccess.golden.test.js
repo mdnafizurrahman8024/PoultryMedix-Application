@@ -7,7 +7,7 @@ import { buildCitationFile, citationIsFinal, citationText, parseDistricts, valid
 
 const read = (relative) => fs.readFileSync(new URL(relative, import.meta.url), 'utf8')
 const config = JSON.parse(read('../src/data/dataCitation.json'))
-const good = { organization: '  Bangladesh Agricultural University ', purpose: 'research', purposeDetails: 'MSc thesis on Newcastle disease clusters in Mymensingh division', periodDays: 90, districts: 'Gazipur, gazipur ,Bogura\nময়মনসিংহ', citationAcknowledged: true }
+const good = { organization: '  Bangladesh Agricultural University ', purpose: 'research', purposeDetails: 'MSc thesis on Newcastle disease clusters in Mymensingh division', periodDays: 90, ethicsApproval: ' AWEC/BAU/2026/12 ', districts: 'Gazipur, gazipur ,Bogura\nময়মনসিংহ', citationAcknowledged: true }
 
 test('form: valid request becomes a clean row (no role or status from the client)', () => {
   const { errors, value } = validateDataRequest(good)
@@ -15,6 +15,7 @@ test('form: valid request becomes a clean row (no role or status from the client
   assert.equal(value.organization, 'Bangladesh Agricultural University')
   assert.deepEqual(value.districts, ['Gazipur', 'Bogura', 'ময়মনসিংহ'])
   assert.equal(value.period_days, 90)
+  assert.equal(value.ethics_approval, 'AWEC/BAU/2026/12')
   assert.ok(!('requester_role' in value) && !('status' in value) && !('user_id' in value))
 })
 
@@ -25,6 +26,7 @@ test('form: every rule has its own error code', () => {
     purpose: 'dataReqErrPurpose',
     purposeDetails: 'dataReqErrDetails',
     periodDays: 'dataReqErrPeriod',
+    ethicsApproval: 'dataReqErrEthics',
     citationAcknowledged: 'dataReqErrCitation',
   })
   assert.equal(validateDataRequest({ ...good, citationAcknowledged: 'yes' }).errors.citationAcknowledged, 'dataReqErrCitation')

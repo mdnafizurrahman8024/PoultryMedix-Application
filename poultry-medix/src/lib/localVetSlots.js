@@ -31,6 +31,7 @@ import {
   RING_TTL_MS,
   effectiveCallState,
 } from './consultCall.js'
+import { RATE_CHANGE_DAYS, RATE_NEW_DAYS, careDay, needsHelp } from './careFollowup.js'
 import { consultFee } from './consultFees.js'
 import { MAX_MOVES, MESSAGE_MAX, workingDaysFrom } from './consultMessages.js'
 import { REAL_VETS } from './vetDirectory.js'
@@ -236,7 +237,15 @@ export function createLocalVetSlotsStore({
     return state.bookings.find((b) => b.ref === ref && (asVet ? b.vetId === DEV_GUEST_VET_ID : b.userId === USER_ID)) || null
   }
 
-  const chatOpen = (b) => ['confirmed', 'completed'].includes(b.status) && Date.parse(b.startsAt) > now() - 3 * 86_400_000
+  /** When the consultation ended, or 0 when it never took place (consult_took_place, consult_ended_at). */
+  const endedAt = (b) => (['confirmed', 'completed'].includes(b.status) && !b.followupOf && (b.callAnsweredAt || b.rxSentAt) && b.callState !== 'in_call'
+    ? Math.max(...[b.callAnsweredAt, b.callEndedAt, b.rxSentAt].filter(Boolean).map(Date.parse)) : 0)
+
+  /** consult_care_open: until the end of day 3, and three days after an answer that asks for help. */
+  const careOpen = (b) => Boolean(endedAt(b)) && (careDay(endedAt(b), now()) <= 3
+    || Object.values(b.followups || {}).some((f) => needsHelp(f) && Date.parse(f.at) > now() - 3 * 86_400_000))
+  const chatOpen = (b) => !b.followupOf && ['confirmed', 'completed'].includes(b.status) && (Date.parse(b.startsAt) > now() - 3 * 86_400_000 || careOpen(b))
+  const freeCallOver = (b) => b.followupOf && Date.parse(b.startsAt) <= now() - 2 * 3_600_000
 
   function say(b, fromVet, kind, body) {
     const list = b.messages || []
@@ -405,6 +414,84 @@ export function createLocalVetSlotsStore({
       }).filter((r) => r.count > 0)
     },
 
+    /** my_care_followups */
+    myCareFollowups() {
+      return load().bookings.filter((b) => b.userId === USER_ID && endedAt(b) > now() - RATE_NEW_DAYS * 86_400_000).sort((a, b) => endedAt(b) - endedAt(a)).map((b) => {
+        const doctor = vetNames(b.vetId)
+        return { ref: b.ref, vet_id: b.vetId, name: doctor.name, name_bn: doctor.nameBn, ended_at: new Date(endedAt(b)).toISOString(), rating: b.rating || null, answers: b.followups || {} }
+      })
+    },
+
+    /** rate_consult */
+    rateConsult(ref, p) {
+      const state = load()
+      const b = state.bookings.find((x) => x.ref === ref && x.userId === USER_ID)
+      if (!b) return { ok: false, code: 'not_found' }
+      if (!endedAt(b)) return { ok: false, code: 'not_yet' }
+      if (now() > (b.rating ? Date.parse(b.rating.at) + RATE_CHANGE_DAYS * 86_400_000 : endedAt(b) + RATE_NEW_DAYS * 86_400_000)) return { ok: false, code: 'too_late' }
+      if (![1, 2, 3, 4, 5].includes(p.stars)) return { ok: false, code: 'invalid' }
+      b.rating = { ...p, at: b.rating?.at || new Date(now()).toISOString(), hidden: false }
+      write(state)
+      return { ok: true }
+    },
+
+    /** save_care_followup (an answer to a disease check stays in this browser) */
+    saveCareFollowup(p) {
+      if (p.source === 'diagnosis') return { ok: true, help: needsHelp(p) }
+      const state = load()
+      const b = state.bookings.find((x) => x.ref === p.ref && x.userId === USER_ID)
+      if (!b) return { ok: false, code: 'not_found' }
+      if (!endedAt(b) || careDay(endedAt(b), now()) < p.day) return { ok: false, code: 'not_yet' }
+      const line = `${p.day}:${p.state}:${p.deaths || ''}`
+      b.followups = { ...b.followups, [p.day]: { state: p.state, deaths: p.deaths, dead: p.dead ?? null, feed: p.feed ?? null, at: new Date(now()).toISOString() } }
+      if (needsHelp(p) && !(b.messages || []).some((m) => m.kind === 'followup' && m.body === line)) say(b, false, 'followup', line)
+      write(state)
+      return { ok: true, help: needsHelp(p) }
+    },
+
+    /** my_care_patients */
+    myCarePatients() {
+      const state = load()
+      return state.bookings.filter((b) => b.vetId === DEV_GUEST_VET_ID && careOpen(b)).map((b) => {
+        const answers = b.followups || {}
+        const help = Math.max(0, ...Object.values(answers).filter(needsHelp).map((f) => Date.parse(f.at)))
+        const replies = help ? [...(b.messages || []).filter((m) => m.from_vet && m.kind === 'text').map((m) => m.created_at), ...state.bookings.filter((c) => c.followupOf === b.ref).map((c) => c.createdAt)].filter((at) => Date.parse(at) > help) : []
+        const last = answers[Math.max(...Object.keys(answers).map(Number))]
+        const waits = help > 0 && !replies.length && needsHelp(last)
+        return { waits, rank: { worse: 0, same: 1, better: 3, recovered: 4 }[last?.state] ?? 2, end: endedAt(b), row: { ref: b.ref, name: b.intake?.caller_name, species: b.intake?.species, birds: b.intake?.flock_size, day: careDay(endedAt(b), now()), answers, help_at: help ? new Date(help).toISOString() : null, replied_at: replies[0] || null, unread: (b.messages || []).filter((m) => !m.from_vet && !m.read_at).length } }
+      }).sort((a, b) => b.waits - a.waits || a.rank - b.rank || b.end - a.end).map((x) => x.row)
+    },
+
+    /** vet_followup_call */
+    vetFollowupCall(ref, callType = 'video') {
+      const state = load()
+      let b = findBooking(state, ref)
+      if (b?.followupOf) b = findBooking(state, b.followupOf)
+      if (!b || b.vetId !== DEV_GUEST_VET_ID) return { ok: false, code: 'not_found' }
+      if (!careOpen(b)) return { ok: false, code: 'too_late' }
+      if (!vetCallTarget(state, b.ref).code) return this.vetCallUser(b.ref, callType)
+      const free = state.bookings.find((c) => c.followupOf === b.ref && !vetCallTarget(state, c.ref).code)
+      if (free) return this.vetCallUser(free.ref, callType)
+      const at = new Date(now()).toISOString()
+      const call = { ref: randomRef(), followupOf: b.ref, slotId: null, vetId: b.vetId, startsAt: at, durationMins: 15, userId: b.userId, status: 'confirmed', heldUntil: null, createdAt: at, intake: { ...b.intake, attachment_count: 0 } }
+      state.bookings.push(call)
+      write(state)
+      return this.vetCallUser(call.ref, callType)
+    },
+
+    /** list_vet_ratings: the same rule, nothing but the number below five */
+    listVetRatings() {
+      const byVet = {}
+      for (const b of load().bookings) if (b.rating) (byVet[b.vetId] ||= []).push(b.rating)
+      return Object.entries(byVet).map(([id, list]) => {
+        const share = (key, yes) => {
+          const all = list.filter((r) => r[key] !== null && r[key] !== undefined)
+          return all.length >= 5 ? Math.round((100 * all.filter((r) => r[key] === yes).length) / all.length) : null
+        }
+        return { id, count: list.length, stars: list.length >= 5 ? Math.round((10 * list.reduce((n, r) => n + r.stars, 0)) / list.length) / 10 : null, on_time: share('on_time', 'yes'), listened: share('listened', true), clear: share('clear', true), again: share('again', true) }
+      })
+    },
+
     /** move_my_booking */
     moveMyBooking(ref, slotId) {
       const state = load()
@@ -452,7 +539,7 @@ export function createLocalVetSlotsStore({
       const state = load()
       const nowMs = now()
       return state.bookings
-        .filter((b) => b.userId === USER_ID)
+        .filter((b) => b.userId === USER_ID && !freeCallOver(b))
         .sort((a, b) => b.startsAt.localeCompare(a.startsAt))
         .slice(0, 50)
         .map((b) => ({
@@ -466,6 +553,7 @@ export function createLocalVetSlotsStore({
           call_state: effectiveCallState(b.callState || 'none', b.ringExpiresAt, nowMs),
           call_type: b.callType || null,
           rx_sent_at: b.rxSentAt || null,
+          followup_of: b.followupOf || null,
         }))
     },
 
@@ -696,7 +784,7 @@ export function createLocalVetSlotsStore({
       const lo = dhakaLocalToMs(start, '00:00')
       const hi = dhakaLocalToMs(addDaysToDateStr(start, n), '00:00')
       return state.bookings
-        .filter((b) => b.vetId === DEV_GUEST_VET_ID && ['confirmed', 'completed'].includes(b.status)
+        .filter((b) => b.vetId === DEV_GUEST_VET_ID && ['confirmed', 'completed'].includes(b.status) && !freeCallOver(b)
           && Date.parse(b.startsAt) >= lo && Date.parse(b.startsAt) < hi)
         .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
         .map((b) => {
@@ -724,6 +812,7 @@ export function createLocalVetSlotsStore({
             longitude: i.longitude ?? null,
             concern: i.concern ?? null,
             attachment_count: i.attachment_count ?? 0,
+            followup_of: b.followupOf || null,
           }
         })
     },
@@ -737,7 +826,7 @@ export function createLocalVetSlotsStore({
       const nowMs = now()
       const rows = []
       for (const b of state.bookings) {
-        if (!['confirmed', 'completed'].includes(b.status)) continue
+        if (b.followupOf || !['confirmed', 'completed'].includes(b.status)) continue
         const st = Date.parse(b.startsAt)
         if (!(st > nowMs - 86_400_000 && st < nowMs + 14 * 86_400_000)) continue
         const mine = asVet ? b.vetId === DEV_GUEST_VET_ID : b.userId === USER_ID
@@ -988,6 +1077,7 @@ export function createLocalVetSlotsStore({
       doctor_name: doctor.name,
       doctor_name_bn: doctor.nameBn,
       caller_name: b.intake?.caller_name || '',
+      followup_of: b.followupOf || null,
     }
   }
 }

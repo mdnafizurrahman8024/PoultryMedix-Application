@@ -52,7 +52,7 @@ test('local-test routes refuse anyone who is not a local Dev Guest while the byp
     assert.ok((await invalid.json()).fieldErrors.citationAcknowledged)
     const ok = await post('data-requests/create', {
       appRole: 'INTERN_VET',
-      form: { organization: 'ULO Savar', purpose: 'reporting', purposeDetails: 'Monthly upazila disease report', periodDays: 30, districts: 'Dhaka', citationAcknowledged: true },
+      form: { organization: 'ULO Savar', purpose: 'reporting', purposeDetails: 'Monthly upazila disease report', periodDays: 30, ethicsApproval: 'Not needed: monthly report', districts: 'Dhaka', citationAcknowledged: true },
     })
     assert.equal(ok.status, 200)
     const [, row] = calls.at(-1)

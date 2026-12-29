@@ -1,3 +1,4 @@
+import { carePromptText, followupLineText } from './careFollowup.js'
 import { getClinicalLogs } from './clinicalLogsStore.js'
 import { evaluateConsultationScheduleWindow, getActiveRoomCalls } from './telehealthNotifier.js'
 import { getConsolidatedVaccineAlarms } from './vaccineManager.js'
@@ -110,6 +111,7 @@ export function buildAppNotifications({
   contributionUpdates = null,
   consultReminders = null,
   consultMessages = null,
+  carePrompt = null,
   internCases = null,
   internDrafts = null,
   trainings = [],
@@ -300,10 +302,24 @@ export function buildAppNotifications({
       severity: 'action',
       priority: 0,
       title: t('cmFrom', { name: (isBn ? m.nameBn : m.name) || '—' }),
-      body: m.kind === 'moved' ? t('cmMoved', { slot: isBn ? toBnDigits(formatDhakaSlot(m.body)) : formatDhakaSlot(m.body) }) : m.kind === 'cancelled' ? t('cmCancelled') : m.body,
+      body: m.kind === 'moved' ? t('cmMoved', { slot: isBn ? toBnDigits(formatDhakaSlot(m.body)) : formatDhakaSlot(m.body) }) : m.kind === 'cancelled' ? t('cmCancelled') : m.kind === 'followup' ? followupLineText(m.body, t, isBn ? toBnDigits : String) : m.body,
       meta: t('cmUnread', { count: isBn ? toBnDigits(m.count) : m.count }),
       targetView: 'telemedicine',
       callRoomRef: m.bookingRef,
+    })
+  }
+
+  // 0e. The one question that is open now: rate the vet, or how the birds are. Answered on Home.
+  if (carePrompt) {
+    pushItem({
+      id: `care-${carePrompt.key}`,
+      category: 'telemedicine',
+      severity: 'info',
+      priority: 1,
+      ...carePromptText(carePrompt, { t, isBn, digits: isBn ? toBnDigits : String, nowMs }),
+      meta: '',
+      targetView: 'home',
+      careKey: carePrompt.key,
     })
   }
 
