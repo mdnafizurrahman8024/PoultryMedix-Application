@@ -14,6 +14,10 @@ export const CALL_WINDOW_AFTER_END_MS = 45 * 60_000
 export const RING_TTL_MS = 60_000
 export const CALL_POLL_MS = 15_000
 export const REMINDER_POLL_MS = 60_000
+/** How often an open app asks the server: near a call, with a booking, without one. */
+export const POLL_BY_PACE = Object.freeze({ near: CALL_POLL_MS, live: REMINDER_POLL_MS, idle: 300_000 })
+/** The three days of care after a consultation, and the evening of the last one. */
+const AFTER_CALL_MS = 4 * 86_400_000
 export const REMINDER_MINUTES = Object.freeze([15, 5])
 /** Slot length assumed when a reminder row carries none (the longest slot doctors can open). */
 export const DEFAULT_SLOT_MINUTES = 30
@@ -126,6 +130,26 @@ export function callWindowStatus({ startsAt, durationMins = 0, now = Date.now() 
   if (nowMs < opensAt) return 'too_early'
   if (nowMs > closesAt) return 'too_late'
   return 'open'
+}
+
+/**
+ * Whether this person can be called or written to at all: 'near' (within the call window), 'live' (a
+ * booking ahead, on hold or in its days of care) or 'idle'. Idle apps ask rarely and hold no live
+ * connection, so the server's connections are left to the people who have a booking.
+ */
+export function callPace(bookings, now = Date.now()) {
+  let pace = 'idle'
+  for (const b of Array.isArray(bookings) ? bookings : []) {
+    const start = toMs(b?.startsAt)
+    if (!Number.isFinite(start)) continue
+    if (b.status === 'held') {
+      if (!b.heldUntil || toMs(b.heldUntil) > now) pace = 'live'
+    } else if (b.status === 'confirmed' || b.status === 'completed') {
+      if (b.status === 'confirmed' && callWindowStatus({ startsAt: b.startsAt, durationMins: b.durationMins, now }) === 'open') return 'near'
+      if (start > now - AFTER_CALL_MS) pace = 'live'
+    }
+  }
+  return pace
 }
 
 /** 'ringing' whose 60 seconds are over reads as 'missed' (same rule as the server). */

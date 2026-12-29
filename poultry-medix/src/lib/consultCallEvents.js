@@ -9,6 +9,8 @@ import { normalizeBookingRef, reminderKey } from './consultCall.js'
 export const OPEN_CALL_ROOM_EVENT = 'poultrymedix:open-call-room'
 export const RX_FOR_BOOKING_EVENT = 'poultrymedix:rx-for-booking'
 export const CONSULT_RX_SENT_EVENT = 'poultrymedix:consult-rx-sent'
+/** A booking was made, moved or cancelled on this device. */
+export const MY_BOOKINGS_CHANGED_EVENT = 'poultrymedix:my-bookings-changed'
 export const CONSULT_REMINDERS_EVENT = 'poultrymedix:consult-reminders'
 export const RX_FOR_BOOKING_KEY = 'poultrymedix_rx_for_booking_v1'
 export const CONSULT_MESSAGES_KEY = 'poultrymedix_consult_messages_v1'
@@ -30,6 +32,8 @@ function dispatch(name, detail) {
   if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function') return
   window.dispatchEvent(new CustomEvent(name, { detail }))
 }
+
+export const myBookingsChanged = () => dispatch(MY_BOOKINGS_CHANGED_EVENT)
 
 /** Opens the call room of a booking (the app-wide call center listens). */
 export function openCallRoom(ref, { join = false } = {}) {

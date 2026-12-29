@@ -4,6 +4,7 @@
  * The Dev Guest gets the local simulation (localVetSlots.js) and makes no Supabase call at all.
  */
 
+import { myBookingsChanged } from './consultCallEvents.js'
 import {
   extractRpcErrorCode,
   normalizeBookResult,
@@ -69,6 +70,7 @@ export function createConsultSlotsApi({ client = null, isDevGuest = false, local
         ? runLocal(() => local.bookVetSlot(slotId, intakePayload), BOOKING_ERROR_CODES)
         : await rpc('book_vet_slot', { p_slot: slotId, p_intake: intakePayload }, BOOKING_ERROR_CODES)
       if (!res.ok) return { ...normalizeBookResult(null), code: res.code }
+      myBookingsChanged()
       return normalizeBookResult(res.data)
     },
 
@@ -87,6 +89,7 @@ export function createConsultSlotsApi({ client = null, isDevGuest = false, local
         ? runLocal(() => local.moveMyBooking(ref, slotId), BOOKING_ERROR_CODES)
         : await rpc('move_my_booking', { p_ref: ref, p_slot: slotId }, BOOKING_ERROR_CODES)
       const ok = res.ok && res.data?.ok === true
+      if (ok) myBookingsChanged()
       return { ok, code: ok ? 'moved' : res.code || String(res.data?.code || 'network') }
     },
 

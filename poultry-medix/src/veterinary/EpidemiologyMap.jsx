@@ -33,6 +33,7 @@ import { RankedBars, SegmentedBar, ViewSwitch } from '../components/AnalysisView
 import { useAnalysisView } from '../components/useAnalysisView.js'
 import DivisionBrowser from './DivisionBrowser.jsx'
 import DataAccessRequest from './DataAccessRequest.jsx'
+import AppNumbersPanel from './AppNumbersPanel.jsx'
 import MedicineUsePanel from './MedicineUsePanel.jsx'
 import {
   REPORTER_ROLES,
@@ -840,6 +841,7 @@ export default function EpidemiologyMap() {
         </FoldSection>
       )}
       <AntibioticHierarchy source={source} district={selectedDistrict} />
+      <AppNumbersPanel t={t} language={language} />
       <MedicineUsePanel t={t} language={language} />
 
       {/* Nationwide Top Circulating Diseases & Multi-Source Live Surveillance Feed */}

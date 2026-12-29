@@ -9,8 +9,8 @@ import { useConsultCallApi } from './useConsultCallApi.js'
 import { doctorForCall, messageText, showSystemNotification, slotLabel } from './callRoomHelpers.js'
 import {
   CALL_POLL_MS,
-  REMINDER_POLL_MS,
-  callWindowStatus,
+  POLL_BY_PACE,
+  callPace,
   dueReminders,
   remindersForNotifications,
   ringSecondsLeft,
@@ -18,6 +18,7 @@ import {
 } from '../lib/consultCall.js'
 import {
   CONSULT_RX_SENT_EVENT,
+  MY_BOOKINGS_CHANGED_EVENT,
   OPEN_CALL_ROOM_EVENT,
   RX_FOR_BOOKING_EVENT,
   addFiredReminderKeys,
@@ -56,6 +57,10 @@ export default function CallCenter() {
     isGuestPreview,
   })
   const canBeCalled = role !== 'REGISTERED_VET'
+  // Doctors and interns always listen; everybody else only while a booking can bring a call or a message.
+  const [pace, setPace] = useState('idle')
+  const listens = isDevGuest || !canBeCalled || role === 'INTERN_VET' || pace !== 'idle'
+  const every = listens ? POLL_BY_PACE.live : POLL_BY_PACE.idle
   const scope = isDevGuest ? 'dev-guest' : userId
 
   const [incoming, setIncoming] = useState(null)
@@ -66,7 +71,7 @@ export default function CallCenter() {
   const [nowMs, setNowMs] = useState(() => Date.now())
   const incomingRef = useRef(null)
   const declinedRef = useRef(new Set())
-  const bookingsRef = useRef([])
+  const bookingsRef = useRef(null) // null until the server answered once: ask again in a minute
   const roomRef = useRef('')
   const toldRef = useRef('')
 
@@ -80,6 +85,7 @@ export default function CallCenter() {
     const res = await slotsApi.listMyBookings()
     if (!res.ok) return
     bookingsRef.current = res.rows
+    setPace(callPace(res.rows))
     const ringing = res.rows.find((b) => b.callState === 'ringing' && b.status === 'confirmed')
     const current = incomingRef.current
     if (!ringing) {
@@ -99,19 +105,16 @@ export default function CallCenter() {
     setIncoming(view)
   }, [callApi, slotsApi, canBeCalled])
 
-  // Ring listener: realtime / local signal, poll (15 s near a slot, else 60 s), focus, tab return.
+  // Ring listener: realtime / local signal, poll (15 s near a slot, 60 s with a booking, else 5 minutes), focus, tab return.
   useEffect(() => {
     if (!enabled || !callApi || !canBeCalled) return undefined
     const run = () => { checkRinging().catch(() => {}) }
     run()
-    const unsubscribe = callApi.subscribe(() => run())
-    let last = 0
+    const unsubscribe = listens ? callApi.subscribe(() => run()) : () => {}
+    let last = Date.now()
     // Keeps listening in a background tab too (a hidden tab's timers may be slowed by the browser).
     const timer = window.setInterval(() => {
-      const near = bookingsRef.current.some((b) => b.status === 'confirmed'
-        && callWindowStatus({ startsAt: b.startsAt, durationMins: b.durationMins }) === 'open')
-      const every = near ? CALL_POLL_MS : REMINDER_POLL_MS
-      if (Date.now() - last >= every - 500) {
+      if (Date.now() - last >= POLL_BY_PACE[bookingsRef.current ? callPace(bookingsRef.current) : 'live'] - 500) {
         last = Date.now()
         run()
       }
@@ -120,14 +123,16 @@ export default function CallCenter() {
       if (document.visibilityState === 'visible') run()
     }
     window.addEventListener('focus', run)
+    window.addEventListener(MY_BOOKINGS_CHANGED_EVENT, run)
     document.addEventListener('visibilitychange', onVisible)
     return () => {
       unsubscribe()
       window.clearInterval(timer)
       window.removeEventListener('focus', run)
+      window.removeEventListener(MY_BOOKINGS_CHANGED_EVENT, run)
       document.removeEventListener('visibilitychange', onVisible)
     }
-  }, [enabled, callApi, canBeCalled, checkRinging])
+  }, [enabled, callApi, canBeCalled, checkRinging, listens])
 
   // While ringing: 1 s tick (seconds left, expiry → missed), ring + vibrate, background notification.
   useEffect(() => {
@@ -180,7 +185,7 @@ export default function CallCenter() {
     }
   }, [])
 
-  // Reminders 15 and 5 minutes before (both roles): on start, every 60 s, on focus and after a change.
+  // Reminders 15 and 5 minutes before (both roles): on start, every 60 s with a booking, on focus and after a change.
   const checkReminders = useCallback(async () => {
     if (!callApi) return
     const res = await callApi.listReminders()
@@ -208,15 +213,15 @@ export default function CallCenter() {
     if (!enabled || !callApi) return undefined
     const run = () => { checkReminders().catch(() => {}) }
     run()
-    const unsubscribe = callApi.subscribe(() => run())
-    const timer = window.setInterval(run, REMINDER_POLL_MS)
+    const unsubscribe = listens ? callApi.subscribe(() => run()) : () => {}
+    const timer = window.setInterval(run, every)
     window.addEventListener('focus', run)
     return () => {
       unsubscribe()
       window.clearInterval(timer)
       window.removeEventListener('focus', run)
     }
-  }, [enabled, callApi, checkReminders])
+  }, [enabled, callApi, checkReminders, listens, every])
 
   useEffect(() => { roomRef.current = room && !minimized ? room.ref : '' }, [room, minimized])
 
@@ -240,8 +245,8 @@ export default function CallCenter() {
     }
     const quietly = () => { run().catch(() => {}) }
     quietly()
-    const stop = callApi.subscribeMessages(quietly)
-    const timer = window.setInterval(quietly, REMINDER_POLL_MS)
+    const stop = listens ? callApi.subscribeMessages(quietly) : () => {}
+    const timer = window.setInterval(quietly, every)
     window.addEventListener('focus', quietly)
     return () => {
       active = false
@@ -249,7 +254,7 @@ export default function CallCenter() {
       window.clearInterval(timer)
       window.removeEventListener('focus', quietly)
     }
-  }, [enabled, callApi, scope, t, language, room])
+  }, [enabled, callApi, scope, t, language, room, listens, every])
 
   // Intern Doctor: the cases the supervising doctor gave them, for Notifications and the Home card.
   const isIntern = role === 'INTERN_VET'
@@ -264,7 +269,7 @@ export default function CallCenter() {
     }
     run()
     const unsubscribe = callApi.subscribe(run)
-    const timer = window.setInterval(run, REMINDER_POLL_MS)
+    const timer = window.setInterval(run, POLL_BY_PACE.live)
     window.addEventListener('focus', run)
     window.addEventListener(POULTRYMEDIX_SUPERVISED_RX_UPDATED_EVENT, run)
     return () => {

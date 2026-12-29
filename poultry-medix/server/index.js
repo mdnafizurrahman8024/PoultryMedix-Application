@@ -12,6 +12,7 @@ import { createModelChain } from './geminiChain.js'
 import fs from 'node:fs'
 import { createLocalTestBypass, registerLocalTestRoutes } from './localTestBypass.js'
 import { registerMfsBodyLimits, registerMfsRoutes } from './mfsRoutes.js'
+import { createLoadGuard } from './loadGuard.js'
 import { createTesterAccess, TESTER_DAILY_LIMIT } from './testerAccess.js'
 
 const serverDirectory = path.dirname(fileURLToPath(import.meta.url))
@@ -79,6 +80,7 @@ registerMfsBodyLimits(app)
 // read a large body into memory (the token itself is checked later, per route).
 const parseLargeJson = express.json({ limit: '22mb', strict: true })
 const parseSmallJson = express.json({ limit: '256kb', strict: true })
+app.use(createLoadGuard())
 app.use((request, response, next) => (isDevelopment || request.get('authorization') || testerAccess.allows(request) ? parseLargeJson : parseSmallJson)(request, response, next))
 registerPaymentRoutes(app)
 

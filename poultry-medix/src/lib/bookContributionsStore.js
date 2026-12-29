@@ -137,16 +137,19 @@ function readLocalCache() {
 
 function writeLocalCache(records) {
   const list = Array.isArray(records) ? records.slice(0, 60) : []
+  // Reading the server list again is no news: telling the pages would make them read it again, without end.
+  const text = JSON.stringify(list)
+  const changed = text !== JSON.stringify(readLocalCache())
   memoryContributions = list
   const storage = getStorage()
-  if (storage) {
+  if (storage && changed) {
     try {
-      storage.setItem(BOOK_CONTRIBUTIONS_STORAGE_KEY, JSON.stringify(list))
+      storage.setItem(BOOK_CONTRIBUTIONS_STORAGE_KEY, text)
     } catch {
       // Ignore storage quota errors
     }
   }
-  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+  if (changed && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
     window.dispatchEvent(new CustomEvent(BOOK_CONTRIBUTIONS_UPDATED_EVENT, { detail: list }))
   }
   return list
