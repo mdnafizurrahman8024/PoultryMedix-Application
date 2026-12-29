@@ -581,7 +581,7 @@ function AuthApp() {
     clearPendingOAuthRole()
     setAuthFlowView('credentials')
     setWelcomeGateOpen(true)
-    await supabase.auth.signOut().catch(() => null)
+    await supabase.auth.signOut({ scope: 'local' }).catch(() => null) // this browser only, not the person's phone
     clearAuthSession()
   }
 

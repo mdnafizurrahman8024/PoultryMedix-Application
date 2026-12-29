@@ -16,8 +16,8 @@ the web repo (`poultry-medix/docs/CALLS_AND_REMINDERS.md`) and the Android repo
 - Either side ends the call with `end_consult_call`.
 - A prescription the doctor sends with `booking_id = booking_ref` ends the call, stamps
   `rx_sent_at`, marks the booking completed and counts the doctor's completed case once.
-- The Jitsi room name comes from the server (`PoultryMedix-<20 hex>`) and is used as-is on both
-  apps, so web and Android meet in the same room.
+- The room name comes from the server (`PoultryMedix-<20 hex>`) and is used as-is on both
+  apps, so web and Android meet in the same room (see "The call itself").
 - Reminders 15 and 5 minutes before every paid slot, for the user and for the doctor
   (`list_my_consult_reminders`, `mark_consult_reminder_fired`). Each one is shown once per person;
   if both are already past when the app first sees them, only the 5-minute one is shown and both
@@ -38,13 +38,34 @@ the web repo (`poultry-medix/docs/CALLS_AND_REMINDERS.md`) and the Android repo
 - Access ends when the doctor takes the case back, the intern changes supervisor, or 30 days after
   the slot. Until the migration is on the server both apps hide the option (`server_not_ready`).
 
+## The call itself (2026-12-29)
+
+Our own call on both apps, not Jitsi: WebRTC, sound and picture go directly between the devices. Web:
+`src/lib/peerCall.js` + `src/veterinary/PeerCallStage.jsx`. Android: `lib/features/care/peer_call.dart` +
+`peer_call_screen.dart` (`flutter_webrtc`). The two engines are twins: change both together.
+
+- The devices find each other through a Supabase Realtime **broadcast** channel `call-<secret room name>`. The room
+  name comes only from the server and only to the people of the booking; nothing about the call is stored.
+- Messages (`{v:1, type, from, to}`): `hello`, `hi`, `offer`, `answer`, `ice`, `restart`, `state` (microphone and
+  camera), `backup`, `moved`, `bye`. The smaller id offers. At most three people: user, vet, the vet's intern.
+- Mute, camera and switching camera change only the track, so the call never has to be made again. When the
+  line drops for 3 seconds it is joined again by itself, and again every 6 seconds until it works.
+- Phones on some mobile networks cannot reach each other directly. Then the relay is used: Edge Function `turn`
+  (`supabase/functions/turn`) gives two-hour keys for Cloudflare's relay, only to a person of a booking whose
+  call is open. Secrets: `TURN_KEY_ID`, `TURN_KEY_API_TOKEN`. Without the function or the secrets only the free
+  STUN addresses are used, and some calls will not join.
+- Not joined after 25 seconds: a button opens the same room on `meet.jit.si` for everyone (the backup).
+- Android: while a call is on, the notice "Call with ..." runs as a foreground service (microphone, camera), so the
+  call goes on when another app is opened. "Back" makes the call small.
+- Dev Guest: two tabs of one browser can call each other; no Supabase call is made.
+
 ## What works now
 
 | Situation | Web | Android |
 | --- | --- | --- |
 | App open, in front | Full-screen ringing screen (Answer / Decline), Web Audio ring + `navigator.vibrate`, stops at `ring_expires_at` → "Missed call" note. Reminders as an in-app toast. | Full-screen ringing screen, looping ring sound + vibration pulses. Reminders as an in-app banner. |
 | App open, in the background | Tab still rings (if the browser lets audio play) and shows a system notification "Dr. X is calling" when notification permission was granted. Reminders as system notifications when permitted. | High-priority local notification "Dr. X is calling" that opens the ringing screen. Reminders are scheduled local notifications (inexact, allowed while idle). |
-| App closed / killed | **No ringing.** Missed rings show in the call room the next time the app opens. Reminders appear in Notifications when the app next opens. | Rings through Firebase once it is set up (below); until then **no ringing**. Scheduled 15 / 5-minute reminders fire either way. |
+| App closed / killed | **No ringing.** Missed rings show in the call room the next time the app opens. Reminders appear in Notifications when the app next opens. | Rings through Firebase (below), tested on a real phone 2026-12-29: closed app, screen off, about 3 seconds. Scheduled 15 / 5-minute reminders fire either way. |
 
 How the apps notice a change while open:
 
@@ -105,8 +126,8 @@ ring like a phone: the web app rings only in an open tab. iPhone would need Appl
 ## Reminders one at a time, and the phone's own ringtone (2026-12-28)
 
 - Android: each reminder is set with `exactAllowWhileIdle` when "Alarms & reminders" is allowed (asked together with the notification permission); without it Android may gather both and bring them together. The 15-minute one leaves the tray after 10 minutes. Lists show only the latest reminder of a booking.
-- An incoming call plays the ringtone chosen on the phone (`MainActivity.kt`, channel `poultrymedix/ringtone`), follows silent and vibrate mode, and stops after 65 seconds. In the background the notification channel `consult_calls_ring` rings with the same ringtone, full screen.
-- An app that Android has closed rings through Firebase Cloud Messaging once it is set up, see above.
+- An incoming call plays the ringtone chosen on the phone (`packages/phone_ring`), follows silent and vibrate mode, and stops after 65 seconds. In the background it rings too, see the last section.
+- An app that Android has closed rings through Firebase Cloud Messaging, see above.
 
 ## Messages, another time, money back (2026-12-28)
 
@@ -115,3 +136,20 @@ payment is sent until three days after the consultation; nobody else can read it
 booking to another free time of the same vet (three times at most, the payment stays), or cancel it: money
 that was paid is then due back within seven working days (Friday and Saturday do not count). The owner gets an
 email and the row waits in the admin panel under "Refunds" until a TrxID is entered.
+
+## The sound of a call and of a reminder on Android (2026-12-29)
+
+Samsung plays every notification sound at the notification volume, whatever the channel asks for (tried on an
+A53). On a phone where that volume is 0 a call was silent although the ring volume was full. So the app rings
+itself: `packages/phone_ring` in the phone repository.
+
+- A call: the notification (channel `consult_calls_own_ring`) is silent; `RingService` keeps the app awake and
+  plays the phone's own ringtone at the **ring volume**, with vibration, for 60 seconds at most. Silent and vibrate
+  mode are respected. If Android does not allow the service, the older channel `consult_calls_ring` rings instead.
+- `CallPushReceiver` starts that ringing by itself the moment the push arrives (0.1 s on the A53). The app's own code
+  needs about a second to start, and a phone short of memory closed the app within that second, so nothing rang.
+- The call screen is seen over the lock screen and the screen saver, can be answered there, and stays there until the
+  call ends (`PhoneRing.inCall`); then the phone is locked as before.
+- A reminder: makes the phone's notification sound. Where the notification volume is 0 but the ring volume is not,
+  `ChimeReceiver` plays the phone's alarm tone for 6 seconds. After a restart of the phone this extra sound is back
+  when the app is opened again; the reminder itself comes either way.

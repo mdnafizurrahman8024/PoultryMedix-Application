@@ -356,6 +356,185 @@
   margin-top: 12px;
 }
 
+/* Our own call: the other people large, me small in the corner, round buttons under it. */
+.pmx-peer {
+  overflow: hidden;
+  border-radius: 16px;
+  background: #06251c;
+  color: #ffffff;
+}
+
+.pmx-peer-view {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  height: clamp(260px, 52vh, 460px);
+}
+
+.pmx-peer-view.is-2 {
+  grid-template-columns: 1fr 1fr;
+}
+
+.pmx-peer-tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  overflow: hidden;
+  background: #0b3a2c;
+}
+
+.pmx-peer-tile video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.pmx-peer-tile video.is-off {
+  opacity: 0;
+}
+
+.pmx-peer-face {
+  display: grid;
+  place-items: center;
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  background: #14573f;
+}
+
+.pmx-peer-name,
+.pmx-peer-status {
+  position: absolute;
+  left: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 20px);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(6, 37, 28, 0.78);
+  font-size: 13px;
+}
+
+.pmx-peer-name {
+  bottom: 10px;
+}
+
+.pmx-peer-status {
+  top: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pmx-peer-status.is-reconnecting {
+  background: #92400e;
+}
+
+.pmx-peer-me {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  width: clamp(84px, 24%, 150px);
+  aspect-ratio: 3 / 4;
+  border: 2px solid rgba(255, 255, 255, 0.7);
+  border-radius: 12px;
+  background: #0b3a2c;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+.pmx-peer-me.is-screen {
+  aspect-ratio: 16 / 10;
+  object-fit: contain;
+  transform: none;
+}
+
+.pmx-peer-sound {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.pmx-peer-controls {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 14px;
+  padding: 12px;
+}
+
+.pmx-peer-controls button:not(.pmx-call-btn) {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  min-width: 64px;
+  border: 0;
+  background: none;
+  color: #ffffff;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.pmx-peer-controls button:not(.pmx-call-btn) svg {
+  box-sizing: content-box;
+  padding: 14px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.pmx-peer-controls button.is-off svg {
+  background: #ffffff;
+  color: #06251c;
+}
+
+.pmx-peer-controls button.is-on svg {
+  background: #059669;
+}
+
+.pmx-peer-controls button.is-end svg {
+  background: #dc2626;
+}
+
+.pmx-peer-controls button:focus-visible svg {
+  outline: 3px solid #6ee7b7;
+  outline-offset: 2px;
+}
+
+.pmx-peer .pmx-call-note {
+  margin: 10px 12px 0;
+}
+
+.pmx-peer-backup {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.pmx-peer-moved {
+  padding: 36px 16px 8px;
+  text-align: center;
+}
+
+.pmx-peer-speaker {
+  display: block;
+  padding: 0 12px 10px;
+  text-align: center;
+  opacity: 0.8;
+}
+
+.pmx-call-room.is-minimized .pmx-peer-view {
+  height: 170px;
+}
+
+.pmx-call-room.is-minimized .pmx-peer-controls span {
+  display: none;
+}
+
 /* Incoming call: full screen over everything. */
 .pmx-incoming-call {
   position: fixed;

@@ -20,6 +20,7 @@ import { extractRpcErrorCode } from './consultBooking.js'
 import { normalizeMessages, normalizeUnread } from './consultMessages.js'
 import { CASE_ERROR_CODES, normalizeCaseAssignments, normalizeInternCases, normalizeInterns } from './internCases.js'
 import { LOCAL_VET_SLOTS_CHANNEL, LOCAL_VET_SLOTS_EVENT, LOCAL_VET_SLOTS_KEY } from './localVetSlots.js'
+import { STUN_ONLY, fetchIceServers, localSignal, supabaseSignal } from './peerCall.js'
 import { isServerNotReadyError } from './vetDirectory.js'
 
 export const CONSULT_CALL_SIGNALS_TABLE = 'consult_call_signals'
@@ -103,6 +104,15 @@ export function createConsultCallApi({ client = null, isDevGuest = false, local 
     /** vet_open_call_room */
     vetOpenRoom(ref) {
       return callRpc('vet_open_call_room', ref, {}, (r) => local.vetOpenCallRoom(r))
+    },
+
+    /** How the app's own call joins: its message channel and the addresses (lib/peerCall.js). */
+    callLine(ref, room) {
+      if (useLocal || !client) return { signal: () => localSignal(room), getIceServers: async () => STUN_ONLY }
+      return {
+        signal: () => supabaseSignal(client, room),
+        getIceServers: () => fetchIceServers(client, normalizeBookingRef(ref), { publicKey: import.meta.env?.VITE_SUPABASE_ANON_KEY }),
+      }
     },
 
     /** vet_call_user (audio | video) */

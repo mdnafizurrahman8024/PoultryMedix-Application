@@ -1165,7 +1165,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
 
   async function logout() {
     try {
-      const { error } = await supabase.auth.signOut()
+      const { error } = await supabase.auth.signOut({ scope: 'local' }) // this browser only, not the person's phone
       if (error) throw error
       onLogout()
     } catch {

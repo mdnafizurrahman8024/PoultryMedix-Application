@@ -15,6 +15,7 @@ import {
 import BookingChange, { RefundLine } from './BookingChange.jsx'
 import ConsultChat from './ConsultChat.jsx'
 import LiveMediaStage from './LiveMediaStage.jsx'
+import PeerCallStage from './PeerCallStage.jsx'
 import { VetPhoto } from './VetDirectoryCard.jsx'
 import {
   CALL_POLL_MS,
@@ -91,7 +92,7 @@ export default function CallRoomPanel({
   const [actionCode, setActionCode] = useState('')
   const [busy, setBusy] = useState('')
   const [nowMs, setNowMs] = useState(() => Date.now())
-  const [media, setMedia] = useState({ on: false, type: 'video' })
+  const [media, setMedia] = useState({ on: false, type: 'video', backup: false })
   const [brief, setBrief] = useState(null)
   const [changed, setChanged] = useState('')
   const [refund, setRefund] = useState(null)
@@ -174,14 +175,15 @@ export default function CallRoomPanel({
 
   const live = useMemo(() => viewAt(view, nowMs), [view, nowMs])
   const room = live?.room || ''
+  const line = useMemo(() => (room ? callApi.callLine(bookingRef, room) : null), [callApi, bookingRef, room])
 
   // Auto join once (the user answered on the ringing screen, or the doctor just called).
   if (pendingAutoJoin && live && room && live.callState === 'in_call' && !media.on) {
     setPendingAutoJoin(false)
     setMedia({ on: true, type: live.callType || 'video' })
   }
-  // The room is gone (call ended / prescription sent) → leave the media.
-  if (media.on && live && !room) setMedia({ on: false, type: media.type })
+  // The call is over (ended, declined, not answered, prescription sent) → leave the media.
+  if (media.on && live && !busy && (!room || !['room_open', 'ringing', 'in_call'].includes(live.callState))) setMedia({ on: false, type: media.type, backup: false })
 
   async function act(name, run, { join = false, type = '' } = {}) {
     if (busy) return
@@ -446,21 +448,40 @@ export default function CallRoomPanel({
 
       {media.on && room && (
         <div className="pmx-call-media">
-          <LiveMediaStage
-            key={`${room}-${media.type}`}
-            roomId={room}
-            exactJitsiRoom
-            peerCall
-            userRole={isVet ? 'REGISTERED_VET' : isIntern ? 'INTERN_VET' : 'FARMER'}
-            displayName={isIntern
-              ? [displayName, t('roleInternVet')].filter(Boolean).join(' · ')
-              : (displayName || (isVet ? doctorName : live.callerName) || 'PoultryMedix')}
-            remoteTitle={otherName}
-            remoteSubtitle={live.bookingRef}
-            initialAudioOnly={media.type === 'audio'}
-            heightPx={360}
-            onLeaveOrEnd={() => setMedia((m) => ({ ...m, on: false }))}
-          />
+          {media.backup ? (
+            <LiveMediaStage
+              key={`${room}-${media.type}`}
+              roomId={room}
+              exactJitsiRoom
+              peerCall
+              userRole={isVet ? 'REGISTERED_VET' : isIntern ? 'INTERN_VET' : 'FARMER'}
+              displayName={isIntern
+                ? [displayName, t('roleInternVet')].filter(Boolean).join(' · ')
+                : (displayName || (isVet ? doctorName : live.callerName) || 'PoultryMedix')}
+              remoteTitle={otherName}
+              remoteSubtitle={live.bookingRef}
+              initialAudioOnly={media.type === 'audio'}
+              heightPx={360}
+              onLeaveOrEnd={() => setMedia((m) => ({ ...m, on: false }))}
+            />
+          ) : (
+            <PeerCallStage
+              key={`${room}-${media.type}`}
+              line={line}
+              role={role}
+              name={(isIntern || role === 'user' ? displayName : '') || (isVet ? doctorName : live.callerName) || 'PoultryMedix'}
+              otherName={otherName}
+              peopleNames={{ vet: doctorName, user: live.callerName || t('farmer') }}
+              audioOnly={media.type === 'audio'}
+              ringing={isVet && live.callState === 'ringing'}
+              t={t}
+              language={language}
+              hangUpKey={isIntern ? 'pcLeave' : 'pcHangUp'}
+              onHangUp={() => (isIntern ? setMedia((m) => ({ ...m, on: false })) : act('end', () => callApi.end(live.bookingRef)))}
+              onLeave={() => setMedia((m) => ({ ...m, on: false }))}
+              onBackup={() => setMedia((m) => ({ ...m, backup: true }))}
+            />
+          )}
         </div>
       )}
     </section>
