@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { CalendarDays, CheckCircle2, ExternalLink, MapPin, Phone, Plus, Users, Video, X } from 'lucide-react'
+import { CalendarDays, CheckCircle2, ClipboardCheck, ExternalLink, MapPin, Phone, Plus, Users, Video, X } from 'lucide-react'
 import { DistrictSelect, UpazilaSelect } from './BdPlaceSelects.jsx'
 import { useLanguage } from '../context/useLanguage.js'
 import { useUser } from '../context/user-context.js'
@@ -16,6 +16,7 @@ import {
   readTrainingForm,
   registrationState,
   trainingPhase,
+  trainingRecord,
   trainingText,
   trainingWhen,
 } from '../lib/trainingEvents.js'
@@ -56,6 +57,9 @@ function placeText(event, bn, t) {
   if (event.mode === 'online') return t('trOnline')
   return [event.venue, upazilaText(event.district, event.upazila, bn), districtText(event.district, bn)].filter(Boolean).join(', ')
 }
+
+/** [label key, number] of what was written down after the event. */
+const recordCounts = (record) => [['trRecRegistered', record?.registered], ['trRecAttended', record?.attended], ['trRecCertificates', record?.certificates]].filter(([, n]) => Number.isInteger(n))
 
 function Dialog({ title, onClose, closeLabel, children }) {
   useEffect(() => {
@@ -175,6 +179,7 @@ function Details({ event, trainings, now, onEdit, onClose }) {
   const [showPeople, setShowPeople] = useState(false)
   const state = registrationState(event, role, now)
   const phase = trainingPhase(event, now)
+  const record = trainingRecord(event, bn, now)
   const outside = event.registration_url // registration on the organiser's own page takes the place of the form here
   const reason = { closed: 'trClosed', not_for_you: 'trNotForYou' }[state]
 
@@ -190,6 +195,15 @@ function Details({ event, trainings, now, onEdit, onClose }) {
     <Dialog title={trainingText(event, 'title', bn)} onClose={onClose} closeLabel={t('close')}>
       {phase === 'cancelled' && <p className="tr-error" role="status">{t('trCancelledInfo')}</p>}
       <Picture url={event.image_url} />
+      {record && (
+        <section className="tr-box" aria-label={t('trRecord')}>
+          <strong>{t('trRecord')}</strong>
+          <dl className="tr-counts">
+            {recordCounts(record).map(([key, n]) => <div key={key}><dt>{t(key)}</dt><dd>{digits(n, bn)}</dd></div>)}
+          </dl>
+          {record.note && <p>{record.note}</p>}
+        </section>
+      )}
       <dl className="tr-facts">
         <dt>{t('trWhen')}</dt><dd>{trainingWhen(event.starts_at, bn)} · {durationText(event.duration_minutes, bn, t)}</dd>
         <dt>{t('trWhere')}</dt><dd>{placeText(event, bn, t)}</dd>
@@ -394,6 +408,7 @@ export default function TrainingBoard({ openId = '', onOpened }) {
         {listed.map((event) => {
           const phase = trainingPhase(event, now)
           const state = registrationState(event, role, now)
+          const counts = recordCounts(trainingRecord(event, bn, now))
           return (
             <article key={event.id} className={`tr-card${phase === 'ended' || phase === 'cancelled' ? ' is-over' : ''}`}>
               <div className="tr-row">
@@ -406,6 +421,7 @@ export default function TrainingBoard({ openId = '', onOpened }) {
               <p><CalendarDays size={13} aria-hidden="true" /> {trainingWhen(event.starts_at, bn)}</p>
               <p><MapPin size={13} aria-hidden="true" /> {placeText(event, bn, t)}</p>
               <p><Users size={13} aria-hidden="true" /> {event.audience.map((r) => t(`trRole_${r}`)).join(', ')} · {event.fee_bdt ? `৳ ${digits(event.fee_bdt, bn)}` : t('trFree')}</p>
+              {counts.length > 0 && <p><ClipboardCheck size={13} aria-hidden="true" /> {counts.map(([key, n]) => `${t(key)} ${digits(n, bn)}`).join(' · ')}</p>}
               <button type="button" className={state === 'open' ? 'pmx-primary-submit-btn' : 'pmx-secondary-btn'} onClick={() => setOpenedId(event.id)}>
                 {t(state === 'open' ? 'trDetailsRegister' : 'trDetailsBtn')}
               </button>

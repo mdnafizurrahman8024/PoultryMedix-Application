@@ -25,5 +25,14 @@
     [{ "contact_phone": "123" }, ["contact_phone"]], [{ "mode": "offline" }, ["venue", "place"]], [{ "join_url": "http://x.y" }, ["join_url"]], [{ "registration_url": "javascript:x" }, ["registration_url"]],
     [{ "date": "2027-01-10", "time": "11:59", "register_date": "" }, ["date"]], [{ "date": "", "register_date": "" }, ["date"]], [{ "hours": "0" }, ["hours"]], [{ "hours": "abc" }, ["hours"]], [{ "register_date": "2027-01-21" }, ["register_date"]],
     [{ "fee_bdt": "-5" }, ["fee_bdt"]]
+  ],
+  "records": [
+    {"name": "nothing written", "event": {"starts_at": "2027-01-08T13:00:00Z", "registration_url": "https://forms.gle/a", "registered": 0}, "record": null},
+    {"name": "not over yet", "event": {"starts_at": "2027-01-20T13:00:00Z", "record_registered": 5}, "record": null},
+    {"name": "cancelled", "event": {"starts_at": "2027-01-08T13:00:00Z", "status": "cancelled", "record_registered": 5}, "record": null},
+    {"name": "all numbers", "event": {"starts_at": "2027-01-08T13:00:00Z", "registration_url": "https://forms.gle/a", "record_registered": 120, "record_attended": 85, "record_certificates": 70, "record_note_bn": "", "record_note_en": "Good questions"}, "record": [120, 85, 70, "Good questions"]},
+    {"name": "unknown is not zero", "event": {"starts_at": "2027-01-08T13:00:00Z", "registration_url": "https://forms.gle/a", "record_attended": 0}, "record": [null, 0, null, ""]},
+    {"name": "registered in the app", "event": {"starts_at": "2027-01-08T13:00:00Z", "registered": 14}, "record": [14, null, null, ""]},
+    {"name": "the written number wins", "event": {"starts_at": "2027-01-08T13:00:00Z", "registered": 14, "record_registered": 20}, "record": [20, null, null, ""]}
   ]
 }

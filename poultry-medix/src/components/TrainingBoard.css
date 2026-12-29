@@ -27,6 +27,10 @@
 .tr-facts dd { margin: 0; overflow-wrap: anywhere; }
 .tr-box { display: grid; gap: 10px; padding: 14px; border: 1px solid #cfe5d7; border-radius: 12px; background: #f6faf7; font-size: 13.5px; }
 .tr-box.is-confirmed { border-color: #15803d; background: #ecfdf3; }
+.tr-counts { display: flex; flex-wrap: wrap; gap: 10px 28px; margin: 0; }
+.tr-counts div { display: flex; flex-direction: column-reverse; }
+.tr-counts dt { font-size: 12.5px; }
+.tr-counts dd { margin: 0; font-size: 22px; font-weight: 800; line-height: 1.2; }
 .tr-code { font-size: 17px; letter-spacing: 0.04em; }
 .tr-link-btn { width: auto; justify-self: start; padding: 6px 0; border: 0; background: none; color: #b91c1c; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
 .tr-dialog .surveillance-field { align-content: start; }

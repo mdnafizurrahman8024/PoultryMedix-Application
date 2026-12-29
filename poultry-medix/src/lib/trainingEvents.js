@@ -1,7 +1,7 @@
 /**
  * Trainings, workshops, seminars and courses: the rules both apps share. No network, no React.
  * Android twin: lib/features/training/training_events.dart. Both run tests/fixtures/trainingCases.json.
- * The database (202701030001_training_events.sql) checks everything again.
+ * The database (202701030001_training_events.sql and later) checks everything again.
  */
 export const TRAINING_KINDS = ['training', 'workshop', 'seminar', 'course']
 export const TRAINING_AUDIENCES = ['farmer', 'vet_student', 'intern_vet', 'reg_vet']
@@ -70,6 +70,18 @@ export function trainingPhase(event, now = Date.now()) {
   if (event?.status === 'cancelled') return 'cancelled'
   if (now >= trainingEnd(event)) return 'ended'
   return now >= ms(event?.starts_at) ? 'running' : 'upcoming'
+}
+
+/**
+ * What was written down after the event (the admin panel on pranimedix.app), or null while there is nothing to show.
+ * A number nobody wrote stays null: it is never shown as 0. People who registered in the app are counted by themselves.
+ */
+export function trainingRecord(event, bn, now = Date.now()) {
+  if (trainingPhase(event, now) !== 'ended') return null
+  const count = (value) => (Number.isInteger(value) && value >= 0 ? value : null)
+  const registered = count(event.record_registered) ?? (event.registration_url ? null : count(event.registered) || null)
+  const record = { registered, attended: count(event.record_attended), certificates: count(event.record_certificates), note: trainingText(event, 'record_note', bn) }
+  return Object.values(record).some((value) => value !== null && value !== '') ? record : null
 }
 
 /**

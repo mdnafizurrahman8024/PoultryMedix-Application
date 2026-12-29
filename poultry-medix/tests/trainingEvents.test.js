@@ -2,7 +2,7 @@
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { bdMobile, boardEvents, dhakaIso, dhakaParts, httpsLink, readRegistrationForm, readTrainingForm, registrationState, trainingAlerts, trainingPhase, trainingText, trainingWhen } from '../src/lib/trainingEvents.js'
+import { bdMobile, boardEvents, dhakaIso, dhakaParts, httpsLink, readRegistrationForm, readTrainingForm, registrationState, trainingAlerts, trainingPhase, trainingRecord, trainingText, trainingWhen } from '../src/lib/trainingEvents.js'
 import { devTrainings, getTrainingState, refreshTrainings, serverTrainings } from '../src/lib/trainingStore.js'
 import { buildAppNotifications } from '../src/lib/notificationsEngine.js'
 
@@ -39,6 +39,13 @@ test('the board shows the role its events, coming first', () => {
   const list = [event('old', '2027-01-02T10:00:00Z'), event('late', '2027-02-01T10:00:00Z'), event('soon', '2027-01-12T10:00:00Z'), event('older', '2027-01-01T10:00:00Z'), event('vets', '2027-01-12T10:00:00Z', { audience: ['reg_vet'] })]
   assert.deepEqual(boardEvents(list, 'farmer', now).map((e) => e.id), ['soon', 'late', 'old', 'older'])
   assert.deepEqual(trainingText({ title_bn: 'বাংলা', title_en: '' }, 'title', false), 'বাংলা')
+})
+
+test('what is kept after the event', () => {
+  for (const c of cases.records) {
+    const r = trainingRecord({ ...cases.base, ...c.event }, true, now)
+    assert.deepEqual(r && [r.registered, r.attended, r.certificates, r.note], c.record, c.name)
+  }
 })
 
 test('the organiser form', () => {
