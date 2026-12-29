@@ -70,6 +70,15 @@ test('Dev Guest: post, register without a limit, cancel', async () => {
   assert.deepEqual([(await farmer.list()).rows.length, (await student.list()).rows[0].status], [0, 'cancelled'])
 })
 
+test('Dev Guest sees the real events too, read only, and its own ones when there is no internet', async () => {
+  const real = { ...cases.base, id: 'real', image_url: 'https://pranimedix.app/img/a.webp' }
+  const up = { list: async () => ({ ok: true, rows: [real] }) }
+  const down = { list: async () => ({ ok: false, code: 'network' }) }
+  const ids = async (server) => (await devTrainings('farmer', server).list()).rows.filter((r) => r.id === 'real').length
+  assert.deepEqual([await ids(up), await ids(down), await ids(null)], [1, 0, 0])
+  assert.equal((await devTrainings('reg_vet', up).setStatus('real', 'cancelled')).ok, false)
+})
+
 test('the shared list: kept for offline, never shown to another account; notifications', async () => {
   const row = { ...cases.base, starts_at: new Date(Date.now() + 9e8).toISOString(), title_bn: 'ব্রুডিং', organizer: 'PoultryMedix' }
   const client = (rows) => ({ rpc: async (name) => (rows ? { data: name === 'can_post_training' ? false : rows } : { error: { code: 'x', message: 'down' } }) })

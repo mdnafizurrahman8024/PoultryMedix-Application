@@ -62,7 +62,8 @@ function writeStored(key, value) {
   }
 }
 
-export function devTrainings(role) {
+/** `server`: the real, published events are listed too (read only), so the Dev Guest sees what everyone sees. */
+export function devTrainings(role, server = null) {
   const read = () => readStored(DEV_KEY) || { events: [], registrations: [] }
   const canPost = role === 'reg_vet'
   const code = () => `TRN-${Math.random().toString(16).slice(2, 10).toUpperCase().padEnd(8, '0')}`
@@ -82,7 +83,8 @@ export function devTrainings(role) {
     testMode: true,
     async list() {
       const state = read()
-      return { ok: true, rows: state.events.map((e) => toRow(state, e)).filter((e) => e.status === 'published' || e.can_manage || e.my_code) }
+      const real = server ? (await server.list()).rows || [] : []
+      return { ok: true, rows: [...real, ...state.events.map((e) => toRow(state, e)).filter((e) => e.status === 'published' || e.can_manage || e.my_code)] }
     },
     canPost: async () => canPost,
     async save(id, event) {

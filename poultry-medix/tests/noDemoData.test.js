@@ -53,13 +53,7 @@ test('no sample posts, grand rounds, challenges, field visits, sponsorships or p
 test('reference catalogues stay, without invented hosts or registration counts', () => {
   assert.ok(POULTRY_WORKSHOPS.length > 0)
   for (const ws of POULTRY_WORKSHOPS) assert.equal(ws.hostRegNo, '')
-  const seminars = getFreeSeminars()
-  assert.ok(seminars.length > 0)
-  for (const sem of seminars) {
-    assert.equal(sem.registeredCount, 0)
-    assert.deepEqual(sem.questions, [])
-    assert.doesNotMatch(`${sem.hostName} ${sem.hostRoleEn}`, /BVC-REG/)
-  }
+  assert.deepEqual(getFreeSeminars(), [], 'no sample seminars: only what the server lists')
   assert.ok(SEED_DAILY_TIPS.length > 0)
   assert.deepEqual(SEED_GOVT_NOTICES.map((n) => n.id), ['govt-dgda-colistin-ban'])
 })

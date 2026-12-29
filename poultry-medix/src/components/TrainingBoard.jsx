@@ -40,6 +40,12 @@ const ANSWERS = {
 }
 const answerText = (t, code) => t(ANSWERS[code] || 'trCode_failed')
 
+/** The event's own picture. Without internet, or when it cannot be read, nothing is shown in its place. */
+function Picture({ url }) {
+  const [failed, setFailed] = useState(false)
+  return url && !failed ? <img className="tr-picture" src={url} alt="" loading="lazy" onError={() => setFailed(true)} /> : null
+}
+
 function durationText(minutes, bn, t) {
   if (minutes < 60) return t('trMinutes', { count: digits(minutes, bn) })
   const hours = Math.round(minutes / 6) / 10
@@ -169,6 +175,7 @@ function Details({ event, trainings, now, onEdit, onClose }) {
   const [showPeople, setShowPeople] = useState(false)
   const state = registrationState(event, role, now)
   const phase = trainingPhase(event, now)
+  const outside = event.registration_url // registration on the organiser's own page takes the place of the form here
   const reason = { closed: 'trClosed', not_for_you: 'trNotForYou' }[state]
 
   async function run(call) {
@@ -182,17 +189,24 @@ function Details({ event, trainings, now, onEdit, onClose }) {
   return (
     <Dialog title={trainingText(event, 'title', bn)} onClose={onClose} closeLabel={t('close')}>
       {phase === 'cancelled' && <p className="tr-error" role="status">{t('trCancelledInfo')}</p>}
-      <p className="tr-details">{trainingText(event, 'details', bn)}</p>
+      <Picture url={event.image_url} />
       <dl className="tr-facts">
         <dt>{t('trWhen')}</dt><dd>{trainingWhen(event.starts_at, bn)} · {durationText(event.duration_minutes, bn, t)}</dd>
         <dt>{t('trWhere')}</dt><dd>{placeText(event, bn, t)}</dd>
         <dt>{t('trFor')}</dt><dd>{event.audience.map((r) => t(`trRole_${r}`)).join(', ')}</dd>
         <dt>{t('trOrganizer')}</dt><dd>{event.organizer}</dd>
         <dt>{t('trFee')}</dt><dd>{event.fee_bdt ? `৳ ${digits(event.fee_bdt, bn)} · ${t('trFeeNote')}` : t('trFree')}</dd>
-        <dt>{t('trSeats')}</dt><dd>{t('trSeatsOpen', { taken: digits(event.registered, bn) })}</dd>
+        {!outside && <><dt>{t('trSeats')}</dt><dd>{t('trSeatsOpen', { taken: digits(event.registered, bn) })}</dd></>}
         {event.register_by && <><dt>{t('trDeadline')}</dt><dd>{trainingWhen(event.register_by, bn)}</dd></>}
         {event.contact_phone && <><dt>{t('trContact')}</dt><dd><a href={`tel:${event.contact_phone}`}><Phone size={12} aria-hidden="true" /> {digits(event.contact_phone, bn)}</a></dd></>}
       </dl>
+      {outside && state === 'open' && (
+        <a className="pmx-primary-submit-btn" href={outside} target="_blank" rel="noopener noreferrer">
+          <ExternalLink size={15} aria-hidden="true" />
+          <span>{t('trOutsideRegister')}{siteOf(outside)}</span>
+        </a>
+      )}
+      <p className="tr-details">{trainingText(event, 'details', bn)}</p>
 
       {state === 'confirmed' && (
         <div className="tr-box is-confirmed" role="status">
@@ -211,18 +225,11 @@ function Details({ event, trainings, now, onEdit, onClose }) {
           ) : <button type="button" className="tr-link-btn" onClick={() => setAsking(true)}>{t('trWithdraw')}</button>)}
         </div>
       )}
-      {state === 'open' && (signedIn
+      {state === 'open' && !outside && (signedIn
         ? <RegisterForm onSubmit={(values) => run(api.register(event.id, values))} />
         : <button type="button" className="pmx-primary-submit-btn" onClick={() => { onClose(); requestSignIn('training') }}>{t('trSignIn')}</button>)}
       {reason && phase !== 'cancelled' && <p className="tr-note">{t(reason)}</p>}
       {message && <p className="tr-error" role="alert">{message}</p>}
-
-      {event.registration_url && phase !== 'cancelled' && phase !== 'ended' && (
-        <a className="pmx-secondary-btn" href={event.registration_url} target="_blank" rel="noopener noreferrer">
-          <ExternalLink size={14} aria-hidden="true" />
-          <span>{t('trOutsideLink')}{siteOf(event.registration_url)}</span>
-        </a>
-      )}
 
       {event.can_manage && (
         <div className="tr-box">
@@ -394,6 +401,7 @@ export default function TrainingBoard({ openId = '', onOpened }) {
                 {phase !== 'upcoming' && <span className={`tr-badge is-${phase}`}>{t(`trPhase_${phase}`)}</span>}
                 {state === 'confirmed' && <span className="tr-badge is-confirmed">{t('trSeatConfirmed')}</span>}
               </div>
+              <Picture url={event.image_url} />
               <h3>{trainingText(event, 'title', bn)}</h3>
               <p><CalendarDays size={13} aria-hidden="true" /> {trainingWhen(event.starts_at, bn)}</p>
               <p><MapPin size={13} aria-hidden="true" /> {placeText(event, bn, t)}</p>

@@ -127,6 +127,7 @@ export default function FreeSeminarHub({ preselectedSeminarId = '', preselectedT
 
       <TrainingBoard openId={preselectedTrainingId} onOpened={onTrainingOpened} />
 
+      {seminars.length > 0 && <>
       <h2 className="tr-older-title">{t('trOlderSessions')}</h2>
       {/* Counts of the older in-app sessions */}
       <section className="seminar-overview-strip dark:bg-gray-800 dark:border-gray-700">
@@ -375,6 +376,7 @@ export default function FreeSeminarHub({ preselectedSeminarId = '', preselectedT
           )
         })}
       </section>
+      </>}
     </main>
   )
 }

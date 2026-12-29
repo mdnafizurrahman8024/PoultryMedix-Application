@@ -10,7 +10,7 @@ export function useTrainings() {
   const dbRole = toDbUserRole(role)
   const signedIn = isDevGuest || Boolean(profile?.id && !isGuestPreview)
   const scope = `${isDevGuest ? 'dev' : signedIn ? profile.id : 'guest'}|${dbRole}`
-  const api = useMemo(() => (isDevGuest ? devTrainings(dbRole) : serverTrainings(supabase, { signedIn })), [isDevGuest, dbRole, signedIn])
+  const api = useMemo(() => (isDevGuest ? devTrainings(dbRole, serverTrainings(supabase, { signedIn: false })) : serverTrainings(supabase, { signedIn })), [isDevGuest, dbRole, signedIn])
   const state = useSyncExternalStore(subscribeTrainings, getTrainingState, getTrainingState)
   const mine = state.scope === scope ? state : { rows: [], status: 'loading', code: '', canPost: false }
   const refresh = useMemo(() => () => refreshTrainings(api, scope), [api, scope])
