@@ -171,7 +171,7 @@ function withMapPoints(rows) {
     if (row) Object.assign(row, { lat, lng, nearTown: true })
   }
   for (const p of VET_MAP_POINTS) {
-    // src: 'gov' = map link on the office's own site, 'open' = Overture Maps, otherwise OpenStreetMap
+    // src: 'gov' = map link on the office's own site, 'open' = Overture Maps, 'user' = given by the app's owner, otherwise OpenStreetMap
     const osmId = p.osm ? `osm-${p.osm.replace('/', '-')}` : ''
     if (p.target) {
       const row = byId.get(p.target)

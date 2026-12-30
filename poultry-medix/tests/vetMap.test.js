@@ -21,7 +21,7 @@ test('every upazila has its government hospital, all inside Bangladesh', () => {
 })
 
 test('the mapped offices stand at their real place, near their own upazila', () => {
-  assert.equal(points.length, 155)
+  assert.equal(points.length, 156)
   assert.equal(new Set(points.map((p) => p.target || p.id)).size, points.length)
   for (const p of points) {
     const row = byId.get(p.target || p.id)

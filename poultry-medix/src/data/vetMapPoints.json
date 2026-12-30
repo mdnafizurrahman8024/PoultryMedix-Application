@@ -153,5 +153,6 @@
   {"target": "ulo-291", "lat": 24.605019, "lng": 92.125833, "src": "gov", "note": "Juri, Moulvibazar"},
   {"target": "ulo-44", "lat": 22.873803, "lng": 91.276888, "src": "gov", "note": "Companiganj, Noakhali"},
   {"target": "dls-sreepur-ulo-gazipur", "lat": 24.196402, "lng": 90.478269, "src": "gov", "note": "Sreepur, Gazipur"},
-  {"target": "dls-faridpur-dvh", "lat": 23.61246, "lng": 89.85255, "src": "open", "note": "Faridpur district"}
+  {"target": "dls-faridpur-dvh", "lat": 23.61246, "lng": 89.85255, "src": "open", "note": "Faridpur district"},
+  {"target": "dls-jashore-dvh", "lat": 23.14904, "lng": 89.209074, "src": "user", "note": "Jashore district, coordinate given by the app owner"}
 ]
