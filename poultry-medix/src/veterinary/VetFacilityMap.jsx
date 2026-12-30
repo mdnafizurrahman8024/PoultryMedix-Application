@@ -211,7 +211,7 @@ export default function VetFacilityMap({ rows, origin, originText, pending = [],
             {!hasWay && services && <p className="pmx-finder-services">{services}</p>}
             {(!hasWay || selected.approx) && <p className={`pmx-vmap-where${selected.approx ? ' is-approx' : ''}`}>
               <MapPin size={14} aria-hidden="true" />
-              {t(selected.approx ? 'vmPlaceApprox' : selected.campusLocation ? 'vmPlaceCampus' : 'vmPlaceExact')}
+              {t(selected.nearTown ? 'vmPlaceTown' : selected.approx ? 'vmPlaceApprox' : selected.campusLocation ? 'vmPlaceCampus' : 'vmPlaceExact')}
             </p>}
 
             {hasWay && (

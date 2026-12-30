@@ -9,7 +9,7 @@ export const REPORTER_ROLES = {
   bvc_vet: {
     id: 'bvc_vet',
     labelEn: 'BVC Registered Vet',
-    labelBn: 'BVC নিবন্ধিত পশুচিকিৎসক',
+    labelBn: 'BVC নিবন্ধিত প্রাণিচিকিৎসক',
     shortEn: 'BVC Vets',
     shortBn: 'BVC চিকিৎসক',
   },

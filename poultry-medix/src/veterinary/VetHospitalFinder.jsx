@@ -304,7 +304,7 @@ export default function VetHospitalFinder() {
         <div className="pmx-finder-tags">
           {f.emergency24x7 && <span className="pmx-finder-tag is-alert">{t('finderTag247')}</span>}
           {f.isLab && <span className="pmx-finder-tag">{t('finderTagLab')}</span>}
-          {f.approx && <span className="pmx-finder-tag is-muted">{t('finderTagApprox')}</span>}
+          {f.approx && <span className="pmx-finder-tag is-muted">{t(f.nearTown ? 'finderTagTown' : 'finderTagApprox')}</span>}
           {f.campusLocation && <span className="pmx-finder-tag is-muted">{t('finderTagCampus')}</span>}
           {f.osmVerifiedPoint && <span className="pmx-finder-tag">{t('finderTagOsmPoint')}</span>}
           {f.category === 'osm' && <span className="pmx-finder-tag is-muted">{t('finderTagOsm')}</span>}

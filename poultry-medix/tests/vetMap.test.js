@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { getUpazilaOptions, BD_64_DISTRICTS } from '../src/data/bangladeshLocations.js'
 import { UNIVERSITY_VET_TEACHING_HOSPITALS } from '../src/data/vetTeachingHospitals.js'
@@ -8,6 +8,7 @@ import { buildDirectionsUrl, fetchPartnerVetClinics, getStaticFacilities, matche
 import { clusterFacilities, fetchRoute, formatMinutes, formatRoad, parseRoute, stepKey } from '../src/lib/vetMap.js'
 
 const points = JSON.parse(readFileSync(new URL('../src/data/vetMapPoints.json', import.meta.url), 'utf8'))
+const towns = JSON.parse(readFileSync(new URL('../src/data/vetTownPoints.json', import.meta.url), 'utf8'))
 const rows = getStaticFacilities()
 const byId = new Map(rows.map((r) => [r.id, r]))
 
@@ -20,7 +21,8 @@ test('every upazila has its government hospital, all inside Bangladesh', () => {
 })
 
 test('the mapped offices stand at their real place, near their own upazila', () => {
-  assert.equal(points.length, 70)
+  assert.equal(points.length, 155)
+  assert.equal(new Set(points.map((p) => p.target || p.id)).size, points.length)
   for (const p of points) {
     const row = byId.get(p.target || p.id)
     assert.ok(row, `${p.target || p.id} is not in the list`)
@@ -29,6 +31,30 @@ test('the mapped offices stand at their real place, near their own upazila', () 
     const upazila = row.upazila && getUpazilaOptions(row.district).find((u) => u.nameEn === row.upazila)
     if (upazila) assert.ok(haversineKm(p.lat, p.lng, upazila.lat, upazila.lon) < 20, `${row.nameEn} is far from its upazila`)
   }
+})
+
+test('an office with no known place stands in the upazila town and says so', () => {
+  for (const [id, [lat, lng]] of Object.entries(towns)) {
+    const row = byId.get(id)
+    assert.ok(row, id)
+    assert.deepEqual([row.lat, row.lng, row.approx, row.nearTown], [lat, lng, true, true])
+    assert.ok(!points.some((p) => p.target === id), `${id} has a real place too`)
+    const upazila = row.upazila && getUpazilaOptions(row.district).find((u) => u.nameEn === row.upazila)
+    // Sharankhola is mostly forest: its town lies 28 km from the middle
+    if (upazila) assert.ok(haversineKm(lat, lng, upazila.lat, upazila.lon) < 30, `${row.nameEn}: ${haversineKm(lat, lng, upazila.lat, upazila.lon)} km`)
+  }
+  const centre = rows.filter((r) => r.category === 'govt' && r.approx && !r.nearTown)
+  assert.ok(centre.length <= 12, `${centre.length} offices still in the middle of the upazila`)
+  // Two neighbours that OpenStreetMap had under one name
+  assert.ok(haversineKm(byId.get('ulo-285').lat, byId.get('ulo-285').lng, byId.get('ulo-291').lat, byId.get('ulo-291').lng) > 5)
+})
+
+test('the Bangla word for a vet is প্রাণিচিকিৎসক everywhere', () => {
+  const old = ['পশু', 'চিকিৎস'].join('')
+  const dir = new URL('../src/', import.meta.url)
+  const files = readdirSync(dir, { recursive: true }).filter((f) => /\.(jsx?|json|css)$/.test(f))
+  assert.ok(files.length > 100)
+  assert.deepEqual(files.filter((f) => readFileSync(new URL(f.replaceAll('\\', '/'), dir), 'utf8').includes(old)), [])
 })
 
 test('university hospitals: the known ones, PSTU in Barishal and JUST in Jhenaidah', () => {

@@ -136,7 +136,7 @@ export default function UloDirectoryModal({ initialDistrict = '', onClose }) {
               </strong>
               <span>
                 {isBn
-                  ? 'হঠাৎ অধিক মৃত্যু, বার্ড ফ্লু সন্দেহ বা জরুরি পরামর্শের জন্য সরাসরি সরকারি পশুচিকিৎসা সহায়তায় যোগাযোগ করুন।'
+                  ? 'হঠাৎ অধিক মৃত্যু, বার্ড ফ্লু সন্দেহ বা জরুরি পরামর্শের জন্য সরাসরি সরকারি প্রাণিচিকিৎসা সহায়তায় যোগাযোগ করুন।'
                   : 'For sudden flock mortality, suspected Avian Influenza, or emergency lab referrals, call 16358 or contact your local DLS office.'}
               </span>
             </div>

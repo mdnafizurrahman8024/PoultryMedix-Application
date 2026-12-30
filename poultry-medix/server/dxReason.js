@@ -143,6 +143,7 @@ export const tidyBangla = (text) => text
   .replace(/\](\s*)\.(?=\s|$)/g, ']।')
   .replace(/([\u0980-\u09ff])\.(?=\s|$)/g, '$1।')
   .replace(/।(\s*।)+/g, '।')
+  .replace(/পশু[ -]?চিকিৎস/g, 'প্রাণিচিকিৎস') // the word used everywhere in the apps
 
 /** Checks the reasoning answer against what was really observed and supplied. */
 export function readReasoning(parsed, { reference, lexicon, evidence, signs, context, duck = false }) {

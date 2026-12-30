@@ -37,7 +37,7 @@ export const RX_MANDATORY_REGULATORY_EN =
   'Antibiotics must only be used under registered veterinarian supervision. Strictly observe withdrawal periods.'
 
 export const RX_MANDATORY_REGULATORY_BN =
-  'শুধুমাত্র নিবন্ধিত পশুচিকিৎসকের পরামর্শে অ্যান্টিবায়োটিক ব্যবহার করুন। উইথড্রয়াল পিরিয়ড কঠোরভাবে মেনে চলুন।'
+  'শুধুমাত্র নিবন্ধিত প্রাণিচিকিৎসকের পরামর্শে অ্যান্টিবায়োটিক ব্যবহার করুন। উইথড্রয়াল পিরিয়ড কঠোরভাবে মেনে চলুন।'
 
 const WITHDRAWAL_ALERT_KEYWORDS = [
   'antibiotic',

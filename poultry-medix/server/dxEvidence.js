@@ -11,6 +11,7 @@
  */
 import fs from 'node:fs'
 import { buildEvidence, evidencePrompt, explainModeFor, pubmedQueryFor, referenceText, verifyCitations } from '../src/lib/dxEvidence.js'
+import { tidyBangla } from './dxReason.js'
 
 const REFERENCE_TTL_MS = 10 * 60 * 1000
 const PUBMED_TTL_MS = 24 * 60 * 60 * 1000
@@ -267,16 +268,18 @@ export function registerDxEvidenceRoutes(app, deps) {
     const ids = evidence.map((item) => item.id)
     const dropped = new Set()
     let uncited = 0
+    let tidy = (text) => text
     const check = (value, max) => {
       const result = verifyCitations(String(value || '').slice(0, max), ids)
       result.dropped.forEach((id) => dropped.add(id))
       uncited += result.uncitedSentences
-      return result.text
+      return tidy(result.text)
     }
     const list = (value, max = 6) => (Array.isArray(value) ? value : []).slice(0, max).map((item) => check(item, 400)).filter(Boolean)
     const narrative = {}
     for (const language of ['en', 'bn']) {
       const block = parsed?.[language] || {}
+      if (language === 'bn') tidy = tidyBangla
       narrative[language] = { summary: check(block.summary, 2000), points: list(block.points) }
       if (mode === 'clinical') {
         Object.assign(narrative[language], {

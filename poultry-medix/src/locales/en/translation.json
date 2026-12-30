@@ -2055,7 +2055,7 @@
   "finderOpeningTelemedicine": "Opening Vet Telemedicine…",
   "finderEmpty": "No facilities match this filter within the selected radius. Try a wider radius or another filter.",
   "finderShowMore": "Show {count} more",
-  "finderAccuracyNote": "Filled marks stand at the real place. Hollow marks stand at the centre of the upazila, so directions search for the office by name. When no verified local number exists, the call button dials the official DLS helpline {number}.",
+  "finderAccuracyNote": "Filled marks stand at the real place. Hollow marks stand in the upazila town, so directions search for the office by name. When no verified local number exists, the call button dials the official DLS helpline {number}.",
   "finderMySubmissions": "My facility submissions",
   "finderContributionPoints": "Community contribution points: {points}",
   "finderStatus_pending": "Pending review",
@@ -4840,5 +4840,7 @@
   "rm_vetmap_student": "Open the map in “Hospitals & Vets”. Government vet hospitals, university hospitals and partner vets of the whole country are on one map. Choose the type with the buttons on top. Tap a round mark with a number to split it. Tap a hospital for its details; “Show the way” draws the road with distance, time and turns. For voice guidance on the road, open Google Maps. A filled mark is the real place, a hollow mark is approximate.",
   "rm_vetmap_intern": "Open the map in “Hospitals & Vets”. Government vet hospitals, university hospitals and partner vets of the whole country are on one map. Choose the type with the buttons on top. Tap a round mark with a number to split it. Tap a hospital for its details; “Show the way” draws the road with distance, time and turns. For voice guidance on the road, open Google Maps. A filled mark is the real place, a hollow mark is approximate.",
   "rm_vetmap_vet": "Open the map in “Hospitals & Vets”. Government vet hospitals, university hospitals and partner vets of the whole country are on one map. Choose the type with the buttons on top. Tap a round mark with a number to split it. Tap a hospital for its details; “Show the way” draws the road with distance, time and turns. For voice guidance on the road, open Google Maps. A filled mark is the real place, a hollow mark is approximate. If you are a verified vet, add your clinic address and a map pin in your profile, and farmers will find your clinic on the map.",
-  "vmHideWay": "Clear the way"
+  "vmHideWay": "Clear the way",
+  "vmPlaceTown": "Approximate place (the upazila town). Most offices are within 2 km of here. Call before you go, or check the name in Google Maps.",
+  "finderTagTown": "Approx. location (upazila town)"
 }

@@ -11,7 +11,7 @@
     {
       "id": "antibiotics",
       "category": "Antibiotics (Registered Vet Prescription Required)",
-      "categoryBn": "অ্যান্টিবায়োটিক (নিবন্ধিত পশুচিকিৎসকের ব্যবস্থাপত্র আবশ্যক)",
+      "categoryBn": "অ্যান্টিবায়োটিক (নিবন্ধিত প্রাণিচিকিৎসকের ব্যবস্থাপত্র আবশ্যক)",
       "requiresRegisteredVetRx": true,
       "generics": [
         {

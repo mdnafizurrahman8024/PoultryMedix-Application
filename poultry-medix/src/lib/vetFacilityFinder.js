@@ -3,9 +3,10 @@
  *
  * Four layers, merged and distance-sorted:
  *   1. University teaching hospitals (verified campus coordinates) + Govt. ULO offices derived from
- *      the bundled 495-upazila dataset + curated DLS directory entries. Offices that are mapped on
- *      OpenStreetMap stand at their real place (vetMapPoints.json, each checked against its upazila);
- *      the others stand at the upazila centre (marked approximate, directions search by name).
+ *      the bundled 495-upazila dataset + curated DLS directory entries. Offices with a known place
+ *      stand there (vetMapPoints.json: OpenStreetMap, the office's own site or Overture Maps, each
+ *      checked against its upazila);
+ *      the others stand in the upazila town (marked approximate, directions search by name).
  *   2. Verified reg_vet partner clinics (RPC list_partner_vet_clinics).
  *   3. Live OpenStreetMap Overpass search around the user (amenity=veterinary and livestock offices).
  *   4. Admin-approved community submissions (vet_facilities, status = 'approved').
@@ -15,6 +16,7 @@
 import { BD_64_DISTRICTS, getUpazilaOptions, normalizeAdminToken } from '../data/bangladeshLocations.js'
 import { CURATED_ENTRIES_COVERED_BY_UNIVERSITIES, UNIVERSITY_VET_TEACHING_HOSPITALS } from '../data/vetTeachingHospitals.js'
 import VET_MAP_POINTS from '../data/vetMapPoints.json' with { type: 'json' }
+import VET_TOWN_POINTS from '../data/vetTownPoints.json' with { type: 'json' }
 import { DLS_EMERGENCY_HELPLINE, ULO_DIRECTORY_ENTRIES } from './uloDirectory.js'
 import { haversineKm, isFiniteCoordinatePair, isWithinBangladesh, resolveAdminCentroid } from './geoLocation.js'
 
@@ -160,14 +162,20 @@ export function getStaticFacilities() {
   return staticCache
 }
 
-/** Puts the offices mapped on OpenStreetMap at their real place and adds the ones not listed yet. */
+/** Puts the offices with a known place there and adds the ones not listed yet. */
 function withMapPoints(rows) {
   const byId = new Map(rows.map((r) => [r.id, r]))
+  // Offices whose own place is not known stand in the upazila town, nearer than the middle of the upazila
+  for (const [id, [lat, lng]] of Object.entries(VET_TOWN_POINTS)) {
+    const row = byId.get(id)
+    if (row) Object.assign(row, { lat, lng, nearTown: true })
+  }
   for (const p of VET_MAP_POINTS) {
-    const osmId = `osm-${p.osm.replace('/', '-')}`
+    // src: 'gov' = map link on the office's own site, 'open' = Overture Maps, otherwise OpenStreetMap
+    const osmId = p.osm ? `osm-${p.osm.replace('/', '-')}` : ''
     if (p.target) {
       const row = byId.get(p.target)
-      if (row) Object.assign(row, { lat: p.lat, lng: p.lng, approx: false, osmVerifiedPoint: true, osmId })
+      if (row) Object.assign(row, { lat: p.lat, lng: p.lng, approx: false, nearTown: false, osmVerifiedPoint: Boolean(p.osm), osmId })
     } else {
       rows.push({
         id: p.id, category: 'govt', nameEn: p.nameEn, nameBn: p.nameBn, district: p.district, upazila: p.upazila,
@@ -507,6 +515,7 @@ export function mergeFacilityLayers({ staticRows = [], partners = [], community 
         best.lat = o.lat
         best.lng = o.lng
         best.approx = false
+        best.nearTown = false
         best.osmVerifiedPoint = true
         if (o.phone && !best.phone) best.phone = o.phone
         continue

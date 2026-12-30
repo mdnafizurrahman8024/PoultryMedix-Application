@@ -153,6 +153,7 @@ test('the age in the text is converted by code, not by the AI', () => {
 test('AI Bangla is tidied: Hindi letters and mixed full stops', () => {
   assert.equal(tidyBangla('রক্ত-মিশ্রित মল আছে [1].'), 'রক্ত-মিশ্রিত মল আছে [1]।')
   assert.equal(tidyBangla('ভেট ডাকুন।. ঠিক আছে。'), 'ভেট ডাকুন। ঠিক আছে।')
+  assert.equal(tidyBangla('পশু চিকিৎসকের পরামর্শ নিন।'), 'প্রাণিচিকিৎসকের পরামর্শ নিন।')
 })
 
 test('model chain: a slow or failing model is replaced by the next one', async () => {
