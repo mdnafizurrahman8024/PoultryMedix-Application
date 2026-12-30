@@ -154,6 +154,12 @@ export function calculateDose({
   }
 }
 
+/** The generic with this slug as a picked row of the calculator, or null. */
+export function pickedMedicine(kb, slug) {
+  const a = (kb?.antimicrobials || []).find((x) => x.slug === slug)
+  return a ? { key: `a:${a.slug}`, kind: 'antimicrobial', label: a.generic_name, sub: a.drug_class || '', standardDose: a.standard_dose || '', antimicrobial: a, product: null } : null
+}
+
 /** Antimicrobial + product rows matching a generic or trade name (case-insensitive, max `limit`). */
 export function searchMedicines(kb, query, limit = 12) {
   const q = String(query || '').trim().toLowerCase()

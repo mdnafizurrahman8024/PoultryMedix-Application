@@ -6,11 +6,12 @@
 /**
  * Card order per role; guests use the farmer order. The tools are the same for everyone and only their
  * order differs: farm tools first for farmers, clinical ones first for vets. Bound to a role are its own
- * work queues (cases, cosign), the vets' case quiz and the sponsorship a registered vet gives.
- * 'withdrawal' and 'dosecalc' are one calculator; 'contribute' is a footer tab for everyone but farmers.
+ * work queues (cases, cosign), the vets' case quiz, the medicine list with doses (vets only) and the
+ * sponsorship a registered vet gives. 'withdrawal' and 'dosecalc' are one calculator, and the farmer's
+ * 'withdrawal' shows only the safe sale date, never a dose; 'contribute' is a footer tab for everyone but farmers.
  */
 export const HOME_TOOL_ORDER = Object.freeze({
-  FARMER: ['diagnosis', 'rxscan', 'vaccines', 'sheds', 'withdrawal', 'planner', 'contribute', 'seminars', 'formulary', 'errata'],
+  FARMER: ['diagnosis', 'rxscan', 'vaccines', 'sheds', 'withdrawal', 'planner', 'contribute', 'seminars', 'errata'],
   VET_STUDENT: ['diagnosis', 'rxscan', 'quiz', 'formulary', 'dosecalc', 'errata', 'seminars', 'vaccines', 'sheds', 'planner'],
   INTERN_VET: ['diagnosis', 'rxscan', 'cases', 'cosign', 'dosecalc', 'formulary', 'quiz', 'errata', 'seminars', 'vaccines', 'sheds', 'planner'],
   REGISTERED_VET: ['diagnosis', 'rxscan', 'cosign', 'dosecalc', 'formulary', 'vaccines', 'sheds', 'planner', 'seminars', 'quiz', 'sponsor', 'errata'],
@@ -103,7 +104,7 @@ export const HOME_TOOL_TARGETS = Object.freeze({
   planner: { view: 'blueprint' },
   contribute: { view: 'data' },
   quiz: { wallet: 'challenges' },
-  formulary: { view: 'handbook' },
+  formulary: { tool: 'formulary' },
   errata: { profileAction: 'contributions' },
   seminars: { view: 'seminars' },
   cases: { view: 'telemedicine', section: 'pmx-intern-cases' },

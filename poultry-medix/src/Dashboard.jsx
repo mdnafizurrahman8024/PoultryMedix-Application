@@ -4,6 +4,8 @@ import ToolGrid from './components/ToolGrid.jsx'
 import { HOME_TOOL_TARGETS, TOOL_PILLS, TOOL_TITLES, getActiveFooterIndex, getFooterTabs, getHomeToolOrder, getRoleViews, showsHeaderVetCircle, showsMenuHistory } from './lib/homeTools.js'
 import BottomDock from './components/BottomDock.jsx'
 import DoseWithdrawalCalculator from './veterinary/DoseWithdrawalCalculator.jsx'
+import MedicineList from './veterinary/MedicineList.jsx'
+import { showsMedicineList } from './lib/medicineList.js'
 import AIChat from './AIChat.jsx'
 import { ENABLE_AI_DIAGNOSTIC } from './config/features.js'
 import { SIGN_IN_REQUIRED_EVENT } from './lib/devAccess.js'
@@ -324,6 +326,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
   const [shareMessage, setShareMessage] = useState('')
   // Home tool grid (UI/UX audit §4): null shows the grid; a tool id shows that tool on its own page.
   const [homeTool, setHomeTool] = useState(null)
+  const [doseMedicine, setDoseMedicine] = useState('')
   const showHeaderPoints = activeView === 'home' && !homeTool
   const [weatherDetailsOpen, setWeatherDetailsOpen] = useState(false)
   const [sheds, setSheds] = useState(() => getSheds())
@@ -379,6 +382,7 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
   function openHomeCard(id) {
     const target = HOME_TOOL_TARGETS[id] || {}
     if (target.tool) {
+      setDoseMedicine('')
       openHomeTool(id)
     } else if (target.wallet) {
       setPointsWalletInitialTab(target.wallet)
@@ -1646,7 +1650,8 @@ function Dashboard({ onLogout, onRequestSignIn, initialName, initialLocation }) 
             </button>
             {homeTool === 'diagnosis' && <DiagnosisHub weatherCity={weather?.city || ''} only="smart" smartOpen />}
             {homeTool === 'rxscan' && <DiagnosisHub weatherCity={weather?.city || ''} only="prescription" prescriptionOpen />}
-            {HOME_TOOL_TARGETS[homeTool]?.tool === 'dosecalc' && <DoseWithdrawalCalculator />}
+            {HOME_TOOL_TARGETS[homeTool]?.tool === 'dosecalc' && <DoseWithdrawalCalculator saleDateOnly={!showsMedicineList(role)} initialMedicine={doseMedicine} />}
+            {homeTool === 'formulary' && showsMedicineList(role) && <MedicineList onCalculate={(slug) => { setDoseMedicine(slug); openHomeTool('dosecalc') }} />}
             {homeTool === 'sheds' && <ShedFlockManager weather={(awayFromFarm && farmWeather) || weather} isOpen onToggle={() => setHomeTool(null)} />}
             {homeTool === 'vaccines' && <VaccineScheduleTracker isOpen onToggle={() => setHomeTool(null)} />}
           </section>

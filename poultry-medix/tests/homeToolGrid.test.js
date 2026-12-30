@@ -23,15 +23,16 @@ const read = (file) => fs.readFileSync(new URL(file, import.meta.url), 'utf8')
 
 test('each role sees exactly its cards, in this order', () => {
   assert.deepEqual(HOME_TOOL_ORDER, {
-    FARMER: ['diagnosis', 'rxscan', 'vaccines', 'sheds', 'withdrawal', 'planner', 'contribute', 'seminars', 'formulary', 'errata'],
+    FARMER: ['diagnosis', 'rxscan', 'vaccines', 'sheds', 'withdrawal', 'planner', 'contribute', 'seminars', 'errata'],
     VET_STUDENT: ['diagnosis', 'rxscan', 'quiz', 'formulary', 'dosecalc', 'errata', 'seminars', 'vaccines', 'sheds', 'planner'],
     INTERN_VET: ['diagnosis', 'rxscan', 'cases', 'cosign', 'dosecalc', 'formulary', 'quiz', 'errata', 'seminars', 'vaccines', 'sheds', 'planner'],
     REGISTERED_VET: ['diagnosis', 'rxscan', 'cosign', 'dosecalc', 'formulary', 'vaccines', 'sheds', 'planner', 'seminars', 'quiz', 'sponsor', 'errata'],
   })
-  for (const ids of Object.values(HOME_TOOL_ORDER)) {
+  for (const [role, ids] of Object.entries(HOME_TOOL_ORDER)) {
     assert.ok(ids.includes('seminars'), 'Free Seminars is a Home card for every role')
     assert.deepEqual(ids.slice(0, 2), ['diagnosis', 'rxscan'], 'Disease Check and Prescription Check come first')
-    for (const id of ['vaccines', 'sheds', 'planner', 'seminars', 'formulary', 'errata']) assert.ok(ids.includes(id), `${id} is in every role`)
+    for (const id of ['vaccines', 'sheds', 'planner', 'seminars', 'errata']) assert.ok(ids.includes(id), `${id} is in every role`)
+    assert.equal(ids.includes('formulary'), role !== 'FARMER', `${role}: doses are for the vet roles only`)
     assert.ok(ids.includes('withdrawal') !== ids.includes('dosecalc'), 'the calculator is there once')
   }
 })
@@ -109,7 +110,7 @@ test('no Home card repeats a header or bottom-bar destination', () => {
 })
 
 test('every card has a title key and a known target', () => {
-  const tools = new Set(['diagnosis', 'rxscan', 'sheds', 'vaccines', 'dosecalc'])
+  const tools = new Set(['diagnosis', 'rxscan', 'sheds', 'vaccines', 'dosecalc', 'formulary'])
   const views = new Set(['telemedicine', 'blueprint', 'handbook', 'seminars', 'vet-circle', 'data'])
   for (const id of new Set(Object.values(HOME_TOOL_ORDER).flat())) {
     assert.ok(TOOL_TITLES[id], `${id}: title key`)
