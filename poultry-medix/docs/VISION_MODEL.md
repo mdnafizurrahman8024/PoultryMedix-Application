@@ -55,6 +55,35 @@ Right class on top. v3 was chosen on one half of the photos and confirmed on the
 
 Ducks, a separate check: 100 iNaturalist photos of farm and Muscovy ducks (CC0 / CC BY). "Healthy bird" came first in 39 (v2) and 85 (v3); no confident disease name from v3 (v2: 2). A first duck test with photos from the `Duck` folder was thrown away, because the same photos were also in the training folder `HEALTHY CHICKEN ok`.
 
+## Fowlpox: a second training that was not used, and a closer look (31 December 2026)
+
+A photo of a caged white hen with fowlpox got "other" from v3 (fowlpox 24%); the old Teachable Machine model called it avian influenza 100%. Cut to the head, v3 says fowlpox 78%. The 340 fowlpox photos were still in v3; they are nearly all close-ups, and only 292 are different pictures.
+
+**New photos.** 392 photos openly shown on Roboflow Universe (seven projects, CC BY 4.0 as stated by the uploaders, no laboratory confirmation). 240 were already in the folder. After doubles and wrong pictures were taken out by eye, 51 went to training and 21 were kept for testing (`extra_sources_v4.csv` in `MLT`).
+
+**Two new models, both rejected.** Same unseen photos, same rules:
+
+| | v3 (kept) | v4 | v5 (gentler) |
+|---|---|---|---|
+| Fowlpox first, Roboflow (21) | 76% | 100% | 100% |
+| Fowlpox first, Evet-Africa (16) | 56% | 62% | 56% |
+| Healthy bird heads right (115) | 88% | 80% | 80% |
+| "Healthy" said with confidence, healthy birds | 42% | 16% | 33% |
+| Mean of the 12 sets | 80.7% | 77.6% | 78.7% |
+
+The 21 come from the same project as some of the new training photos, so their 100% flatters v4 and v5.
+
+**The closer look (in both apps).** When the first look gives fowlpox at least 15% and nothing reaches 80%, v3 also looks at five smaller squares of the photo; one of them must reach the usual 80%. Web `src/lib/closerLook.js`, phone `lib/ml/triage_service.dart`. Measured on 943 photos v3 had not seen:
+
+| Fowlpox named with confidence | One look | With the closer look |
+|---|---|---|
+| Fowlpox photos (37) | 12 | 21 |
+| Healthy birds (364) | 0 | 2 |
+| Coryza (76) | 0 | 0 |
+| Other sick birds (466) | 1 | 3 |
+
+The 15% was chosen on these same photos, so expect a little less on new ones. The caged hen still stays below 80%: there the AI check and the signs decide, and a close photo of the head helps.
+
 ## Photo, signs, or both
 50 cases were written from open-access papers (`scripts/vision/combined/cases.mjs`): the signs the paper gives, in farmer words. 43 of them were paired with an unseen photo of the same disease, **not of the same flock**, and sent through the app's own route with AI.
 

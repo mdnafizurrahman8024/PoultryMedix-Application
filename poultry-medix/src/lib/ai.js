@@ -1,3 +1,4 @@
+import { withCloserLook } from './closerLook.js'
 import { postToAiGateway } from './aiServiceAdapter.js'
 import { loadReferenceBundle } from './diseaseReference.js'
 import { offlineDiagnosis } from './dxOffline.js'
@@ -48,9 +49,13 @@ async function readPhotoPixels(file) {
     canvas.height = size
     const context = canvas.getContext('2d', { willReadFrequently: true })
     context.imageSmoothingQuality = 'high'
-    context.drawImage(image, (image.naturalWidth - side) / 2, (image.naturalHeight - side) / 2, side, side, 0, 0, size, size)
-    const pixels = context.getImageData(0, 0, size, size).data
-    return { reason: inspectImagePixels(pixels, size, size).reason, pixels }
+    const read = (x, y, part) => {
+      context.clearRect(0, 0, size, size)
+      context.drawImage(image, x, y, part, part, 0, 0, size, size)
+      return context.getImageData(0, 0, size, size).data
+    }
+    const pixels = read((image.naturalWidth - side) / 2, (image.naturalHeight - side) / 2, side)
+    return { reason: inspectImagePixels(pixels, size, size).reason, pixels, read, width: image.naturalWidth, height: image.naturalHeight }
   } finally {
     URL.revokeObjectURL(url)
   }
@@ -82,7 +87,9 @@ export async function runSmartDiagnosisPipeline({ text = '', imageFile = null, c
     if (photo.reason) photoIgnored = photo.reason
     else {
       try {
-        const predictions = (await loadVisionEngine()).predict(photo.pixels).sort((first, second) => second.confidence - first.confidence)
+        const engine = await loadVisionEngine()
+        const predictions = withCloserLook(engine.predict(photo.pixels), photo.width, photo.height, (square) => engine.predict(photo.read(...square)))
+          .sort((first, second) => second.confidence - first.confidence)
         onDevice = { status: evaluateImagePredictions(predictions).status, predictions }
       } catch (error) {
         // The AI still checks the photo; the result says that the photo model was not used.
