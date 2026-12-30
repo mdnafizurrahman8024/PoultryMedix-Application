@@ -5,8 +5,9 @@
  *   vertex : Google Cloud (Agent Platform / Vertex AI) key, `VERTEX_API_KEY`
  *   studio : Google AI Studio key, `GEMINI_API_KEY`
  *
- * With both set, vertex goes first. When its budget is used up, the key has expired or it does not have the
- * model, the same request goes to the next account at once, and the refused one rests for a while.
+ * With both set, studio (the free one) goes first and vertex (paid) is the backup; AI_FIRST_KEY=vertex turns
+ * that round. When the first has no quota left, has expired, does not have the model or takes more than 60% of
+ * the time allowed, the same request goes to the next account, and the refused one rests for a while.
  * Both keys stay on the server and travel in the x-goog-api-key header, never in a URL.
  */
 export class GeminiError extends Error {
@@ -21,11 +22,10 @@ const ADDRESS = {
   studio: (model) => `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
 }
 
-export function geminiAccounts({ vertexKey, studioKey }) {
-  return [
-    { name: 'vertex', key: String(vertexKey || '').trim() },
-    { name: 'studio', key: String(studioKey || '').trim() },
-  ].filter((account) => account.key)
+export function geminiAccounts({ vertexKey, studioKey, first = 'studio' }) {
+  const studio = { name: 'studio', key: String(studioKey || '').trim() }
+  const vertex = { name: 'vertex', key: String(vertexKey || '').trim() }
+  return (String(first).trim().toLowerCase() === 'vertex' ? [vertex, studio] : [studio, vertex]).filter((account) => account.key)
 }
 
 export function createGeminiSender({ accounts, fetchImpl = fetch, restMs = 300_000, now = Date.now, log = console.warn }) {
@@ -40,14 +40,15 @@ export function createGeminiSender({ accounts, fetchImpl = fetch, restMs = 300_0
     const list = ready.length ? ready : accounts
     const deadline = now() + timeoutMs
     let lastError
-    for (const account of list) {
+    for (const [index, account] of list.entries()) {
+      const left = Math.max(1, deadline - now())
       let response
       try {
         response = await fetchImpl(ADDRESS[account.name](model), {
           method: 'POST',
           headers: { 'content-type': 'application/json', 'x-goog-api-key': account.key },
           body: JSON.stringify(body),
-          signal: AbortSignal.timeout(Math.max(1, deadline - now())),
+          signal: AbortSignal.timeout(Math.ceil(index < list.length - 1 ? left * 0.6 : left)),
         })
       } catch (error) {
         // Unreachable or too slow: rest it, and use the time that is left on the next account.

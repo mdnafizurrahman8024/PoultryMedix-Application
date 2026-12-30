@@ -1177,7 +1177,11 @@ export default function DiagnosisHub({
           </section>
           </div>
 
-          <p className="diagnosis-accuracy-note"><Icon name="spark" size={15} />{t('accuracyTip')}</p>
+          <p className="diagnosis-accuracy-note" role="status"><Icon name={image && symptoms.trim() ? 'check' : 'spark'} size={15} />{t(image && symptoms.trim() ? 'dxBothGiven' : image ? 'dxAddSignsTip' : symptoms.trim() ? 'dxAddPhotoTip' : 'accuracyTip')}</p>
+          <details className="dx-notes-fold diagnosis-how">
+            <summary>{t('dxHowItWorks')}</summary>
+            <p>{t('dxHowSteps')}</p>
+          </details>
           {error && <p className="diagnosis-error" role="alert">{error}</p>}
           {modelWarning && <p className="diagnosis-warning" role="status">{modelWarning}</p>}
           {historyWarning && <p className="diagnosis-warning" role="status">{historyWarning}</p>}

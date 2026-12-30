@@ -6,9 +6,10 @@
  *   0. Photos the device already refused (blank, document …) are final: no AI call, no scores.
  *   1. AI guardrail: is the photo a clear bird / droppings / lesion, is the text about bird health,
  *      and which signs does it describe, in any language. The offline sign reader always runs too.
- *   2. Machine learning: the device classifier is used only if the guardrail accepted the photo.
- *   3. AI + PoultryMedix database: the reference (book + supporting sources + ingested passages)
- *      is matched to the signs, and the AI reasons over those numbered entries only.
+ *   2. Machine learning: the photo model names the disease it recognises, only if the guardrail accepted
+ *      the photo and only for diseases it was trained on.
+ *   3. AI + PoultryMedix database: the AI explains the photo model's disease and compares the signs with
+ *      the reference (book + supporting sources + ingested passages), over those numbered entries only.
  *   4. Nothing local fits: a disease outside the database is explained only from PubMed abstracts
  *      confirmed by NCBI, clearly labelled. Nothing there either: "not determined", with questions.
  * decideDifferentials() sets the levels by fixed rules. If an AI step is down, the answer falls back
@@ -269,19 +270,21 @@ export function registerDxRoutes(app, deps) {
     // 2. Machine learning, only on an accepted photo.
     const [{ index: diseaseIndex, source: diseaseSource }, reference] = await Promise.all([getDiseases(), getReference()])
     const imageResult = photoOk && onDevice.predictions.length ? evaluateImagePredictions(onDevice.predictions) : null
-    const imageSignal = imageResult ? imageModelSignal({ diseaseIndex, imageResult, subject: imageCheck.subject }) : null
+    // It learned no duck disease.
+    const imageSignal = imageResult && !duck ? imageModelSignal({ diseaseIndex, imageResult, subject: imageCheck.subject }) : null
 
     // 3. AI + PoultryMedix database.
     const clinical = scoreSigns(lexicon, read, { ...context, duck })
-    const candidates = [...new Set([...clinical.slice(0, 4).map((item) => item.slug), ...(imageSignal && imageSignal.slug !== 'healthy' ? [imageSignal.slug] : [])])]
+    const modelNamed = imageSignal?.sure && imageSignal.slug !== 'healthy' ? imageSignal.slug : null
+    const candidates = [...new Set([...(imageSignal && imageSignal.slug !== 'healthy' ? [imageSignal.slug] : []), ...clinical.slice(0, 4).map((item) => item.slug)])]
     let reasoning = null
     let evidence = []
     let external = null
-    if (guard && (signs.length || guard.otherSigns.length)) {
+    if (guard && (signs.length || guard.otherSigns.length || modelNamed)) {
       try {
         evidence = buildDatabaseEvidence({ reference, passages: await passagesFor(reference, candidates.slice(0, 3)) })
         const prompt = reasonPrompt({ reference, lexicon, evidence, signs, absent: read.absent, otherSigns: guard.otherSigns, observations: photoOk ? guard.observationsEn : [], context: { ...context, species: duck ? 'duck' : context.species }, imageSignal, candidates, role })
-        reasoning = (await askReason([{ text: prompt }], json, (raw) => readReasoning(parseJsonResponse(raw), { reference, lexicon, evidence, signs, context, duck }))).value
+        reasoning = (await askReason([{ text: prompt }], json, (raw) => readReasoning(parseJsonResponse(raw), { reference, lexicon, evidence, signs, context, duck, modelSlug: modelNamed }))).value
       } catch (error) {
         console.warn('[dx] AI reasoning unavailable; using the sign match only.', error.message)
       }
@@ -318,6 +321,7 @@ export function registerDxRoutes(app, deps) {
     const aiQuestions = (reasoning?.questionsEn || []).map((en, index) => ({ en, bn: reasoning.questionsBn[index] })).filter((q) => q.en && q.bn)
     const questions = askMore ? (aiQuestions.length ? aiQuestions : followUpQuestions(lexicon, read)) : []
 
+    const modelUsed = imageSignal?.slug === 'healthy' || decided.some((item) => item.signals.image != null)
     const aiUsed = Boolean(guard)
     const logged = await logResearch(request, researchRow(input, {
       guardrail: !image ? 'no_image' : photoOk ? 'accepted' : guard ? 'rejected_ai' : 'rejected_unverified',
@@ -335,7 +339,7 @@ export function registerDxRoutes(app, deps) {
       imageCheck: photoOk ? imageCheck : null,
       photoIgnored,
       photoScores: photoOk ? photoModelScores({ diseaseIndex, imageResult, subject: imageCheck.subject, duck }) : null,
-      imageModel: imageSignal ? { status: imageSignal.slug === 'healthy' ? 'healthy' : 'disease', slug: imageSignal.slug, top: { disease: imageResult.top.disease, confidence: imageSignal.confidence } } : imageResult ? { status: 'inconclusive' } : null,
+      imageModel: imageSignal?.sure ? { status: imageSignal.slug === 'healthy' ? 'healthy' : 'disease', slug: imageSignal.slug, top: { disease: imageResult.top.disease, confidence: imageSignal.confidence } } : imageResult ? { status: 'inconclusive' } : null,
       understood: { language: guard?.language || '', signs: labels(signs), absent: labels(read.absent), other: guard?.otherSigns || [] },
       differentials,
       determined,
@@ -352,18 +356,18 @@ export function registerDxRoutes(app, deps) {
       escalate: shouldEscalate({ differentials, alerts }),
       stages: [
         step('guard', Boolean(guard)),
-        photoOk && imageResult && !imageSignal ? { code: 'ml', status: 'inconclusive' } : step('ml', Boolean(imageSignal), !photoOk),
+        photoOk && imageResult && !modelUsed ? { code: 'ml', status: 'inconclusive' } : step('ml', modelUsed, !photoOk),
         step('database', true),
-        step('ai', Boolean(reasoning), Boolean(guard) && !signs.length && !guard.otherSigns.length),
+        step('ai', Boolean(reasoning), Boolean(guard) && !signs.length && !guard.otherSigns.length && !modelNamed),
         ...(wantsOutside ? [step('external', Boolean(external))] : []),
       ],
       sources: [
         `PoultryMedix disease reference (${diseaseSource === 'supabase' ? 'Supabase diseases table' : 'offline copy'})`,
-        ...(imageSignal ? [`On-device image model (${MODEL_VERSION}), used only after the AI photo check`] : []),
+        ...(modelUsed ? [`On-device image model (${MODEL_VERSION}), used only after the AI photo check`] : []),
         ...(reasoning ? ['AI reasoning over the PoultryMedix database (citations checked)'] : []),
       ],
       aiUsed,
-      needsAiButUnavailable: !guard || (signs.length > 0 && !reasoning),
+      needsAiButUnavailable: !guard || ((signs.length > 0 || Boolean(modelNamed)) && !reasoning),
     })
   })
 }

@@ -4,6 +4,7 @@
  * photos.json: [{ cls, path, predictions: [{ disease, confidence }] }] made by predict.py from unseen photos; the photo
  * is of the SAME DISEASE, not of the same flock. Nothing is written to the database: no Supabase write key is passed.
  */
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -17,11 +18,14 @@ const key = env.GEMINI_API_KEY
 const [photosFile, outFile, way, part = '0', parts = '1'] = process.argv.slice(2)
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 async function generate(partsIn, generationConfig = {}, { timeoutMs = 60000, model } = {}) {
+  // DX_CACHE=<folder>: an AI answer to exactly the same question is read again instead of asked again
+  const saved = process.env.DX_CACHE && path.join(process.env.DX_CACHE, createHash('sha1').update(JSON.stringify([model, partsIn, generationConfig])).digest('hex') + '.txt')
+  if (saved && fs.existsSync(saved)) return fs.readFileSync(saved, 'utf8')
   for (let attempt = 0; ; attempt += 1) {
     await paced()
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify({ contents: [{ role: 'user', parts: partsIn }], generationConfig: { temperature: 0, ...generationConfig } }), signal: AbortSignal.timeout(timeoutMs) })
     const j = await r.json().catch(() => ({}))
-    if (r.ok) { const t = j.candidates?.[0]?.content?.parts?.filter((p) => typeof p.text === 'string' && !p.thought).map((p) => p.text).join('\n').trim(); if (t) return t }
+    if (r.ok) { const t = j.candidates?.[0]?.content?.parts?.filter((p) => typeof p.text === 'string' && !p.thought).map((p) => p.text).join('\n').trim(); if (t) { if (saved) fs.writeFileSync(saved, t); return t } }
     if (attempt >= 1) { const e = new Error(`gemini ${r.status} ${String(j?.error?.message || '').slice(0, 90)}`); e.status = r.status; throw e }
     await wait(r.status === 429 ? 20000 : 1500)
   }

@@ -1,6 +1,6 @@
 # Photo model v3 (30 December 2026)
 
-A screening aid, not a diagnosis. The app uses it only after the AI photo check, and it never names a disease alone.
+A screening aid, not a diagnosis. The app uses it only after the AI photo check. From 80% it names the disease and the AI explains it from the book; alone it gives "possible", never "likely".
 
 | | |
 |---|---|
@@ -9,7 +9,7 @@ A screening aid, not a diagnosis. The app uses it only after the AI photo check,
 | Classes | coccidiosis, Newcastle, salmonellosis, healthy droppings, healthy bird, fowlpox, bumblefoot, infectious coryza, not poultry, other or unclear problem |
 | Start weights | v2, which began from timm `mobilenetv2_050.lamb_in1k` (ImageNet), Apache-2.0 |
 | Teacher | DINOv2-small + DINOv2-base, Apache-2.0: their answers on the training photos (made by copies that had not seen them) guided the small model |
-| Rules in the app | a disease needs 80%, "healthy" 93%; "not poultry" and "other or unclear problem" make no claim |
+| Rules in the app | a disease needs 80% (60 to 79% counts only together with a typical sign, see "Who decides"), "healthy" 93%; "not poultry" and "other or unclear problem" make no claim |
 | Code | `scripts/vision/` |
 
 ## Photos (8,187 listed for training, folder `MLT`)
@@ -73,7 +73,7 @@ A photo of a caged white hen with fowlpox got "other" from v3 (fowlpox 24%); the
 
 The 21 come from the same project as some of the new training photos, so their 100% flatters v4 and v5.
 
-**The closer look (in both apps).** When the first look gives fowlpox at least 15% and nothing reaches 80%, v3 also looks at five smaller squares of the photo; one of them must reach the usual 80%. Web `src/lib/closerLook.js`, phone `lib/ml/triage_service.dart`. Measured on 943 photos v3 had not seen:
+**The closer look (in both apps).** When the first look gives fowlpox at least 15% and nothing reaches 80%, v3 also looks at five smaller squares of the photo; the best one is used from 60%: 80% or more is sure, 60 to 79% counts only with a typical sign. Web `src/lib/closerLook.js`, phone `lib/ml/triage_service.dart`. Measured on 943 photos v3 had not seen:
 
 | Fowlpox named with confidence | One look | With the closer look |
 |---|---|---|
@@ -82,7 +82,32 @@ The 21 come from the same project as some of the new training photos, so their 1
 | Coryza (76) | 0 | 0 |
 | Other sick birds (466) | 1 | 3 |
 
-The 15% was chosen on these same photos, so expect a little less on new ones. The caged hen still stays below 80%: there the AI check and the signs decide, and a close photo of the head helps.
+The 15% was chosen on these same photos, so expect a little less on new ones. The caged hen reaches 69%: with the scabs the AI sees, that is now "likely".
+
+## Who decides (changed 31 December 2026)
+
+The AI check is the gatekeeper, the photo model names the disease, and the AI explains that name from the book. Fixed rules in `decideDifferentials()`:
+
+| | Result |
+|---|---|
+| Model sure (80%+), or leaning (60%+), and a sign typical for that disease by itself is seen or written (fowlpox: scabs or mouth plaques; coccidiosis: bloody droppings), and the AI does not doubt it | likely |
+| Model sure, two matching signs, one of them a key sign, and the AI does not doubt it | likely |
+| Model sure, nothing else | possible |
+| Model leaning, nothing else | not counted |
+
+Whole route on 66 photos, photo only, free Gemini key (37 fowlpox photos; the other 28 were mostly **picked because the model leans to fowlpox**, so they are harder than real use):
+
+| Fowlpox called "likely" | Before | After, from 50% | After, from 60% (used) |
+|---|---|---|---|
+| Fowlpox photos (37) | 0 | 28 | 25 |
+| The caged hen | no | yes | yes |
+| Healthy (12) | 0 | 1 | 1 |
+| Coryza (7) | 0 | 2 (one bird) | 0 |
+| Other sick birds (9) | 0 | 1 | 1 |
+
+The 60% column is worked out from the 50% run, and the bar was chosen on these photos, so expect a little less on new ones. In both wrong cases the AI also saw scabs: a dark, sharpened comb and a black dry comb. A black comb can be frostbite or avian influenza, so "likely" is still not a diagnosis.
+
+The price of letting the model name a disease alone ("possible"): of 300 healthy droppings v3 surely names Newcastle in 4 and coccidiosis in 1. Newcastle also brings the "report it" warning. Of 29 avian influenza photos it surely says coryza in 5.
 
 ## Photo, signs, or both
 50 cases were written from open-access papers (`scripts/vision/combined/cases.mjs`): the signs the paper gives, in farmer words. 43 of them were paired with an unseen photo of the same disease, **not of the same flock**, and sent through the app's own route with AI.

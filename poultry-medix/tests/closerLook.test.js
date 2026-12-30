@@ -11,11 +11,11 @@ test('closer squares stay inside the photo and reach its corners', () => {
   assert.deepEqual(squares, [[0, 0, 231], [383, 0, 231], [191, 71, 231], [0, 142, 231], [383, 142, 231]])
 })
 
-test('a closer look counts only when it reaches 80% for fowlpox', () => {
+test('a closer look counts only when it reaches 60% for fowlpox', () => {
   const sure = look(0.91)
   assert.equal(withCloserLook(look(0.3), 600, 400, ([x, y]) => (x === 0 && y === 0 ? sure : look(0.1))), sure)
   const first = look(0.3)
-  assert.equal(withCloserLook(first, 600, 400, () => look(0.79)), first)
+  assert.equal(withCloserLook(first, 600, 400, () => look(0.59)), first)
 })
 
 test('no closer look when fowlpox has no room or the first look is already sure', () => {

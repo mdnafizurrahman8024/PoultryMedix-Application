@@ -23,7 +23,7 @@ services:
         value: live # without real gateway keys payments answer 503; never the pretend "sandbox" checkout
       - key: GEMINI_API_KEY
         sync: false
-      - key: VERTEX_API_KEY # optional Google Cloud key, used before GEMINI_API_KEY
+      - key: VERTEX_API_KEY # optional Google Cloud key, the paid backup of GEMINI_API_KEY (AI_FIRST_KEY=vertex puts it first)
         sync: false
       - key: SUPABASE_URL
         sync: false

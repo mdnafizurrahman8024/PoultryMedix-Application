@@ -151,15 +151,23 @@ export const MODEL_SCOPE = {
   necropsy_lesion: [],
 }
 
-/** The classifier's disease for an AI-accepted photo, or null: { slug, confidence }. */
+/** From here (and below the 80% bar) the classifier only leans to a disease: see decideDifferentials(). */
+export const MODEL_LEAN_MIN = 0.6
+
+/**
+ * The classifier's disease for an AI-accepted photo, or null: { slug, confidence, sure }.
+ * sure: it passed the guardrail (80%, margin, entropy). Not sure: at least 60% for one disease.
+ */
 export function imageModelSignal({ diseaseIndex, imageResult, subject }) {
-  if (!imageResult?.top || (imageResult.status !== 'disease' && imageResult.status !== 'healthy')) return null
+  if (!imageResult?.top) return null
   const label = imageResult.top.disease
+  const sure = imageResult.status === 'disease' || imageResult.status === 'healthy'
+  if (!sure && (/^healthy/i.test(label) || imageResult.top.confidence < MODEL_LEAN_MIN)) return null
   // "Healthy droppings" says nothing about a bird, and "Healthy bird" nothing about droppings.
   if ((/^healthy droppings/i.test(label) && subject !== 'droppings') || (/^healthy bird/i.test(label) && subject !== 'live_bird')) return null
   const slug = diseaseIndex.resolve(label)?.slug || (/^healthy/i.test(label) ? 'healthy' : null)
   if (!slug || !(MODEL_SCOPE[subject] || []).includes(slug)) return null
-  return { slug, confidence: imageResult.top.confidence }
+  return { slug, confidence: imageResult.top.confidence, sure }
 }
 
 const HEALTHY_LABELS = { droppings: { name_en: 'Healthy droppings', name_bn: 'সুস্থ পায়খানা' }, live_bird: { name_en: 'Healthy bird', name_bn: 'সুস্থ পাখি' } }
@@ -192,19 +200,27 @@ const LEVELS = ['likely', 'possible', 'less_likely']
 /** True when a better-ranked disease already explains all of these signs and more. */
 const explainedBetter = (item, ranked) => ranked.slice(0, ranked.indexOf(item)).some((better) => better.signs.length > item.signs.length && item.signs.every((code) => better.signs.includes(code)))
 
+/** One sign that is typical by itself AND can be seen in a photo. Notifiable diseases are never in this list. */
+const TYPICAL_SIGN = { fowlpox: ['skin_scabs', 'mouth_plaques'], coccidiosis: ['bloody_droppings'] }
+
 /**
  * Final decision. clinical: scoreSigns() rows; imageSignal: imageModelSignal(); ai: validated AI
  * rows [{ slug, support, signs, reasoning_en, reasoning_bn, evidence }] or null when the AI step did
- * not run. Fixed rules, so no single source can make a disease "likely":
- *   likely      strong AI support from the reference + at least 2 matching signs, one of them a key sign
- *   possible    AI support (strong / moderate) + a matching sign; without AI, at least 2 sign points
+ * not run. The photo model names what it is sure of and the AI explains it. Fixed rules, so no single
+ * source can make a disease "likely":
+ *   likely      strong AI support from the reference + at least 2 matching signs, one of them a key sign;
+ *               or the photo model (sure, or leaning to it with 60%+) and a sign that is typical for that
+ *               disease by itself; or the sure photo model and 2 matching signs, one of them a key sign.
+ *               The photo ways also need AI support that is not weak.
+ *   possible    the sure photo model alone;
+ *               AI support (strong / moderate) + a matching sign; without AI, at least 2 sign points
  *               that no better match already explains;
  *               or at least 2 key signs, even when the AI was unsure (a missed outbreak is worse)
  *   less_likely everything else that still has a matching sign
- * A classifier result alone never adds a disease.
  */
 export function decideDifferentials({ diseaseIndex, clinical = [], imageSignal = null, ai = null }) {
-  const slugs = new Set([...(ai || []).map((item) => item.slug), ...clinical.filter((item) => (ai ? item.weight >= 2 && item.signs.length >= 2 : item.weight >= 2 || item.named)).map((item) => item.slug)])
+  const named = imageSignal?.sure && imageSignal.slug !== 'healthy' ? [imageSignal.slug] : []
+  const slugs = new Set([...named, ...(ai || []).map((item) => item.slug), ...clinical.filter((item) => (ai ? item.weight >= 2 && item.signs.length >= 2 : item.weight >= 2 || item.named)).map((item) => item.slug)])
   const out = []
   for (const slug of slugs) {
     const row = diseaseIndex.resolve(slug.replace(/_/g, ' '))
@@ -213,26 +229,32 @@ export function decideDifferentials({ diseaseIndex, clinical = [], imageSignal =
     const opinion = (ai || []).find((item) => item.slug === slug) || null
     const matched = [...new Set([...(signs?.signs || []), ...(opinion?.signs || [])])]
     const image = imageSignal?.slug === slug ? imageSignal.confidence : null
+    const sure = named.includes(slug)
+    const keyCount = signs?.keyCount || 0
+    const photoAgrees = image != null && opinion && opinion.support !== 'weak' && ((TYPICAL_SIGN[slug] || []).some((code) => matched.includes(code)) || (sure && matched.length >= 2 && keyCount >= 1))
     let level = 'less_likely'
-    if (opinion) {
-      if (opinion.support === 'strong' && matched.length >= 2 && (signs?.keyCount || 0) >= 1) level = 'likely'
+    if (photoAgrees) level = 'likely'
+    else if (opinion) {
+      if (opinion.support === 'strong' && matched.length >= 2 && keyCount >= 1) level = 'likely'
       else if (opinion.support !== 'weak' && matched.length >= 1) level = 'possible'
-      else if (matched.length < 1) continue
-      else if ((signs?.keyCount || 0) >= 2) level = 'possible' // two typical signs are never waved away
+      else if (matched.length < 1 && !sure) continue
+      else if (keyCount >= 2) level = 'possible' // two typical signs are never waved away
     } else if (ai) {
-      if (signs.keyCount >= 2) level = 'possible'
-    } else {
+      if (keyCount >= 2) level = 'possible'
+    } else if (signs) {
       level = signs.weight >= 2 && (signs.keyCount >= 2 || !explainedBetter(signs, clinical)) ? 'possible' : 'less_likely'
     }
+    if (sure && level === 'less_likely') level = 'possible'
+    const counted = sure || photoAgrees ? image : null // a model that only leans is shown only when a sign confirms it
     const parts = [opinion ? SUPPORT_SCORE[opinion.support] : null, signs?.weight ? signs.score : null].filter((value) => value != null)
-    const score = Math.min(0.95, (parts.length ? parts.reduce((sum, value) => sum + value, 0) / parts.length : 0.3) + (image ? 0.05 : 0))
+    const score = Math.min(0.95, (parts.length ? parts.reduce((sum, value) => sum + value, 0) / parts.length : 0.3) + (counted ? 0.05 : 0))
     out.push({
       slug: row.slug,
       name_en: row.name_en,
       name_bn: row.name_bn || row.name_en,
       pathogen_type: row.pathogen_type || null,
       woah_listed: Boolean(row.woah_listed),
-      signals: { clinical: signs?.weight ? signs.score : null, image, ai: opinion?.support || null },
+      signals: { clinical: signs?.weight ? signs.score : null, image: counted, ai: opinion?.support || null },
       signs: matched,
       reasoning_en: opinion?.reasoning_en || '',
       reasoning_bn: opinion?.reasoning_bn || '',
@@ -241,7 +263,7 @@ export function decideDifferentials({ diseaseIndex, clinical = [], imageSignal =
       level,
     })
   }
-  return out.sort((a, b) => LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level) || b.score - a.score).slice(0, 4)
+  return out.sort((a, b) => LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level) || Number(b.signals.image != null) - Number(a.signals.image != null) || b.score - a.score).slice(0, 4)
 }
 
 // ------------------------------------------------------------------------------------------------

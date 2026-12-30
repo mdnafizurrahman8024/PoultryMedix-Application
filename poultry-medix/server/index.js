@@ -35,7 +35,7 @@ const app = express()
 const port = Number(process.env.PORT || 8787)
 const isDevelopment = process.env.NODE_ENV === 'development'
 const geminiKey = process.env.GEMINI_API_KEY // Google AI Studio; also makes the book-search vectors
-const aiAccounts = geminiAccounts({ vertexKey: process.env.VERTEX_API_KEY, studioKey: geminiKey })
+const aiAccounts = geminiAccounts({ vertexKey: process.env.VERTEX_API_KEY, studioKey: geminiKey, first: process.env.AI_FIRST_KEY })
 const aiConfigured = aiAccounts.length > 0
 const geminiModel = process.env.GEMINI_MODEL || 'gemini-3.8-flash'
 // Smart Diagnosis must answer while the farmer waits, so both steps start on a fast model. Measured on 43

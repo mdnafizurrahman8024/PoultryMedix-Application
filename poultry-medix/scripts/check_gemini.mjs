@@ -6,7 +6,7 @@ import dotenv from 'dotenv'
 import { createGeminiSender, geminiAccounts } from '../server/geminiAccounts.js'
 
 dotenv.config({ path: path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../.env'), quiet: true })
-const accounts = geminiAccounts({ vertexKey: process.env.VERTEX_API_KEY, studioKey: process.env.GEMINI_API_KEY })
+const accounts = geminiAccounts({ vertexKey: process.env.VERTEX_API_KEY, studioKey: process.env.GEMINI_API_KEY, first: process.env.AI_FIRST_KEY })
 if (!accounts.length) console.log('No key found. Put VERTEX_API_KEY or GEMINI_API_KEY in poultry-medix/.env')
 const names = { vertex: 'VERTEX_API_KEY', studio: 'GEMINI_API_KEY' }
 for (const account of accounts) {

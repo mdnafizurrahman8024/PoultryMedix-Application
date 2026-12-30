@@ -1,7 +1,8 @@
 /**
  * Prompts and answer checks for the AI steps of Smart Disease Diagnosis. The AI never decides alone:
  *   guardrail  → photo check + the farmer's words (any language) turned into known sign codes
- *   reasoning  → diseases chosen ONLY from the numbered PoultryMedix entries, with [n] citations
+ *   reasoning  → explains the photo model's disease and compares the signs, ONLY from the numbered PoultryMedix
+ *                entries, with [n] citations
  *   external   → only when nothing local fits: explained ONLY from PubMed abstracts NCBI returned
  * Every answer is checked here before it can reach a user.
  */
@@ -105,6 +106,9 @@ export function reasonPrompt({ reference, lexicon, evidence, signs, absent, othe
     '- signs: the observed sign codes that fit that disease.',
     '- After every sentence cite the entry or passage number it relies on, like [3]. Use only numbers listed below. Leave out anything the entries do not support.',
     '- Never name antibiotics or other medicines and never give doses.',
+    ...(imageSignal && imageSignal.slug !== 'healthy'
+      ? [`- PHOTO MODEL: a separate model trained on photos ${imageSignal.sure ? 'recognised' : 'leans to'} ${imageSignal.slug} (${Math.round(imageSignal.confidence * 100)}% photo match). Your main task is to explain THIS result from its entry: always return it as the first differential, say which observed signs and photo observations fit it, what does not fit or is still missing, and start the summary with it. Rate its support honestly from the signs: if they contradict it, use "weak" and say why. ${imageSignal.sure ? 'With no matching sign, return it with an empty signs list.' : ''} You may add up to 2 other diseases that fit the signs.`]
+      : []),
     '- Look hard at "Other described signs": if no database entry explains a specific one (for example one leg stretched forward and one back, grey eyes, tumours), do not force a database disease onto the general signs: rate those "weak".',
     '- outside: if the described signs, including the other ones, typically point to a poultry disease that is NOT in the database, give its standard English name and Bangla name (name only; it is then checked against PubMed). Otherwise null.',
     '- Write _en fields in simple English and _bn fields in natural Bangla with the same meaning and the same [n] numbers.',
@@ -113,7 +117,7 @@ export function reasonPrompt({ reference, lexicon, evidence, signs, absent, othe
     `Other described signs: ${otherSigns.join('; ') || '(none)'}`,
     `Signs said to be absent: ${absent.map(label).join('; ') || '(none)'}`,
     `Seen in the photo: ${observations.join('; ') || '(no usable photo)'}`,
-    `Photo classifier (weak hint, often wrong): ${imageSignal ? imageSignal.slug : '(none)'}`,
+    `Photo model: ${imageSignal ? `${imageSignal.slug}, ${Math.round(imageSignal.confidence * 100)}% photo match${imageSignal.sure ? '' : ' (not sure)'}` : '(no clear answer)'}`,
     `Flock: species ${context.species || 'unknown'}, age ${context.ageDays ?? 'unknown'} days, size ${context.flockSize ?? 'unknown'}`,
     `Pre-matched candidates: ${candidates.join(', ') || '(none)'}`,
     '',
@@ -146,7 +150,7 @@ export const tidyBangla = (text) => text
   .replace(/পশু[ -]?চিকিৎস/g, 'প্রাণিচিকিৎস') // the word used everywhere in the apps
 
 /** Checks the reasoning answer against what was really observed and supplied. */
-export function readReasoning(parsed, { reference, lexicon, evidence, signs, context, duck = false }) {
+export function readReasoning(parsed, { reference, lexicon, evidence, signs, context, duck = false, modelSlug = null }) {
   if (!parsed || typeof parsed !== 'object') throw new Error('unreadable reasoning answer')
   const ids = evidence.map((item) => item.id)
   const observed = new Set(signs)
@@ -166,7 +170,7 @@ export function readReasoning(parsed, { reference, lexicon, evidence, signs, con
     // Only signs that were really observed AND that the reference lists for this disease count.
     const listed = new Set([...entry.key, ...entry.other])
     const matched = [...new Set((Array.isArray(item.signs) ? item.signs : []).filter((code) => observed.has(code) && listed.has(code)))]
-    if (!matched.length) continue
+    if (!matched.length && item.slug !== modelSlug) continue // the photo model's own disease may have no written sign
     const en = clean(item.reason_en, 700)
     const bn = clean(item.reason_bn, 900)
     const own = evidence.find((row) => row.slug === item.slug).id

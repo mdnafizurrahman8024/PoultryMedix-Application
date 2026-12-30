@@ -4370,10 +4370,23 @@ html[data-theme="dark"] .mobile-profile-control {
   align-items: flex-start;
   gap: 7px;
   margin: 12px 0 0;
-  color: #71846b;
-  font-size: 9px;
+  padding: 9px 11px;
+  border: 1px solid #f3d9a8;
+  border-radius: 10px;
+  background: #fffaf0;
+  color: #6b4b16;
+  font-size: 0.8rem;
   line-height: 1.5;
 }
+
+.dark .diagnosis-accuracy-note {
+  border-color: #6b4b16;
+  background: rgba(107, 75, 22, 0.25);
+  color: #f5deb3;
+}
+
+.diagnosis-how { margin-top: 8px; }
+.diagnosis-how > p { margin: 0 10px 10px; font-size: 0.8rem; line-height: 1.55; white-space: pre-line; }
 
 .diagnosis-accuracy-note svg {
   flex: 0 0 auto;

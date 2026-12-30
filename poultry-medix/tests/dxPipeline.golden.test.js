@@ -92,9 +92,33 @@ test('decision rules: no single source can make a disease likely', () => {
   assert.deepEqual([levels.newcastle_disease, levels.avian_influenza, levels.necrotic_enteritis], ['possible', 'possible', 'less_likely'])
   // Two key signs stay possible even when the AI returns nothing.
   assert.equal(top({ clinical: clinicalFor('twisted neck and green diarrhea'), ai: [] }).level, 'possible')
-  // The classifier alone names nothing, however confident it is.
-  assert.deepEqual(decideDifferentials({ diseaseIndex, imageSignal: { slug: 'fowlpox', confidence: 0.999 } }), [])
-  assert.deepEqual(decideDifferentials({ diseaseIndex, imageSignal: { slug: 'fowlpox', confidence: 0.999 }, ai: [] }), [])
+})
+
+test('decision rules: the photo model names a disease, "likely" needs a second source', () => {
+  const pox = (support, signs = ['skin_scabs']) => [{ slug: 'fowlpox', support, signs, reasoning_en: '', reasoning_bn: '', evidence: [1] }]
+  const scabs = scoreSigns(lexicon, { present: ['skin_scabs'], absent: [], mentioned: [] })
+  const sure = { slug: 'fowlpox', confidence: 0.94, sure: true }
+  const lean = { slug: 'fowlpox', confidence: 0.68, sure: false }
+  const level = (input) => decideDifferentials({ diseaseIndex, ...input })[0]?.level
+  // Alone, however confident: possible, never likely. Leaning alone: nothing.
+  assert.equal(level({ imageSignal: { ...sure, confidence: 0.999 } }), 'possible')
+  assert.equal(level({ imageSignal: sure, ai: [] }), 'possible')
+  assert.equal(level({ imageSignal: sure, ai: pox('weak', []) }), 'possible')
+  assert.equal(level({ imageSignal: lean }), undefined)
+  // The typical sign, seen or written, with the model: likely. Without the model, or a doubting AI: possible.
+  assert.equal(level({ imageSignal: sure, clinical: scabs, ai: pox('moderate') }), 'likely')
+  assert.equal(level({ imageSignal: lean, clinical: scabs, ai: pox('moderate') }), 'likely')
+  assert.equal(level({ clinical: scabs, ai: pox('strong') }), 'possible')
+  assert.notEqual(level({ imageSignal: lean, clinical: scabs, ai: pox('weak') }), 'likely')
+  // A leaning model that nothing confirms is not shown as "the photo model says so".
+  assert.equal(decideDifferentials({ diseaseIndex, imageSignal: lean, clinical: scabs, ai: pox('weak') })[0].signals.image, null)
+  assert.equal(decideDifferentials({ diseaseIndex, imageSignal: lean, clinical: scabs, ai: pox('moderate') })[0].signals.image, 0.68)
+  // A notifiable disease needs two signs, one of them a key sign, next to the sure model.
+  const nd = (codes) => decideDifferentials({ diseaseIndex, imageSignal: { slug: 'newcastle_disease', confidence: 0.95, sure: true }, clinical: scoreSigns(lexicon, { present: codes, absent: [], mentioned: [] }), ai: [{ slug: 'newcastle_disease', support: 'moderate', signs: codes, evidence: [1] }] }).find((item) => item.slug === 'newcastle_disease').level
+  assert.deepEqual([nd(['green_droppings']), nd(['green_droppings', 'twisted_neck'])], ['possible', 'likely'])
+  // At the same level the disease the model saw comes first.
+  const list = decideDifferentials({ diseaseIndex, imageSignal: sure, clinical: clinicalFor('bloody droppings, dull birds, eating less') })
+  assert.equal(list[0].slug, 'fowlpox')
 })
 
 test('the classifier counts only for photo types it was trained on', () => {
@@ -111,6 +135,9 @@ test('the classifier counts only for photo types it was trained on', () => {
   // The same for a sick bird whose disease the model was never taught.
   assert.equal(only('Other or unclear problem').status, 'inconclusive')
   assert.equal(imageModelSignal({ diseaseIndex, imageResult: only('Not poultry'), subject: 'live_bird' }), null)
+  // From 60% it leans to a disease; never to "healthy".
+  const at = (disease, confidence) => imageModelSignal({ diseaseIndex, subject: 'live_bird', imageResult: evaluateImagePredictions([{ disease, confidence }, { disease: 'Other or unclear problem', confidence: 1 - confidence }]) })
+  assert.deepEqual([at('Fowlpox', 0.94).sure, at('Fowlpox', 0.68).sure, at('Fowlpox', 0.59), at('Healthy bird', 0.8)], [true, false, null, null])
   // "Healthy" needs more certainty than a disease, and counts only for the kind of photo it was learned from.
   const share = (disease) => evaluateImagePredictions([{ disease, confidence: 0.9 }, { disease: 'Bumblefoot', confidence: 0.1 }]).status
   assert.deepEqual([share('Healthy bird'), share('Fowlpox')], ['inconclusive', 'disease'])
@@ -281,17 +308,25 @@ test('route: the AI cannot invent signs, diseases, medicines or species', async 
   })
 })
 
-test('route: on an accepted photo the classifier supports, and never leads', async () => {
+test('route: on an accepted photo the model names the disease and the AI explains it', async () => {
   const guard = { ...GUARD, image_check: { relevant: true, subject: 'live_bird', quality: 'clear' }, image_signs: ['skin_scabs'], observations_en: ['Scabs on the comb'], observations_bn: ['ঝুঁটিতে গুটি'] }
-  await withServer({ guard, reason: reasonFor({ slug: 'fowlpox', support: 'strong', signs: ['skin_scabs'], reason_en: 'Fits.', reason_bn: 'মেলে।' }) }, async (post) => {
+  await withServer({ guard, reason: reasonFor({ slug: 'fowlpox', support: 'strong', signs: ['skin_scabs'], reason_en: 'Fits.', reason_bn: 'মেলে।' }) }, async (post, calls) => {
     const { body } = await post({ image: photo, context, onDevice: model('Fowlpox', 0.97) })
+    assert.equal(body.differentials[0].level, 'likely')
+    assert.match(calls.reason[0][0].text, /PHOTO MODEL: .* recognised fowlpox \(97% photo match\)/)
     assert.deepEqual([body.differentials[0].slug, body.differentials[0].signals.image, body.stages[1].status], ['fowlpox', 0.97, 'done'])
     assert.equal(body.imageCheck.subject, 'live_bird')
   })
-  // The photo shows no sign: the classifier's 99.9% names nothing.
-  await withServer({ guard: { ...guard, image_signs: [] } }, async (post) => {
+  // The AI sees no sign: the model's disease stays "possible", explained from the book.
+  await withServer({ guard: { ...guard, image_signs: [] }, reason: reasonFor({ slug: 'fowlpox', support: 'weak', signs: [], reason_en: 'No scab is visible [1].', reason_bn: 'গুটি দেখা যায় না [1]।' }) }, async (post) => {
     const { body } = await post({ image: photo, context, onDevice: model('Fowlpox', 0.999) })
-    assert.deepEqual([body.differentials.length, body.determined], [0, false])
+    assert.deepEqual([body.differentials.length, body.differentials[0].level, body.determined], [1, 'possible', true])
+    assert.match(body.differentials[0].reasoning_en, /No scab/)
+  })
+  // Ducks: the model learned none of their diseases.
+  await withServer({ guard: { ...guard, image_signs: [], duck: true } }, async (post) => {
+    const { body } = await post({ image: photo, context, onDevice: model('Fowlpox', 0.999) })
+    assert.deepEqual([body.differentials.length, body.stages[1].status], [0, 'inconclusive'])
   })
 })
 
