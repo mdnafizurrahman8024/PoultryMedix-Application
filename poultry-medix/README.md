@@ -5,16 +5,17 @@ A mobile-first poultry health app built with React and Vite.
 ## Getting started
 
 1. Install dependencies with `npm install`.
-2. Copy `.env.example` to `.env` and set the Supabase values, `VITE_OPENWEATHER_API_KEY`, and server-only `GEMINI_API_KEY`. The Teachable Machine model URL is already configured in the example.
+2. Copy `.env.example` to `.env` and set the Supabase values, `VITE_OPENWEATHER_API_KEY`, and server-only `GEMINI_API_KEY`. The photo model needs no setting: it is served from `public/models/vision` (see `docs/VISION_MODEL.md`).
 3. Start the development server with `npm run dev`.
 
-The Supabase publishable/anon key, OpenWeather key, and Teachable Machine model URL are used in the browser. The Gemini key is read only by the Node API server and must never use a `VITE_` prefix. Never put a Supabase service-role key in a `VITE_` variable, and restrict the OpenWeather key to the app's allowed origins. Supabase Authentication powers password sign-in, phone OTP, and account registration. The dashboard requests browser geolocation permission to fetch current weather, UV index, and the nearest location.
+The Supabase publishable/anon key and the OpenWeather key are used in the browser. The Gemini key is read only by the Node API server and must never use a `VITE_` prefix. Never put a Supabase service-role key in a `VITE_` variable, and restrict the OpenWeather key to the app's allowed origins. Supabase Authentication powers password sign-in, phone OTP, and account registration. The dashboard requests browser geolocation permission to fetch current weather, UV index, and the nearest location.
 
 `npm run dev` starts Vite and the AI gateway (`server/index.js`). In production, build the frontend and run `npm start` with `NODE_ENV=production` to serve the frontend and API from the same Node process.
 
 ### AI gateway security
 
 - `GEMINI_API_KEY` lives only on the server and is sent to Google in the `x-goog-api-key` header. It must never use a `VITE_` prefix or be passed to Flutter with `--dart-define` (APK values are extractable). In Google Cloud, restrict the key to the Generative Language API and to the server's IP, and set a budget alert.
+- `VERTEX_API_KEY` (optional) is a Google Cloud / Vertex AI key. With both keys set the server asks Vertex first and moves to `GEMINI_API_KEY` by itself when the Vertex budget is used up, the key has expired or a model is missing. Book-search vectors always use `GEMINI_API_KEY`. `npm run check:gemini` shows which key and model work, without printing a key. Both apps use this one server, so neither app needs a change or a new key.
 - Every AI route (`/api/diagnose`, `/api/chat`, `/api/prescription-scan`) requires `Authorization: Bearer <Supabase access token>` in production (`npm start`). There is no proxy path.
 - The AI access level (farmer / vet student / registered vet) is read from the caller's `profiles.role`, not from the request body.
 - Each user gets 60 AI requests per Bangladesh day (`public.consume_ai_quota`, migration `202612130001_ai_requests_quota.sql`) plus a 10-per-minute burst limit, to stop bots. Until that migration is applied the server falls back to an in-memory counter and logs a warning.

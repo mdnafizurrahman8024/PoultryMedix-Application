@@ -12,7 +12,8 @@
  *   4. decideDifferentials() sets the final level by fixed rules, not by the AI.
  */
 
-export const IMAGE_GUARDRAIL = { minTopConfidence: 0.8, minMargin: 0.15, maxEntropy: 0.6 }
+/** minHealthy: calling a sick bird healthy is the worst mistake, so "healthy" has a higher bar. */
+export const IMAGE_GUARDRAIL = { minTopConfidence: 0.8, minMargin: 0.15, maxEntropy: 0.6, minHealthy: 0.93 }
 export const RELEVANT_SUBJECTS = ['live_bird', 'droppings', 'necropsy_lesion']
 export const IMAGE_SUBJECTS = [...RELEVANT_SUBJECTS, 'egg', 'feed_or_litter', 'not_poultry', 'unclear']
 export const IMAGE_QUALITIES = ['clear', 'blurry', 'too_dark', 'too_far']
@@ -84,7 +85,8 @@ export function evaluateImagePredictions(predictions) {
   const entropy = probs.length > 1 ? -probs.reduce((sum, p) => sum + p * Math.log(p), 0) / Math.log(probs.length) : 0
   let status
   if (top.confidence < IMAGE_GUARDRAIL.minTopConfidence || margin < IMAGE_GUARDRAIL.minMargin || entropy > IMAGE_GUARDRAIL.maxEntropy) status = 'inconclusive'
-  else if (/^healthy/i.test(top.disease)) status = 'healthy'
+  else if (/^(not poultry|other or unclear)/i.test(top.disease)) status = 'inconclusive' // no bird or droppings, or a problem it was not taught: no claim
+  else if (/^healthy/i.test(top.disease)) status = top.confidence >= IMAGE_GUARDRAIL.minHealthy ? 'healthy' : 'inconclusive'
   else status = 'disease'
   return { status, ranked, top, margin, entropy }
 }
@@ -138,22 +140,50 @@ export function buildDiseaseIndex(diseases) {
 }
 
 /**
- * Diseases the classifier has real training photos for, by kind of photo. Its other classes were
- * trained on a handful of images (or none we can trace), and none on necropsy lesions, so there they
- * are ignored. Review after every retraining.
+ * What the classifier was trained on (vision v3, docs/VISION_MODEL.md), by kind of photo. It has no
+ * necropsy photos and no chronic respiratory disease class. Bumblefoot is left out on purpose: the model
+ * finds the ulcers but also calls healthy soles bumblefoot (9 of 10), so its word is not used until it has
+ * learned healthy soles. The AI check and the signs still find bumblefoot. Review after every retraining.
  */
 export const MODEL_SCOPE = {
   droppings: ['coccidiosis', 'salmonellosis', 'newcastle_disease', 'healthy'],
-  live_bird: ['fowlpox', 'bumblefoot', 'infectious_coryza', 'chronic_respiratory_disease', 'healthy'],
+  live_bird: ['fowlpox', 'infectious_coryza', 'healthy'],
   necropsy_lesion: [],
 }
 
 /** The classifier's disease for an AI-accepted photo, or null: { slug, confidence }. */
 export function imageModelSignal({ diseaseIndex, imageResult, subject }) {
   if (!imageResult?.top || (imageResult.status !== 'disease' && imageResult.status !== 'healthy')) return null
-  const slug = diseaseIndex.resolve(imageResult.top.disease)?.slug || (/^healthy/i.test(imageResult.top.disease) ? 'healthy' : null)
+  const label = imageResult.top.disease
+  // "Healthy droppings" says nothing about a bird, and "Healthy bird" nothing about droppings.
+  if ((/^healthy droppings/i.test(label) && subject !== 'droppings') || (/^healthy bird/i.test(label) && subject !== 'live_bird')) return null
+  const slug = diseaseIndex.resolve(label)?.slug || (/^healthy/i.test(label) ? 'healthy' : null)
   if (!slug || !(MODEL_SCOPE[subject] || []).includes(slug)) return null
   return { slug, confidence: imageResult.top.confidence }
+}
+
+const HEALTHY_LABELS = { droppings: { name_en: 'Healthy droppings', name_bn: 'সুস্থ পায়খানা' }, live_bird: { name_en: 'Healthy bird', name_bn: 'সুস্থ পাখি' } }
+
+/**
+ * What the photo model saw, in percent, for the result card: at most three classes it is trusted with
+ * for this kind of photo, and everything else together as `other`. Null when it is trusted with none
+ * (organs) or the bird is a duck (it learned no duck disease). A photo match, never the chance of disease.
+ */
+export function photoModelScores({ diseaseIndex, imageResult, subject, duck = false }) {
+  const scope = MODEL_SCOPE[subject] || []
+  if (duck || !scope.length || !imageResult?.ranked?.length) return null
+  const shown = []
+  for (const { disease: label, confidence } of imageResult.ranked) {
+    const healthy = /^healthy/i.test(label)
+    if (healthy && !new RegExp(subject === 'droppings' ? 'droppings' : 'bird', 'i').test(label)) continue
+    const row = healthy ? null : diseaseIndex.resolve(label)
+    const slug = healthy ? 'healthy' : row?.slug
+    if (!slug || !scope.includes(slug)) continue
+    const percent = Math.round(confidence * 100)
+    if (percent >= 1 && shown.length < 3) shown.push({ slug, ...(healthy ? HEALTHY_LABELS[subject] : { name_en: row.name_en, name_bn: row.name_bn }), percent })
+  }
+  const other = Math.max(0, 100 - shown.reduce((sum, item) => sum + item.percent, 0))
+  return [...shown, ...(other ? [{ slug: 'other', percent: other }] : [])]
 }
 
 const SUPPORT_SCORE = { strong: 0.85, moderate: 0.65, weak: 0.4 }

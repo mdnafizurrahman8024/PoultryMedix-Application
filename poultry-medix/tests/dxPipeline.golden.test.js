@@ -14,6 +14,7 @@ import {
   evaluateImagePredictions,
   imageModelSignal,
   inspectImagePixels,
+  photoModelScores,
   shouldEscalate,
 } from '../src/lib/dxPipeline.js'
 import { offlineDiagnosis } from '../src/lib/dxOffline.js'
@@ -102,10 +103,26 @@ test('the classifier counts only for photo types it was trained on', () => {
   assert.equal(imageModelSignal({ diseaseIndex, imageResult: fowlpox, subject: 'droppings' }), null)
   const gumboro = evaluateImagePredictions([{ disease: 'Gumboro disease Or Infectious Bursal Disease ', confidence: 0.99 }, { disease: 'Healthy ', confidence: 0.01 }])
   assert.equal(imageModelSignal({ diseaseIndex, imageResult: gumboro, subject: 'live_bird' }), null)
+  const only = (disease) => evaluateImagePredictions([{ disease, confidence: 0.97 }, { disease: 'Fowlpox', confidence: 0.03 }])
+  // The model calls healthy soles bumblefoot too, so that answer is not used.
+  assert.equal(imageModelSignal({ diseaseIndex, imageResult: only('Bumblefoot'), subject: 'live_bird' }), null)
+  // A photo that is no bird and no droppings makes no claim, however sure the model is.
+  assert.equal(only('Not poultry').status, 'inconclusive')
+  // The same for a sick bird whose disease the model was never taught.
+  assert.equal(only('Other or unclear problem').status, 'inconclusive')
+  assert.equal(imageModelSignal({ diseaseIndex, imageResult: only('Not poultry'), subject: 'live_bird' }), null)
+  // "Healthy" needs more certainty than a disease, and counts only for the kind of photo it was learned from.
+  const share = (disease) => evaluateImagePredictions([{ disease, confidence: 0.9 }, { disease: 'Bumblefoot', confidence: 0.1 }]).status
+  assert.deepEqual([share('Healthy bird'), share('Fowlpox')], ['inconclusive', 'disease'])
+  assert.equal(imageModelSignal({ diseaseIndex, imageResult: only('Healthy droppings'), subject: 'droppings' }).slug, 'healthy')
+  assert.equal(imageModelSignal({ diseaseIndex, imageResult: only('Healthy droppings'), subject: 'live_bird' }), null)
+  assert.equal(imageModelSignal({ diseaseIndex, imageResult: only('Healthy bird'), subject: 'droppings' }), null)
 })
 
 test('every classifier label maps to a reference disease', () => {
-  for (const label of read('public/models/vision/metadata.json').labels) assert.ok(diseaseIndex.resolve(label), label)
+  const labels = read('public/models/vision/ops.json').labels
+  assert.equal(labels.length, 10)
+  for (const label of labels) if (!/^(healthy|not poultry|other or unclear)/i.test(label)) assert.ok(diseaseIndex.resolve(label), label)
 })
 
 test('alerts follow the signs in any language and respect "no"', () => {
@@ -291,9 +308,9 @@ test('web photo model: same network as the Android app, plain JavaScript', () =>
   const buffer = fs.readFileSync(path.join(root, 'public/models/vision/ops-weights.bin'))
   const engine = createVisionEngine(read('public/models/vision/ops.json'), new Float32Array(buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.length)))
   const result = engine.predict(new Uint8ClampedArray(224 * 224 * 4).fill(127))
-  assert.equal(result.length, 18)
+  assert.equal(result.length, 10)
   assert.ok(Math.abs(result.reduce((sum, item) => sum + item.confidence, 0) - 1) < 1e-4)
-  for (const item of result) assert.ok(diseaseIndex.resolve(item.disease), item.disease)
+  assert.equal(result.at(-1).disease, 'Other or unclear problem')
 })
 
 test('route: a sign the farmer denied is never used', async () => {
@@ -367,4 +384,20 @@ test('route: input validation', async () => {
     assert.equal((await post({})).status, 400)
     assert.equal((await post({ image: { mimeType: 'application/pdf', data: 'AAAA' } })).status, 400)
   })
+})
+
+test('photo model percentages: only classes trusted for this kind of photo, the rest as "other"', () => {
+  const imageResult = evaluateImagePredictions([
+    { disease: 'Poultry coccidiosis', confidence: 0.9 }, { disease: 'Bumblefoot', confidence: 0.04 },
+    { disease: 'Healthy droppings', confidence: 0.03 }, { disease: 'Healthy bird', confidence: 0.03 },
+  ])
+  const droppings = photoModelScores({ diseaseIndex, imageResult, subject: 'droppings' })
+  assert.deepEqual(droppings.map((item) => [item.slug, item.percent]), [['coccidiosis', 90], ['healthy', 3], ['other', 7]])
+  assert.ok(droppings[0].name_bn && droppings[1].name_en === 'Healthy droppings')
+  // A foot photo: the model is not trusted with bumblefoot, so it is not named.
+  const foot = evaluateImagePredictions([{ disease: 'Bumblefoot', confidence: 0.99 }, { disease: 'Healthy bird', confidence: 0.01 }])
+  assert.deepEqual(photoModelScores({ diseaseIndex, imageResult: foot, subject: 'live_bird' }).map((item) => [item.slug, item.percent]), [['healthy', 1], ['other', 99]])
+  assert.equal(photoModelScores({ diseaseIndex, imageResult, subject: 'necropsy_lesion' }), null)
+  assert.equal(photoModelScores({ diseaseIndex, imageResult, subject: 'droppings', duck: true }), null)
+  assert.equal(photoModelScores({ diseaseIndex, imageResult: null, subject: 'droppings' }), null)
 })

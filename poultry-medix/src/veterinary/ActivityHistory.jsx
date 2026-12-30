@@ -26,6 +26,7 @@ import { bdPlaceLabel } from '../data/bangladeshLocations.js'
 import { useUser } from '../context/user-context.js'
 import { supabase } from '../lib/supabase.js'
 import { requestSignIn } from '../lib/devAccess.js'
+import { toAiAccessRole } from '../lib/aiServiceAdapter.js'
 import { isBookingRef } from '../lib/consultCall.js'
 import { openCallRoom } from '../lib/consultCallEvents.js'
 import { CLINICAL_LOGS_UPDATED_EVENT, getClinicalLogs } from '../lib/clinicalLogsStore.js'
@@ -143,7 +144,7 @@ function historyAnalytics(chip, { t, titleOf, money, num }) {
  */
 export default function ActivityHistory() {
   const { t, language } = useLanguage()
-  const { profile, isDevGuest } = useUser()
+  const { profile, isDevGuest, role } = useUser()
   const locale = language === 'bn' ? 'bn-BD' : 'en-GB'
   const mode = resolveHistoryMode({ userId: profile?.id, isDevGuest })
   const userId = mode === 'server' ? String(profile.id) : ''
@@ -472,6 +473,7 @@ export default function ActivityHistory() {
             share: t('historyShare'),
           }}
           t={t}
+          userRole={toAiAccessRole(role)}
           onClose={() => setSelected(null)}
           onStatus={setNotice}
         />

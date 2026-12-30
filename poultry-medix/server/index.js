@@ -9,6 +9,7 @@ import { registerRxRoutes } from './rxRoutes.js'
 import { createDiseaseLoader, registerDxRoutes } from './dxRoutes.js'
 import { createDocumentSearch, createPubMedAbstracts, createPubMedLookup, createReferenceLoader, registerDxEvidenceRoutes } from './dxEvidence.js'
 import { createModelChain } from './geminiChain.js'
+import { createGeminiSender, geminiAccounts, GeminiError } from './geminiAccounts.js'
 import fs from 'node:fs'
 import { createLocalTestBypass, registerLocalTestRoutes } from './localTestBypass.js'
 import { registerMfsBodyLimits, registerMfsRoutes } from './mfsRoutes.js'
@@ -22,8 +23,8 @@ dotenv.config({ path: path.join(serverDirectory, '.env') })
 
 /*
  * PoultryMedix AI Gateway
- * - The only process that holds GEMINI_API_KEY. The key is sent to Google in the x-goog-api-key
- *   header, never in a URL, and must never use a VITE_ prefix or a Flutter --dart-define.
+ * - The only process that holds GEMINI_API_KEY and VERTEX_API_KEY. A key is sent to Google in the
+ *   x-goog-api-key header, never in a URL, and must never use a VITE_ prefix or a Flutter --dart-define.
  * - Every AI route requires a valid Supabase session (Authorization: Bearer <access token>).
  *   Before release only, the phone test build may send a tester code instead (testerAccess.js).
  * - The AI access role comes from the caller's profiles row, not from the request body.
@@ -33,13 +34,16 @@ dotenv.config({ path: path.join(serverDirectory, '.env') })
 const app = express()
 const port = Number(process.env.PORT || 8787)
 const isDevelopment = process.env.NODE_ENV === 'development'
-const geminiKey = process.env.GEMINI_API_KEY
+const geminiKey = process.env.GEMINI_API_KEY // Google AI Studio; also makes the book-search vectors
+const aiAccounts = geminiAccounts({ vertexKey: process.env.VERTEX_API_KEY, studioKey: geminiKey })
+const aiConfigured = aiAccounts.length > 0
 const geminiModel = process.env.GEMINI_MODEL || 'gemini-3.8-flash'
-// Smart Diagnosis must answer while the farmer waits: the guardrail uses fast models, the reasoning
-// starts on the main model and falls back to a fast one when it is slow or busy.
+// Smart Diagnosis must answer while the farmer waits, so both steps start on a fast model. Measured on 43
+// published cases (docs/VISION_MODEL.md): as often right in the list as the main model, half the time or less.
 const modelList = (value, fallback) => (value ? value.split(',').map((item) => item.trim()).filter(Boolean) : fallback)
 const dxGuardModels = modelList(process.env.GEMINI_DX_GUARD_MODELS, ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'])
-const dxReasonModels = modelList(process.env.GEMINI_DX_REASON_MODELS, [geminiModel, 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'])
+const dxReasonModels = modelList(process.env.GEMINI_DX_REASON_MODELS, ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', geminiModel])
+const answerModels = [geminiModel, 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']
 const geminiEmbeddingModel = process.env.GEMINI_EMBEDDING_MODEL || 'gemini-embedding-001'
 const geminiBaseUrl = 'https://generativelanguage.googleapis.com/v1beta'
 const supabaseUrl = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL
@@ -86,8 +90,9 @@ registerPaymentRoutes(app)
 
 app.get('/api/health', (_request, response) => {
   response.json({
-    configured: Boolean(geminiKey && supabaseUrl && supabaseAnonKey),
+    configured: Boolean(aiConfigured && supabaseUrl && supabaseAnonKey),
     model: geminiModel,
+    accounts: aiAccounts.map((account) => account.name),
     authRequired: true,
   })
 })
@@ -243,33 +248,13 @@ const requirePaymentUser = (request, response, next) => authenticateUser(request
 // Gemini helpers (key always in the x-goog-api-key header)
 // ---------------------------------------------------------------------------------------------
 
-class GeminiError extends Error {
-  constructor(message, status) {
-    super(message)
-    this.status = status
-  }
-}
+const sendToGemini = createGeminiSender({ accounts: aiAccounts })
 
 async function geminiGenerate(parts, generationConfig = {}, { timeoutMs = 90_000, model = geminiModel } = {}) {
   let lastError
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      const geminiResponse = await fetch(`${geminiBaseUrl}/models/${model}:generateContent`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-goog-api-key': geminiKey },
-        body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { temperature: 0, ...generationConfig } }),
-        signal: AbortSignal.timeout(timeoutMs),
-      })
-      const result = await geminiResponse.json().catch(() => ({}))
-      if (!geminiResponse.ok) {
-        lastError = new GeminiError(result?.error?.message || `Gemini request failed (${geminiResponse.status}).`, geminiResponse.status)
-        // High-demand 500/503 responses are usually transient; retry once after a short pause.
-        if ((geminiResponse.status === 503 || geminiResponse.status === 500) && attempt === 0) {
-          await new Promise((resolve) => setTimeout(resolve, 1500))
-          continue
-        }
-        throw lastError
-      }
+      const { result } = await sendToGemini(model, { contents: [{ role: 'user', parts }], generationConfig: { temperature: 0, ...generationConfig } }, { timeoutMs })
       const text = result.candidates?.[0]?.content?.parts
         ?.filter((part) => typeof part.text === 'string' && !part.thought)
         .map((part) => part.text)
@@ -279,6 +264,11 @@ async function geminiGenerate(parts, generationConfig = {}, { timeoutMs = 90_000
       return text
     } catch (error) {
       lastError = error
+      // High-demand 500/503 responses are usually transient; retry once after a short pause.
+      if (error instanceof GeminiError && (error.status === 503 || error.status === 500) && aiConfigured && attempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 1500))
+        continue
+      }
       if (error instanceof GeminiError) throw error
       if (error.name === 'TimeoutError' || error.name === 'AbortError') throw new GeminiError('The AI request took too long.', 504)
       if (attempt === 1) throw new GeminiError('The AI service could not be reached.', 502)
@@ -290,7 +280,7 @@ async function geminiGenerate(parts, generationConfig = {}, { timeoutMs = 90_000
 // Prescription reading, chat and explanations: the main model first, a fast one as soon as it is slow or
 // busy, so one overloaded model never leaves the user waiting.
 const slowModels = new Map()
-const askAnyModel = createModelChain({ slow: slowModels, generate: geminiGenerate, models: dxReasonModels, hedgeMs: 7_000, timeoutMs: 30_000, totalMs: 45_000 })
+const askAnyModel = createModelChain({ slow: slowModels, generate: geminiGenerate, models: answerModels, hedgeMs: 7_000, timeoutMs: 30_000, totalMs: 45_000 })
 const geminiAnswer = async (parts, config) => (await askAnyModel(parts, config)).value
 
 function parseJsonResponse(text) {
@@ -307,6 +297,7 @@ function sendGeminiError(response, error, fallbackMessage) {
 }
 
 async function createGeminiEmbedding(input) {
+  if (!geminiKey) throw new Error('GEMINI_API_KEY is not set; the Vertex key is not used for vectors.')
   const embeddingResponse = await fetch(`${geminiBaseUrl}/models/${geminiEmbeddingModel}:embedContent`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-goog-api-key': geminiKey },
@@ -489,7 +480,7 @@ registerRxRoutes(app, {
   supabaseUrl,
   supabaseAnonKey,
   maxFileBytes,
-  geminiConfigured: () => Boolean(geminiKey),
+  geminiConfigured: () => aiConfigured,
 })
 
 // TEMPORARY LOCAL-TEST BYPASS (development + local Dev Guest only; docs/LOCAL_TEST_BYPASS.md).
@@ -536,7 +527,7 @@ const documentsFor = createDocumentSearch({ supabaseUrl, supabaseAnonKey })
 registerDxRoutes(app, {
   requireAiUser,
   askGuard: createModelChain({ slow: slowModels, generate: geminiGenerate, models: dxGuardModels, hedgeMs: 7_000, timeoutMs: 22_000, totalMs: 25_000 }),
-  askReason: createModelChain({ slow: slowModels, generate: geminiGenerate, models: dxReasonModels, hedgeMs: 12_000, timeoutMs: 32_000, totalMs: 34_000 }),
+  askReason: createModelChain({ slow: slowModels, generate: geminiGenerate, models: dxReasonModels, hedgeMs: 7_000, timeoutMs: 32_000, totalMs: 34_000 }),
   parseJsonResponse,
   getDiseases: createDiseaseLoader({
     supabaseUrl,
@@ -550,7 +541,7 @@ registerDxRoutes(app, {
   supabaseUrl,
   supabaseAnonKey,
   maxImageBytes: maxFileBytes,
-  geminiConfigured: () => Boolean(geminiKey),
+  geminiConfigured: () => aiConfigured,
   localTestBypass,
 })
 
@@ -565,7 +556,7 @@ registerDxEvidenceRoutes(app, {
   getReference,
   pubmedFor,
   documentsFor,
-  geminiConfigured: () => Boolean(geminiKey),
+  geminiConfigured: () => aiConfigured,
 })
 
 // ---------------------------------------------------------------------------------------------
@@ -575,7 +566,7 @@ registerDxEvidenceRoutes(app, {
 app.post('/api/chat', requireAiUser, async (request, response) => {
   const validationError = validateChatRequest(request.body)
   if (validationError) return response.status(400).json({ error: validationError })
-  if (!geminiKey) return response.status(503).json({ error: 'The AI service is not configured on this server.' })
+  if (!aiConfigured) return response.status(503).json({ error: 'The AI service is not configured on this server.' })
   const { text, appLanguage = 'en' } = request.body
   const history = typeof request.body.history === 'string' ? request.body.history.trim() : ''
   const noSourceAnswer = appLanguage === 'bn'
@@ -635,7 +626,7 @@ app.post('/api/chat', requireAiUser, async (request, response) => {
 // ---------------------------------------------------------------------------------------------
 
 app.post('/api/diagnose', requireAiUser, async (request, response) => {
-  if (!geminiKey) return response.status(503).json({ error: 'The AI service is not configured on this server.' })
+  if (!aiConfigured) return response.status(503).json({ error: 'The AI service is not configured on this server.' })
   const validationError = validateDiagnoseRequest(request.body)
   if (validationError) return response.status(400).json({ error: validationError })
 
@@ -734,7 +725,7 @@ app.use((error, request, response, next) => {
 
 app.listen(port, () => {
   console.log(`PoultryMedix AI gateway listening on port ${port} (model ${geminiModel}, auth required on all AI routes)`)
-  if (!geminiKey) console.warn('GEMINI_API_KEY is not set; AI routes will return 503.')
+  if (!aiConfigured) console.warn('Neither VERTEX_API_KEY nor GEMINI_API_KEY is set; AI routes will return 503.')
   if (isDevelopment) console.log('Development mode: login-free dev-guest AI access is enabled for localhost / private LAN clients only.')
   console.log(`MFS payments: ${mfsPayments.config.methods.length} method(s) configured, auto-verify ${mfsPayments.config.autoVerify ? 'on' : 'off (set MFS_WEBHOOK_SECRET and SUPABASE_SERVICE_ROLE_KEY)'}.`)
   if (testerAccess.active) console.warn(`ONLINE TEST ACCESS is ON (PM_TESTER_CODE): the phone test build can use the AI tools without signing in, ${TESTER_DAILY_LIMIT} requests a day in all. Delete the setting before release.`)

@@ -27,7 +27,7 @@ test('a production server: the code opens the AI routes, never payments or local
   const port = 20_000 + (process.pid % 20_000)
   const server = spawn(process.execPath, [fileURLToPath(new URL('../server/index.js', import.meta.url))], {
     env: {
-      ...process.env, NODE_ENV: 'production', PORT: String(port), PM_TESTER_CODE: code, GEMINI_API_KEY: '', SUPABASE_SERVICE_ROLE_KEY: '',
+      ...process.env, NODE_ENV: 'production', PORT: String(port), PM_TESTER_CODE: code, GEMINI_API_KEY: '', VERTEX_API_KEY: '', SUPABASE_SERVICE_ROLE_KEY: '',
       SUPABASE_URL: 'http://127.0.0.1:9', SUPABASE_ANON_KEY: 'test', MFS_WEBHOOK_SECRET: '',
     },
   })

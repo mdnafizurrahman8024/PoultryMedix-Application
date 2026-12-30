@@ -277,3 +277,11 @@ test('results are recorded when shown: drug check, diagnosis / scan via the clin
   const store = read('../src/lib/clinicalLogsStore.js')
   assert.match(store, /recordActivity\(activityItem\)/)
 })
+
+test('only the newest disease checks keep their whole result', async () => {
+  const { keepFullResults } = await import('../src/lib/clinicalLogsStore.js')
+  const logs = [{ id: 1, dx: {} }, { id: 2, type: 'payment' }, { id: 3, dx: {} }, { id: 4, dx: {}, primaryDisease: 'X' }]
+  assert.deepEqual(keepFullResults(logs, 2).map((log) => Boolean(log.dx)), [true, false, true, false])
+  assert.equal(keepFullResults(logs, 2)[3].primaryDisease, 'X')
+  assert.ok(logs[3].dx, 'the given list is not changed')
+})

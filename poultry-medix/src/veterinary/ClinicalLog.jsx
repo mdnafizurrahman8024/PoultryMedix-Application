@@ -14,6 +14,7 @@ import {
 import { updatePaymentRecordsByPaymentId } from '../lib/clinicalLogsStore.js'
 import { storedAge } from '../lib/prescriptionSync.js'
 import DocWatermark from '../components/DocWatermark.jsx'
+import DxResultPanel from '../components/DxResultPanel.jsx'
 import {
   PAYMENT_STATUS_FAILED,
   PAYMENT_STATUS_PENDING,
@@ -450,7 +451,7 @@ function ReceiptWatermarkWrap({ active, caption, children }) {
  * receipt) and AI Chats. Opened from the Activity & History hub (ActivityHistory.jsx), which replaced
  * the old Clinical Log list.
  */
-export function RecordDetailModal({ record, locale, language, labels, t, onClose, onStatus }) {
+export function RecordDetailModal({ record, locale, language, labels, t, onClose, onStatus, userRole = 'farmer' }) {
   useEffect(() => {
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
@@ -691,7 +692,19 @@ export function RecordDetailModal({ record, locale, language, labels, t, onClose
                 ))}
               </div>
 
-              {Array.isArray(record.breakdown) && record.breakdown.length > 0 && (
+              {record.symptoms && (
+                <div>
+                  <h3>{t('historyDxSymptoms')}</h3>
+                  <p style={{ marginTop: '6px', whiteSpace: 'pre-wrap' }}>{record.symptoms}</p>
+                </div>
+              )}
+
+              {/* The same card as on the day, or a short list for older records. */}
+              {record.dx
+                ? <DxResultPanel result={record.dx} t={t} language={language} symptoms={record.symptoms || ''} userRole={userRole} hideConsult />
+                : <p className="rx-context-hint">{t('historyDxShort')}</p>}
+
+              {!record.dx && Array.isArray(record.breakdown) && record.breakdown.length > 0 && (
                 <div>
                   <h3>{t('historyPredictionBreakdown')}</h3>
                   <div style={{ display: 'grid', gap: '6px', marginTop: '6px' }}>

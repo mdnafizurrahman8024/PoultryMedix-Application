@@ -8,7 +8,7 @@
   "white": ["white*", "whitish", "chalk*", "সাদা*", "চুনের", "চুনা", "sada*", "shada*", "chuna*", "chuner"],
   "yellow": ["yellow*", "হলুদ*", "হলদে*", "holud*", "halud*", "holde*"],
   "watery": ["water*", "wet", "loose", "পানি*", "পানির", "পাতলা", "pani*", "panir", "patla"],
-  "comb": ["comb*", "crest", "wattle*", "ঝুঁটি*", "ঝুটি*", "ঝুঁটির", "মোরগফুল", "লতি*", "jhuti*", "juti*", "jhunti*", "loti*"],
+  "comb": ["comb*", "crest", "wattle*", "ঝুঁটি*", "ঝুটি*", "ঝুঁটির", "মোরগফুল", "লতি*", "jhuti*", "juti*", "jhunti*", "loti*", "latti*", "lotti*"],
   "eye": ["eye*", "চোখ*", "chokh*", "cokh*", "chock"],
   "face": ["face*", "facial", "head*", "মুখ*", "মাথা*", "mukh*", "matha*"],
   "neck": ["neck*", "ঘাড়*", "ঘার*", "গলা*", "ghar", "gharh*", "ghad*", "gola*"],

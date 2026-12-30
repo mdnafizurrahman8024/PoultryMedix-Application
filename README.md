@@ -99,7 +99,7 @@ touch targets, bilingual typography, low-bandwidth friendliness, and a
 | **Styling**       | Tailwind CSS v4 (`@import "tailwindcss"`), `tw-animate-css`, custom `oklch()` design tokens                  |
 | **Animation**     | Framer Motion, Tailwind `animate-in` / `fade-in` utilities                                                   |
 | **Maps**          | Leaflet + React-Leaflet (bundled with an inline SVG fallback map)                                            |
-| **AI / ML**       | Teachable Machine image model (`@teachablemachine/image`), cloud AI fallback, browser Speech Recognition API |
+| **AI / ML**       | Own MobileNetV2 photo model (`poultry-medix/docs/VISION_MODEL.md`), cloud AI, browser Speech Recognition API   |
 | **Backend / DB**  | Supabase (PostgreSQL, `documents` table) via `@supabase/supabase-js`                                         |
 | **Server**        | Express 5 API layer proxied at `/api` → `127.0.0.1:8787`                                                     |
 | **Design System** | 50+ shadcn-style primitives in `src/components/ui` (dialog, sheet, chart, table, toast…)                     |

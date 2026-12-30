@@ -24,6 +24,7 @@ import {
   decideImageRelevance,
   evaluateImagePredictions,
   imageModelSignal,
+  photoModelScores,
   shouldEscalate,
 } from '../src/lib/dxPipeline.js'
 import { followUpQuestions, offTopicReason, readSigns, scoreSigns, signLabel } from '../src/lib/dxSigns.js'
@@ -34,7 +35,7 @@ const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 const SPECIES = new Set(['broiler', 'layer', 'layer_laying', 'layer_non_laying', 'breeder', 'sonali', 'duck', 'quail', 'turkey', 'pigeon', 'other'])
 const SPECIES_ALIASES = { native: 'other', deshi: 'other', desi: 'other' }
 const ON_DEVICE_STATUS = new Set(['rejectedInput', 'inconclusive', 'healthy', 'disease'])
-const MODEL_VERSION = 'teachable-machine-i4VE4hlCa/18-class'
+const MODEL_VERSION = 'poultrymedix-vision-v3/10-class'
 const DISEASE_TTL_MS = 10 * 60 * 1000
 
 const text = (value, max) => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '')
@@ -333,6 +334,7 @@ export function registerDxRoutes(app, deps) {
       logId: logged?.id || null,
       imageCheck: photoOk ? imageCheck : null,
       photoIgnored,
+      photoScores: photoOk ? photoModelScores({ diseaseIndex, imageResult, subject: imageCheck.subject, duck }) : null,
       imageModel: imageSignal ? { status: imageSignal.slug === 'healthy' ? 'healthy' : 'disease', slug: imageSignal.slug, top: { disease: imageResult.top.disease, confidence: imageSignal.confidence } } : imageResult ? { status: 'inconclusive' } : null,
       understood: { language: guard?.language || '', signs: labels(signs), absent: labels(read.absent), other: guard?.otherSigns || [] },
       differentials,

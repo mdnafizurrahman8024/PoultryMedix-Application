@@ -6,7 +6,7 @@
 1. Sign in at https://dashboard.render.com with your own account and connect GitHub.
 2. **New → Blueprint**, choose the `PoultryMedix-Application` repository.
 3. Render asks for three values. Copy them from `poultry-medix/.env` yourself; never put them in git or chat:
-   `GEMINI_API_KEY`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`.
+   `GEMINI_API_KEY`, `VERTEX_API_KEY` (optional, may stay empty), `SUPABASE_URL`, `SUPABASE_ANON_KEY`.
 4. Press **Apply**. When it is live, open `https://<your-service>.onrender.com/api/health`; it must show `"configured":true`.
 5. Android: set `API_BASE_URL` in `env.json` to that address (no `/` at the end) and build the APK again.
 

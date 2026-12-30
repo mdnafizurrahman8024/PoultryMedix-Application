@@ -1,5 +1,5 @@
 /**
- * Runs the PoultryMedix photo classifier (MobileNetV2, 18 classes) in plain JavaScript: the same
+ * Runs the PoultryMedix photo classifier (MobileNetV2, 10 classes, docs/VISION_MODEL.md) in plain JavaScript: the same
  * exported network and weights as the Android app, served from /models/vision, so web and app give the
  * same answer, with no TensorFlow.js, no WebGL and no download from another site.
  * Input: RGB bytes of a 224 × 224 photo, scaled to -1…1. Output: one probability per label.

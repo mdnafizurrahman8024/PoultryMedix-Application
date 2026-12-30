@@ -7758,6 +7758,17 @@ html[data-theme="dark"] .pmx-care-tabs button.is-active {
 .dx-level.is-likely { background: #fdecec; color: #8a1c1c; }
 .dx-level.is-possible { background: #fff3dc; color: #6b4a08; }
 .dx-name-en { font-size: 0.76rem; color: #63707c; }
+/* Photo model's own percentages (Smart Diagnosis result card). */
+.dx-photo-scores { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid #dbe6e0; border-radius: 10px; }
+.dx-photo-scores h5 { margin: 0; font-size: 0.86rem; }
+.dx-photo-scores ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.dx-photo-scores li { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; font-size: 0.84rem; }
+.dx-photo-scores li i { grid-column: 1 / -1; height: 6px; min-width: 3px; border-radius: 3px; background: #b7791f; }
+.dx-photo-scores li.is-healthy i { background: #1e7e53; }
+.dx-photo-scores li.is-other i { background: #8a98a5; }
+.dx-photo-scores small { color: #52616d; line-height: 1.45; }
+.dark .dx-photo-scores { border-color: #33424d; }
+.dark .dx-photo-scores small { color: #a9b8c3; }
 .dx-signals { display: flex; flex-wrap: wrap; gap: 6px; font-size: 0.76rem; }
 .dx-signals span { padding: 2px 8px; border-radius: 6px; background: #f2f6f9; color: #34434f; }
 .dx-differential small { font-size: 0.78rem; color: #4d5b67; line-height: 1.45; }

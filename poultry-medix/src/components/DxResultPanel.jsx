@@ -35,6 +35,27 @@ export function DxImageRejection({ reason, t, onRemovePhoto }) {
   )
 }
 
+/** The photo model's own view in percent: how alike the photo is, not the chance of the disease. */
+export function DxPhotoScores({ scores, t, language }) {
+  if (!scores?.length) return null
+  const bn = language === 'bn'
+  return (
+    <div className="dx-photo-scores">
+      <h5>{t('dxPhotoScoresTitle')}</h5>
+      <ul>
+        {scores.map((item) => (
+          <li key={item.slug} className={`is-${item.slug === 'healthy' || item.slug === 'other' ? item.slug : 'disease'}`}>
+            <span>{item.slug === 'other' ? t('dxPhotoScoreOther') : bn ? item.name_bn : item.name_en}</span>
+            <strong>{bn ? toBn(item.percent) : item.percent}%</strong>
+            <i style={{ width: `${item.percent}%` }} aria-hidden="true" />
+          </li>
+        ))}
+      </ul>
+      <small>{t('dxPhotoScoresNote')}</small>
+    </div>
+  )
+}
+
 /** What really ran for this result: AI check → photo model → database → AI reasoning → studies. */
 export function DxStages({ stages = [], t }) {
   if (!stages.length) return null
@@ -75,8 +96,8 @@ function DxEvidenceList({ evidence, t, bn }) {
 }
 
 /**
- * Smart Diagnosis result: what was understood, possible diseases (match level only, never a
- * percentage), or "can't tell yet" with questions; a disease outside the book only with published
+ * Smart Diagnosis result: what was understood, possible diseases (match level only; the one percentage
+ * is the photo model's own, marked as a photo match), or "can't tell yet" with questions; a disease outside the book only with published
  * studies; alerts, sources, the vet disclaimer and one-tap escalation.
  */
 export default function DxResultPanel({ result, t, language, onEscalate, symptoms = '', userRole = 'farmer', hideConsult = false }) {
@@ -129,6 +150,7 @@ export default function DxResultPanel({ result, t, language, onEscalate, symptom
           <span>{t('dxImageChecked', { subject: t(`dxSubject_${result.imageCheck.subject}`) })}</span>
         </p>
       )}
+      <DxPhotoScores scores={result.photoScores} t={t} language={language} />
       {result.imageModel?.status === 'healthy' && !understood.signs.length && <p className="rx-alert is-info">{t('dxImageHealthy')}</p>}
       {result.needsAiButUnavailable && <p className="rx-alert is-warning">{t('dxAiUnavailable')}</p>}
 

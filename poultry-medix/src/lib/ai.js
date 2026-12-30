@@ -47,6 +47,7 @@ async function readPhotoPixels(file) {
     canvas.width = size
     canvas.height = size
     const context = canvas.getContext('2d', { willReadFrequently: true })
+    context.imageSmoothingQuality = 'high'
     context.drawImage(image, (image.naturalWidth - side) / 2, (image.naturalHeight - side) / 2, side, side, 0, 0, size, size)
     const pixels = context.getImageData(0, 0, size, size).data
     return { reason: inspectImagePixels(pixels, size, size).reason, pixels }

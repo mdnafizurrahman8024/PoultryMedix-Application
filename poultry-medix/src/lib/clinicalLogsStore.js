@@ -9,6 +9,7 @@ import { getZoonoticInfo, normalizeReporterSource } from './oneHealthSurveillanc
 import { activityFromClinicalLog, recordActivity } from './activityStore.js'
 
 export const CLINICAL_LOGS_STORAGE_KEY = 'poultrymedix_clinical_logs'
+const FULL_RESULT_LIMIT = 60
 export const CLINICAL_LOGS_UPDATED_EVENT = 'poultrymedix-clinical-logs-updated'
 const DEMO_BOOKINGS_PURGED_MARKER_KEY = 'poultrymedix_demo_bookings_purged_v3'
 
@@ -220,7 +221,7 @@ export function saveClinicalLog(entry) {
     }
     // Avoid exact duplicate IDs
     const filtered = existing.filter((item) => String(item.id) !== String(id))
-    const updated = [fullRecord, ...filtered].slice(0, 300)
+    const updated = keepFullResults([fullRecord, ...filtered].slice(0, 300))
     try {
       localStorage.setItem(CLINICAL_LOGS_STORAGE_KEY, JSON.stringify(updated))
     } catch {
@@ -236,7 +237,7 @@ export function saveClinicalLog(entry) {
         : fullRecord
       localStorage.setItem(
         CLINICAL_LOGS_STORAGE_KEY,
-        JSON.stringify([compactRecord, ...filtered].slice(0, 200))
+        JSON.stringify(keepFullResults([compactRecord, ...filtered].slice(0, 200), 10))
       )
     }
 
@@ -259,6 +260,17 @@ export function saveClinicalLog(entry) {
   return fullRecord
 }
 
+/** Only the newest diagnoses keep their whole result; older ones keep the name, level and list. */
+export function keepFullResults(logs, limit = FULL_RESULT_LIMIT) {
+  let seen = 0
+  return logs.map((log) => {
+    if (!log?.dx || (seen += 1) <= limit) return log
+    const short = { ...log }
+    delete short.dx
+    return short
+  })
+}
+
 /**
  * Saves a Smart Diagnosis log entry.
  */
@@ -277,6 +289,8 @@ export function saveDiagnosisLog({
   source = 'farmer_ai',
   diseaseSlug = '',
   checkId = '',
+  symptoms = '',
+  dx = null,
 }) {
   const zoonotic = getZoonoticInfo(primaryDisease)
   return saveClinicalLog({
@@ -296,6 +310,8 @@ export function saveDiagnosisLog({
     inputModalities,
     guidanceSummary,
     breakdown,
+    symptoms,
+    ...(dx ? { dx } : {}), // the whole result, so History can open it again
     isZoonotic: zoonotic.isZoonotic,
     zoonoticSeverity: zoonotic.severity || '',
     syncedToCloud: false,

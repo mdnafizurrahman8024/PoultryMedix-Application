@@ -38,7 +38,7 @@ import RxStewardCard from './components/RxStewardCard.jsx'
 import RxUseCard from './components/RxUseCard.jsx'
 import FoldSection from './components/FoldSection.jsx'
 import './components/RxScanLayout.css'
-import DxResultPanel, { DxImageRejection, DxStages } from './components/DxResultPanel.jsx'
+import DxResultPanel, { DxImageRejection, DxPhotoScores, DxStages } from './components/DxResultPanel.jsx'
 import EthicalCareBar from './veterinary/EthicalCareBar.jsx'
 import { saveHistoryEntry, saveLocalPrescriptionAttachment, saveUnifiedLog } from './veterinary/historyStore.js'
 import useSpeechToText from './hooks/useSpeechToText.js'
@@ -735,6 +735,8 @@ export default function DiagnosisHub({
         inputModalities: [image && 'image', audio && 'audio', symptomText && 'text'].filter(Boolean),
         guidanceSummary: `${topName} (${topConfidence})`,
         breakdown: rankedPredictions,
+        symptoms: symptomText,
+        dx: dx ? { ...dx, context: dxContext } : null,
         district: taggedShed?.district || profile?.farm_location || '',
       })
       awardWeeklyClinicalLogPoints({
@@ -819,6 +821,8 @@ export default function DiagnosisHub({
             inputModalities: [image && 'image', audio && 'audio', symptomText && 'text'].filter(Boolean),
             guidanceSummary: explanationText,
             breakdown: rankedPredictions,
+            symptoms: symptomText,
+            dx: dx ? { ...dx, context: dxContext } : null,
             district: taggedShed?.district || profile?.farm_location || '',
           })
 
@@ -1648,6 +1652,7 @@ export default function DiagnosisHub({
                   {currentReport.topName}
                 </h4>
               </div>
+              <DxPhotoScores scores={currentReport.dx?.photoScores} t={t} language={language} />
               <DxStages stages={currentReport.dx?.stages} t={t} />
 
               {renderUrgentClinicalCard()}
