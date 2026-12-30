@@ -1123,21 +1123,22 @@ export default function DiagnosisHub({
             />
             <button className={`diagnosis-textarea-mic${speech.listening ? ' is-listening' : ''}`} type="button" aria-label={t(speech.listening ? 'stopVoiceTyping' : 'startVoiceTyping')} aria-pressed={speech.listening} onClick={() => { setError(''); speech.start() }} disabled={loading}><Icon name="mic" size={16} /></button>
           </div>
-          <div className="diagnosis-attachment-grid diagnosis-media-grid">
+          <div className="diagnosis-attachment-grid diagnosis-media-stack">
           <section className="diagnosis-attachment" aria-labelledby="diagnosis-image-title">
             <div className="diagnosis-input-card-heading dark:text-gray-100">
               <span className="attachment-icon attachment-icon--image"><Icon name="image" size={19} /></span>
               <div><h3 id="diagnosis-image-title" className="dark:text-white dark:font-bold">{t('flockImageTitle')}</h3><p className="dark:text-gray-200">{image?.name || t('flockImageDescription')}</p></div>
               {image && <button className="remove-attachment" type="button" aria-label={t('removeImage')} onClick={() => { setImage(null); setImagePhotoDataUrl(''); if (imageInput.current) imageInput.current.value = ''; if (imageCameraInput.current) imageCameraInput.current.value = '' }}><Icon name="remove" size={16} /></button>}
             </div>
-            <div className="diagnosis-input-options">
-              <input ref={imageInput} className="visually-hidden-input" type="file" accept="image/jpeg,image/png" aria-label={t('uploadImage')} onChange={(event) => handleDiagnosisImageSelect(event.target.files?.[0])} />
-              <input ref={imageCameraInput} className="visually-hidden-input" type="file" accept="image/jpeg,image/png" capture="environment" aria-label={t('useLiveCamera')} onChange={(event) => handleDiagnosisImageSelect(event.target.files?.[0])} />
-              <button className={`diagnosis-input-option dark:text-gray-100 dark:border-gray-600 dark:hover:bg-gray-700${image ? ' has-file' : ''}`} type="button" aria-label={t('uploadImage')} onClick={() => imageInput.current?.click()}>
-                <Icon name="upload" size={15} /><span>{t('uploadShort')}</span>
+            {image && imagePhotoDataUrl && <img className="diagnosis-photo-preview" src={imagePhotoDataUrl} alt={t('flockImageTitle')} />}
+            <input ref={imageInput} className="visually-hidden-input" type="file" accept="image/jpeg,image/png" aria-label={t('uploadImage')} onChange={(event) => handleDiagnosisImageSelect(event.target.files?.[0])} />
+            <input ref={imageCameraInput} className="visually-hidden-input" type="file" accept="image/jpeg,image/png" capture="environment" aria-label={t('useLiveCamera')} onChange={(event) => handleDiagnosisImageSelect(event.target.files?.[0])} />
+            <div className="diagnosis-input-options diagnosis-tiles">
+              <button className="diagnosis-input-option" type="button" onClick={() => imageCameraInput.current?.click()}>
+                <Icon name="camera" size={24} /><span>{t('aiTakePhoto')}</span>
               </button>
-              <button className="diagnosis-input-option dark:text-gray-100 dark:border-gray-600 dark:hover:bg-gray-700" type="button" aria-label={t('useLiveCamera')} onClick={() => imageCameraInput.current?.click()}>
-                <Icon name="camera" size={15} /><span>{t('liveShort')}</span>
+              <button className={`diagnosis-input-option${image ? ' has-file' : ''}`} type="button" onClick={() => imageInput.current?.click()}>
+                <Icon name="upload" size={24} /><span>{t('uploadImage')}</span>
               </button>
             </div>
           </section>
@@ -1148,22 +1149,22 @@ export default function DiagnosisHub({
               <div><h3 id="diagnosis-audio-title" className="dark:text-white dark:font-bold">{t('audioObservationTitle')}</h3><p className="dark:text-gray-200">{audio?.name || t('audioObservationDescription')}</p></div>
               {audio && <button className="remove-attachment" type="button" aria-label={t('removeAudio')} onClick={() => { setAudio(null); if (audioInput.current) audioInput.current.value = '' }}><Icon name="remove" size={16} /></button>}
             </div>
-            <div className="upload-type-category-actions diagnosis-smart-audio-actions">
+            <div className="upload-type-category-actions diagnosis-smart-audio-actions diagnosis-tiles">
               {ENABLE_AUDIO_DIAGNOSIS ? (
                 <>
                   <input ref={audioInput} className="visually-hidden-input" type="file" accept="audio/*" aria-label={t('uploadAudioFile')} onChange={(event) => { setAudio(acceptFile(event.target.files?.[0], 'audio')); event.target.value = '' }} />
-                  <button className="upload-type-action upload-type-action--upload" type="button" aria-label={t('uploadAudioFile')} onClick={() => audioInput.current?.click()}>
-                    <Icon name="upload" size={15} /><span>{t('uploadShort')}</span>
+                  <VoiceRecorder compact buttonLabel={t('recordLiveAudio')} onAudioReady={(blob) => setAudio(new File([blob], `flock-audio-${Date.now()}.webm`, { type: blob.type || 'audio/webm' }))} />
+                  <button className="upload-type-action upload-type-action--upload" type="button" onClick={() => audioInput.current?.click()}>
+                    <Icon name="upload" size={24} /><span>{t('uploadAudioFile')}</span>
                   </button>
-                  <VoiceRecorder compact buttonLabel={t('liveShort')} buttonAriaLabel={t('recordLiveAudio')} onAudioReady={(blob) => setAudio(new File([blob], `flock-audio-${Date.now()}.webm`, { type: blob.type || 'audio/webm' }))} />
                 </>
               ) : (
                 <>
-                  <button className="upload-type-action upload-type-action--upload" type="button" aria-label={t('uploadAudioFile')} aria-describedby="diagnosis-audio-notice" onClick={() => setAudioNoticeOpen(true)}>
-                    <Icon name="upload" size={15} /><span>{t('uploadShort')}</span>
+                  <button className="upload-type-action" type="button" aria-describedby="diagnosis-audio-notice" onClick={() => setAudioNoticeOpen(true)}>
+                    <Icon name="mic" size={24} /><span>{t('recordLiveAudio')}</span>
                   </button>
-                  <button className="upload-type-action" type="button" aria-label={t('recordLiveAudio')} aria-describedby="diagnosis-audio-notice" onClick={() => setAudioNoticeOpen(true)}>
-                    <Icon name="mic" size={15} /><span>{t('liveShort')}</span>
+                  <button className="upload-type-action upload-type-action--upload" type="button" aria-describedby="diagnosis-audio-notice" onClick={() => setAudioNoticeOpen(true)}>
+                    <Icon name="upload" size={24} /><span>{t('uploadAudioFile')}</span>
                   </button>
                 </>
               )}

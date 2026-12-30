@@ -8196,3 +8196,40 @@ html[data-theme="dark"] .weather-card .live-chip {
   background: #3a2c0c;
   color: #fcd34d;
 }
+
+/* Diagnosis: a full-width photo card, then a full-width sound card; two equal big buttons in one row in each. */
+.diagnosis-media-stack { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.diagnosis-media-stack .diagnosis-attachment { gap: 12px; padding: 14px; }
+.diagnosis-media-stack .diagnosis-input-card-heading h3 { font-size: 0.95rem; }
+.diagnosis-media-stack .diagnosis-input-card-heading p { font-size: 0.78rem; }
+.diagnosis-photo-preview { width: 100%; max-height: 260px; border-radius: 14px; object-fit: contain; background: #eef4ec; }
+.diagnosis-tiles { gap: 10px; }
+.diagnosis-tiles > .diagnosis-input-option,
+.diagnosis-tiles > .upload-type-action,
+.diagnosis-tiles .voice-record-button {
+  display: flex;
+  width: 100%;
+  min-height: 92px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 8px;
+  border-radius: 16px;
+  font-size: 0.85rem;
+  line-height: 1.35;
+  text-align: center;
+  white-space: normal;
+}
+.diagnosis-tiles > button > span,
+.diagnosis-tiles .voice-record-button > span { overflow: visible; font-size: inherit; line-height: inherit; white-space: normal; }
+.dark .diagnosis-tiles > .diagnosis-input-option,
+.dark .diagnosis-tiles > .diagnosis-input-option:nth-child(2) { border-color: #3f6b50; color: #d6f5df; background: #1c3a29; }
+.dark .diagnosis-tiles > .upload-type-action,
+.dark .diagnosis-tiles .voice-record-button { border-color: #7a4a4c; color: #ffdcd9; background: #40272a; box-shadow: none; }
+.dark .diagnosis-tiles > .diagnosis-input-option > span,
+.dark .diagnosis-tiles > .diagnosis-input-option:nth-child(2):not(.diagnosis-input-option--record) > span,
+.dark .diagnosis-tiles > .upload-type-action > span { color: inherit; }
+.dark .diagnosis-photo-preview { background: #14261b; }
+.dark .diagnosis-media-stack .diagnosis-input-card-heading h3 { color: #ecfdf3; }
+.dark .diagnosis-media-stack .diagnosis-input-card-heading p { color: #b8cdbf; }
