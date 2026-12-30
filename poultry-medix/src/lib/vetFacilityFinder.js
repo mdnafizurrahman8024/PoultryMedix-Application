@@ -3,8 +3,9 @@
  *
  * Four layers, merged and distance-sorted:
  *   1. University teaching hospitals (verified campus coordinates) + Govt. ULO offices derived from
- *      the bundled 495-upazila dataset + curated DLS directory entries. ULO points are upazila
- *      centres (marked approximate); directions use a place-name search for those.
+ *      the bundled 495-upazila dataset + curated DLS directory entries. Offices that are mapped on
+ *      OpenStreetMap stand at their real place (vetMapPoints.json, each checked against its upazila);
+ *      the others stand at the upazila centre (marked approximate, directions search by name).
  *   2. Verified reg_vet partner clinics (RPC list_partner_vet_clinics).
  *   3. Live OpenStreetMap Overpass search around the user (amenity=veterinary and livestock offices).
  *   4. Admin-approved community submissions (vet_facilities, status = 'approved').
@@ -13,6 +14,7 @@
 
 import { BD_64_DISTRICTS, getUpazilaOptions, normalizeAdminToken } from '../data/bangladeshLocations.js'
 import { CURATED_ENTRIES_COVERED_BY_UNIVERSITIES, UNIVERSITY_VET_TEACHING_HOSPITALS } from '../data/vetTeachingHospitals.js'
+import VET_MAP_POINTS from '../data/vetMapPoints.json' with { type: 'json' }
 import { DLS_EMERGENCY_HELPLINE, ULO_DIRECTORY_ENTRIES } from './uloDirectory.js'
 import { haversineKm, isFiniteCoordinatePair, isWithinBangladesh, resolveAdminCentroid } from './geoLocation.js'
 
@@ -79,8 +81,9 @@ export function getStaticFacilities() {
     upazila: h.upazila,
     lat: h.lat,
     lng: h.lng,
-    approx: false,
-    campusLocation: true,
+    approx: h.place === 'area',
+    campusLocation: h.place === 'campus',
+    shortName: h.shortName,
     phone: '',
     services: '',
     emergency24x7: false,
@@ -150,8 +153,30 @@ export function getStaticFacilities() {
     }
   }
 
-  staticCache = [...vth, ...curated, ...ulo]
+  staticCache = [...vth, ...withMapPoints([...curated, ...ulo])]
+  for (const row of staticCache) {
+    if (row.upazila && !row.upazilaBn) row.upazilaBn = getUpazilaOptions(row.district).find((u) => u.nameEn === row.upazila)?.nameBn || ''
+  }
   return staticCache
+}
+
+/** Puts the offices mapped on OpenStreetMap at their real place and adds the ones not listed yet. */
+function withMapPoints(rows) {
+  const byId = new Map(rows.map((r) => [r.id, r]))
+  for (const p of VET_MAP_POINTS) {
+    const osmId = `osm-${p.osm.replace('/', '-')}`
+    if (p.target) {
+      const row = byId.get(p.target)
+      if (row) Object.assign(row, { lat: p.lat, lng: p.lng, approx: false, osmVerifiedPoint: true, osmId })
+    } else {
+      rows.push({
+        id: p.id, category: 'govt', nameEn: p.nameEn, nameBn: p.nameBn, district: p.district, upazila: p.upazila,
+        lat: p.lat, lng: p.lng, approx: false, osmVerifiedPoint: true, osmId, phone: '', services: '',
+        emergency24x7: false, isLab: false, source: 'osm_govt',
+      })
+    }
+  }
+  return rows
 }
 
 /* ---------------- Layer 2: verified partner vets ---------------- */
@@ -456,8 +481,12 @@ export function mergeFacilityLayers({ staticRows = [], partners = [], community 
     if (upazilaOffice) uloByUpazila.set(r.id, r)
   }
 
+  const known = new Set(rows.map((r) => r.osmId).filter(Boolean))
   for (const o of osm) {
+    if (known.has(o.id)) continue // already on the map from the bundled points
     if (o.govtLike) {
+      // The same office mapped twice (a dot and its building)
+      if (rows.some((r) => r.category === 'govt' && !r.approx && haversineKm(o.lat, o.lng, r.lat, r.lng) <= 0.3)) continue
       // Same-named upazila within 20 km (upazilas can be that wide), otherwise nearest within 8 km
       const osmNameKey = normalizeAdminToken(`${o.nameEn} ${o.nameBn}`)
       let best = null

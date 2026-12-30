@@ -1,6 +1,4 @@
-import 'leaflet/dist/leaflet.css'
-import L from 'leaflet'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Award,
   Building2,
@@ -52,22 +50,20 @@ import {
 } from '../lib/vetFacilityFinder.js'
 import AddFacilityModal from './AddFacilityModal.jsx'
 import { FilterButton, FilterGroup, FilterSheet } from '../components/FilterSheet.jsx'
+import VetFacilityMap from './VetFacilityMap.jsx'
 import './VetHospitalFinder.css'
+
+const MapPinPicker = lazy(() => import('../components/MapPinPicker.jsx'))
 
 const FILTERS = ['all', 'govt', 'vth', 'partner', 'community', 'emergency', 'lab']
 const PAGE_SIZE = 30
+const NO_ROWS = []
 const CATEGORY_ICONS = {
   govt: Building2,
   vth: GraduationCap,
   partner: Stethoscope,
   community: Users,
   osm: MapIcon,
-}
-
-function escapeHtml(value) {
-  return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-  })[ch])
 }
 
 export default function VetHospitalFinder() {
@@ -89,8 +85,8 @@ export default function VetHospitalFinder() {
 
   const live = useLiveLocation()
   const profileOrigin = useMemo(() => currentCoordinates(profile, live), [profile, live])
-  const [gpsOrigin, setGpsOrigin] = useState(null)
-  const origin = gpsOrigin || profileOrigin
+  const [pickedOrigin, setPickedOrigin] = useState(null)
+  const origin = pickedOrigin || profileOrigin
   const [gpsLoading, setGpsLoading] = useState(false)
 
   const [radiusKm, setRadiusKm] = useState(25)
@@ -115,11 +111,9 @@ export default function VetHospitalFinder() {
   const [pendingQueue, setPendingQueue] = useState({ loaded: false, rows: [] })
   const [reviewBusyId, setReviewBusyId] = useState('')
   const [addOpen, setAddOpen] = useState(false)
+  const [startPickerOpen, setStartPickerOpen] = useState(false)
   const [toast, setToast] = useState(null)
 
-  const mapNodeRef = useRef(null)
-  const mapRef = useRef(null)
-  const layerRef = useRef(null)
   const toastTimerRef = useRef(null)
 
   const appRole = String(sessionUser?.app_metadata?.role || '').toLowerCase()
@@ -194,95 +188,13 @@ export default function VetHospitalFinder() {
   }, [merged, origin, radiusKm])
 
   const visible = ranked.slice(0, visibleCount)
-  const selected = ranked.find((f) => f.id === selectedId) || null
-
-  /* ---------- Map view ---------- */
-  useEffect(() => {
-    if (view !== 'map' || !mapNodeRef.current) return undefined
-    const center = origin ? [origin.lat, origin.lng] : [23.685, 90.3563]
-    const map = L.map(mapNodeRef.current, { center, zoom: origin ? 10 : 7 })
-    mapRef.current = map
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      attribution: '&copy; OpenStreetMap contributors',
-    }).addTo(map)
-    layerRef.current = L.layerGroup().addTo(map)
-    const sizeTimer = window.setTimeout(() => map.invalidateSize(), 80)
-    return () => {
-      window.clearTimeout(sizeTimer)
-      map.remove()
-      mapRef.current = null
-      layerRef.current = null
-    }
-    // origin changes re-center via the marker effect below
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view])
-
-  useEffect(() => {
-    const map = mapRef.current
-    const layer = layerRef.current
-    if (view !== 'map' || !map || !layer) return
-    layer.clearLayers()
-
-    if (origin) {
-      L.circleMarker([origin.lat, origin.lng], {
-        radius: 9, color: '#ffffff', weight: 3, fillColor: '#dc2626', fillOpacity: 1,
-      }).bindPopup(escapeHtml(t('finderMyFarm'))).addTo(layer)
-      if (radiusKm) {
-        L.circle([origin.lat, origin.lng], {
-          radius: radiusKm * 1000, color: '#dc2626', weight: 1, dashArray: '5 6', fillOpacity: 0.03, interactive: false,
-        }).addTo(layer)
-      }
-    }
-
-    const bounds = []
-    for (const f of ranked.slice(0, 800)) {
-      const color = CATEGORY_COLORS[f.category] || '#475569'
-      const marker = L.circleMarker([f.lat, f.lng], {
-        radius: f.id === selectedId ? 9 : 6,
-        color: '#ffffff',
-        weight: f.approx ? 1 : 2,
-        dashArray: f.approx ? '2 2' : null,
-        fillColor: color,
-        fillOpacity: f.approx ? 0.6 : 0.95,
-      })
-      const name = escapeHtml(isBn ? (f.nameBn || f.nameEn) : f.nameEn)
-      const dist = f.distanceKm != null ? `<div style="font-size:11px;color:#475569">${escapeHtml(formatDistanceKm(f.distanceKm, language))}</div>` : ''
-      marker.bindPopup(
-        `<div style="font-size:12.5px;line-height:1.4;max-width:220px"><strong>${name}</strong>${dist}`
-        + `<div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap">`
-        + `<a href="${escapeHtml(buildTelHref(f.phone))}">${escapeHtml(t('finderCall'))}</a>`
-        + `<a href="${escapeHtml(buildDirectionsUrl(f))}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('finderDirections'))}</a>`
-        + `</div></div>`
-      )
-      marker.on('click', () => setSelectedId(f.id))
-      marker.addTo(layer)
-      bounds.push([f.lat, f.lng])
-    }
-    // Reviewers also see pending submissions (hollow markers) to check them against the base map
-    if (isReviewer) {
-      for (const row of pendingQueue.rows) {
-        L.circleMarker([row.lat, row.lng], {
-          radius: `queue-${row.dbId}` === selectedId ? 10 : 7,
-          color: CATEGORY_COLORS.community,
-          weight: 3,
-          fillColor: '#ffffff',
-          fillOpacity: 0.9,
-        }).bindPopup(`<strong>${escapeHtml(row.nameEn)}</strong><div style="font-size:11px">${escapeHtml(t('finderStatus_pending'))}</div>`)
-          .addTo(layer)
-      }
-    }
-
-    if (origin) bounds.push([origin.lat, origin.lng])
-    if (bounds.length > 1 && !selectedId) {
-      map.fitBounds(bounds, { padding: [28, 28], maxZoom: 13 })
-    }
-  }, [view, ranked, origin, radiusKm, selectedId, isBn, language, t, isReviewer, pendingQueue.rows])
+  // The map shows the whole country, whatever distance the list uses
+  const everywhere = useMemo(() => rankFacilities(merged, origin, { radiusKm: 0 }), [merged, origin])
+  const pendingOnMap = useMemo(() => pendingQueue.rows.map((row) => ({ ...row, id: `queue-${row.dbId}` })), [pendingQueue.rows])
 
   function focusOnMap(facility) {
     setSelectedId(facility.id)
     setView('map')
-    window.setTimeout(() => mapRef.current?.flyTo([facility.lat, facility.lng], 14, { duration: 0.6 }), 160)
   }
 
   /* ---------- Actions ---------- */
@@ -290,7 +202,7 @@ export default function VetHospitalFinder() {
     setGpsLoading(true)
     try {
       const pos = await getCurrentGpsPosition()
-      setGpsOrigin({ lat: pos.lat, lng: pos.lng, source: 'gps', precise: true })
+      setPickedOrigin({ lat: pos.lat, lng: pos.lng, source: 'gps', precise: true })
       showToast(t('finderGpsUpdated'))
     } catch (err) {
       showToast(err?.code === 1 ? t('mapPinGpsDenied') : t('mapPinGpsFailed'), 'error')
@@ -348,6 +260,13 @@ export default function VetHospitalFinder() {
   }
 
   /* ---------- Render helpers ---------- */
+  const originText = !origin
+    ? t('finderOriginMissing')
+    : pickedOrigin
+      ? t(pickedOrigin.source === 'gps' ? 'finderOriginGps' : 'vmOriginPicked')
+      : t(origin.precise ? 'finderOriginPin' : 'finderOriginCentroid')
+  const startLabel = !origin ? '' : t(pickedOrigin?.source === 'map_pin' ? 'vmFromPicked' : origin.source === 'gps' || origin.source === 'live' ? 'vmFromGps' : origin.precise ? 'vmFromFarm' : 'vmFromArea')
+
   function districtLabel(district) {
     const rec = resolveDistrictRecord(district)
     if (!rec) return district
@@ -438,11 +357,7 @@ export default function VetHospitalFinder() {
         <div className="pmx-finder-origin-text">
           <strong>{t('finderMyFarm')}</strong>
           <span>
-            {origin
-              ? (gpsOrigin
-                  ? t('finderOriginGps')
-                  : origin.precise ? t('finderOriginPin') : t('finderOriginCentroid'))
-              : t('finderOriginMissing')}
+            {originText}
           </span>
         </div>
         <button type="button" className="pmx-location-detect-btn" onClick={useGps} disabled={gpsLoading}>
@@ -508,16 +423,21 @@ export default function VetHospitalFinder() {
       </section>
 
       {view === 'map' && (
-        <section className="pmx-finder-map-card">
-          <div ref={mapNodeRef} className="pmx-finder-map" />
-          <div className="pmx-finder-legend">
-            <span><i style={{ background: '#dc2626' }} /> {t('finderMyFarm')}</span>
-            {['govt', 'vth', 'partner', 'community', 'osm'].map((cat) => (
-              <span key={cat}><i style={{ background: CATEGORY_COLORS[cat] }} /> {t(`finderCat_${cat}`)}</span>
-            ))}
-          </div>
-          {selected && <div className="pmx-finder-selected">{renderCard(selected)}</div>}
-        </section>
+        <VetFacilityMap
+          rows={everywhere}
+          origin={origin}
+          originText={startLabel}
+          pending={isReviewer ? pendingOnMap : NO_ROWS}
+          selectedId={selectedId}
+          onSelect={setSelectedId}
+          onUseGps={useGps}
+          gpsLoading={gpsLoading}
+          onPickStart={() => setStartPickerOpen(true)}
+          onConsult={consultOnline}
+          districtLabel={districtLabel}
+          language={language}
+          t={t}
+        />
       )}
 
       {view === 'list' && (
@@ -610,6 +530,21 @@ export default function VetHospitalFinder() {
             </ul>
           )}
         </section>
+      )}
+
+      {startPickerOpen && (
+        <Suspense fallback={null}>
+          <MapPinPicker
+            initialPosition={pickedOrigin}
+            fallbackCenter={origin}
+            onConfirm={({ lat, lng, source }) => {
+              setPickedOrigin({ lat, lng, source, precise: true })
+              setStartPickerOpen(false)
+            }}
+            onClose={() => setStartPickerOpen(false)}
+            t={t}
+          />
+        </Suspense>
       )}
 
       {addOpen && (
