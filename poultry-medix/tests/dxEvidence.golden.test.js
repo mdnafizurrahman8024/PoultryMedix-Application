@@ -71,7 +71,9 @@ test('evidence numbering: library sources with pages, book passages, confirmed P
   assert.equal(evidence.filter((e) => e.kind === 'document').length, 1) // tier-3 web page excluded
   assert.equal(evidence.filter((e) => e.kind === 'pubmed').length, 1)
   assert.equal(evidence.find((e) => e.kind === 'pubmed').url, 'https://pubmed.ncbi.nlm.nih.gov/31234567/')
-  assert.match(pubmedQueryFor(bundle.diseases.newcastle_disease), /"Newcastle Disease"\[tiab\]/)
+  assert.match(pubmedQueryFor(bundle.diseases.newcastle_disease), /"Newcastle Disease"\[ti\]/)
+  assert.doesNotMatch(pubmedQueryFor(bundle.diseases.coccidiosis, { slug: 'coccidiosis' }).split(' AND ')[0], /tiab/) // a mention in the abstract is not enough
+  assert.match(pubmedQueryFor(bundle.diseases.helminthiasis, { slug: 'helminthiasis' }), /"helminth infection"\[ti\]/)
 })
 
 test('PubMed lookup returns only PMIDs that esummary confirms', async () => {
@@ -88,6 +90,21 @@ test('PubMed lookup returns only PMIDs that esummary confirms', async () => {
   assert.ok(calls.every((u) => u.startsWith('https://eutils.ncbi.nlm.nih.gov/')))
   await lookup('newcastle_disease', bundle.diseases.newcastle_disease)
   assert.equal(calls.length, 2) // cached
+})
+
+test('only a disease outside the database may be searched by abstract, and only when no title fits', async () => {
+  const terms = []
+  const lookup = createPubMedLookup({
+    fetchImpl: async (url) => {
+      const term = new URL(url).searchParams.get('term')
+      if (term) terms.push(term.split(' AND ')[0])
+      return new Response(JSON.stringify({ esearchresult: { idlist: [] } }))
+    },
+  })
+  assert.deepEqual(await lookup('coccidiosis', bundle.diseases.coccidiosis), [])
+  assert.equal(terms.length, 1)
+  await lookup("outside:marek's disease", { name_en: "Marek's disease", aliases: [] })
+  assert.deepEqual(terms.slice(1), [`("Marek's disease"[ti])`, `("Marek's disease"[tiab])`])
 })
 
 async function withServer(gemini, run, role = 'farmer') {

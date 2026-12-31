@@ -73,10 +73,27 @@ export function isValidPmid(value) {
   return /^\d{1,8}$/.test(String(value || '')) && Number(value) > 0
 }
 
-/** E-utilities search term for reviews on a disease in poultry (last ~15 years). */
-export function pubmedQueryFor(disease) {
+// Reviews often carry the germ in the title instead of the disease ("Avibacterium paragallinarum: …").
+const TITLE_TERMS = {
+  chronic_respiratory_disease: ['mycoplasma gallisepticum'],
+  infectious_coryza: ['avibacterium paragallinarum'],
+  fowl_typhoid: ['serovar gallinarum', 'salmonella gallinarum'],
+  pullorum_disease: ['salmonella pullorum', 'biovars pullorum'],
+  salmonellosis: ['salmonella infection'],
+  colibacillosis: ['avian pathogenic escherichia coli'],
+  helminthiasis: ['helminth infection', 'helminth infections'],
+  duck_viral_hepatitis: ['duck hepatitis a virus'],
+  ornithobacteriosis: ['ornithobacterium'],
+}
+
+/**
+ * E-utilities search term for reviews on a disease in poultry (last ~15 years). The disease or its germ
+ * must be in the TITLE: with the abstract included, one fowl adenovirus review that only mentions other
+ * diseases was offered as a source for coccidiosis, Newcastle disease, Gumboro and more.
+ */
+export function pubmedQueryFor(disease, { slug = '', field = 'ti' } = {}) {
   const names = [...new Set([String(disease.name_en || '').replace(/\(.*?\)/g, '').trim(), ...(disease.aliases || []).filter((a) => a.length > 3)])].filter(Boolean).slice(0, 4)
-  const nameTerm = names.map((n) => `"${n.replace(/"/g, '')}"[tiab]`).join(' OR ')
+  const nameTerm = [...names, ...(TITLE_TERMS[slug] || [])].map((n) => `"${n.replace(/"/g, '')}"[${field}]`).join(' OR ')
   // Poultry-disease MeSH (or poultry in the title) keeps the list on flock health; oncology work that
   // uses these viruses as tools (e.g. oncolytic Newcastle disease virus) is excluded.
   return `(${nameTerm}) AND ("Poultry Diseases"[mh] OR "Bird Diseases"[mh] OR poultry[ti] OR chicken*[ti] OR broiler*[ti] OR duck*[ti]) AND (review[pt] OR systematic review[pt]) AND ("2010"[dp] : "3000"[dp]) NOT (oncolytic[tiab] OR cancer*[tiab] OR tumor*[tiab] OR tumour*[tiab] OR human*[ti])`

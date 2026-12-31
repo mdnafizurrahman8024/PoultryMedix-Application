@@ -284,7 +284,7 @@ export function registerDxRoutes(app, deps) {
       try {
         evidence = buildDatabaseEvidence({ reference, passages: await passagesFor(reference, candidates.slice(0, 3)) })
         const prompt = reasonPrompt({ reference, lexicon, evidence, signs, absent: read.absent, otherSigns: guard.otherSigns, observations: photoOk ? guard.observationsEn : [], context: { ...context, species: duck ? 'duck' : context.species }, imageSignal, candidates, role })
-        reasoning = (await askReason([{ text: prompt }], json, (raw) => readReasoning(parseJsonResponse(raw), { reference, lexicon, evidence, signs, context, duck, modelSlug: modelNamed }))).value
+        reasoning = (await askReason([{ text: prompt }], json, (raw) => readReasoning(parseJsonResponse(raw), { reference, lexicon, evidence, signs, context, duck, modelSlug: modelNamed, modelPercent: imageSignal ? Math.round(imageSignal.confidence * 100) : null }))).value
       } catch (error) {
         console.warn('[dx] AI reasoning unavailable; using the sign match only.', error.message)
       }

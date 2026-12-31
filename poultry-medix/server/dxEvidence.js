@@ -84,10 +84,16 @@ export function createPubMedLookup({ fetchImpl = fetch } = {}) {
     if (hit && Date.now() - hit.at < PUBMED_TTL_MS) return hit.records
     let records = []
     try {
-      const search = new URLSearchParams({ db: 'pubmed', retmode: 'json', retmax: '3', sort: 'relevance', tool: 'poultrymedix', term: pubmedQueryFor(disease) })
-      const s = await fetchImpl(`${EUTILS}/esearch.fcgi?${search}`, { signal: AbortSignal.timeout(8000) })
-      if (!s.ok) throw new Error(`esearch ${s.status}`)
-      const ids = ((await s.json())?.esearchresult?.idlist || []).filter((id) => /^\d{1,8}$/.test(id))
+      const find = async (field) => {
+        const search = new URLSearchParams({ db: 'pubmed', retmode: 'json', retmax: '3', sort: 'relevance', tool: 'poultrymedix', term: pubmedQueryFor(disease, { slug, field }) })
+        const s = await fetchImpl(`${EUTILS}/esearch.fcgi?${search}`, { signal: AbortSignal.timeout(8000) })
+        if (!s.ok) throw new Error(`esearch ${s.status}`)
+        return ((await s.json())?.esearchresult?.idlist || []).filter((id) => /^\d{1,8}$/.test(id))
+      }
+      let ids = await find('ti')
+      // Outside the database the abstracts are read by the AI, which refuses those that do not fit, so a
+      // mention in the abstract may still help. A plain source list never gets that second try.
+      if (!ids.length && slug.startsWith('outside:')) ids = await find('tiab')
       if (ids.length) {
         const summary = new URLSearchParams({ db: 'pubmed', retmode: 'json', tool: 'poultrymedix', id: ids.join(',') })
         const r = await fetchImpl(`${EUTILS}/esummary.fcgi?${summary}`, { signal: AbortSignal.timeout(8000) })

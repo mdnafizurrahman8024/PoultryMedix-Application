@@ -106,6 +106,7 @@ export function reasonPrompt({ reference, lexicon, evidence, signs, absent, othe
     '- signs: the observed sign codes that fit that disease.',
     '- After every sentence cite the entry or passage number it relies on, like [3]. Use only numbers listed below. Leave out anything the entries do not support.',
     '- Never name antibiotics or other medicines and never give doses.',
+    '- The photo match % only says how much the photo looks like the training photos. Never call it accuracy, confidence, certainty or the chance of the disease, and do not write any percentage in your answer: the app shows it separately.',
     ...(imageSignal && imageSignal.slug !== 'healthy'
       ? [`- PHOTO MODEL: a separate model trained on photos ${imageSignal.sure ? 'recognised' : 'leans to'} ${imageSignal.slug} (${Math.round(imageSignal.confidence * 100)}% photo match). Your main task is to explain THIS result from its entry: always return it as the first differential, say which observed signs and photo observations fit it, what does not fit or is still missing, and start the summary with it. Rate its support honestly from the signs: if they contradict it, use "weak" and say why. ${imageSignal.sure ? 'With no matching sign, return it with an empty signs list.' : ''} You may add up to 2 other diseases that fit the signs.`]
       : []),
@@ -136,6 +137,21 @@ export function dropMedicineSentences(text) {
   return String(text || '').split(/(?<=[.!?।])\s+/).filter((sentence) => !DOSE.test(sentence) && !DRUG.test(sentence)).join(' ')
 }
 
+// The photo model's own % is a photo match, never an accuracy, whatever the AI wrote ("with 84% accuracy").
+// Only that number is touched; any other percentage (mortality, humidity) stays as it is.
+const EN_SURE = '(?:accuracy|confidence|certainty|probability|likelihood|chance)'
+const BN_SURE = '(?:নির্ভুলতা|নিশ্চ(?:\u09df|\u09af\u09bc)তা|সঠিকতা|যথার্থতা|আত্মবিশ্বাস|সম্ভাবনা|সম্ভাব্যতা)'
+export function photoMatchWords(text, percent) {
+  if (!Number.isFinite(percent)) return String(text || '')
+  const bangla = String(percent).replace(/\d/g, (d) => '০১২৩৪৫৬৭৮৯'[d])
+  const number = `(?<![\\d০-৯.])(?:${percent}|${bangla})\\s*(?:%|percent|শতাংশ|ভাগ)`
+  return String(text || '')
+    .replace(new RegExp(`(${number})\\s+${EN_SURE}\\b`, 'giu'), '$1 photo match')
+    .replace(new RegExp(`\\b(an\\s+)?${EN_SURE}(\\s+(?:score\\s+)?(?:of|is|at)\\s+(?:about\\s+)?${number})`, 'giu'), (_m, an, value) => `${an ? 'a ' : ''}photo match${value}`)
+    .replace(new RegExp(`(${number})\\s+(?:accurate|confident|certain|sure)\\b`, 'giu'), '$1 photo match')
+    .replace(new RegExp(`(${number})\\s*${BN_SURE}(র|\u09df|\u09af\u09bc|তে)?`, 'gu'), (_m, value, end) => `${value} ছবির মিল${end === 'র' ? 'ের' : end ? 'ে' : ''}`)
+}
+
 /**
  * Tidies AI Bangla: one "।" per sentence (models mix in "." and "。"), and stray Hindi letters become
  * the Bangla letter of the same sound (both Unicode blocks share one layout).
@@ -150,14 +166,14 @@ export const tidyBangla = (text) => text
   .replace(/পশু[ -]?চিকিৎস/g, 'প্রাণিচিকিৎস') // the word used everywhere in the apps
 
 /** Checks the reasoning answer against what was really observed and supplied. */
-export function readReasoning(parsed, { reference, lexicon, evidence, signs, context, duck = false, modelSlug = null }) {
+export function readReasoning(parsed, { reference, lexicon, evidence, signs, context, duck = false, modelSlug = null, modelPercent = null }) {
   if (!parsed || typeof parsed !== 'object') throw new Error('unreadable reasoning answer')
   const ids = evidence.map((item) => item.id)
   const observed = new Set(signs)
   const cited = new Set()
   const dropped = new Set()
   const clean = (value, max) => {
-    const result = verifyCitations(dropMedicineSentences(clip(value, max)), ids)
+    const result = verifyCitations(dropMedicineSentences(photoMatchWords(clip(value, max), modelPercent)), ids)
     result.cited.forEach((id) => cited.add(id))
     result.dropped.forEach((id) => dropped.add(id))
     return result

@@ -23,7 +23,7 @@ import { readSigns, scoreSigns } from '../src/lib/dxSigns.js'
 import { registerDxRoutes } from '../server/dxRoutes.js'
 import { createModelChain } from '../server/geminiChain.js'
 import { createPubMedAbstracts } from '../server/dxEvidence.js'
-import { dropMedicineSentences, readGuard, tidyBangla } from '../server/dxReason.js'
+import { dropMedicineSentences, photoMatchWords, readGuard, tidyBangla } from '../server/dxReason.js'
 
 const root = path.resolve(import.meta.dirname, '..')
 const read = (file) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'))
@@ -192,6 +192,15 @@ test('model chain: a slow or failing model is replaced by the next one', async (
   await assert.rejects(down([]), /busy/)
   const stuck = createModelChain({ models: ['a'], totalMs: 30, generate: () => new Promise(() => {}) })
   await assert.rejects(stuck([]), /in time/)
+})
+
+test("the photo model's percentage is a photo match, never an accuracy", () => {
+  assert.equal(photoMatchWords('The photo model identified coccidiosis with 84% accuracy [14].', 84), 'The photo model identified coccidiosis with 84% photo match [14].')
+  assert.equal(photoMatchWords('It has an accuracy of 84 percent and is 84% confident.', 84), 'It has a photo match of 84 percent and is 84% photo match.')
+  assert.equal(photoMatchWords('ছবির মডেল ৮৪% নির্ভুলতার সাথে রোগটি চিনেছে। ৮৪ শতাংশ নিশ্চয়তা আছে।', 84), 'ছবির মডেল ৮৪% ছবির মিলের সাথে রোগটি চিনেছে। ৮৪ শতাংশ ছবির মিল আছে।')
+  const other = 'Mortality can reach 90%, and 184% accuracy is not ours.'
+  assert.equal(photoMatchWords(other, 84), other)
+  assert.equal(photoMatchWords('50% chance', null), '50% chance')
 })
 
 test('outside references keep only PubMed records that have an abstract', async () => {
